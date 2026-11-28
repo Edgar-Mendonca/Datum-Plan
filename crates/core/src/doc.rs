@@ -16,6 +16,9 @@ pub enum Op {
     Indent { uids: Vec<u32> },
     Outdent { uids: Vec<u32> },
     Move { uids: Vec<u32>, up: bool },
+    /// Move tasks (each with the tasks under it) to just before task `before`, or to the end with
+    /// none; they take that row's outline level, keeping their own outline below it.
+    MoveTo { uids: Vec<u32>, before: Option<u32> },
     Link { uids: Vec<u32> },
     /// Resource leveling of the given tasks (all when empty), or clearing it.
     Level { uids: Vec<u32>, clear: bool },
@@ -152,6 +155,9 @@ pub struct Doc {
     pub dirty: bool,
     undo: Vec<Project>,
     redo: Vec<Project>,
+    /// What each step did, for the Undo and Redo lists (same order as `undo` and `redo`).
+    undo_names: Vec<String>,
+    redo_names: Vec<String>,
 }
 
 const UNDO_LIMIT: usize = 200;
@@ -171,7 +177,7 @@ fn sheet_name_ok(n: &str) -> Result<(), String> {
 
 impl Doc {
     pub fn new(p: Project) -> Self {
-        Self { p, path: None, dirty: false, undo: vec![], redo: vec![] }
+        Self { p, path: None, dirty: false, undo: vec![], redo: vec![], undo_names: vec![], redo_names: vec![] }
     }
 
     pub fn can_undo(&self) -> bool { !self.undo.is_empty() }
@@ -184,6 +190,7 @@ impl Doc {
         // Locking is how the window is used, not an edit of the plan: no Undo step, nothing to save.
         if let Op::BaselineLock { unlocked } = op { self.p.baseline_unlocked = unlocked; return Ok(()) }
         let mut q = self.p.clone();
+        let name = op_name(&op, &self.p);
         exec(&mut q, op, fmt)?;
         q.normalize();
         sched::schedule(&q)?;
@@ -191,11 +198,14 @@ impl Doc {
             return Ok(());
         }
         self.undo.push(std::mem::replace(&mut self.p, q));
+        self.undo_names.push(name);
         let keep = undo_keep(self.p.tasks.len());
         if self.undo.len() > keep {
             self.undo.drain(..self.undo.len() - keep);
+            self.undo_names.drain(..self.undo_names.len() - keep);
         }
         self.redo.clear();
+        self.redo_names.clear();
         self.dirty = true;
         Ok(())
     }
@@ -204,16 +214,22 @@ impl Doc {
         if let Some(mut p) = self.undo.pop() {
             p.baseline_unlocked = self.p.baseline_unlocked;
             self.redo.push(std::mem::replace(&mut self.p, p));
+            self.redo_names.push(self.undo_names.pop().unwrap_or_default());
             self.dirty = true;
         }
     }
 
     pub fn undo_steps(&self) -> usize { self.undo.len() }
+    /// The names of the steps Undo and Redo would take, the next one first (at most `n` of each).
+    pub fn history_names(&self, n: usize) -> (Vec<String>, Vec<String>) {
+        (self.undo_names.iter().rev().take(n).cloned().collect(), self.redo_names.iter().rev().take(n).cloned().collect())
+    }
 
     pub fn redo(&mut self) {
         if let Some(mut p) = self.redo.pop() {
             p.baseline_unlocked = self.p.baseline_unlocked;
             self.undo.push(std::mem::replace(&mut self.p, p));
+            self.undo_names.push(self.redo_names.pop().unwrap_or_default());
             self.dirty = true;
         }
     }
@@ -341,6 +357,80 @@ fn move_rows(p: &mut Project, uids: &[u32], up: bool) {
             if sel.contains(&p.tasks[r.end].uid) { continue }
             let s = p.subtree(r.end);
             p.tasks[i..s.end].rotate_left(r.len());
+        }
+    }
+}
+
+/// Drag rows: the selected blocks (a summary with its tasks) go before `before` in their order.
+fn move_to(p: &mut Project, uids: &[u32], before: Option<u32>) -> Result<(), String> {
+    let mut blocks: Vec<std::ops::Range<usize>> = vec![];
+    for i in idxs(p, uids) {
+        if !blocks.last().is_some_and(|r| r.contains(&i)) { blocks.push(p.subtree(i)) }
+    }
+    if blocks.is_empty() { return Ok(()) }
+    let moving: HashSet<usize> = blocks.iter().flat_map(|r| r.clone()).collect();
+    if let Some(b) = before {
+        let k = p.idx(b).ok_or("That task no longer exists.")?;
+        if moving.contains(&k) { return Ok(()) } // dropped on itself: nothing moves
+    }
+    let mut taken: Vec<Task> = vec![];
+    let mut rest: Vec<Task> = vec![];
+    for (i, t) in std::mem::take(&mut p.tasks).into_iter().enumerate() {
+        if moving.contains(&i) { taken.push(t) } else { rest.push(t) }
+    }
+    let at = before.and_then(|b| rest.iter().position(|t| t.uid == b)).unwrap_or(rest.len());
+    // The rows take the level of the row they land before (at the end: the top level), never deeper
+    // than one under the row above them.
+    let want = rest.get(at).map_or(0, |t| t.level);
+    let above = if at > 0 { rest[at - 1].level as i32 + 1 } else { 0 };
+    let top = taken.iter().map(|t| t.level).min().unwrap_or(0) as i32;
+    let d = (want as i32).min(above) - top;
+    for t in taken.iter_mut() { t.level = (t.level as i32 + d).max(0) as u8; }
+    rest.splice(at..at, taken);
+    p.tasks = rest;
+    Ok(())
+}
+
+/// A short name for what an operation does, for the Undo list ("Edit Duration", "Move tasks").
+pub fn op_name(op: &Op, p: &Project) -> String {
+    let field = |k: &str| crate::fields::task_fields().iter().find(|f| f.key == k).map(|f| f.name.clone())
+        .or_else(|| k.strip_prefix("c:").and_then(|c| p.fields.iter().find(|f| f.key == c)).map(|f| if f.alias.is_empty() { f.key.clone() } else { f.alias.clone() }))
+        .unwrap_or_else(|| k.to_string());
+    let n = |v: usize, one: &str, many: &str| if v == 1 { one.to_string() } else { format!("{many} ({v})") };
+    match op {
+        Op::Insert { ms, .. } => if *ms { "New milestone".into() } else { "New task".into() },
+        Op::InsertRows { rows, .. } => n(rows.len(), "New task", "New tasks"),
+        Op::QuickAdd { .. } => "Quick add".into(),
+        Op::Set { field: f, .. } => format!("Edit {}", field(f)),
+        Op::Cells { cells } => {
+            let mut keys: Vec<&str> = cells.iter().map(|c| c.1.as_str()).collect();
+            keys.dedup();
+            if keys.len() == 1 { format!("Edit {}{}", field(keys[0]), if cells.len() > 1 { format!(" ({} cells)", cells.len()) } else { String::new() }) } else { format!("Edit {} cells", cells.len()) }
+        }
+        Op::Delete { uids } => n(uids.len(), "Delete task", "Delete tasks"),
+        Op::Indent { .. } => "Indent".into(),
+        Op::Outdent { .. } => "Outdent".into(),
+        Op::Move { .. } | Op::MoveTo { .. } => "Move tasks".into(),
+        Op::Link { .. } | Op::LinkSet { .. } => "Link tasks".into(),
+        Op::Unlink { .. } => "Unlink tasks".into(),
+        Op::Paste { tasks, .. } => n(tasks.len(), "Paste task", "Paste tasks"),
+        Op::Batch(v) => v.first().map_or_else(|| "Change".into(), |o| op_name(o, p)),
+        Op::Ui { key, .. } => match key.as_str() { "wrap" => "Wrap Text".into(), "tables" | "rgw" => "Column widths".into(), _ => "View settings".into() },
+        Op::Columns { .. } => "Columns".into(),
+        Op::Style { .. } => "Format cells".into(),
+        Op::Title { .. } => "Rename column".into(),
+        Op::Project { .. } => "Project information".into(),
+        Op::CalPut { .. } => "Change calendar".into(),
+        Op::CalDelete { .. } => "Delete calendar".into(),
+        Op::Baseline { clear, .. } => if *clear { "Clear baseline".into() } else { "Set baseline".into() },
+        Op::Sheet { .. } | Op::SheetCells { .. } => "Edit sheet".into(),
+        _ => {
+            // Otherwise the operation's own name in words: CalPut → "Cal put".
+            let d = format!("{op:?}");
+            let k = d.split(|c: char| !c.is_alphanumeric()).next().unwrap_or("Change");
+            let mut w = String::new();
+            for (i, c) in k.chars().enumerate() { if i > 0 && c.is_uppercase() { w.push(' '); w.extend(c.to_lowercase()) } else { w.push(c) } }
+            w
         }
     }
 }
@@ -830,6 +920,7 @@ fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
         Op::Indent { uids } => shift(p, &uids, 1),
         Op::Outdent { uids } => shift(p, &uids, -1),
         Op::Move { uids, up } => move_rows(p, &uids, up),
+        Op::MoveTo { uids, before } => move_to(p, &uids, before)?,
         Op::Link { uids } => {
             let v = idxs(p, &uids);
             if v.len() < 2 {

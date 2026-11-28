@@ -57,6 +57,22 @@ export const STYLES: { name: string; fill: string; edge: string; cfill: string; 
   { name: "Solid green", fill: "#2E9D57", edge: "#1E6B3C", cfill: "#D64545", crit: "#9B2C2C", sum: "#123B27" },
   { name: "Monochrome", fill: "#FFFFFF", edge: "#1A1A1A", cfill: "#E0E0E0", crit: "#1A1A1A", sum: "#1A1A1A" },
 ];
+/** What the text beside a bar says (Format › Bar Label, kept with the plan). Milestones show their date
+ *  unless the label is the task name. */
+export const LABELS: [string, string][] = [["res", "Resource Names"], ["name", "Task Name"], ["name_res", "Task Name and Resources"], ["dates", "Start and Finish"], ["pct", "% Complete"]];
+const endOf = (r: Row) => (r.bar.f % 1 === 0 && !r.ms ? r.bar.f - 1 : Math.floor(r.bar.f));
+export const barLabel = (r: Row): string => {
+  const k = (gstyle() as { label?: string }).label ?? "res";
+  if (r.ms && k !== "name" && k !== "name_res") return fmtDay(r.bar.s);
+  switch (k) {
+    case "name": return r.name;
+    case "name_res": return r.res ? `${r.name} · ${r.res}` : r.name;
+    case "dates": return `${fmtDay(r.bar.s)} – ${fmtDay(endOf(r))}`;
+    case "pct": return `${r.bar.pct}%`;
+    default: return r.res;
+  }
+};
+export const setBarLabel = (k: string) => act({ Ui: { key: "gantt", value: { ...gstyle(), label: k } } });
 export const gstyle = () => ({ ...STYLES[0], grid: false, ...(out()?.project.ui?.gantt ?? {}) });
 
 /** Canvas colours from the theme and the chosen Gantt Chart Style. */
@@ -251,7 +267,7 @@ export const Gantt = () => {
       }
       let lt = "";
       if (trk && r.kind !== "group") { lt = r.ms ? `${fmtDay(B.s)}` : `${B.pct}%`; lx = r.ms ? lx : Math.max(lx, X(B.bf ?? B.f) + 6); ctx.fillStyle = K.text; ctx.fillText(lt, lx, y + RH / 2); }
-      else if (showLabels() && r.kind !== "group") { lt = r.ms ? `${fmtDay(B.s)}` : r.res; ctx.fillStyle = K.text; ctx.fillText(lt, lx, y + RH / 2); }
+      else if (showLabels() && r.kind !== "group") { lt = barLabel(r); ctx.fillStyle = K.text; ctx.fillText(lt, lx, y + RH / 2); }
       // Links between plans: what this task waits for, left of the bar (blue, dashed arrow in);
       // which other plans wait for it, after its label (green arrow out).
       if (r.ext?.length) {
@@ -378,7 +394,7 @@ export const Gantt = () => {
             { label: "Task Information…", icon: "info", run: C.info }, { label: "Scroll to Task", icon: "scroll", run: C.scrollTo }, { label: "Split Task…", icon: "split", run: C.split }, { label: "Mark on Track", icon: "track", run: C.onTrack }, "-",
             { label: "Show Critical Path", run: () => setShowCrit(!showCrit()), on: showCrit() }, { label: "Show Baseline", run: () => setShowBase(!showBase()), on: showBase() },
             { label: "Show Slack", run: () => setShowSlack(!showSlack()), on: showSlack() }, { label: "Show Late Bars", run: () => setShowLate(!showLate()), on: showLate() },
-            { label: "Show Bar Labels", run: () => setShowLabels(!showLabels()), on: showLabels() }, "-", { label: "Zoom In", run: C.zoomIn, keys: "Ctrl++" }, { label: "Zoom Out", run: C.zoomOut, keys: "Ctrl+−" }, { label: "Entire Project", run: fitAll, keys: "Ctrl+0" }, { label: "Go to Today", run: goToday },
+            { label: "Show Bar Labels", run: () => setShowLabels(!showLabels()), on: showLabels() }, { label: "Bar Label", sub: LABELS.map(([k, n]) => ({ label: n, on: ((gstyle() as { label?: string }).label ?? "res") === k, run: () => { setShowLabels(true); setBarLabel(k); } })) }, "-", { label: "Zoom In", run: C.zoomIn, keys: "Ctrl++" }, { label: "Zoom Out", run: C.zoomOut, keys: "Ctrl+−" }, { label: "Entire Project", run: fitAll, keys: "Ctrl+0" }, { label: "Go to Today", run: goToday },
           ]); }}>
           <div style={{ width: `${(d1() - d0()) * zoom()}px`, height: `${rowTop(grid().rows.length + 3)}px` }} />
         </div>

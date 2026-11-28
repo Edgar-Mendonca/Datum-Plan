@@ -3,7 +3,7 @@
 // AutoFilter buttons and inline header rename.
 import { For, Show, createSignal, createMemo, createEffect, onMount, onCleanup, untrack, on, JSX } from "solid-js";
 import { Col, Row } from "./api";
-import { out, toggleSub, grid, cols, setCols, saveCols, hideCol, unhideCol, hiddenCols, sel, setSel, cur, setCur, act, openMenu, Item, fields, P, setSort, sort, setGroup, refresh, table, filter, setFilter, ALL, toast, call } from "./store";
+import { out, group, toggleSub, grid, cols, setCols, saveCols, hideCol, unhideCol, hiddenCols, sel, setSel, cur, setCur, act, openMenu, Item, fields, P, setSort, sort, setGroup, refresh, table, filter, setFilter, ALL, toast, call } from "./store";
 /** Columns measured at the status date: their heading says at which date. */
 const MEASURED = ["plannedpct", "pctvar"];
 import { C, selectUid } from "./cmds";
@@ -52,6 +52,8 @@ export const [agg, setAgg] = createSignal("");
 /** The task sheet's find bar (Ctrl+F): open, and the text looked for. */
 export const [findOn, setFindOn] = createSignal(false);
 export const [findText, setFindText] = createSignal("");
+export const [replOn, setReplOn] = createSignal(false);
+export const [replText, setReplText] = createSignal("");
 
 const CHOICES: Record<string, string[]> = {
   ctype: ["As Soon As Possible", "As Late As Possible", "Start No Earlier Than", "Start No Later Than", "Finish No Earlier Than", "Finish No Later Than", "Must Start On", "Must Finish On"],
@@ -99,7 +101,7 @@ export const fieldMenu = (run: (key: string) => void): Item[] => {
 };
 
 /** Find and Go To, for the ribbon (set by the task sheet while it is shown). */
-export const findApi: { open?: () => void; goTo?: () => void } = {};
+export const findApi: { open?: () => void; goTo?: () => void; replace?: () => void } = {};
 
 export const Grid = (p: { width?: number }) => {
   let box!: HTMLDivElement;
@@ -193,6 +195,7 @@ export const Grid = (p: { width?: number }) => {
   const down = (e: MouseEvent) => {
     if (e.button !== 0 || edit()) return;
     const [r, c] = cellAt(e);
+    if (c < 0 && !e.shiftKey && !e.ctrlKey && wholeRows() && inRange(r, 0) && rows()[r]?.uid > 0) return rowDrag(e, r);
     if (c < 0) { // the ID column selects whole rows
       if (e.shiftKey && ranges().length) setRanges([...ranges().slice(0, -1), { ...ranges()[ranges().length - 1], r1: r, c0: 0, c1: ncols() - 1 }]);
       else { setRanges([...(e.ctrlKey ? ranges() : []), { r0: r, c0: 0, r1: r, c1: ncols() - 1 }]); setCur({ row: r, col: cur().col }); }
@@ -200,6 +203,29 @@ export const Grid = (p: { width?: number }) => {
     box.focus();
     const mv = (m: MouseEvent) => { const [r2, c2] = cellAt(m); const last = ranges()[ranges().length - 1]; if (last) setRanges([...ranges().slice(0, -1), { ...last, r1: Math.max(0, r2), c1: c < 0 ? last.c1 : Math.max(0, c2) }]); };
     const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); F.painted(); };
+    addEventListener("mousemove", mv); addEventListener("mouseup", up);
+  };
+  /** Drag selected rows by their ID to another place: a line shows where they go; dropped, they move
+   *  there with the tasks under them (one Undo). Only in outline order (no sort or grouping). */
+  const [dropAt, setDropAt] = createSignal<number | null>(null);
+  const rowDrag = (e: MouseEvent, r0: number) => {
+    e.preventDefault(); box.focus();
+    const y0 = e.clientY; let on = false;
+    const at = (m: MouseEvent) => { const b = box.getBoundingClientRect(), y = m.clientY - b.top + box.scrollTop - 40, k = Math.max(0, Math.min(rows().length, rowIdx(y))); return y - rowTop(k) > rowHt(k) / 2 ? Math.min(rows().length, k + 1) : k; };
+    const mv = (m: MouseEvent) => { if (!on && Math.abs(m.clientY - y0) < 5) return; on = true; setDropAt(at(m)); };
+    const up = async (m: MouseEvent) => {
+      removeEventListener("mousemove", mv); removeEventListener("mouseup", up);
+      const k = dropAt(); setDropAt(null);
+      if (!on || k === null) { setRanges([{ r0, c0: 0, r1: r0, c1: ncols() - 1 }]); setCur({ row: r0, col: cur().col }); return; }
+      if (sort().length || group().length || grid().rows.some(x => x.kind === "group")) return toast("Rows can be dragged in outline order only: clear the sort and the grouping first.");
+      // The rows that move: the selected ones and the rows under them. Dropped among them or right after them: nothing moves.
+      const uids = sel(), rs = rows(), inside = new Set<number>();
+      rs.forEach((x, i) => { if (uids.includes(x.uid)) { inside.add(i); for (let n = i + 1; n < rs.length && rs[n].lvl > x.lvl; n++) inside.add(n); } });
+      if (inside.has(k) || inside.has(k - 1)) return;
+      let j = k;
+      while (j < rs.length && rs[j].uid <= 0) j++;
+      void m; await act({ MoveTo: { uids, before: j < rs.length ? rs[j].uid : null } });
+    };
     addEventListener("mousemove", mv); addEventListener("mouseup", up);
   };
   const fillDrag = (e: MouseEvent) => {
@@ -376,6 +402,7 @@ export const Grid = (p: { width?: number }) => {
     if (ctrl && !e.shiftKey && (k === "b" || k === "i" || k === "u")) { e.preventDefault(); return F.toggle(k); }
     if (ctrl && k === "f") { e.preventDefault(); return openFind(); }
     if (ctrl && k === "g") { e.preventDefault(); return goTo(); }
+    if (ctrl && k === "h") { e.preventDefault(); return openReplace(); }
     if (e.key === "F3") { e.preventDefault(); return findOn() ? findNext(e.shiftKey ? -1 : 1) : openFind(); }
     if (ctrl && k === "a") { e.preventDefault(); setRanges([{ r0: 0, c0: 0, r1: rows().length - 1, c1: ncols() - 1 }]); return; }
     if (ctrl && k === "d" && last) { e.preventDefault(); const n = norm(last); return n.r1 > n.r0 ? fill({ ...n, r1: n.r0 }, n.r1, true) : undefined; }
@@ -405,8 +432,23 @@ export const Grid = (p: { width?: number }) => {
     if (k < 0) return toast(`No task with ID ${v} is shown (check the filter and collapsed summaries).`);
     pick(k, cur().col); box.focus();
   };
+  // Replace: in the active cell, or in every match at once (one Undo); calculated columns are left alone.
+  const swap = (v: string) => v.replace(new RegExp(findText().trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), () => replText());
+  const replaceOne = async () => {
+    const q = findText().trim().toLowerCase(), { row, col } = cur(), r = rows()[row], c = grid().cols[col];
+    if (q && r && c && r.uid > 0 && c.edit && (r.cells[col] ?? "").toLowerCase().includes(q)) await act({ Cells: { cells: [[r.uid, c.key, swap(r.cells[col])]] } });
+    findNext(1);
+  };
+  const replaceAll = async () => {
+    const out: [number, string, string][] = [];
+    for (const [i, j] of hits()) { const r = rows()[i], c = grid().cols[j]; if (r && c?.edit) out.push([r.uid, c.key, swap(r.cells[j] ?? "")]); }
+    const skipped = hits().length - out.length;
+    if (!out.length) return toast(hits().length ? "The matches are in calculated columns, which cannot be changed." : "No match.");
+    if (await act({ Cells: { cells: out } })) toast(`${out.length} replaced${skipped ? `; ${skipped} in calculated columns left as they are` : ""}.`);
+  };
+  const openReplace = () => { setReplOn(true); openFind(); };
   const openFind = () => { setFindOn(true); setTimeout(() => { const el = document.querySelector<HTMLInputElement>(".gfind input"); el?.focus(); el?.select(); }); };
-  findApi.open = openFind; findApi.goTo = goTo;
+  findApi.open = openFind; findApi.goTo = goTo; findApi.replace = openReplace;
   const rowMenu = (e: MouseEvent) => {
     const [r, c] = cellAt(e);
     if (rows()[r]?.sub) { const x = rows()[r]; return void import("./plans").then(m => m.subRowMenu(e, x)); }
@@ -506,10 +548,17 @@ export const Grid = (p: { width?: number }) => {
       <Show when={findOn()}>
         <div class="gfind">
           <Icon n="find" /><input value={findText()} placeholder="Find in the task sheet" onInput={e => { setFindText(e.currentTarget.value); setHitAt(-1); }}
-            onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter" || e.key === "F3") { e.preventDefault(); findNext(e.shiftKey ? -1 : 1); } if (e.key === "Escape") { setFindOn(false); box.focus(); } }} />
+            onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter" || e.key === "F3") { e.preventDefault(); findNext(e.shiftKey ? -1 : 1); } if (e.key === "Escape") { setFindOn(false); setReplOn(false); box.focus(); } }} />
           <span class="muted">{findText().trim() ? (hits().length ? `${hitAt() >= 0 ? hitAt() + 1 : "–"} of ${hits().length}` : "No match") : ""}</span>
-          <button class="x" title="Previous (Shift+Enter)" onClick={() => findNext(-1)}>↑</button><button class="x" title="Next (Enter)" onClick={() => findNext(1)}>↓</button><button class="x" title="Close (Esc)" onClick={() => { setFindOn(false); box.focus(); }}>×</button>
+          <button class="x" title="Previous (Shift+Enter)" onClick={() => findNext(-1)}>↑</button><button class="x" title="Next (Enter)" onClick={() => findNext(1)}>↓</button>
+          <button class="x" classList={{ on: replOn() }} title="Replace (Ctrl+H)" onClick={() => setReplOn(!replOn())}>⇄</button><button class="x" title="Close (Esc)" onClick={() => { setFindOn(false); setReplOn(false); box.focus(); }}>×</button>
         </div>
+        <Show when={replOn()}>
+          <div class="gfind repl">
+            <span class="muted">Replace with</span><input value={replText()} onInput={e => setReplText(e.currentTarget.value)} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); replaceOne(); } if (e.key === "Escape") { setFindOn(false); setReplOn(false); box.focus(); } }} />
+            <button class="btn sm" disabled={!hits().length} onClick={replaceOne}>Replace</button><button class="btn sm" disabled={!hits().length} onClick={replaceAll}>Replace All</button>
+          </div>
+        </Show>
       </Show>
       <div class="gscroll" ref={box} tabindex="0" onFocus={() => F.setTarget(fmtTarget)} onKeyDown={key} onMouseDown={down} onContextMenu={rowMenu}
         onCopy={e => onCopy(e)} onCut={e => onCopy(e, true)} onPaste={onPaste}
@@ -555,6 +604,7 @@ export const Grid = (p: { width?: number }) => {
               <div class="c idc" style={{ width: `${IDW}px`, position: "sticky", left: "0", "z-index": 1 }}>＋</div>
               <For each={grid().cols}>{(c, j) => <div class="c" classList={{ at: cur().row === rows().length && cur().col === j() }} style={{ width: `${widths()[j()]}px`, ...sticky(j()) }}>{c.key === "name" ? <span class="ph">Type a new task…</span> : ""}</div>}</For>
             </div>
+            <Show when={dropAt() !== null}><div class="rowdrop" style={{ top: `${rowTop(dropAt()!) - 1}px`, width: `${total()}px` }} /></Show>
             <Show when={fillHandle()}>{h => <>
               <Show when={fillTo() !== null}><div class="fillzone" style={{ left: `${lefts()[h().c0]}px`, top: `${rowTop(h().r0)}px`, width: `${lefts()[h().c1] + widths()[h().c1] - lefts()[h().c0]}px`, height: `${rowTop(fillTo()! + 1) - rowTop(h().r0)}px` }} /></Show>
               <i class="fill" title="Drag to fill down" style={{ left: `${h().left}px`, top: `${h().top - 40}px` }} onMouseDown={fillDrag} />
@@ -573,6 +623,14 @@ export const Grid = (p: { width?: number }) => {
                 else if (x.key === "Tab") { x.preventDefault(); commit([0, x.shiftKey ? -1 : 1]); }
                 else if (x.key === "Escape") { setEdit(null); box.focus(); }
               };
+              // A wrapped column or a tall row: the box covers the whole cell, wraps like it and grows as you type.
+              const tall = !!c && !opts && (wrapKeys().has(c.key) || rowHt(e().row) > RH);
+              if (tall) {
+                const fit = (el: HTMLTextAreaElement) => { el.style.height = "0px"; el.style.height = `${Math.max(rowHt(e().row), el.scrollHeight + 2)}px`; };
+                return <textarea class="edit wrapedit" style={{ ...style, "min-height": `${rowHt(e().row)}px` }} value={e().text} rows={1}
+                  ref={el => setTimeout(() => { fit(el); el.focus(); if (e().text.length > 1) el.select(); else el.setSelectionRange(1, 1); })} onMouseDown={x => x.stopPropagation()}
+                  onInput={x => { setEdit({ ...e(), text: x.currentTarget.value.replace(/\n/g, " ") }); fit(x.currentTarget); }} onKeyDown={keys} onBlur={() => commit(null)} />;
+              }
               return opts && !e().text.match(/^.$/)
                 ? <select class="edit" style={style} value={e().text} ref={el => setTimeout(() => el.focus())} onMouseDown={x => x.stopPropagation()} onChange={x => { setEdit({ ...e(), text: x.currentTarget.value }); commit(null); }} onKeyDown={keys} onBlur={() => setEdit(null)}>
                     <For each={opts}>{o => <option value={o}>{o}</option>}</For>

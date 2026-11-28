@@ -9,7 +9,7 @@ import { pathOn, setPathOn } from "./path";
 import * as D from "./dialogs";
 import * as P2 from "./progress";
 import { Icon } from "./ui";
-import { STYLES, gstyle } from "./gantt";
+import { STYLES, gstyle, LABELS, setBarLabel } from "./gantt";
 import { showCrit, setShowCrit, showBase, setShowBase, showSlack, setShowSlack, showLate, setShowLate, showLabels, setShowLabels } from "./gantt";
 import { fieldMenu, wrapKeys, toggleWrap, findApi } from "./grid";
 import * as F from "./fmt";
@@ -54,6 +54,8 @@ const KEYS = (): Record<string, string> => (KEYS_ ??= { ...Object.fromEntries(AL
   "fill": "Ctrl+D", "paste special": "Ctrl+Alt+V", italic: "Ctrl+I", underline: "Ctrl+U", "wrap text": "", spelling: "F7", "print preview": "Ctrl+P" });
 let KEYS_: Record<string, string> | undefined;
 const tipOf = (title: string | undefined, l: string) => { const k = KEYS()[l.toLowerCase()]; return (title ?? l) + (k && !(title ?? "").includes(k) ? ` (${k})` : ""); };
+/** The Undo (or Redo) list: the steps by name, newest first; a click takes back that step and every one after it. */
+const histMenu = (e: MouseEvent, redo: boolean) => openMenu(e, ((redo ? out()?.redo_names : out()?.undo_names) ?? []).map((n, k) => ({ label: `${k + 1}. ${n || "Change"}`, run: () => C.history(redo, k + 1) })));
 const B = (p: { i: string; l: string; run?: (e: MouseEvent) => void; big?: boolean; on?: boolean; off?: boolean; dd?: (e: MouseEvent) => void; title?: string }) => p.big && p.run && p.dd ? (
   // Split button: the picture runs the command, the label opens the menu.
   <div class="rbw big splitbig" classList={{ on: p.on }}>
@@ -164,8 +166,10 @@ export const TitleBar = (p: { update: string | null }) => (void createEffect(fol
       <div class="qat">
         <img src="logo.svg" alt="" class="logo" />
         <button title="Save (Ctrl+S)" onClick={() => C.save()}><Icon n="save" /></button>
-        <button title="Undo (Ctrl+Z)" disabled={!out()?.undo} onClick={C.undo}><Icon n="undo" /></button>
-        <button title="Redo (Ctrl+Y)" disabled={!out()?.redo} onClick={C.redo}><Icon n="redo" /></button>
+        <button title={out()?.undo_names?.[0] ? `Undo: ${out()!.undo_names![0]} (Ctrl+Z)` : "Undo (Ctrl+Z)"} disabled={!out()?.undo} onClick={C.undo}><Icon n="undo" /></button>
+        <button class="qdd" title="Undo several steps" disabled={!out()?.undo} onClick={e => histMenu(e, false)}>▾</button>
+        <button title={out()?.redo_names?.[0] ? `Redo: ${out()!.redo_names![0]} (Ctrl+Y)` : "Redo (Ctrl+Y)"} disabled={!out()?.redo} onClick={C.redo}><Icon n="redo" /></button>
+        <button class="qdd" title="Redo several steps" disabled={!out()?.redo} onClick={e => histMenu(e, true)}>▾</button>
         <button title="Print (Ctrl+P)" onClick={C.print}><Icon n="print" /></button>
       </div>
       <div class="title">{out() ? `${out()!.project.name}${out()!.dirty ? " •" : ""} — Datum Plan` : "Datum Plan"}</div>
@@ -250,7 +254,7 @@ const Home = () => {
         <B i={A()?.merged() ? "unmerge" : "merge"} l={sh() && A()?.merged() ? "Unmerge Cells" : "Merge & Center"} off={!sh()} run={() => A()?.merge(A()?.merged() ? "unmerge" : "center")} dd={e => openMenu(e, [{ label: "Merge & Center", icon: "merge", run: () => A()?.merge("center") }, { label: "Merge Across", icon: "mergeacross", run: () => A()?.merge("across") }, { label: "Merge Cells", icon: "merge", run: () => A()?.merge("cells") }, { label: "Unmerge Cells", icon: "unmerge", run: () => A()?.merge("unmerge") }])} /></S></G>
     <G l="Tasks" h="hometasks"><B big i="task" l="New Task" run={() => onGantt(() => C.newTask())} dd={e => openMenu(e, [{ label: "Task", run: () => onGantt(() => C.newTask()) }, { label: "Summary Task", run: () => onGantt(C.summary) }, { label: "Milestone", run: () => onGantt(() => C.newTask(true)) }, { label: "Recurring Task…", icon: "repeat", run: () => onGantt(C.recurring) }, "-", { label: "Delete Task", run: () => onGantt(C.del) }])} />
       <S><B i="outdent" l="Outdent" run={() => onGantt(C.outdent)} /><B i="indent" l="Indent" run={() => onGantt(C.indent)} /><B i="info" l="Information" run={() => onGantt(C.info)} /></S><S><B i="link" l="Link" title="Link the selected tasks Finish-to-Start (Ctrl+F2)" run={() => onGantt(C.link)} /><B i="unlink" l="Unlink" run={() => onGantt(C.unlink)} /><B i="scroll" l="Scroll to Task" run={() => onGantt(C.scrollTo)} /></S></G>
-    <G l="Editing" h="editing"><S><B i="find" l="Find" dd={e => openMenu(e, sh() ? [{ label: "Find…", keys: "Ctrl+F", run: () => A()?.find() }, { label: "Replace…", keys: "Ctrl+H", run: () => A()?.replace() }] : [{ label: "Find…", keys: "Ctrl+F", run: () => findApi.open?.() }, { label: "Go To…", keys: "Ctrl+G", run: () => findApi.goTo?.() }, { label: "Find a Task or Command…", keys: "Ctrl+K", run: palette }, { label: "Scroll to Task", run: C.scrollTo }])} />
+    <G l="Editing" h="editing"><S><B i="find" l="Find" dd={e => openMenu(e, sh() ? [{ label: "Find…", keys: "Ctrl+F", run: () => A()?.find() }, { label: "Replace…", keys: "Ctrl+H", run: () => A()?.replace() }] : [{ label: "Find…", keys: "Ctrl+F", run: () => findApi.open?.() }, { label: "Replace…", keys: "Ctrl+H", run: () => findApi.replace?.() }, { label: "Go To…", keys: "Ctrl+G", run: () => findApi.goTo?.() }, { label: "Find a Task or Command…", keys: "Ctrl+K", run: palette }, { label: "Scroll to Task", run: C.scrollTo }])} />
         <B i="filldown" l="Fill" dd={e => openMenu(e, [{ label: "Down", keys: "Ctrl+D", run: () => (sh() ? A()?.fillDown() : ctrlD()) }, { label: "Right", keys: "Ctrl+R", off: !sh(), run: run("fillRight") }])} />
         <B i="clear" l="Clear" off={!sh()} dd={e => openMenu(e, [{ label: "Clear All", run: () => A()?.clearKind("all") }, { label: "Clear Formats", run: () => A()?.clearKind("formats") }, { label: "Clear Contents", keys: "Delete", run: () => A()?.clearKind("contents") }])} /></S>
       <S><B i="az" l="Sort" dd={e => openMenu(e, sh() ? [{ label: "Sort A to Z", run: () => A()?.sortRows(true) }, { label: "Sort Z to A", run: () => A()?.sortRows(false) }, { label: "Custom Sort…", run: run("customSort") }, "-", { label: "Filter", keys: "Ctrl+Shift+L", on: !!A()?.filtering(), run: run("toggleFilter") }, { label: "Clear Filter", run: run("clearFilter") }] : sortMenu())} /></S></G>
@@ -376,7 +380,7 @@ export const Ribbon = () => (
     <Show when={tab() === "sheet"}><SheetCells /><SheetPageTab /></Show>
     <Show when={tab() === "chart"}><ChartDesign /></Show>
     <Show when={tab() === "format"}>
-      <G l="Format" h="format"><B big i="style" l="Bar Styles" run={() => D.barStyles()} /><B big i="grid" l="Conditional Formatting" run={() => D.condFormat()} /><S><label class="chk"><input type="checkbox" checked={gstyle().grid} onChange={e => act({ Ui: { key: "gantt", value: { ...gstyle(), grid: e.currentTarget.checked } } })} />Gridlines</label><B i="detail" l="Details Pane" run={C.details} on={details()} /><B i="tl" l="Timeline" run={C.timelineBar} on={timeline()} /></S></G>
+      <G l="Format" h="format"><B big i="style" l="Bar Styles" run={() => D.barStyles()} /><B big i="grid" l="Conditional Formatting" run={() => D.condFormat()} /><B big i="rename" l="Bar Label" title="Bar Label: what the text beside each bar says" dd={e => openMenu(e, LABELS.map(([k, n]) => ({ label: n, on: ((gstyle() as { label?: string }).label ?? "res") === k, run: () => { setShowLabels(true); setBarLabel(k); } })))} /><S><label class="chk"><input type="checkbox" checked={gstyle().grid} onChange={e => act({ Ui: { key: "gantt", value: { ...gstyle(), grid: e.currentTarget.checked } } })} />Gridlines</label><B i="detail" l="Details Pane" run={C.details} on={details()} /><B i="tl" l="Timeline" run={C.timelineBar} on={timeline()} /></S></G>
       <G l="Columns" h="columns"><B big i="fx" l="Formula Column" run={() => D.formulaColumn()} /><B big i="cols" l="Insert Column" dd={e => openMenu(e, fieldMenu(k => saveCols([...cols(), [k, 90]])))} /><S><B i="table" l="Columns…" run={() => D.columnsDialog()} /><B i="fields" l="Custom Fields" run={() => D.customFields()} /></S></G>
       <G l="Percent" h="columns"><div class="fontg">
         <div><span class="rb numfmt" title="Decimal places for every percentage in the task sheet (saved with the plan)">{P().pct_decimals ?? 0} decimal{(P().pct_decimals ?? 0) === 1 ? "" : "s"}</span></div><div>

@@ -20,6 +20,7 @@ pub fn catalog() -> Vec<OpInfo> {
         o("Indent", "Indent tasks under the task above.", json!({"Indent": {"uids": [3]}})),
         o("Outdent", "Outdent tasks.", json!({"Outdent": {"uids": [3]}})),
         o("Move", "Move tasks up or down.", json!({"Move": {"uids": [3], "up": true}})),
+        o("MoveTo", "Move tasks (each with the tasks under it) to just before another task, or to the end with before null; they take that row's outline level.", json!({"MoveTo": {"uids": [3], "before": 7}})),
         o("Link", "Link the tasks in order, finish to start.", json!({"Link": {"uids": [2, 3]}})),
         o("LinkSet", "Add or change one link (kind FS, SS, FF or SF; lag like 2d, 4h, 7ed (elapsed, round the clock) or 50%), or remove it with kind null.", json!({"LinkSet": {"pred": 2, "succ": 3, "kind": "SS", "lag": "2d"}})),
         o("ExtSet", "Set a task's links to tasks in other plans (the whole list): file, uid, kind and lag in minutes; elapsed: true counts the lag on the clock, weekends included (10080 = +7ed). Update Links fills in their dates.", json!({"ExtSet": {"uid": 2, "links": [{"file": "Engineering.dplan", "uid": 7, "kind": "FS", "lag": 10080, "elapsed": true}]}})),

@@ -105,6 +105,9 @@ struct Out {
     dirty: bool,
     undo: bool,
     redo: bool,
+    /// What Undo and Redo would take back, the next step first (for their lists).
+    undo_names: Vec<String>,
+    redo_names: Vec<String>,
     clip: usize,
     rev: u64,
 }
@@ -277,6 +280,8 @@ fn out(a: &App) -> Out {
         dirty: d.dirty,
         undo: d.can_undo(),
         redo: d.can_redo(),
+        undo_names: d.history_names(20).0,
+        redo_names: d.history_names(20).1,
         clip: a.clip.len(),
         rev: d.undo_len() as u64 * 1_000_003 + d.p.next_uid as u64,
     }
@@ -329,9 +334,10 @@ fn apply(st: State<St>, op: Op) -> R<Out> {
 }
 
 #[tauri::command]
-fn history(st: State<St>, redo: bool) -> Out {
+fn history(st: State<St>, redo: bool, steps: Option<usize>) -> Out {
     let mut a = st.lock();
-    if redo { a.doc.redo() } else { a.doc.undo() }
+    // Several steps at once from the Undo or Redo list.
+    for _ in 0..steps.unwrap_or(1).clamp(1, 200) { if redo { a.doc.redo() } else { a.doc.undo() } }
     out(&a)
 }
 

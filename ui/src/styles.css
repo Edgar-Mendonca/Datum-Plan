@@ -1596,3 +1596,10 @@ html.printing #printroot.trprint { display: block; padding: 0; }
 .keycols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 18px; max-width: 980px; }
 .keycols h4 { margin: 6px 0 4px; font-size: 12px; color: var(--navy); }
 .status .unsaved { color: #B45309; cursor: default; }
+.qat button.qdd { padding: 4px 1px; font-size: 9px; margin-left: -3px; }
+.gbody textarea.wrapedit { resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 15px; padding: 2px 5px; background: var(--bg); z-index: 5; box-sizing: border-box; font: inherit; }
+.gbody .rowdrop { position: absolute; left: 0; height: 3px; background: var(--blue); z-index: 4; pointer-events: none; }
+.gbody .row .idc { cursor: default; }
+.gbody .row.sel .idc { cursor: grab; }
+.gfind.repl { border-top: 0; }
+.gfind .x.on { color: var(--blue); font-weight: 700; }

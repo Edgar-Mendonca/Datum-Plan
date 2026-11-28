@@ -104,6 +104,12 @@ Columns with a list of values (**Task Mode**, **Type**, **Calendar**, **Resource
 - **Find** ([[Ctrl+F]]): a bar over the task sheet looks for the text in every column shown and lights up the cells that have it; [[Enter]] or [[F3]] goes to the next one, [[Shift+Enter]] to the one before, [[Esc]] closes it. **Go To** ([[Ctrl+G]]) goes to a task by its ID. Both are also in **Home › Editing › Find**.
 - **Best Fit** (double-click the edge of a column heading) makes the column as wide as its longest text, measured as it shows. The Document and Procurement registers do the same, and their column widths are now kept with the plan.
 - Right-click a task for **Insert Task Below** (and **Paste**, which pastes what you copied).
+- **Move tasks by dragging:** click a task's ID to select it (Shift or Ctrl for more), then drag the ID up or down; a blue line shows where it will go. It moves with the tasks under it and takes the outline level of its new place. This works in outline order: clear a sort or grouping first.
+- **Edit a wrapped cell:** the box covers the whole cell and wraps like it, growing as you type; [[Enter]] saves, [[Esc]] cancels.
+- **Undo and Redo** name the step they take back in their tooltip ("Undo: Edit Duration"); the ▾ beside each lists the last steps: click one to undo it and every step after it.
+- **Replace** ([[Ctrl+H]]) opens the find bar with a Replace with box: **Replace** changes the match in the active cell and goes to the next, **Replace All** changes every match in one step. Calculated columns are left alone.
+- **The bar label** (**Gantt Chart Tools › Format › Bar Label**, or right-click the chart): Resource Names, Task Name, Task Name and Resources, Start and Finish, or % Complete. It is kept with the plan and printed.
+- Dialogs remember your last choices: Set Baseline, Update Project, Split Task, the column mapping of the Import Wizard, and the last filter, grouping and sort.
 - Deleting a summary task, which deletes every task under it, asks first; so does deleting a calendar. **Undo** brings back anything deleted.
 - On the Gantt chart, click the chart and press [[Ctrl++]], [[Ctrl+−]] or [[Ctrl+0]] to zoom in, out or to the whole project; **View › Zoom › Today** scrolls to today. When you drag from one bar down to another to link them, hold [[Shift]] for a start-to-start link or [[Ctrl]] for finish-to-finish; [[Esc]] cancels a drag.
 

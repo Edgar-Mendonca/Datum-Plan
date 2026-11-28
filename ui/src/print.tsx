@@ -13,7 +13,7 @@ import { FlagText } from "./flags";
 import { condLooks, lookCss } from "./condfmt";
 import { sheetRowH, fitBox } from "./sheetlayout";
 import type { SheetPage } from "./api";
-import { gstyle, floorU, nextU, label, off, Unit } from "./gantt";
+import { gstyle, floorU, nextU, label, off, Unit, barLabel } from "./gantt";
 import * as F from "./fmt";
 import { Pick, Check, Seg } from "./ui";
 
@@ -247,7 +247,7 @@ const Strip = (p: { a: number; b: number; dx: number; r0: number; rows: Row[]; y
       {B.dl !== null && B.dl !== undefined && <g fill="#2E9D57"><path d={`M${C(B.dl) - 4} ${y}h8l-4 6z`} /><rect x={C(B.dl) - 0.5} y={y + 4} width={1} height={12} /></g>}
       <rect x={x1} y={y + 4} width={Math.max(1.5, x2 - x1)} height={10} fill={crit ? st.cfill : st.fill} stroke={crit ? st.crit : st.edge} stroke-width=".8" />
       {B.pct > 0 && <rect x={x1} y={y + 7} width={Math.max(0, done - x1)} height={4} fill={crit ? st.crit : st.edge} />}
-      {q.r.res && <text x={x2 + 4} y={y + 9 + lz * 0.4} font-size={String(lz)} fill="#333">{q.r.res}</text>}</g>;
+      {barLabel(q.r) && <text x={x2 + 4} y={y + 9 + lz * 0.4} font-size={String(lz)} fill="#333">{barLabel(q.r)}</text>}</g>;
   };
   return (
     <svg x={p.dx} y={0} width={w} height={p.bodyH} viewBox={`${p.a} 0 ${w} ${p.bodyH}`} overflow="hidden">

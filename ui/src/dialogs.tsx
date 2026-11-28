@@ -2,7 +2,7 @@
 import { For, Show, createSignal, createMemo, Index, JSX } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { Calendar, CustomDef, Filter, Rule, Out, iso, dateDay, invoke, LevelPreview, fmtAt, Changes, Trend, fmtDay } from "./api";
-import { allCols, saveAll, deleteCol, act, call, closeDialog, cols, fields, filter, group, openDialog, out, P, saveCols, setFilter, setGroup, setSort, sort, toast, setOut, useTable, tables, table, opts, setBackstage, grid, query, ghost, setGhost } from "./store";
+import { kept, allCols, saveAll, deleteCol, act, call, closeDialog, cols, fields, filter, group, openDialog, out, P, saveCols, setFilter, setGroup, setSort, sort, toast, setOut, useTable, tables, table, opts, setBackstage, grid, query, ghost, setGhost } from "./store";
 import { ChartBox, line } from "./charts";
 import { Dialog, Row, Text, Pick, Check, Tabs, askText, askYes } from "./ui";
 import * as F from "./fmt";
@@ -213,7 +213,9 @@ export const scheduleOptions = () => openDialog(() => {
 
 // ---------- Baselines, update, split, snapshot ----------
 export const setBaseline = (uids: number[]) => openDialog(() => {
-  const [n, setN] = createSignal(0), [all, setAll] = createSignal(true), [clear, setClear] = createSignal(false);
+  // The baseline number and Entire project / Selected tasks are as you last chose them.
+  const [n, setN] = kept("dlg-bl-n", 0), [all, setAll0] = kept("dlg-bl-all", true), [clear, setClear] = createSignal(false);
+  const setAll = (v: boolean) => setAll0(uids.length ? v : true);
   return (
     <Dialog title="Set Baseline" help="baselines" ok={() => act({ Baseline: { uids: all() ? [] : uids, clear: clear(), n: n() } }).then(ok => { if (ok) toast(clear() ? "Baseline cleared." : "Baseline saved.", true); return ok; })}>
       <div class="form">
@@ -225,7 +227,7 @@ export const setBaseline = (uids: number[]) => openDialog(() => {
   );
 });
 export const updateProject = () => openDialog(() => {
-  const [d, setD] = createSignal(P().status ?? iso(dateDay(new Date()))), [re, setRe] = createSignal(false);
+  const [d, setD] = createSignal(P().status ?? iso(dateDay(new Date()))), [re, setRe] = kept("dlg-update-re", false);
   return (
     <Dialog title="Update Project" help="update" ok={() => act({ UpdateProject: { through: d(), reschedule: re() } })}>
       <div class="form">
@@ -236,7 +238,7 @@ export const updateProject = () => openDialog(() => {
   );
 });
 export const splitTask = (uid: number) => openDialog(() => {
-  const [after, setAfter] = createSignal("1d"), [gap, setGap] = createSignal("1d");
+  const [after, setAfter] = kept("dlg-split-after", "1d"), [gap, setGap] = kept("dlg-split-gap", "1d");
   const mins = (s: string) => { const m = s.trim().match(/^([\d.]+)\s*(m|h|d|w)?/i); if (!m) return 0; const v = +m[1]; const u = (m[2] || "d").toLowerCase(); return Math.round(v * (u === "m" ? 1 : u === "h" ? 60 : u === "w" ? 5 * P().day_min : P().day_min)); };
   return (
     <Dialog title="Split Task" ok={() => act({ Split: { uid, after: mins(after()), gap: mins(gap()) } })}>
@@ -413,10 +415,10 @@ export const activityCodes = () => openDialog(() => {
 
 // ---------- filter, group, sort ----------
 export const filterEditor = (field?: string) => openDialog(() => {
-  const [f, setF] = createStore<Filter>(JSON.parse(JSON.stringify(field ? { name: "Custom filter", rules: [{ field, test: "equals", value: "", value2: "", or: false }], summaries: true, highlight: false } : filter().rules.length ? filter() : { name: "Custom filter", rules: [{ field: "name", test: "contains", value: "", value2: "", or: false }], summaries: true, highlight: false })));
+  const [f, setF] = createStore<Filter>(JSON.parse(JSON.stringify(field ? { name: "Custom filter", rules: [{ field, test: "equals", value: "", value2: "", or: false }], summaries: true, highlight: false } : filter().rules.length ? filter() : lastFilter()?.rules?.length ? lastFilter() : { name: "Custom filter", rules: [{ field: "name", test: "contains", value: "", value2: "", or: false }], summaries: true, highlight: false })));
   const saved = () => (P().ui?.filters ?? []) as Filter[];
   return (
-    <Dialog title="Filter Definition" wide ok={() => setFilter(JSON.parse(JSON.stringify(f)))} okText="Apply"
+    <Dialog title="Filter Definition" wide ok={() => { setLastFilter(JSON.parse(JSON.stringify(f))); setFilter(JSON.parse(JSON.stringify(f))); }} okText="Apply"
       extra={<button class="btn" onClick={() => act({ Ui: { key: "filters", value: [...saved().filter(x => x.name !== f.name), JSON.parse(JSON.stringify(f))] } }).then(() => toast("Filter saved with the plan.", true))}>Save filter</button>}>
       <div class="form"><Row label="Name"><Text value={f.name} set={x => setF("name", x)} /></Row></div>
       <table class="tbl"><thead><tr><th>And/Or</th><th>Field name</th><th>Test</th><th>Value(s)</th><th /></tr></thead><tbody>
@@ -434,18 +436,18 @@ export const filterEditor = (field?: string) => openDialog(() => {
   );
 });
 export const groupEditor = () => openDialog(() => {
-  const [g, setG] = createSignal<string[]>(group().length ? [...group()] : ["critical"]);
+  const [g, setG] = createSignal<string[]>(group().length ? [...group()] : lastGroup().length ? [...lastGroup()] : ["critical"]);
   return (
-    <Dialog title="Group Definition" ok={() => { setGroup(g().filter(Boolean)); }} okText="Apply">
+    <Dialog title="Group Definition" ok={() => { setLastGroup(g().filter(Boolean)); setGroup(g().filter(Boolean)); }} okText="Apply">
       <For each={g()}>{(k, j) => <div class="ptools">{j() ? "Then by" : "Group by"} <Pick value={k} set={x => setG(g().map((y, i) => (i === j() ? x : y)))} options={fieldOpts()} /><button class="x" onClick={() => setG(g().filter((_, i) => i !== j()))}>×</button></div>}</For>
       <button class="btn sm" onClick={() => setG([...g(), "res"])}>+ Then by</button>
     </Dialog>
   );
 });
 export const sortEditor = () => openDialog(() => {
-  const [s, setS] = createSignal<[string, boolean][]>(sort().length ? [...sort()] : [["start", false]]);
+  const [s, setS] = createSignal<[string, boolean][]>(sort().length ? [...sort()] : lastSort().length ? [...lastSort()] : [["start", false]]);
   return (
-    <Dialog title="Sort" ok={() => { setSort(s()); }} okText="Sort" extra={<button class="btn" onClick={() => { setSort([]); closeDialog(); }}>Reset</button>}>
+    <Dialog title="Sort" ok={() => { setLastSort(s()); setSort(s()); }} okText="Sort" extra={<button class="btn" onClick={() => { setSort([]); closeDialog(); }}>Reset</button>}>
       <For each={s()}>{([k, d], j) => <div class="ptools">{j() ? "Then by" : "Sort by"} <Pick value={k} set={x => setS(s().map((y, i) => (i === j() ? [x, y[1]] : y)))} options={fieldOpts()} />
         <Pick value={d ? "d" : "a"} set={x => setS(s().map((y, i) => (i === j() ? [y[0], x === "d"] : y)))} options={[["a", "Ascending"], ["d", "Descending"]]} /></div>}</For>
       <Show when={s().length < 3}><button class="btn sm" onClick={() => setS([...s(), ["name", false]])}>+ Then by</button></Show>
@@ -471,9 +473,12 @@ export const importFile = async () => {
   }
   const t = r.table!;
   openDialog(() => {
-    const [map, setMap] = createSignal([...t.guess]);
+    // A column heading mapped before (in any file) is mapped the same way again.
+    const [known, setKnown] = kept<Record<string, string>>("import-map", {});
+    const [map, setMap] = createSignal(t.headers.map((h, k) => known()[h.trim().toLowerCase()] ?? t.guess[k]));
     return (
       <Dialog title="Import Wizard: map columns" wide okText="Import" ok={async () => {
+        setKnown({ ...known(), ...Object.fromEntries(t.headers.map((h, k) => [h.trim().toLowerCase(), map()[k]])) });
         const res = await call<{ plan: Out; skipped: number }>("import_table", { map: map() });
         if (!res) return false;
         setOut(res.plan); setBackstage(null); toast(res.skipped ? `Imported. ${res.skipped} values could not be read and were skipped.` : "Imported.", !res.skipped);
@@ -485,6 +490,10 @@ export const importFile = async () => {
     );
   });
 };
+// The last filter, grouping and sort you applied, offered again when a dialog opens with none in use.
+const [lastFilter, setLastFilter] = kept<Filter | null>("dlg-last-filter", null);
+const [lastGroup, setLastGroup] = kept<string[]>("dlg-last-group", []);
+const [lastSort, setLastSort] = kept<[string, boolean][]>("dlg-last-sort", []);
 /** XER versions, newest last; a program opens files of its own version and older. */
 const XER_VERSIONS = ["8.4", "15.2", "16.2", "18.8", "19.12", "20.12", "21.12", "22.12"];
 const XER_KEY = "xer-version";
@@ -701,7 +710,7 @@ export const shortcuts = () => openDialog(() => (
 const SHORTCUTS: [string, [string, string][]][] = [
   ["Task sheet", [["Insert", "New task"], ["Ctrl++ / Ctrl+−", "Insert / delete task"], ["Delete", "Clear cells (whole rows: delete tasks)"], ["Alt+Shift+→ / ←", "Indent / outdent"], ["F2 or Enter", "Edit the cell"], ["Enter / Tab (editing)", "Save and move down / right"],
     ["Ctrl+Enter (editing)", "Put the value in every selected cell"], ["Esc", "Cancel the edit or selection"], ["Ctrl+D", "Fill down"], ["Alt+↓ or F4", "Open a cell's list"], ["Ctrl+F2", "Link selected tasks"], ["Shift+F2", "Task information"],
-    ["Ctrl+F, F3", "Find in the task sheet, find next"], ["Ctrl+G", "Go to a task ID"], ["Ctrl+A", "Select all"], ["Ctrl+B / I / U", "Bold, italic, underline"], ["Ctrl+Alt+V", "Paste Special"]]],
+    ["Ctrl+F, F3", "Find in the task sheet, find next"], ["Ctrl+H", "Replace in the task sheet"], ["Ctrl+G", "Go to a task ID"], ["Drag a selected row's ID", "Move the task (with the tasks under it) to another place"], ["Ctrl+A", "Select all"], ["Ctrl+B / I / U", "Bold, italic, underline"], ["Ctrl+Alt+V", "Paste Special"]]],
   ["Gantt chart", [["Ctrl+wheel", "Zoom the timescale"], ["Ctrl++ / Ctrl+− / Ctrl+0", "Zoom in, out, entire project (click the chart first)"], ["Drag a bar", "Move it; drag its end to resize, its progress line to update"],
     ["Drag down to a task", "Link finish-to-start (Shift: start-to-start, Ctrl: finish-to-finish)"], ["Esc", "Cancel the drag"]]],
   ["Everywhere", [["Ctrl+C / X / V", "Copy, cut, paste"], ["Ctrl+Z / Y", "Undo, redo"], ["Ctrl+S", "Save"], ["Ctrl+O", "Open"], ["Ctrl+N", "New"], ["Ctrl+P", "Print"], ["Ctrl+Tab / Ctrl+W", "Next plan tab, close plan"],

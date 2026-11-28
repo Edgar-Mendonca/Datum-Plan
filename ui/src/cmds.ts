@@ -48,6 +48,7 @@ export const C = {
   paste: async () => setOut(await call<Out>("paste", { at: insertAt() })),
   undo: async () => setOut(await call<Out>("history", { redo: false })),
   redo: async () => setOut(await call<Out>("history", { redo: true })),
+  history: async (redo: boolean, steps: number) => setOut(await call<Out>("history", { redo, steps })),
   save: async (asNew = false) => { const o = await call<Out | null>("save", { asNew }); if (o) { setOut(o); toast("Saved.", true); } },
   open: () => loadOut("open", { path: null }),
   importFile: () => D.importFile(),

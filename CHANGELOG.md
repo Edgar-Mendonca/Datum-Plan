@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.6 — 2026-11-28
+
+- **Fixed: editing a wrapped cell.** The edit box was one line high at the top of a tall row: the text scrolled sideways and the cell's own text showed through under it. It now covers the whole cell, wraps the text the same way and grows as you type; Enter saves, Esc cancels.
+- **Drag rows to move them.** Select a task by its ID, then drag the ID up or down: a blue line shows where it goes. It moves with the tasks under it and takes the outline level of its new place; one Undo takes it back. (In outline order: clear a sort or grouping first.)
+- **Undo and Redo name the step** ("Undo: Edit Duration"), and the ▾ beside each lists the last steps: click one to take back it and every step after it.
+- **Replace in the task sheet** (Ctrl+H, or Home › Editing › Find › Replace): Replace changes the match in the active cell and goes to the next; Replace All changes every match in one step. Calculated columns are left alone.
+- **Choose the bar label** (Gantt Chart Tools › Format › Bar Label, or right-click the chart): Resource Names, Task Name, Task Name and Resources, Start and Finish, or % Complete. Kept with the plan, and printed.
+- **Dialogs remember your last choices:** Set Baseline (which baseline, entire project or selected tasks), Update Project (reschedule), Split Task, the column mapping of the Import Wizard (a heading mapped once is mapped the same way next time), and the last filter, grouping and sort you applied.
+
 ## 0.11.5 — 2026-11-28
 
 Everyday comforts in the task sheet and the Gantt chart.

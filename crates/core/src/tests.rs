@@ -1059,3 +1059,33 @@ fn project_row_baseline_pct_and_decimals() {
     assert_eq!(row(&doc), vec!["0.30%", "10.00%", "-9.70%"]);
     assert_eq!(crate::fields::pct_text(-0.001, 1), "0.0%");
 }
+
+#[test]
+fn move_to_takes_a_summary_with_its_tasks_and_the_level_of_its_new_place() {
+    let mut doc = Doc::new(Project::new("T", d(2026, 11, 2)));
+    for (k, n) in ["A", "B", "B1", "B2", "C", "C1"].into_iter().enumerate() { op(&mut doc, Op::Insert { at: k, name: n.into(), ms: false }).unwrap(); }
+    let u: Vec<u32> = doc.p.tasks.iter().map(|t| t.uid).collect();
+    op(&mut doc, Op::Indent { uids: vec![u[2], u[3]] }).unwrap();
+    op(&mut doc, Op::Indent { uids: vec![u[5]] }).unwrap();
+    let names = |d: &Doc| d.p.tasks.iter().map(|t| format!("{}{}", t.level, t.name)).collect::<Vec<_>>().join(" ");
+    // B with B1 and B2 dropped before A
+    op(&mut doc, Op::MoveTo { uids: vec![u[1]], before: Some(u[0]) }).unwrap();
+    assert_eq!(names(&doc), "0B 1B1 1B2 0A 0C 1C1");
+    // A dropped before C1: it goes under C, at C1's level
+    op(&mut doc, Op::MoveTo { uids: vec![u[0]], before: Some(u[5]) }).unwrap();
+    assert_eq!(names(&doc), "0B 1B1 1B2 0C 1A 1C1");
+    // B2 and C1 to the end: top level, in their order
+    op(&mut doc, Op::MoveTo { uids: vec![u[5], u[3]], before: None }).unwrap();
+    assert_eq!(names(&doc), "0B 1B1 0C 1A 0B2 0C1");
+    // dropped on itself or inside its own block: nothing moves; one Undo takes a move back
+    op(&mut doc, Op::MoveTo { uids: vec![u[1]], before: Some(u[2]) }).unwrap();
+    assert_eq!(names(&doc), "0B 1B1 0C 1A 0B2 0C1");
+    assert_eq!(doc.history_names(2).0, ["Move tasks", "Move tasks"]);
+    doc.undo();
+    assert_eq!(names(&doc), "0B 1B1 1B2 0C 1A 1C1");
+    assert_eq!(doc.history_names(9).1, ["Move tasks"]);
+    op(&mut doc, Op::Set { uid: u[0], field: "dur".into(), value: "3d".into() }).unwrap();
+    op(&mut doc, Op::Cells { cells: vec![(u[0], "name".into(), "A2".into()), (u[5], "name".into(), "C2".into())] }).unwrap();
+    assert_eq!(doc.history_names(3).0, ["Edit Task Name (2 cells)", "Edit Duration", "Move tasks"]);
+    assert!(doc.history_names(9).1.is_empty()); // a new step clears Redo
+}

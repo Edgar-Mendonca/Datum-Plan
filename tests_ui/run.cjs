@@ -1976,6 +1976,66 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     check("Ctrl++ on the chart zooms in", (await p.evaluate(() => document.querySelector(".cbody > div").offsetWidth)) > z0 * 1.3);
     await p.keyboard.press("Control+-"); await p.waitForTimeout(200); }
 
+  // 0.11.6: editing a wrapped cell, dragging rows, the Undo list, Replace, the bar label, remembered dialogs.
+  { await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(300); await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
+    await p.evaluate(() => { document.querySelector(".gscroll").scrollTop = 0; }); await p.waitForTimeout(150);
+    const rz = await p.$eval(".ghead .hc:nth-child(3) .rz", e => { const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; });
+    await p.mouse.move(rz.x, rz.y); await p.mouse.down(); await p.mouse.move(rz.x - 170, rz.y, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(150);
+    await p.click(".ghead .hc:nth-child(3)", { button: "right" }); await p.waitForTimeout(150); await p.click(".menu button:has-text('Wrap Text')"); await p.waitForTimeout(300);
+    const tall = await p.$$eval(".gbody .row:not(.blank)", rs => rs.findIndex(r => r.offsetHeight > 30));
+    const cb = await p.$eval(`.gbody .row:nth-child(${tall + 1}) .c.nm`, e => { const b = e.getBoundingClientRect(); return { x: b.left + b.width - 12, y: b.top + 8, h: b.height }; });
+    await p.mouse.dblclick(cb.x, cb.y); await p.waitForTimeout(250);
+    const ed = await p.evaluate(() => { const t = document.querySelector(".gbody textarea.edit"); return t ? { h: t.getBoundingClientRect().height, bg: getComputedStyle(t).backgroundColor, wrap: getComputedStyle(t).whiteSpace } : null; });
+    check("editing a wrapped cell opens a box over the whole cell that wraps the text (it was one line, the old text showing through)", !!ed && ed.h >= cb.h - 2 && ed.wrap === "pre-wrap" && !/rgba\(.*, 0\)|transparent/.test(ed.bg), JSON.stringify([ed, cb.h]));
+    await p.keyboard.press("End"); await p.keyboard.type(" and more words to wrap"); await p.waitForTimeout(100);
+    const h2 = await p.$eval(".gbody textarea.edit", t => t.getBoundingClientRect().height);
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-edit.png"), clip: { x: 0, y: 200, width: 900, height: 300 } });
+    await p.keyboard.press("Enter"); await p.waitForTimeout(200);
+    const saved = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Cells).pop()?.[1].op.Cells.cells[0][2]);
+    check("the box grows as you type and Enter saves the text", h2 >= ed.h && /and more words to wrap$/.test(saved ?? "") && !(await p.$(".gbody textarea.edit")), JSON.stringify([h2, saved]));
+    await p.click(".ghead .hc:nth-child(3)", { button: "right" }); await p.waitForTimeout(150); await p.click(".menu button:has-text('Wrap Text')"); await p.waitForTimeout(300);
+    // drag a row by its ID to another place
+    const idBox = k => p.$eval(`.gbody .row:nth-child(${k}) .idc`, e => { const b = e.getBoundingClientRect(); return { x: b.left + 5, y: b.top + b.height / 2, h: b.height }; });
+    const a3 = await idBox(3), a7 = await idBox(7);
+    await p.mouse.click(a3.x, a3.y); await p.waitForTimeout(700); // not a double-click (that opens Task Information)
+    await p.mouse.move(a3.x, a3.y); await p.mouse.down(); await p.mouse.move(a3.x, a7.y - a7.h / 4, { steps: 8 }); await p.waitForTimeout(100);
+    const line = await p.isVisible(".gbody .rowdrop");
+    await p.mouse.up(); await p.waitForTimeout(200);
+    const mv = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.MoveTo).pop()?.[1].op.MoveTo);
+    const want = await p.$eval(".gbody .row:nth-child(7)", r => r.querySelector(".idc").textContent);
+    check("dragging a row by its ID shows where it goes and moves it there", line && mv && mv.uids.length === 1 && mv.before !== null, JSON.stringify([line, mv, want]));
+    // the Undo list: steps by name, a click takes back several
+    await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv0 = inv; window.__TAURI__.core.invoke = async (c, a) => { const r = await inv(c, a); if (c === "apply" && r && r.project) return { ...r, undo: true, undo_names: ["Edit Duration", "New task", "Indent"] }; if (c === "history") { window.__hist = a; return await inv("state"); } return r; }; });
+    const d1 = await p.$eval(".gbody .row:nth-child(2) .c:nth-child(3)", e => { const b = e.getBoundingClientRect(); return { x: b.left + 20, y: b.top + 8 }; });
+    await p.mouse.click(d1.x, d1.y); await p.keyboard.press("Control+b"); await p.waitForTimeout(250);
+    const ut = await p.getAttribute(".qat button[title^='Undo']", "title");
+    await p.click(".qat button.qdd >> nth=0"); await p.waitForTimeout(150);
+    const items = await p.$$eval(".menu button", bs => bs.map(b => b.textContent.trim()));
+    await p.click(".menu button:has-text('2. New task')"); await p.waitForTimeout(200);
+    const hist = await p.evaluate(() => window.__hist);
+    await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv0; });
+    check("Undo names the step and its list takes back several at once", ut === "Undo: Edit Duration (Ctrl+Z)" && items.join("|").startsWith("1. Edit Duration|2. New task|3. Indent") && hist?.steps === 2 && hist?.redo === false, JSON.stringify([ut, items, hist]));
+    // Replace
+    await p.mouse.click(d1.x, d1.y); await p.keyboard.press("Control+h"); await p.waitForTimeout(150);
+    await p.keyboard.type("design"); await p.waitForTimeout(100);
+    await p.fill(".gfind.repl input", "Engineering"); await p.click(".gfind.repl button:has-text('Replace All')"); await p.waitForTimeout(200);
+    const rep = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Cells).pop()?.[1].op.Cells.cells);
+    check("Ctrl+H replaces every match in one step, keeping the rest of the text", rep && rep.length > 1 && rep.every(c => /Engineering/.test(c[2]) && !/design/i.test(c[2])), JSON.stringify(rep));
+    await p.keyboard.press("Escape"); await p.click(".gfind .x[title^='Close']").catch(() => {}); await p.waitForTimeout(100);
+    // the bar label
+    await p.click(".cbody", { button: "right", position: { x: 300, y: 30 } }); await p.waitForTimeout(150); await p.hover(".menu button:has(span:text-is('Bar Label'))"); await p.waitForTimeout(150);
+    await p.click(".menu button:has-text('Task Name and Resources')"); await p.waitForTimeout(200);
+    const gl = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Ui?.key === "gantt").pop()?.[1].op.Ui.value.label);
+    check("the bar label can show the task name (kept with the plan)", gl === "name_res", String(gl));
+    // dialogs remember: the last sort is offered again once the sort is cleared
+    const sortDlg = async () => { await p.keyboard.press("Control+k"); await p.waitForTimeout(150); await p.keyboard.type("Sort"); await p.keyboard.press("Enter"); await p.waitForTimeout(250); };
+    await sortDlg(); await p.selectOption(".dlg select >> nth=1", "d"); await p.click(".dlg button:text-is('Sort')"); await p.waitForTimeout(200);
+    await p.click(".status button:has-text('Sorted by')"); await p.waitForTimeout(200);
+    await sortDlg();
+    const again = await p.$eval(".dlg select >> nth=1", e => e.value);
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    check("the Sort dialog offers the last sort again (dialogs remember their choices)", again === "d" && (await p.evaluate(() => localStorage.getItem("dlg-last-sort"))).includes("true"), again); }
+
   // 6. Every view opens without script errors.
   for (const v of await p.$$eval(".side button", bs => bs.map(x => x.title))) {
     await p.click(`.side button[title="${v}"]`);
