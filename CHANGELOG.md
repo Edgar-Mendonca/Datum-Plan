@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.10 — 2026-12-03
+
+- **Safer spreadsheet import.** The library that reads spreadsheets for import was updated to a version that fixes a published fault: a deliberately broken .xls, .xlsb or .ods file could crash the app or make it use up memory. Importing such a file now gives an error message instead.
+
 ## 0.11.9 — 2026-12-03
 
 - **A cleaner timeline strip above the Gantt chart.** The dates sit on a scale above the band (months, or quarters and years on long plans), with the year on the first label and on each January, so labels no longer run into each other. The band is framed, with faint lines at each period; tasks show their names inside their own bars; milestone names sit under the band and are left out where they would overlap. Today is an amber line with a TODAY flag. Start and Finish have their own columns, set off by a line. The placeholder no longer has lines drawn through it.
