@@ -73,7 +73,7 @@ Datum Plan 每次启动时都会检查是否有新版本。有新版本时，标
 1. **File（文件）和功能区选项卡。** **File** 打开文件页面。选项卡依次为 **Home**（开始）、**Schedule**（进度安排）、**Progress**（进度）、**Resource**（资源）、**Report**（报告）、**Project**（项目）、**View**（视图）、**Format**（格式）和 **Help**（帮助）。
 2. **功能区。** 当前选项卡的按钮，按组排列，每组都有 **?** 说明。**Home** 包含任务表和工作表共用的工具（剪贴板、字体、对齐、编辑和校对）。**Proofing › Spelling**（校对 › 拼写检查，[[F7]]）检查任务名称、备注、文本自定义字段以及所有工作表中文字的英文拼写（英式或美式英语，在对话框底部选择）。它逐个显示未识别的单词并选中对应任务；**Change**（更改）或 **Change All**（全部更改）写入您选择的单词（可用 Undo 撤销），**Ignore**（忽略）和 **Ignore All**（全部忽略）跳过该单词，**Add to Dictionary**（添加到词典）把它作为您自己的单词保存在本机。缩写（如 HAZOP）、带数字的代号（如 PX-200B）以及网址和电子邮件地址不会被检查。Home 还包含常用的任务命令（新建任务、降级、升级、任务信息、链接、取消链接、滚动到任务）；这些任务命令在 **Schedule** 上也有。**Gantt Chart Tools › Format** 和 **Sheet Tools › Format** 始终显示在功能区上，点击会打开其对应的视图。
 3. **侧边栏。** 一键切换各个视图：Setup（设置）、Gantt（甘特图）、Tracking（跟踪甘特图）、Network（网络图）、Calendar（日历）、Task Usage（任务分配状况）、Resources（资源表）、Res. Usage（资源使用状况）、Manpower（人力）、Team（团队规划器）、Sheets（工作表）、Update（更新进度）、Look-ahead（前瞻计划）、Dashboard（仪表板）、Progress（进度报告）、S-Curves（S 曲线）、Reports（报告）、Builder（报告生成器）、Checks（进度检查）、Risks（风险登记册）、Sched. Risk（进度风险分析）和 Portfolio（项目组合）。
-4. **时间线。** 整个项目显示在一条线上。拖动蓝色方框可以滚动甘特图；在任务上点右键选择 **Add to Timeline**（添加到时间线），即可把任务显示在这里。
+4. **时间线。** 整个项目显示在一条线上。拖动蓝色方框可以滚动甘特图；在任务上点右键选择 **Add to Timeline**（添加到时间线），即可把任务显示在这里：任务名称显示在各自的横道内，里程碑名称显示在时间带下方，琥珀色的 TODAY 标记表示今天。（Gantt Chart Tools › Format › Show/Hide › **Project Summary Task** 可在顶部添加代表整个计划的一行；在该行中修改名称即可重命名计划。）
 5. **任务表。** 用法和电子表格一样：在单元格里输入、选择区域、与其他电子表格互相复制粘贴、向下填充。
 6. **甘特图。** 时间刻度上的横道。蓝色是普通任务，红色是关键任务，黑色是摘要任务，菱形是里程碑。拖动横道可以移动任务，拖动横道末端可以改变工期。
 7. **详细信息窗格。** 所选任务的全部信息，分为多个选项卡：General（常规）、Status（状态）、Resources（资源）、Predecessors（紧前任务）、Successors（紧后任务）、Codes（代码）、Steps（步骤）、Notebook（记事本）、Expenses（费用）、WPs & Docs（工作包与文件）、Custom Fields（自定义字段）、Risks（风险）和 Notes（备注）。

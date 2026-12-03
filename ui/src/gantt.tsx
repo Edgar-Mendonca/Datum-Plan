@@ -411,6 +411,8 @@ export const Gantt = () => {
   );
 };
 
+/** The timeline strip's height and the room for the start and finish on each side. */
+const TL_H = 80, TL_L = 104;
 /** The timeline bar: the whole project with the tasks marked Display on Timeline. */
 export const Timeline = () => {
   let cv!: HTMLCanvasElement;
@@ -420,35 +422,90 @@ export const Timeline = () => {
   const draw = () => {
     if (!cv || !timeline()) return;
     pal();
-    const h = 64, ctx = fit(cv, w(), h), s = out()?.summary;
-    ctx.fillStyle = K.bg; ctx.fillRect(0, 0, w(), h);
-    ctx.font = "11px 'Segoe UI', sans-serif"; ctx.textBaseline = "middle";
+    const H = TL_H, ctx = fit(cv, w(), H), s = out()?.summary;
+    ctx.fillStyle = K.bg; ctx.fillRect(0, 0, w(), H);
+    ctx.textBaseline = "middle";
     if (!s) return;
-    const L = 76, R = w() - 76, a = s.s, b = Math.max(s.f, a + 1), px = (d: number) => L + (d - a) / (b - a) * (R - L);
-    ctx.fillStyle = K.muted; ctx.fillText("Start", 10, 20); ctx.fillText(s.start, 10, 36); ctx.fillText("Finish", R + 10, 20); ctx.fillText(s.finish, R + 10, 36);
-    ctx.fillStyle = K.pale; ctx.fillRect(L, 22, R - L, 20);
-    const step: Unit = (b - a) / (R - L) > 3 ? "quarter" : "month";
-    ctx.fillStyle = K.muted;
-    for (let d = nextU(floorU(a, step), step); d < b; d = nextU(d, step)) { ctx.fillRect(px(d), 22, 1, 20); if (px(nextU(d, step)) - px(d) > 40) ctx.fillText(label(d, step, true, 1), px(d) + 3, 53); }
-    const lanes: number[] = [];
-    for (const r of items()) {
-      const x1 = px(r.bar.s), x2 = Math.max(px(r.bar.f), x1 + 2);
-      if (r.ms) { ctx.fillStyle = "#F2B233"; ctx.beginPath(); ctx.moveTo(x1, 24); ctx.lineTo(x1 + 7, 32); ctx.lineTo(x1, 40); ctx.lineTo(x1 - 7, 32); ctx.fill(); ctx.fillStyle = K.ink; ctx.fillText(r.name, x1 + 8, 12); continue; }
-      let lane = lanes.findIndex(e => e <= x1); if (lane < 0) lane = lanes.length; lanes[lane] = x2 + 4;
-      const y = 23 + (lane % 2) * 9;
-      ctx.fillStyle = r.kind === "summary" ? K.blue : "#6E9FE6"; ctx.fillRect(x1, y, x2 - x1, 9);
-      ctx.fillStyle = K.ink; if (ctx.measureText(r.name).width < x2 - x1 + 40) ctx.fillText(r.name, x1, lane % 2 ? 58 : 12);
+    const L = TL_L, R = w() - TL_L, a = s.s, b = Math.max(s.f, a + 1), px = (d: number) => L + (d - a) / (b - a) * (R - L);
+    const B0 = 22, B1 = 58, mid = (B0 + B1) / 2;
+    const clip = (t: string, room: number) => { if (ctx.measureText(t).width <= room) return t; let k = t.length; while (k > 1 && ctx.measureText(t.slice(0, k) + "…").width > room) k--; return k > 1 ? t.slice(0, k) + "…" : ""; };
+    // Start and finish in their own columns, set off by a line from the band.
+    ctx.strokeStyle = K.line; ctx.lineWidth = 1;
+    for (const x of [L - 12, R + 12]) { ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, 8); ctx.lineTo(Math.round(x) + 0.5, H - 8); ctx.stroke(); }
+    const ends = (x: number, cap: string, date: string, align: CanvasTextAlign) => {
+      ctx.textAlign = align; ctx.fillStyle = K.muted; ctx.font = "600 9.5px 'IBM Plex Mono', monospace"; ctx.fillText(cap, x, mid - 9);
+      ctx.fillStyle = K.ink; ctx.font = "12px 'Segoe UI', sans-serif"; ctx.fillText(date, x, mid + 8);
+    };
+    ends(L - 22, "START", s.start, "right"); ends(R + 22, "FINISH", s.finish, "left");
+    ctx.textAlign = "left";
+    // The date scale above the band: months, or quarters or years when they would crowd; the year on
+    // the first label and on each January (Q1), short ticks under the labels.
+    ctx.font = "11px 'Segoe UI', sans-serif";
+    const per = (u: Unit) => px(nextU(floorU(a, u), u)) - px(floorU(a, u));
+    const unit: Unit = per("month") >= 46 ? "month" : per("quarter") >= 46 ? "quarter" : "year";
+    let lastEnd = -1e9, first = true;
+    const ticks: [number, boolean][] = [];
+    // Where the TODAY flag goes, so no date label is drawn under it.
+    const td = today(), tx = td >= a && td <= b ? Math.round(px(td)) + 0.5 : NaN;
+    ctx.font = "600 9.5px 'IBM Plex Mono', monospace";
+    const fw = ctx.measureText("TODAY").width + 8, fx = Math.min(Math.max(tx - fw / 2, L), R - fw);
+    ctx.font = "11px 'Segoe UI', sans-serif";
+    for (let d = floorU(a, unit); d < b; d = nextU(d, unit)) {
+      const [y, m] = ymd(d), x = px(Math.max(d, a)), yearStart = m === 0;
+      if (d >= a) ticks.push([px(d), yearStart]);
+      const t = unit === "year" ? String(y) : unit === "quarter" ? `Q${m / 3 + 1}${first || yearStart ? ` '${String(y).slice(2)}` : ""}` : `${MON[m]}${first || yearStart ? ` '${String(y).slice(2)}` : ""}`;
+      const tw = ctx.measureText(t).width;
+      const underFlag = !isNaN(tx) && x + 3 < fx + fw + 4 && x + 3 + tw > fx - 4;
+      if (x + 3 > lastEnd + 8 && x + 3 + tw < R + 4 && !underFlag) { ctx.fillStyle = yearStart || first ? K.ink : K.muted; ctx.fillText(t, x + 3, 10); lastEnd = x + 3 + tw; }
+      first = false;
     }
-    if (!items().length) { ctx.fillStyle = K.muted; ctx.fillText("Right-click a task and choose Add to Timeline", L + 8, 32); }
-    const t = today(); ctx.strokeStyle = "#F2B233"; ctx.beginPath(); ctx.moveTo(px(t), 18); ctx.lineTo(px(t), 46); ctx.stroke();
-    if (s.status_day) { ctx.strokeStyle = "#2E9D57"; ctx.setLineDash([3, 2]); ctx.beginPath(); ctx.moveTo(px(s.status_day), 18); ctx.lineTo(px(s.status_day), 46); ctx.stroke(); ctx.setLineDash([]); }
+    for (const [x, yr] of ticks) { ctx.fillStyle = yr ? K.ink : K.line; ctx.fillRect(Math.round(x), yr ? 2 : 13, 1, yr ? B0 - 2 : B0 - 13); }
+    // The band: the whole project, with faint lines at each period.
+    ctx.fillStyle = K.pale; ctx.strokeStyle = K.line;
+    ctx.beginPath(); ctx.roundRect(L, B0 + 0.5, R - L, B1 - B0, 4); ctx.fill(); ctx.stroke();
+    ctx.globalAlpha = 0.45; ctx.fillStyle = K.line;
+    for (const [x] of ticks) if (x > L + 2 && x < R - 2) ctx.fillRect(Math.round(x), B0 + 1, 1, B1 - B0 - 1);
+    ctx.globalAlpha = 1;
+    // Tasks in two lanes inside the band, each name in its own bar; milestones on the band's middle
+    // with their names under it, left out where they would run into the one before.
+    const lanes: number[] = [];
+    ctx.font = "11px 'Segoe UI', sans-serif";
+    const ms: Row[] = [];
+    for (const r of items()) {
+      if (r.ms) { ms.push(r); continue; }
+      const x1 = px(r.bar.s), x2 = Math.max(px(r.bar.f), x1 + 2);
+      let lane = lanes.findIndex(e => e <= x1); if (lane < 0) lane = lanes.length; lanes[lane] = x2 + 2;
+      const y = B0 + 3 + (lane % 2) * 16, sum = r.kind === "summary";
+      ctx.fillStyle = sum ? K.blue : K.fill; ctx.beginPath(); ctx.roundRect(x1, y, x2 - x1, 14, 2); ctx.fill();
+      const t = clip(r.name, x2 - x1 - 8);
+      if (t) { ctx.fillStyle = sum ? "#FFFFFF" : K.ink; ctx.fillText(t, x1 + 4, y + 7.5); }
+    }
+    let msEnd = -1e9;
+    for (const r of ms.sort((p, q) => p.bar.s - q.bar.s)) {
+      const x = px(r.bar.s);
+      ctx.fillStyle = "#F2B233"; ctx.strokeStyle = K.bg; ctx.beginPath(); ctx.moveTo(x, mid - 8); ctx.lineTo(x + 8, mid); ctx.lineTo(x, mid + 8); ctx.lineTo(x - 8, mid); ctx.closePath(); ctx.fill(); ctx.stroke();
+      const t = clip(r.name, 180), tw = ctx.measureText(t).width, lx = Math.min(Math.max(x - tw / 2, L), R - tw);
+      if (t && lx > msEnd + 10) { ctx.fillStyle = K.text; ctx.fillText(t, lx, B1 + 12); msEnd = lx + tw; }
+    }
+    if (!items().length) {
+      const t = "Right-click a task and choose Add to Timeline", tw = ctx.measureText(t).width, x = (L + R - tw) / 2;
+      ctx.fillStyle = K.pale; ctx.fillRect(x - 10, mid - 9, tw + 20, 18); ctx.fillStyle = K.muted; ctx.fillText(t, x, mid + 0.5);
+    }
+    // Today (amber, with its flag over the scale) and the status date (green, dashed).
+    if (!isNaN(tx)) {
+      const x = tx;
+      ctx.strokeStyle = "#E0A21A"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, B0 - 4); ctx.lineTo(x, B1); ctx.stroke(); ctx.lineWidth = 1;
+      ctx.font = "600 9.5px 'IBM Plex Mono', monospace";
+      ctx.fillStyle = "#E0A21A"; ctx.beginPath(); ctx.roundRect(fx, 2, fw, 14, 3); ctx.fill(); ctx.fillStyle = "#FFFFFF"; ctx.fillText("TODAY", fx + 4, 9.5);
+    }
+    if (s.status_day) { ctx.strokeStyle = "#2E9D57"; ctx.setLineDash([3, 2]); ctx.beginPath(); ctx.moveTo(px(s.status_day), B0); ctx.lineTo(px(s.status_day), B1); ctx.stroke(); ctx.setLineDash([]); }
     // Zoom box: the part of the project shown in the Gantt chart.
     const v = inView();
     if (v) {
       const x1 = Math.max(L - 4, px(v[0])), x2 = Math.min(R + 4, px(v[1]));
-      ctx.fillStyle = "rgba(11,92,173,.08)"; ctx.fillRect(x1, 18, x2 - x1, 28);
-      ctx.strokeStyle = K.blue; ctx.lineWidth = 1.5; ctx.strokeRect(x1 + 0.5, 18.5, x2 - x1 - 1, 27); ctx.lineWidth = 1;
-      ctx.fillStyle = K.blue; ctx.fillRect(x1 - 2, 26, 4, 12); ctx.fillRect(x2 - 2, 26, 4, 12);
+      ctx.fillStyle = "rgba(11,92,173,.08)"; ctx.fillRect(x1, B0 - 3, x2 - x1, B1 - B0 + 6);
+      ctx.strokeStyle = K.blue; ctx.lineWidth = 1.5; ctx.strokeRect(x1 + 0.5, B0 - 2.5, x2 - x1 - 1, B1 - B0 + 5); ctx.lineWidth = 1;
+      ctx.fillStyle = K.blue; ctx.fillRect(x1 - 2, mid - 7, 4, 14); ctx.fillRect(x2 - 2, mid - 7, 4, 14);
     }
   };
   const ro = new ResizeObserver(() => setW(cv.parentElement!.clientWidth));
@@ -456,7 +513,7 @@ export const Timeline = () => {
   onCleanup(() => { ro.disconnect(); document.removeEventListener("tl-redraw", draw); });
   createEffect(() => { themeTick(); items(); w(); timeline(); out(); inView(); draw(); });
   // Drag the box to scroll, drag an edge to zoom, click outside it to jump there, double-click for the whole project.
-  const geo = () => { const s = out()!.summary, L = 76, R = w() - 76, a = s.s, b = Math.max(s.f, a + 1); return { L, R, day: (x: number) => a + (x - L) / (R - L) * (b - a), px: (d: number) => L + (d - a) / (b - a) * (R - L) }; };
+  const geo = () => { const s = out()!.summary, L = TL_L, R = w() - TL_L, a = s.s, b = Math.max(s.f, a + 1); return { L, R, day: (x: number) => a + (x - L) / (R - L) * (b - a), px: (d: number) => L + (d - a) / (b - a) * (R - L) }; };
   const part = (x: number) => { const v = inView(); if (!v || !out()) return ""; const g = geo(), x1 = g.px(v[0]), x2 = g.px(v[1]); return Math.abs(x - x1) < 6 ? "l" : Math.abs(x - x2) < 6 ? "r" : x > x1 && x < x2 ? "m" : ""; };
   const send = (a: number, b: number) => document.dispatchEvent(new CustomEvent("gantt-range", { detail: [a, b] }));
   const down = (e: MouseEvent) => {

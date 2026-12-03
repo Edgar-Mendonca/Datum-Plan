@@ -88,7 +88,7 @@ kbd { font: 10.5px "Segoe UI", sans-serif; color: var(--muted); border: 1px soli
 /* Gantt view */
 .ganttview { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .gmain { flex: 1; display: flex; min-height: 0; }
-.tlwrap { height: 64px; flex: none; border-bottom: 1px solid var(--line); cursor: pointer; }
+.tlwrap { height: 80px; flex: none; border-bottom: 1px solid var(--line3); background: var(--bg2); cursor: pointer; }
 .tlwrap canvas { display: block; }
 .grid { display: flex; flex-direction: column; min-width: 120px; flex: none; }
 .hc { position: relative; flex: none; padding: 3px 4px 3px 6px; border-right: 1px solid var(--line); display: flex; align-items: flex-end; font-weight: 600; color: var(--text2); overflow: hidden; white-space: nowrap; }
@@ -406,7 +406,7 @@ tr.link:hover td { background: var(--pale); }
 .err { color: var(--crit); font-weight: 600; }
 .fill { position: absolute; width: 7px; height: 7px; background: var(--blue); border: 1px solid var(--bg2); cursor: crosshair; z-index: 2; }
 .fillzone { position: absolute; border: 1px dashed var(--blue); pointer-events: none; z-index: 1; }
-.fbar { display: flex; align-items: center; gap: 0; height: 28px; border-bottom: 1px solid var(--line); background: var(--bg2); flex: none; }
+.fbar { display: flex; align-items: center; gap: 0; height: 28px; border-bottom: 1px solid var(--line3); background: var(--panel); flex: none; }
 .fbar .fname { width: 200px; padding: 0 8px; font: 500 11px var(--mono); color: var(--muted); border-right: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 27px; }
 .fbar .fx { width: 34px; font: italic 600 13px Georgia, serif; color: var(--blue); border-right: 1px solid var(--line); height: 100%; }
 .fbar input { flex: 1; border: 0 !important; height: 100%; padding: 0 8px !important; font: 12.5px var(--mono); background: transparent !important; outline: none !important; }

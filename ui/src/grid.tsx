@@ -261,6 +261,8 @@ export const Grid = (p: { width?: number }) => {
     const r = rows()[row], c = grid().cols[col];
     if (!c) return;
     if (row >= rows().length) { setEdit({ row, col, text: text ?? "" }); return; }
+    // The project row: its name is the plan's name (as in Project Information); the rest is rolled up.
+    if (r?.kind === "project" && c.key === "name") { setEdit({ row, col, text: text ?? r.cells[col] }); return; }
     if (!r || r.uid <= 0) return;
     if (!c.edit) return toast(formulaOf(c.key) ? `${c.name} is calculated by its column formula: ${formulaOf(c.key)}` : `${c.name} is calculated by Datum Plan.`);
     setEdit({ row, col, text: text ?? r.cells[col] });
@@ -277,7 +279,8 @@ export const Grid = (p: { width?: number }) => {
       const out: [number, string, string][] = [];
       ranges().forEach(g => { const n = norm(g); for (let k = n.r0; k <= n.r1; k++) for (let j = n.c0; j <= n.c1; j++) { const x = rows()[k], col = grid().cols[j]; if (x?.uid > 0 && col.edit) out.push([x.uid, col.key, e.text]); } });
       await act({ Cells: { cells: out } });
-    } else if (r && c && e.text !== r.cells[e.col]) await act({ Cells: { cells: [[r.uid, c.key, e.text]] } });
+    } else if (r?.kind === "project") { if (e.text.trim() && e.text !== r.cells[e.col]) await act({ ProjectSet: { field: "name", value: e.text.trim() } }); }
+    else if (r && c && e.text !== r.cells[e.col]) await act({ Cells: { cells: [[r.uid, c.key, e.text]] } });
     if (move) pick(e.row + move[0], e.col + move[1]);
     box.focus();
   };
@@ -657,6 +660,7 @@ export const FormulaBar = () => {
   createEffect(() => setText(f() || (r()?.cells[cur().col] ?? "")));
   const save = () => {
     const col = c(), row = r();
+    if (row?.kind === "project" && col?.key === "name") { if (text().trim() && text() !== row.cells[cur().col]) act({ ProjectSet: { field: "name", value: text().trim() } }); return; }
     if (!col || !row || row.uid <= 0) return;
     if (f()) return D.formulaColumn(col.key.slice(2));
     if (col.edit && text() !== row.cells[cur().col]) act({ Cells: { cells: [[row.uid, col.key, text()]] } });
@@ -665,7 +669,7 @@ export const FormulaBar = () => {
     <div class="fbar">
       <span class="fname">{c() ? `${r()?.uid ? r()!.id : ""} · ${c()!.name}` : ""}</span>
       <button class="fx" title={f() ? "Edit the column formula" : "New formula column"} onClick={() => (f() ? D.formulaColumn(c()!.key.slice(2)) : D.formulaColumn(undefined, cur().col + 1))}>fx</button>
-      <input value={text()} readOnly={!!f() || !c()?.edit} onInput={e => setText(e.currentTarget.value)} placeholder={c()?.edit ? "" : "Calculated"}
+      <input value={text()} readOnly={!!f() || !c()?.edit || (r()?.uid ?? 0) <= 0 && !(r()?.kind === "project" && c()?.key === "name")} onInput={e => setText(e.currentTarget.value)} placeholder={c()?.edit ? "" : "Calculated"}
         onKeyDown={e => { if (e.key === "Enter") { save(); (document.querySelector(".gscroll") as HTMLElement | null)?.focus(); } if (e.key === "Escape") setText(r()?.cells[cur().col] ?? ""); }} onClick={() => f() && D.formulaColumn(c()!.key.slice(2))} />
       <Show when={agg()}><span class="agg">{agg()}</span></Show>
     </div>

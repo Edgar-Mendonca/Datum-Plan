@@ -323,6 +323,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("Network Diagram has a legend and link labels explained", (await p.textContent(".netleg")).includes("Start-to-Start") && (await p.$$(".net .nbox")).length > 3);
   await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(400);
   check("timeline shows the zoom box", await p.evaluate(() => !!document.querySelector(".tlwrap canvas")));
+  if (process.env.SHOT) { const y = await p.evaluate(() => document.querySelector(".tlwrap").getBoundingClientRect().top); await p.screenshot({ path: process.env.SHOT.replace(".png", "-timeline.png"), clip: { x: 0, y: y - 40, width: 1440, height: 200 } }); }
 
   // 0.3.6: Help tab links and glossary; font list.
   await p.click(".tabs > button:text-is('Help')"); await p.waitForTimeout(150);
@@ -850,6 +851,15 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await rp.click(".ctxgrp:not(.sheetctx) button"); await rp.waitForTimeout(150);
     check("…and after a restart it is still ticked", await rp.$eval("label.chk:has-text('Project Summary Task') input", x => x.checked));
     await rc.close(); }
+  // 0.11.9: the project summary row can be renamed (its name is the plan's name).
+  { await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv3 = inv; window.__TAURI__.core.invoke = async (c, a) => { const r = await inv(c, a); if (c === "query" && r?.rows?.length && a?.q?.project_summary) { const top = r.rows[0], k = (r.cols ?? []).findIndex(x => x.key === "name"); return { ...r, rows: [{ ...top, uid: 0, id: 0, kind: "project", name: "Plan", cells: top.cells.map((v, j) => j === k ? "Plan" : v), kids: true, open: true }, ...r.rows] }; } return r; }; });
+    for (let i = 0; i < 2; i++) { await p.click("label.chk:has-text('Project Summary Task') input"); await p.waitForTimeout(300); }
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    const cell = await p.evaluate(() => { const r = [...document.querySelectorAll(".gbody .row")].find(x => [...x.querySelectorAll(".c")].some(c => c.textContent.trim().endsWith("Plan"))); const c = r && [...r.querySelectorAll(".c")].find(x => x.textContent.trim().endsWith("Plan")); if (!c) return null; const b = c.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; });
+    if (cell) { await p.mouse.click(cell[0], cell[1]); await p.keyboard.press("F2"); await p.waitForTimeout(150); await p.keyboard.press("Control+A"); await p.keyboard.type("Plant Upgrade"); await p.keyboard.press("Enter"); await p.waitForTimeout(250); }
+    const op = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.ProjectSet).pop()?.[1].op.ProjectSet);
+    check("the project summary row can be renamed: the plan takes the new name", !!cell && op?.field === "name" && op?.value === "Plant Upgrade", JSON.stringify({ cell, op }));
+    await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv3; }); }
   await p.click("label.chk:has-text('Project Summary Task') input"); await p.waitForTimeout(300);
   // 0.8.11: a saved plan reopens with the view it was closed with (filter, zoom, details tab, sheet, …).
   { const fx = { ...fix, state: { ...fix.state, path: "C:/Plans/Keep.dplan" } };

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.9 — 2026-12-03
+
+- **A cleaner timeline strip above the Gantt chart.** The dates sit on a scale above the band (months, or quarters and years on long plans), with the year on the first label and on each January, so labels no longer run into each other. The band is framed, with faint lines at each period; tasks show their names inside their own bars; milestone names sit under the band and are left out where they would overlap. Today is an amber line with a TODAY flag. Start and Finish have their own columns, set off by a line. The placeholder no longer has lines drawn through it.
+- **The sections are set apart:** a firmer line under the timeline and under the formula bar, and the formula bar on its own shade, so the timeline, the formula bar and the task sheet read as three parts.
+- **Fixed: the project summary row could not be renamed.** Its name is the plan's name: edit it in the cell (F2 or double-click) or in the formula bar, as in Project Information.
+
 ## 0.11.8 — 2026-12-03
 
 **Critical chain, part two.** Every chain is protected, phases and gates can have their own buffers, and buffers can be sized four ways.
