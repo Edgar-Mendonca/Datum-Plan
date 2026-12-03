@@ -1098,14 +1098,14 @@ fn critical_chain_buffers_and_back() {
     let mut doc = Doc::new(plan(&[(10, ""), (10, "1"), (4, "")]));
     let u: Vec<u32> = doc.p.tasks.iter().map(|t| t.uid).collect();
     op(&mut doc, Op::Set { uid: u[1], field: "preds".into(), value: "1,3".into() }).unwrap();
-    op(&mut doc, Op::Ccpm { on: true, share: None, method: None, feeding: None, level: None, reset: false }).unwrap();
+    op(&mut doc, Op::Ccpm { on: true, share: None, method: None, feeding: None, level: None, reset: false, more: Default::default() }).unwrap();
     let durs = |doc: &Doc| doc.p.tasks.iter().filter(|t| t.buffer.is_none()).map(|t| t.dur / D).collect::<Vec<_>>();
     assert_eq!(durs(&doc), [5, 5, 2]);
     let c = doc.p.ccpm.clone().unwrap();
     assert_eq!(c.chain, [u[0], u[1]]);
     assert_eq!((c.focused_finish, c.committed), (Some(d(2026, 11, 13)), Some(d(2026, 11, 20))));
     let bufs: Vec<(String, i64)> = doc.p.tasks.iter().filter(|t| t.buffer.is_some()).map(|t| (t.name.clone(), t.dur / D)).collect();
-    assert_eq!(bufs, [("Feeding Buffer – T2".to_string(), 1), ("Project Buffer".to_string(), 5)]);
+    assert_eq!(bufs, [("Project Buffer".to_string(), 5), ("Feeding Buffer – T2".to_string(), 1)]);
     let s = schedule(&doc.p).unwrap();
     let pb = doc.p.tasks.iter().position(|t| t.name == "Project Buffer").unwrap();
     assert_eq!((date_of(s.es[pb]), date_of(s.ef[pb] - 1)), (d(2026, 11, 16), d(2026, 11, 20)));
@@ -1113,11 +1113,11 @@ fn critical_chain_buffers_and_back() {
     let c2 = Calc::new(&doc.p, "%Y-%m-%d", d(2026, 11, 2));
     assert_eq!((c2.text(0, "chain"), c2.text(2, "chain"), c2.text(pb, "buftype")), ("Yes".into(), "No".into(), "Project".into()));
     // ssq sizing: root of 5² + 5² days = 7.07, rounded up to 8 days
-    op(&mut doc, Op::Ccpm { on: true, share: None, method: Some("ssq".into()), feeding: Some(false), level: None, reset: false }).unwrap();
+    op(&mut doc, Op::Ccpm { on: true, share: None, method: Some("ssq".into()), feeding: Some(false), level: None, reset: false, more: Default::default() }).unwrap();
     let bufs: Vec<i64> = doc.p.tasks.iter().filter(|t| t.buffer.is_some()).map(|t| t.dur / D).collect();
     assert_eq!(bufs, [8]);
     // off: safe durations back, no buffers, focused ones kept for next time
-    op(&mut doc, Op::Ccpm { on: false, share: None, method: None, feeding: None, level: None, reset: false }).unwrap();
+    op(&mut doc, Op::Ccpm { on: false, share: None, method: None, feeding: None, level: None, reset: false, more: Default::default() }).unwrap();
     assert_eq!(durs(&doc), [10, 10, 4]);
     assert_eq!(doc.p.tasks.len(), 3);
     assert_eq!(doc.p.tasks.iter().map(|t| t.focused / D).collect::<Vec<_>>(), [5, 5, 2]);
@@ -1134,14 +1134,14 @@ fn critical_chain_follows_a_shared_person() {
     op(&mut doc, Op::ResInsert { name: "Engineer".into() }).unwrap();
     op(&mut doc, Op::Set { uid: u[0], field: "res".into(), value: "Engineer".into() }).unwrap();
     op(&mut doc, Op::Set { uid: u[2], field: "res".into(), value: "Engineer".into() }).unwrap();
-    op(&mut doc, Op::Ccpm { on: true, share: None, method: None, feeding: None, level: None, reset: false }).unwrap();
+    op(&mut doc, Op::Ccpm { on: true, share: None, method: None, feeding: None, level: None, reset: false, more: Default::default() }).unwrap();
     let c = doc.p.ccpm.clone().unwrap();
     assert_eq!(c.chain, [u[0], u[2]]);
     assert_eq!(c.focused_finish, Some(d(2026, 11, 17))); // T1 2–6 Nov, then T3 for 7 working days, 9–17 Nov
     // project buffer: half of (5 + 7) days = 6 days
     assert_eq!(doc.p.tasks.iter().find(|t| t.name == "Project Buffer").unwrap().dur / D, 6);
     // off clears the levelling it added
-    op(&mut doc, Op::Ccpm { on: false, share: None, method: None, feeding: None, level: None, reset: false }).unwrap();
+    op(&mut doc, Op::Ccpm { on: false, share: None, method: None, feeding: None, level: None, reset: false, more: Default::default() }).unwrap();
     assert!(doc.p.tasks.iter().all(|t| t.level_delay == 0));
 }
 
@@ -1151,7 +1151,7 @@ fn critical_chain_follows_a_shared_person() {
 fn buffer_status_uses_up_the_buffer_and_holds_the_promise() {
     let mut doc = Doc::new(plan(&[(10, ""), (10, "1")]));
     let u: Vec<u32> = doc.p.tasks.iter().map(|t| t.uid).collect();
-    op(&mut doc, Op::Ccpm { on: true, share: None, method: None, feeding: None, level: None, reset: false }).unwrap();
+    op(&mut doc, Op::Ccpm { on: true, share: None, method: None, feeding: None, level: None, reset: false, more: Default::default() }).unwrap();
     op(&mut doc, Op::Set { uid: u[0], field: "dur".into(), value: "7d".into() }).unwrap();
     op(&mut doc, Op::Set { uid: u[0], field: "pct".into(), value: "50".into() }).unwrap();
     op(&mut doc, Op::BufferStatus { date: "2026-11-06".into() }).unwrap();
@@ -1167,8 +1167,174 @@ fn buffer_status_uses_up_the_buffer_and_holds_the_promise() {
     op(&mut doc, Op::BufferStatus { date: "2026-11-06".into() }).unwrap();
     assert_eq!(doc.p.tasks[pb].buffer.as_ref().unwrap().history.len(), 1);
     // buffer status needs critical chain on
-    op(&mut doc, Op::Ccpm { on: false, share: None, method: None, feeding: None, level: None, reset: false }).unwrap();
+    op(&mut doc, Op::Ccpm { on: false, share: None, method: None, feeding: None, level: None, reset: false, more: Default::default() }).unwrap();
     assert!(op(&mut doc, Op::BufferStatus { date: "2026-11-06".into() }).is_err());
+}
+
+/// Critical chain with the settings left as they are.
+fn cc_on(doc: &mut Doc, method: Option<&str>, more: doc::CcpmMore) {
+    op(doc, Op::Ccpm { on: true, share: None, method: method.map(String::from), feeding: None, level: None, reset: false, more }).unwrap();
+}
+fn bufs(doc: &Doc) -> Vec<(String, i64)> { doc.p.tasks.iter().filter(|t| t.buffer.is_some()).map(|t| (t.name.clone(), t.dur / D)).collect() }
+
+/// Three phases, each two 10-day tasks and a design review; phases 2 and 3 are held by dates and
+/// not linked. Every chain end gets its own buffer before its review (5 days: half of 2 × 5), so
+/// each review shows the date to promise; nothing is left unprotected. A phase held too early is
+/// warned about: its buffer runs past the next phase's start.
+#[test]
+fn critical_chain_buffers_every_phase() {
+    let mut p = plan(&[(10, ""), (10, "1"), (0, "2"), (10, ""), (10, "4"), (0, "5"), (10, ""), (10, "7"), (0, "8")]);
+    for (i, n) in ["A1", "A2", "Review 1", "B1", "B2", "Review 2", "C1", "C2", "Review 3"].iter().enumerate() { p.tasks[i].name = n.to_string() }
+    (p.tasks[3].constraint, p.tasks[3].cdate) = (Constraint::SNET, Some(d(2026, 11, 23)));
+    (p.tasks[6].constraint, p.tasks[6].cdate) = (Constraint::SNET, Some(d(2026, 12, 14)));
+    let mut doc = Doc::new(p);
+    let u: Vec<u32> = doc.p.tasks.iter().map(|t| t.uid).collect();
+    cc_on(&mut doc, None, Default::default());
+    assert_eq!(bufs(&doc), [("Project Buffer".into(), 5), ("Phase Buffer – Review 2".into(), 5), ("Phase Buffer – Review 1".into(), 5)]);
+    let c = doc.p.ccpm.clone().unwrap();
+    assert_eq!((c.chain.clone(), c.others.clone()), (vec![u[6], u[7], u[8]], vec![vec![u[3], u[4], u[5]], vec![u[0], u[1], u[2]]]));
+    assert!(c.warnings.is_empty(), "{:?}", c.warnings);
+    let s = schedule(&doc.p).unwrap();
+    let fin = |i: usize| date_of(s.ef[i] - 1);
+    // A1 2–6 Nov, A2 9–13 Nov, buffer 16–20 Nov: review 1 on 20 Nov; B 23 Nov–4 Dec, review 2 on 11 Dec
+    assert_eq!((fin(2), fin(5), fin(8)), (d(2026, 11, 20), d(2026, 12, 11), d(2027, 1, 1)));
+    assert_eq!((c.focused_finish, c.committed), (Some(d(2026, 12, 25)), Some(d(2027, 1, 1))));
+    let calc = Calc::new(&doc.p, "%Y-%m-%d", d(2026, 11, 2));
+    assert_eq!((calc.text(0, "chain"), calc.text(9, "buftype"), calc.text(10, "buftype")), ("Yes".into(), "Project".into(), "Phase".into()));
+    // rebuilt, the same buffers
+    cc_on(&mut doc, None, Default::default());
+    assert_eq!(bufs(&doc).len(), 3);
+    // phase 3 held to start 7 Dec: phase 2's buffer (to 11 Dec) runs past it
+    let c1 = doc.p.idx(u[6]).unwrap();
+    doc.p.tasks[c1].cdate = Some(d(2026, 12, 7));
+    cc_on(&mut doc, None, Default::default());
+    let w = doc.p.ccpm.clone().unwrap().warnings;
+    assert!(w.len() == 1 && w[0].contains("Phase Buffer – Review 2") && w[0].contains("C1"), "{w:?}");
+    // off: everything back
+    op(&mut doc, Op::Ccpm { on: false, share: None, method: None, feeding: None, level: None, reset: false, more: Default::default() }).unwrap();
+    assert_eq!(doc.p.tasks.len(), 9);
+}
+
+/// Milestone buffers: one chain with a gate halfway. Before the gate, half of its 5 days of safety
+/// (2.5, rounded up to 3); after it, the project buffer (3 days). Without: one buffer of 5 days.
+#[test]
+fn critical_chain_milestone_buffers() {
+    let mut doc = Doc::new(plan(&[(10, ""), (0, "1"), (10, "2"), (0, "3")]));
+    cc_on(&mut doc, None, doc::CcpmMore { milestones: Some(true), ..Default::default() });
+    assert_eq!(bufs(&doc), [("Milestone Buffer – T2".into(), 3), ("Project Buffer".into(), 3)]);
+    let s = schedule(&doc.p).unwrap();
+    // T1 2–6 Nov, gate buffer 9–11 Nov, gate 11 Nov, T3 12–18 Nov, project buffer 19–23 Nov, finish 23 Nov
+    assert_eq!((date_of(s.ef[1] - 1), date_of(s.ef[3] - 1)), (d(2026, 11, 11), d(2026, 11, 23)));
+    // without: one project buffer, the gate on the focused date
+    cc_on(&mut doc, None, doc::CcpmMore { milestones: Some(false), ..Default::default() });
+    assert_eq!(bufs(&doc), [("Project Buffer".into(), 5)]);
+    let s = schedule(&doc.p).unwrap();
+    assert_eq!(date_of(s.ef[1] - 1), d(2026, 11, 6));
+}
+
+/// Sizing: a share of the chain (pct) and the smallest buffer; and from the risk analysis.
+#[test]
+fn critical_chain_buffer_sizing_choices() {
+    let mut doc = Doc::new(plan(&[(10, ""), (10, "1")]));
+    // 25 % of the 10 focused days: 2.5, rounded up to 3
+    cc_on(&mut doc, Some("pct"), doc::CcpmMore { pct: Some(0.25), ..Default::default() });
+    assert_eq!(bufs(&doc), [("Project Buffer".into(), 3)]);
+    // at least 8 days
+    cc_on(&mut doc, Some("half"), doc::CcpmMore { min_days: Some(8.0), ..Default::default() });
+    assert_eq!(bufs(&doc), [("Project Buffer".into(), 8)]);
+    // risk: the 80 % finish less the focused one, between nothing and all the safety (10 days)
+    cc_on(&mut doc, Some("risk"), doc::CcpmMore { min_days: Some(0.0), conf: Some(80), ..Default::default() });
+    let b = bufs(&doc)[0].1;
+    assert!(b > 2 && b < 10, "{b}");
+    cc_on(&mut doc, Some("risk"), doc::CcpmMore { conf: Some(50), ..Default::default() });
+    assert!(bufs(&doc)[0].1 < b);
+    assert!(op(&mut doc, Op::Ccpm { on: true, share: None, method: Some("risk".into()), feeding: None, level: None, reset: false, more: doc::CcpmMore { conf: Some(70), ..Default::default() } }).is_err());
+}
+
+/// Feeding chains start as late as their buffers allow (T3 waits until just before its buffer),
+/// unless asked otherwise; off puts them back to as soon as possible.
+#[test]
+fn critical_chain_feeding_chains_start_late() {
+    let mut doc = Doc::new(plan(&[(10, ""), (10, "1,3"), (4, "")]));
+    cc_on(&mut doc, None, Default::default());
+    let s = schedule(&doc.p).unwrap();
+    // chain T1 2–6 Nov then T2; T3 (2 days) and its 1-day buffer end on 6 Nov: T3 4–5 Nov
+    assert_eq!((date_of(s.es[2]), date_of(s.ef[2] - 1)), (d(2026, 11, 4), d(2026, 11, 5)));
+    assert_eq!(doc.p.tasks[2].constraint, Constraint::ALAP);
+    cc_on(&mut doc, None, doc::CcpmMore { late: Some(false), ..Default::default() });
+    let s = schedule(&doc.p).unwrap();
+    assert_eq!((date_of(s.es[2]), doc.p.tasks[2].constraint), (d(2026, 11, 2), Constraint::ASAP));
+    cc_on(&mut doc, None, doc::CcpmMore { late: Some(true), ..Default::default() });
+    op(&mut doc, Op::Ccpm { on: false, share: None, method: None, feeding: None, level: None, reset: false, more: Default::default() }).unwrap();
+    assert_eq!(doc.p.tasks[2].constraint, Constraint::ASAP);
+}
+
+/// A late feeding chain that would put its person on two tasks at once stays early: T3 feeds T4
+/// and shares the engineer with T2, which runs right where T3 would move to.
+#[test]
+fn critical_chain_late_feeding_keeps_people_apart() {
+    let mut doc = Doc::new(plan(&[(10, ""), (10, "1"), (4, ""), (2, "2,3")]));
+    let u: Vec<u32> = doc.p.tasks.iter().map(|t| t.uid).collect();
+    op(&mut doc, Op::ResInsert { name: "Engineer".into() }).unwrap();
+    op(&mut doc, Op::Set { uid: u[1], field: "res".into(), value: "Engineer".into() }).unwrap();
+    op(&mut doc, Op::Set { uid: u[2], field: "res".into(), value: "Engineer".into() }).unwrap();
+    cc_on(&mut doc, None, Default::default());
+    let s = schedule(&doc.p).unwrap();
+    let busy = |a: usize, b: usize| s.es[a] < s.ef[b] && s.es[b] < s.ef[a];
+    assert!(!busy(1, 2), "{} {} / {} {}", date_of(s.es[1]), date_of(s.ef[1]), date_of(s.es[2]), date_of(s.ef[2]));
+    assert_eq!((doc.p.tasks[2].constraint, date_of(s.es[2])), (Constraint::ASAP, d(2026, 11, 2)));
+    assert!(doc.p.ccpm.as_ref().unwrap().alap.is_empty());
+}
+
+/// Resource buffers: an alert 5 working days before the engineer joins the chain at T2.
+#[test]
+fn critical_chain_resource_buffers() {
+    let mut doc = Doc::new(plan(&[(10, ""), (10, "1")]));
+    let u: Vec<u32> = doc.p.tasks.iter().map(|t| t.uid).collect();
+    op(&mut doc, Op::ResInsert { name: "Engineer".into() }).unwrap();
+    op(&mut doc, Op::Set { uid: u[1], field: "res".into(), value: "Engineer".into() }).unwrap();
+    cc_on(&mut doc, None, doc::CcpmMore { resource: Some(true), ..Default::default() });
+    let i = doc.p.tasks.iter().position(|t| t.name == "Resource Buffer – Engineer for T2").unwrap();
+    let s = schedule(&doc.p).unwrap();
+    // T2 starts 9 Nov: the alert on 2 Nov; the finish to promise is unchanged
+    assert_eq!((date_of(s.es[i]), doc.p.ccpm.as_ref().unwrap().committed), (d(2026, 11, 2), Some(d(2026, 11, 20))));
+    // buffer status leaves it alone
+    op(&mut doc, Op::BufferStatus { date: "2026-11-04".into() }).unwrap();
+    assert!(doc.p.tasks[i].buffer.as_ref().unwrap().history.is_empty());
+}
+
+/// A milestone with nothing before it is reported, not buffered.
+#[test]
+fn critical_chain_reports_what_it_cannot_protect() {
+    let mut doc = Doc::new(plan(&[(10, ""), (10, "1"), (0, "")]));
+    doc.p.tasks[2].name = "Kick-off".into();
+    cc_on(&mut doc, None, Default::default());
+    let w = doc.p.ccpm.clone().unwrap().warnings;
+    assert!(w.iter().any(|x| x.starts_with("Kick-off: a milestone with no predecessors")), "{w:?}");
+    assert_eq!(bufs(&doc).len(), 1);
+}
+
+/// Project XML keeps the safe and focused durations and the buffers, and opens with critical chain on.
+#[test]
+fn critical_chain_survives_project_xml() {
+    let mut doc = Doc::new(plan(&[(10, ""), (10, "1,3"), (4, "")]));
+    cc_on(&mut doc, None, Default::default());
+    let u: Vec<u32> = doc.p.tasks.iter().map(|t| t.uid).collect();
+    op(&mut doc, Op::Set { uid: u[0], field: "pct".into(), value: "100".into() }).unwrap();
+    op(&mut doc, Op::Set { uid: u[0], field: "dur".into(), value: "7d".into() }).unwrap();
+    op(&mut doc, Op::BufferStatus { date: "2026-11-09".into() }).unwrap();
+    let s = schedule(&doc.p).unwrap();
+    let xml = io::mspdi::write(&doc.p, &s, &vec![0.0; doc.p.tasks.len()]);
+    assert!(xml.contains("<Alias>Focused Duration</Alias>") && xml.contains("<Value>Feeding</Value>"));
+    let (q, notes) = io::mspdi::read_notes(&xml).unwrap();
+    assert!(notes.iter().any(|n| n.starts_with("Critical chain is on")));
+    let c = q.ccpm.clone().unwrap();
+    let before = doc.p.ccpm.clone().unwrap();
+    assert_eq!((c.on, c.chain.clone(), c.committed, c.focused_finish), (true, before.chain.clone(), before.committed, before.focused_finish));
+    assert_eq!(q.tasks.iter().map(|t| (t.safe, t.focused)).collect::<Vec<_>>(), doc.p.tasks.iter().map(|t| (t.safe, t.focused)).collect::<Vec<_>>());
+    let key = |p: &Project| p.tasks.iter().filter_map(|t| t.buffer.as_ref().map(|b| (t.name.clone(), b.kind, b.size, b.used, b.planned, b.chain.clone(), b.feeds))).collect::<Vec<_>>();
+    assert_eq!(key(&q), key(&doc.p));
+    assert_eq!(c.alap, before.alap);
 }
 
 /// Finish date odds with critical chain on: each task runs from its focused to its safe duration
@@ -1177,7 +1343,7 @@ fn buffer_status_uses_up_the_buffer_and_holds_the_promise() {
 #[test]
 fn critical_chain_finish_odds() {
     let mut doc = Doc::new(plan(&[(10, ""), (10, "1")]));
-    op(&mut doc, Op::Ccpm { on: true, share: None, method: None, feeding: None, level: None, reset: false }).unwrap();
+    op(&mut doc, Op::Ccpm { on: true, share: None, method: None, feeding: None, level: None, reset: false, more: Default::default() }).unwrap();
     let r = risk::simulate(&doc.p, &risk::SimOpts { iterations: 400, ..Default::default() }).unwrap();
     assert!(date_of(r.p10 - 1) >= d(2026, 11, 13) && date_of(r.p90 - 1) <= d(2026, 11, 27), "{} {}", date_of(r.p10), date_of(r.p90));
     assert_eq!(date_of(r.planned - 1), d(2026, 11, 20));

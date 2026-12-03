@@ -91,7 +91,7 @@ pub fn tools() -> Value {
         { "name": "get_health_settings", "description": "The schedule check limits (percent allowed, high float, long duration, long lag, minimum index) and each check's weight in the health score, with the current score.", "inputSchema": none() },
         { "name": "set_health_settings", "description": "Change check limits ({\"high_float\":44,\"pct\":5}) and weights ({\"logic\":3,\"resources\":0}) of the health score.", "inputSchema": obj(json!({ "limits": { "type": "object" }, "weights": { "type": "object" } }), &[]) },
         { "name": "level_preview", "description": "What resource levelling would do (all tasks, or some), without changing anything: tasks that move, the finish before and after, over-allocated days before and after.", "inputSchema": obj(json!({ "uids": ids("Task") }), &[]) },
-        { "name": "critical_chain", "description": "Critical chain (CCPM) on, off, or rebuilt. On: tasks run on focused durations (share of the safe duration, 0.5 by default; focused durations already typed are kept unless reset), people are levelled, the critical chain is found and buffers are added (method half: 50 % of the safety removed, or ssq: root of the sum of squares; feeding buffers unless feeding is false). Called again while on, it rebuilds the buffers. Returns the chain, the buffers and the focused and committed finish. Ask the user first: it changes every task's duration.", "inputSchema": obj(json!({ "on": { "type": "boolean" }, "share": { "type": "number" }, "method": { "type": "string", "enum": ["half", "ssq"] }, "feeding": { "type": "boolean" }, "reset": { "type": "boolean" } }), &["on"]) },
+        { "name": "critical_chain", "description": "Critical chain (CCPM) on, off, or rebuilt. On: tasks run on focused durations (share of the safe duration, 0.5 by default; focused durations already typed are kept unless reset), people are levelled, and every chain end gets a chain: the one ending last is the critical chain (project buffer), each other one that ends on its own (a phase held by a date) gets a phase buffer. Sizing (method): half (50 % of the safety removed), ssq (root of the sum of squares), pct (pct × the chain's focused length) or risk (project buffer = finish at the confidence 50/80/90 less the focused finish); min_days is the smallest buffer. Feeding buffers where chains join (unless feeding is false), feeding chains as late as possible (unless feeding_late is false); milestone_buffers adds one before each milestone on a chain; resource_buffers adds an alert milestone resource_days before a person joins a chain. Called again while on, it rebuilds the buffers. Returns the chains, the buffers, warnings (chain ends left unprotected, buffers past a later phase's start) and the focused and committed finish. Ask the user first: it changes every task's duration.", "inputSchema": obj(json!({ "on": { "type": "boolean" }, "share": { "type": "number" }, "method": { "type": "string", "enum": ["half", "ssq", "pct", "risk"] }, "pct": { "type": "number" }, "min_days": { "type": "number" }, "confidence": { "type": "integer", "enum": [50, 80, 90] }, "feeding": { "type": "boolean" }, "feeding_late": { "type": "boolean" }, "milestone_buffers": { "type": "boolean" }, "resource_buffers": { "type": "boolean" }, "resource_days": { "type": "number" }, "reset": { "type": "boolean" } }), &["on"]) },
         { "name": "critical_chain_status", "description": "Critical chain: whether it is on, the chain, each buffer (size, used, share used, zone green/yellow/red, the chain it protects) and its fever chart readings, and the focused and committed finish. Read-only.", "inputSchema": obj(json!({}), &[]) },
         { "name": "update_buffer_status", "description": "Critical chain buffer status on a date (YYYY-MM-DD; empty: the status date): each buffer gives up what its chain has used, so the dates it protects hold until it runs out, and the reading goes on the fever chart.", "inputSchema": obj(json!({ "date": { "type": "string" } }), &[]) },
         { "name": "level_resources", "description": "Level resources (all tasks, or some): delays tasks so no one is booked over capacity. Run level_preview first and ask the user.", "inputSchema": obj(json!({ "uids": ids("Task") }), &[]) },
@@ -415,15 +415,19 @@ fn inst(t: i64) -> String { crate::cal::date_of((t - 1).max(0)).to_string() }
 pub fn ccpm_info(p: &Project) -> Value {
     let Some(c) = p.ccpm.as_ref().filter(|c| c.on) else { return json!({ "on": false }) };
     let name = |u: &u32| p.idx(*u).map(|i| p.tasks[i].name.clone()).unwrap_or_default();
-    let bufs: Vec<Value> = p.tasks.iter().filter_map(|t| t.buffer.as_ref().map(|b| (t, b))).map(|(t, b)| {
+    let sc = crate::sched::schedule(p).ok();
+    let when = |i: usize| sc.as_ref().map(|s| (crate::cal::date_of(s.es[i]).to_string(), inst(s.ef[i])));
+    let bufs: Vec<Value> = p.tasks.iter().enumerate().filter_map(|(i, t)| t.buffer.as_ref().map(|b| (i, t, b))).map(|(i, t, b)| {
         let used = if b.size > 0 { b.used as f64 / b.size as f64 } else { 0.0 };
         let last = b.history.last();
-        json!({ "uid": t.uid, "name": t.name, "kind": format!("{:?}", b.kind), "size_days": b.size as f64 / p.day_min as f64, "used_days": b.used as f64 / p.day_min as f64, "used_share": used,
+        json!({ "uid": t.uid, "name": t.name, "kind": b.kind.label(), "start": when(i).map(|x| x.0), "finish": when(i).map(|x| x.1), "size_days": b.size as f64 / p.day_min as f64, "used_days": b.used as f64 / p.day_min as f64, "used_share": used,
             "zone": last.map(|x| crate::ccpm::zone(x.complete, x.used)), "protects": b.chain.iter().map(name).collect::<Vec<_>>(), "feeds": if b.feeds > 0 { Some(name(&b.feeds)) } else { None },
             "readings": b.history.iter().map(|x| json!({ "date": x.date.to_string(), "chain_complete": x.complete, "buffer_used": x.used })).collect::<Vec<_>>() })
     }).collect();
-    json!({ "on": true, "share": c.share, "method": format!("{:?}", c.method), "feeding": c.feeding, "chain": c.chain.iter().map(|u| json!({ "uid": u, "name": name(u) })).collect::<Vec<_>>(),
-        "focused_finish": c.focused_finish.map(|d| d.to_string()), "committed_finish": c.committed.map(|d| d.to_string()), "buffers": bufs })
+    json!({ "on": true, "share": c.share, "method": format!("{:?}", c.method), "feeding": c.feeding, "pct": c.pct, "min_days": c.min_days, "conf": c.conf, "milestones": c.milestones, "late": c.late, "resource": c.resource, "res_days": c.res_days,
+        "chain": c.chain.iter().map(|u| json!({ "uid": u, "name": name(u) })).collect::<Vec<_>>(),
+        "others": c.others.iter().map(|ch| ch.iter().map(|u| json!({ "uid": u, "name": name(u) })).collect::<Vec<_>>()).collect::<Vec<_>>(),
+        "warnings": c.warnings, "focused_finish": c.focused_finish.map(|d| d.to_string()), "committed_finish": c.committed.map(|d| d.to_string()), "buffers": bufs })
 }
 
 /// Does a tool change the plan?
@@ -1491,7 +1495,9 @@ pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -
         }
         "critical_chain" => {
             let on = a.get("on").and_then(|v| v.as_bool()).ok_or("on is needed (true or false).")?;
-            apply(doc, Op::Ccpm { on, share: a.get("share").and_then(|v| v.as_f64()), method: s(a, "method").map(String::from), feeding: a.get("feeding").and_then(|v| v.as_bool()), level: None, reset: a.get("reset").and_then(|v| v.as_bool()).unwrap_or(false) })?;
+            apply(doc, Op::Ccpm { on, share: a.get("share").and_then(|v| v.as_f64()), method: s(a, "method").map(String::from), feeding: a.get("feeding").and_then(|v| v.as_bool()), level: None, reset: a.get("reset").and_then(|v| v.as_bool()).unwrap_or(false),
+                more: crate::doc::CcpmMore { pct: a.get("pct").and_then(|v| v.as_f64()), min_days: a.get("min_days").and_then(|v| v.as_f64()), conf: a.get("confidence").and_then(|v| v.as_u64()).map(|x| x.min(255) as u8),
+                    milestones: a.get("milestone_buffers").and_then(|v| v.as_bool()), late: a.get("feeding_late").and_then(|v| v.as_bool()), resource: a.get("resource_buffers").and_then(|v| v.as_bool()), res_days: a.get("resource_days").and_then(|v| v.as_f64()) } })?;
             Ok(ccpm_info(&doc.p))
         }
         "critical_chain_status" => Ok(ccpm_info(&doc.p)),

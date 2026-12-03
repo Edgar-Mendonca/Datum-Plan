@@ -1611,3 +1611,5 @@ html.printing #printroot.trprint { display: block; padding: 0; }
 .fever { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
 .zone { display: inline-block; padding: 1px 8px; border-radius: 9px; color: #fff; font-size: 11px; text-transform: capitalize; }
 ol.chain { margin: 4px 0 0 18px; padding: 0; columns: 2; font-size: 12.5px; }
+.warnbox { background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-line); border-radius: 4px; padding: 6px 10px; margin: 8px 0; font-size: 12.5px; }
+.warnbox ul { margin: 4px 0 0 16px; padding: 0; }

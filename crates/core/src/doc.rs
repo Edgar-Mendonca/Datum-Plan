@@ -23,7 +23,7 @@ pub enum Op {
     /// Resource leveling of the given tasks (all when empty), or clearing it.
     Level { uids: Vec<u32>, clear: bool },
     /// Critical chain on (or its buffers rebuilt) or off; settings left out keep their values.
-    Ccpm { on: bool, #[serde(default)] share: Option<f64>, #[serde(default)] method: Option<String>, #[serde(default)] feeding: Option<bool>, #[serde(default)] level: Option<bool>, #[serde(default)] reset: bool },
+    Ccpm { on: bool, #[serde(default)] share: Option<f64>, #[serde(default)] method: Option<String>, #[serde(default)] feeding: Option<bool>, #[serde(default)] level: Option<bool>, #[serde(default)] reset: bool, #[serde(default, flatten)] more: CcpmMore },
     /// Critical chain buffer status on a date (empty: the status date).
     BufferStatus { #[serde(default)] date: String },
     /// Splits a task: a pause of `gap` working minutes after `after` working minutes of work.
@@ -396,6 +396,19 @@ fn move_to(p: &mut Project, uids: &[u32], before: Option<u32>) -> Result<(), Str
 }
 
 /// A short name for what an operation does, for the Undo list ("Edit Duration", "Move tasks").
+/// Critical chain settings beyond the first ones (left out: kept as they are).
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct CcpmMore {
+    pub pct: Option<f64>,
+    pub min_days: Option<f64>,
+    pub conf: Option<u8>,
+    pub milestones: Option<bool>,
+    pub late: Option<bool>,
+    pub resource: Option<bool>,
+    pub res_days: Option<f64>,
+}
+
 pub fn op_name(op: &Op, p: &Project) -> String {
     let field = |k: &str| crate::fields::task_fields().iter().find(|f| f.key == k).map(|f| f.name.clone())
         .or_else(|| k.strip_prefix("c:").and_then(|c| p.fields.iter().find(|f| f.key == c)).map(|f| if f.alias.is_empty() { f.key.clone() } else { f.alias.clone() }))
@@ -966,13 +979,25 @@ fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
         Op::Level { uids, clear } => {
             if clear { crate::level::clear(p, &uids) } else { crate::level::level(p, &uids)?; }
         }
-        Op::Ccpm { on, share, method, feeding, level, reset } => {
+        Op::Ccpm { on, share, method, feeding, level, reset, more } => {
             if !on { crate::ccpm::turn_off(p); return Ok(()) }
             let mut c = p.ccpm.clone().unwrap_or_default();
             if let Some(x) = share { if !(0.05..=1.0).contains(&x) { return Err("The focused share is between 5 % and 100 % of the safe duration.".into()) } c.share = x }
-            if let Some(m) = method { c.method = match m.to_lowercase().as_str() { "half" | "50%" | "cut" => crate::ccpm::BufMethod::Half, "ssq" | "rsss" | "root" => crate::ccpm::BufMethod::Ssq, _ => return Err("Buffer sizing is half (50 % of the safety removed) or ssq (root of the sum of squares).".into()) } }
+            if let Some(m) = method {
+                use crate::ccpm::BufMethod as M;
+                c.method = match m.to_lowercase().as_str() { "half" | "50%" | "cut" => M::Half, "ssq" | "rsss" | "root" => M::Ssq, "pct" | "percent" => M::Pct, "risk" => M::Risk,
+                    _ => return Err("Buffer sizing is half (50 % of the safety removed), ssq (root of the sum of squares), pct (a share of the chain) or risk (from the risk analysis).".into()) }
+            }
             if let Some(f) = feeding { c.feeding = f }
             if let Some(l) = level { c.level = l }
+            let m = more;
+            if let Some(x) = m.pct { if !(0.05..=2.0).contains(&x) { return Err("The buffer share is between 5 % and 200 % of the chain.".into()) } c.pct = x }
+            if let Some(x) = m.min_days { if !(0.0..=1000.0).contains(&x) { return Err("The smallest buffer is from 0 to 1000 days.".into()) } c.min_days = x }
+            if let Some(x) = m.conf { if ![50, 80, 90].contains(&x) { return Err("The confidence is 50, 80 or 90 %.".into()) } c.conf = x }
+            if let Some(x) = m.res_days { if !(0.0..=100.0).contains(&x) { return Err("The resource alert is from 0 to 100 days ahead.".into()) } c.res_days = x }
+            if let Some(x) = m.milestones { c.milestones = x }
+            if let Some(x) = m.late { c.late = x }
+            if let Some(x) = m.resource { c.resource = x }
             // Rebuilding: durations typed while it was on are the focused ones.
             if p.ccpm.as_ref().is_some_and(|x| x.on) { for t in p.tasks.iter_mut().filter(|t| t.safe > 0 && t.buffer.is_none() && t.pct < 100) { t.focused = t.dur } }
             crate::ccpm::turn_on(p, c, reset)?;

@@ -29,7 +29,7 @@ pub fn catalog() -> Vec<OpInfo> {
         o("RoleAssign", "Give a role's work (a generic resource such as Mechanical Engineer) on some tasks, or all its tasks with uids [], to a named person.", json!({"RoleAssign": {"role": 5, "person": 2, "uids": []}})),
         o("DayWork", "Hours for one person on one working day of a task (as typed in Task or Resource Usage by day); the person's work becomes the sum of their days.", json!({"DayWork": {"uid": 2, "res": 1, "day": "2026-11-03", "hours": "6"}})),
         o("Level", "Level resources (all tasks with uids [], or some), or clear levelling.", json!({"Level": {"uids": [], "clear": false}})),
-        o("Ccpm", "Critical chain on or off. On: tasks run on focused durations (share of the safe duration, 0.5 by default; typed focused durations kept unless reset), people are levelled, the critical chain is found and buffers are added (method half or ssq; feeding buffers unless feeding is false). Called again while on, it rebuilds the buffers.", json!({"Ccpm": {"on": true, "share": 0.5, "method": "half", "feeding": true}})),
+        o("Ccpm", "Critical chain on or off. On: tasks run on focused durations (share of the safe duration, 0.5 by default; typed focused durations kept unless reset), people are levelled, every chain end gets a chain and a buffer (project buffer for the critical chain, phase buffers for the others) and feeding buffers where chains join (unless feeding is false). Method half, ssq, pct (with pct) or risk (with conf 50/80/90); min_days; late (feeding chains as late as possible, default true); milestones (milestone buffers); resource with res_days (resource alerts). Called again while on, it rebuilds the buffers.", json!({"Ccpm": {"on": true, "share": 0.5, "method": "half", "feeding": true, "late": true, "milestones": false}})),
         o("BufferStatus", "Critical chain buffer status on a date (empty: the status date): each buffer gives up what its chain has used and the reading is kept for the fever chart.", json!({"BufferStatus": {"date": "2026-12-04"}})),
         o("Baseline", "Save baseline n (0–10) for all tasks (uids []) or some; clear: true removes it.", json!({"Baseline": {"uids": [], "clear": false, "n": 0}})),
         o("UpdateProject", "Mark work complete through a date.", json!({"UpdateProject": {"through": "2026-11-13", "reschedule": false}})),
@@ -65,7 +65,7 @@ mod tests {
             let op: Op = serde_json::from_value(info.example.clone()).unwrap_or_else(|e| panic!("{}: {e}", info.name));
             let mut d = Doc::new(templates::build(&templates::TEMPLATES[0], chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap_or_default()));
             if info.name.starts_with("Sheet") && info.name != "Sheet" { let _ = d.apply(Op::Sheet { k: None, sheet: Some(crate::model::SheetData { name: "S".into(), ..Default::default() }) }, "%Y-%m-%d"); }
-            if info.name == "BufferStatus" { let _ = d.apply(Op::Ccpm { on: true, share: None, method: None, feeding: None, level: None, reset: false }, "%Y-%m-%d"); }
+            if info.name == "BufferStatus" { let _ = d.apply(Op::Ccpm { on: true, share: None, method: None, feeding: None, level: None, reset: false, more: Default::default() }, "%Y-%m-%d"); }
             if info.name == "ResSet" { let _ = d.apply(Op::ResInsert { name: "Electrician".into() }, "%Y-%m-%d"); }
             let uid1 = d.p.resources.last().map_or(1, |r| r.uid);
             let op = if let Op::ResSet { field, value, .. } = op { Op::ResSet { uid: uid1, field, value } } else { op };

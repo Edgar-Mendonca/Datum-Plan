@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.11.8 — 2026-12-03
+
+**Critical chain, part two.** Every chain is protected, phases and gates can have their own buffers, and buffers can be sized four ways.
+
+- **Every chain end gets a buffer.** Until now only the chain that ended last was protected. Now each chain that ends on its own (a phase held by a Start No Earlier Than date, or work nothing else waits for) gets a **Phase Buffer**, and feeding buffers protect every chain, not only the critical one. A chain that ends with a milestone gets its buffer before the milestone, so the milestone shows the date to promise.
+- **Milestone buffers** (option): one before each milestone on a chain, sized from the work since the last one, so each phase gate has a date that holds.
+- **Feeding chains start as late as their buffers allow** (option, on by default), unless that would put a person on two tasks at once. Turning critical chain off puts them back to as soon as possible.
+- **Resource buffers** (option): an alert milestone a few working days (5 by default) before a person joins a chain, listed under **Resource alerts** in the Buffers view.
+- **Buffer sizing:** half of the safety removed, the root of the sum of squares, **a share of the chain's length**, or **from the risk analysis** (the project buffer is the finish at 50, 80 or 90 % less the focused finish). And a **smallest buffer** in days.
+- **Check.** The dialog and the Buffers view list anything left unprotected (a milestone with nothing before it, a chain with no safety) and any buffer that runs past the start of a later phase held by a date.
+- **New columns:** Buffer Size, Buffer Used (days), Chain Complete and Buffer Zone. The Critical Chain column marks every buffered chain. The Buffers view lists each chain.
+- **Project XML keeps critical chain:** safe and focused durations, buffer size, type and chain travel as named extended attributes, and a file saved with buffers opens with critical chain on.
+- For assistants: critical_chain takes the new options and returns the chains and the warnings.
+
 ## 0.11.7 — 2026-12-03
 
 **Critical chain.** Plan with honest, unpadded estimates and protect the finish with buffers.

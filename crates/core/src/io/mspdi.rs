@@ -51,6 +51,9 @@ fn hours_xml(out: &mut String, h: &Hours) {
     out.push_str("</WorkingTimes>");
 }
 
+/// Critical chain fields in Project XML: Duration1–3 and Text2–3, named so they are found again.
+const CCPM_ATTRS: [(u32, &str); 5] = [(188743783, "Safe Duration"), (188743784, "Focused Duration"), (188743785, "Buffer Size"), (188743734, "Buffer Type"), (188743737, "Buffer Chain")];
+
 pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
     let mut o = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Project xmlns=\"http://schemas.microsoft.com/project\">\n");
     let cal_uid = |name: &str| p.calendars.iter().position(|c| c.name == name).map_or(1, |k| k + 1);
@@ -59,6 +62,14 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
         esc(&p.name), dt(s.start), dt(s.finish), cal_uid(&p.calendar), p.day_min, p.day_min * 5, p.manual_default as u8);
     if let Some(st) = p.status {
         let _ = write!(o, "<StatusDate>{}</StatusDate>", dt(at(st) + 17 * 60));
+    }
+    // Critical chain fields as extended attributes, so the file comes back with its buffers.
+    if p.tasks.iter().any(|t| t.safe > 0 || t.focused > 0 || t.buffer.is_some()) {
+        o.push_str("\n<ExtendedAttributes>");
+        for (id, name) in CCPM_ATTRS {
+            let _ = write!(o, "<ExtendedAttribute><FieldID>{id}</FieldID><FieldName>{}</FieldName><Alias>{name}</Alias></ExtendedAttribute>", if id > 188743780 { format!("Duration{}", id - 188743782) } else { format!("Text{}", (id - 188743731) / 3 + 1) });
+        }
+        o.push_str("</ExtendedAttributes>");
     }
     o.push_str("\n<Calendars>");
     for (k, c) in p.calendars.iter().enumerate() {
@@ -137,6 +148,14 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
         for l in &t.preds {
             let _ = write!(o, "<PredecessorLink><PredecessorUID>{}</PredecessorUID><Type>{}</Type><CrossProject>0</CrossProject><LinkLag>{}</LinkLag><LagFormat>{}</LagFormat></PredecessorLink>",
                 l.pred, LINKS.iter().position(|k| *k == l.kind).unwrap(), l.lag * 10, if l.pct { 19 } else if l.elapsed { 8 } else { 7 });
+        }
+        let attr = |o: &mut String, id: u32, v: &str| { let _ = write!(o, "<ExtendedAttribute><FieldID>{id}</FieldID><Value>{v}</Value></ExtendedAttribute>"); };
+        if t.safe > 0 { attr(&mut o, CCPM_ATTRS[0].0, &dur(t.safe)) }
+        if t.focused > 0 { attr(&mut o, CCPM_ATTRS[1].0, &dur(t.focused)) }
+        if let Some(b) = &t.buffer {
+            attr(&mut o, CCPM_ATTRS[2].0, &dur(b.size));
+            attr(&mut o, CCPM_ATTRS[3].0, b.kind.label());
+            attr(&mut o, CCPM_ATTRS[4].0, &b.chain.iter().map(u32::to_string).collect::<Vec<_>>().join(" "));
         }
         for (n, b) in &t.bls {
             let _ = write!(o, "<Baseline><Number>{n}</Number><Start>{}</Start><Finish>{}</Finish><Duration>{}</Duration><Cost>{:.2}</Cost>{}</Baseline>", dt(b.start), dt(b.finish), dur(b.dur), b.cost, b.work.map_or(String::new(), |w| format!("<Work>{}</Work>", dur(w.round() as i64))));
@@ -251,6 +270,10 @@ pub fn read_notes(text: &str) -> Result<(Project, Vec<String>), String> {
             }
         }
     }
+    // Extended attributes this file names as critical chain fields.
+    let ccpm_id = |name: &str| root.get("ExtendedAttributes").into_iter().flat_map(|x| x.all("ExtendedAttribute")).find(|a| a.val("Alias").eq_ignore_ascii_case(name)).map(|a| a.val("FieldID").to_string());
+    let ids: Vec<Option<String>> = CCPM_ATTRS.iter().map(|(_, n)| ccpm_id(n)).collect();
+    let mut chains: Vec<(u32, String)> = vec![];
     let unit = |c: &str| match c { "3" | "4" => Unit::M, "5" | "6" => Unit::H, "9" | "10" => Unit::W, "11" | "12" => Unit::Mo, _ => Unit::D };
     let mut tasks: Vec<(i64, Task)> = vec![];
     for t in root.get("Tasks").into_iter().flat_map(|x| x.all("Task")) {
@@ -275,6 +298,18 @@ pub fn read_notes(text: &str) -> Result<(Project, Vec<String>), String> {
         };
         if k.manual {
             k.mstart = date(t.val("Start"));
+        }
+        let mut buf = (None, None, String::new());
+        for a in t.all("ExtendedAttribute") {
+            let Some(w) = ids.iter().position(|x| x.as_deref() == Some(a.val("FieldID"))) else { continue };
+            let v = a.val("Value");
+            match w { 0 => k.safe = read_dur(v), 1 => k.focused = read_dur(v), 2 => buf.0 = Some(read_dur(v)), 3 => buf.1 = Some(v.to_string()), _ => buf.2 = v.to_string() }
+        }
+        if let Some(kind) = buf.1 {
+            use crate::ccpm::BufKind as K;
+            let kind = match kind.as_str() { "Feeding" => K::Feeding, "Milestone" => K::Milestone, "Phase" => K::Phase, "Resource" => K::Resource, _ => K::Project };
+            k.buffer = Some(crate::ccpm::Buffer { kind, size: buf.0.unwrap_or(k.dur), chain: buf.2.split_whitespace().filter_map(|x| x.parse().ok()).collect(), ..Default::default() });
+            chains.push((uid, buf.2));
         }
         // A finish constraint at 00:00 is the end of the day before.
         if matches!(k.constraint, Constraint::MFO | Constraint::FNET | Constraint::FNLT) && t.val("ConstraintDate").get(11..16) == Some("00:00") {
@@ -337,5 +372,33 @@ pub fn read_notes(text: &str) -> Result<(Project, Vec<String>), String> {
     if elapsed > 0 { notes.push(format!("{elapsed} links have an elapsed percent lag; Datum Plan counts each as that percent of the predecessor's working duration, on the lag calendar.")) }
     if late_bl > 0 { notes.push(format!("{late_bl} baseline values beyond Baseline 10 were left out.")) }
     p.normalize();
+    if !chains.is_empty() { ccpm_back(&mut p, &mut notes) }
     Ok((p, notes))
+}
+
+/// A file with critical chain buffers comes back with critical chain on: the chains, what each
+/// buffer protects, where its chain ended (less what the buffer has given up) and the late feeding chains.
+fn ccpm_back(p: &mut Project, notes: &mut Vec<String>) {
+    use crate::ccpm::BufKind as K;
+    let Ok(s) = crate::sched::schedule(p) else { return };
+    let mut c = crate::ccpm::Ccpm { on: true, level: false, ..Default::default() };
+    for i in 0..p.tasks.len() {
+        let Some(b) = p.tasks[i].buffer.clone() else { continue };
+        let uid = p.tasks[i].uid;
+        // What it protects: the task it holds back, or (a resource buffer) the task it comes before.
+        let feeds = if b.kind == K::Resource { p.tasks[i].preds.first().map_or(0, |l| l.pred) } else { p.tasks.iter().find(|t| t.preds.iter().any(|l| l.pred == uid)).map_or(0, |t| t.uid) };
+        let end = p.tasks[i].preds.first().and_then(|l| p.idx(l.pred)).map_or(s.es[i], |j| s.ef[j]);
+        let used = if b.kind == K::Resource { 0 } else { (b.size - p.tasks[i].dur).max(0) };
+        let planned = s.cals[s.ci[i]].sub(end, used);
+        match b.kind {
+            K::Project => { c.chain = b.chain.clone(); c.committed = Some(crate::cal::date_of(s.ef[i] - 1)); c.focused_finish = Some(crate::cal::date_of(end - 1)) }
+            K::Phase => c.others.push(b.chain.clone()),
+            K::Feeding => c.alap.extend(b.chain.iter().copied().filter(|u| p.idx(*u).is_some_and(|j| p.tasks[j].constraint == Constraint::ALAP))),
+            _ => {}
+        }
+        let bb = p.tasks[i].buffer.as_mut().unwrap();
+        (bb.feeds, bb.planned, bb.used) = (feeds, planned, used);
+    }
+    p.ccpm = Some(c);
+    notes.push("Critical chain is on: the buffers came back from the file (their fever chart readings start again).".into());
 }

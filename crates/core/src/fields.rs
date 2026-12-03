@@ -54,6 +54,7 @@ pub fn task_fields() -> &'static [FieldDef] {
             ("split", "Split", Flag, false), ("project_finish_var", "Finish Slack", Dur, false),
             ("dmin", "Optimistic Duration", Dur, true), ("dmax", "Pessimistic Duration", Dur, true),
             ("safe", "Safe Duration", Dur, true), ("focused", "Focused Duration", Dur, true), ("chain", "Critical Chain", Flag, false), ("buftype", "Buffer Type", Text, false), ("bufused", "Buffer Used", Pct, false),
+            ("bufsize", "Buffer Size", Dur, false), ("bufdays", "Buffer Used (days)", Dur, false), ("chaindone", "Chain Complete", Pct, false), ("bufzone", "Buffer Zone", Text, false),
         ] { add(k, n, kd, "Schedule", e) }
         for (k, n, kd, e) in [
             ("pct", "% Complete", Pct, true), ("phys", "Physical % Complete", Pct, true), ("workpct", "% Work Complete", Pct, false), ("astart", "Actual Start", Date, true),
@@ -411,8 +412,12 @@ impl<'a> Calc<'a> {
             "dmin" | "dmax" => match if key == "dmin" { t.dmin } else { t.dmax } { 0 => F::Null, m => F::Num(m as f64) },
             "safe" => if t.safe > 0 { F::Num(t.safe as f64) } else { F::Null },
             "focused" => if t.focused > 0 { F::Num(t.focused as f64) } else { F::Null },
-            "chain" => F::Bool(p.ccpm.as_ref().is_some_and(|c| c.on && c.chain.contains(&t.uid))),
-            "buftype" => txt(match t.buffer.as_ref().map(|b| b.kind) { Some(crate::ccpm::BufKind::Project) => "Project", Some(crate::ccpm::BufKind::Feeding) => "Feeding", None => "" }),
+            "chain" => F::Bool(p.ccpm.as_ref().is_some_and(|c| c.on_chain(t.uid))),
+            "buftype" => txt(t.buffer.as_ref().map_or("", |b| b.kind.label())),
+            "bufsize" => match &t.buffer { Some(b) if b.kind != crate::ccpm::BufKind::Resource => F::Num(b.size as f64), _ => F::Null },
+            "bufdays" => match &t.buffer { Some(b) if b.kind != crate::ccpm::BufKind::Resource => F::Num(b.used as f64), _ => F::Null },
+            "chaindone" => match t.buffer.as_ref().and_then(|b| b.history.last()) { Some(x) => F::Num((x.complete * 100.0).round()), None => F::Null },
+            "bufzone" => match t.buffer.as_ref().and_then(|b| b.history.last()) { Some(x) => txt(crate::ccpm::zone(x.complete, x.used)), None => F::Null },
             "bufused" => match &t.buffer { Some(b) if b.size > 0 => F::Num((b.used as f64 / b.size as f64 * 100.0).round()), _ => F::Null },
             "acttype" => txt(match t.act_type { ActType::Task => "Task Dependent", ActType::ResourceDep => "Resource Dependent", ActType::Loe => "Level of Effort", ActType::StartMs => "Start Milestone", ActType::FinishMs => "Finish Milestone", ActType::WbsSummary => "WBS Summary" }),
             "pcttype" => txt(match t.pct_type { PctType::Duration => "Duration", PctType::Units => "Units", PctType::Physical => "Physical" }),

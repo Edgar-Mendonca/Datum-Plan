@@ -2060,6 +2060,32 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv1; });
     await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
 
+  // 0.11.8: critical chain II — sizing choices, late feeding chains, milestone and resource buffers;
+  // the Buffers view lists what to check, the resource alerts and every chain.
+  { await p.click(".tabs > button:text-is('Project')"); await p.waitForTimeout(150);
+    await p.click(".ribbon .rb[title^='Critical chain:']"); await p.waitForTimeout(250);
+    await p.selectOption(".dlg .form select >> nth=0", "pct"); await p.waitForTimeout(100);
+    await p.fill(".dlg .form input >> nth=1", "30"); await p.fill(".dlg .form input >> nth=2", "2");
+    await p.click(".dlg label:has-text('Milestone buffers')"); await p.click(".dlg label:has-text('Resource buffers')"); await p.waitForTimeout(100);
+    await p.fill(".dlg .form input:not([type=checkbox]) >> nth=3", "3");
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-ccpm2.png") });
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
+    const op = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Ccpm).pop()?.[1].op.Ccpm);
+    check("Critical Chain sends the share of the chain, the smallest buffer, late feeding, milestone and resource buffers", op && op.method === "pct" && Math.abs(op.pct - 0.3) < 1e-9 && op.min_days === 2 && op.late === true && op.milestones === true && op.resource === true && op.res_days === 3, JSON.stringify(op));
+    await p.keyboard.press("Escape");
+    await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv2 = inv; window.__TAURI__.core.invoke = async (c, a) => c === "ccpm_info" ? { on: true, share: 0.5, method: "Half", feeding: true,
+      chain: [{ uid: 7, name: "C1" }, { uid: 8, name: "C2" }], others: [[{ uid: 4, name: "B1" }, { uid: 5, name: "Review 2" }]], warnings: ["Phase Buffer – Review 2 runs to 2026-12-11, past the start of C1 (2026-12-07), which is held by a date: start that phase later or accept the overlap."],
+      focused_finish: "2026-12-25", committed_finish: "2027-01-01",
+      buffers: [{ uid: 90, name: "Project Buffer", kind: "Project", start: "2026-12-28", finish: "2027-01-01", size_days: 5, used_days: 0, used_share: 0, zone: null, protects: ["C1", "C2"], feeds: "Review 3", readings: [] },
+        { uid: 91, name: "Phase Buffer – Review 2", kind: "Phase", start: "2026-12-07", finish: "2026-12-11", size_days: 5, used_days: 1, used_share: 0.2, zone: "green", protects: ["B1", "B2"], feeds: "Review 2", readings: [{ date: "2026-11-30", chain_complete: 0.5, buffer_used: 0.2 }] },
+        { uid: 92, name: "Resource Buffer – Engineer for C2", kind: "Resource", start: "2026-12-14", finish: "2026-12-14", size_days: 5, used_days: 0, used_share: 0, zone: null, protects: ["C2"], feeds: "C2", readings: [] }] } : inv(c, a); });
+    await p.click('.side button[title="Buffers"]'); await p.waitForTimeout(300);
+    const v = await p.evaluate(() => ({ warn: document.querySelector(".warnbox")?.textContent ?? "", tables: [...document.querySelectorAll(".page table.tbl")].map(t => t.querySelectorAll("tbody tr").length), chains: document.querySelectorAll("ol.chain").length, txt: document.querySelector(".page").textContent }));
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-ccpm3.png") });
+    check("the Buffers view lists what to check, buffers apart from resource alerts, and every chain", /past the start of C1/.test(v.warn) && v.tables[0] === 2 && v.tables[1] === 1 && v.chains === 2 && /Chain ending with Review 2/.test(v.txt) && /2026-12-14/.test(v.txt) && /the chain ending with B2/.test(v.txt), JSON.stringify({ ...v, txt: v.txt.slice(0, 200) }));
+    await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv2; });
+    await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
+
   // 6. Every view opens without script errors.
   for (const v of await p.$$eval(".side button", bs => bs.map(x => x.title))) {
     await p.click(`.side button[title="${v}"]`);

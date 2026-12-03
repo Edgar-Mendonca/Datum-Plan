@@ -74,7 +74,8 @@ export interface Project {
   baseline_unlocked?: boolean;
   /** Decimal places for percentages in the task sheet (0–2). */
   pct_decimals?: number;
-  ccpm?: { on: boolean; share: number; method: string; feeding: boolean; level: boolean; chain: number[]; focused_finish: string | null; committed: string | null } | null;
+  ccpm?: { on: boolean; share: number; method: string; feeding: boolean; level: boolean; chain: number[]; focused_finish: string | null; committed: string | null;
+    pct?: number; min_days?: number; conf?: number; milestones?: boolean; late?: boolean; resource?: boolean; res_days?: number; warnings?: string[] } | null;
   format: number; name: string; start: string; status: string | null; day_min: number; manual_default: boolean; calendar: string; calendars: Calendar[];
   resources: Resource[]; next_uid: number; columns: [string, number][]; code: string; description: string; client: string; manager: string; location: string;
   company: string; logo: string; currency: Currency; setup_done: boolean; id_prefix: string; id_start: number; id_step: number; opts: SchedOpts;
