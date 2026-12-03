@@ -245,6 +245,12 @@ export const Gantt = () => {
         ctx.beginPath(); ctx.moveTo(x1, y + 6); ctx.lineTo(x1 + 5, y + 6); ctx.lineTo(x1, y + 14); ctx.fill();
         ctx.beginPath(); ctx.moveTo(x2, y + 6); ctx.lineTo(x2 - 5, y + 6); ctx.lineTo(x2, y + 14); ctx.fill();
         if (B.pct > 0) { ctx.fillStyle = "#2E9D57"; ctx.fillRect(x1, y + 10, (x2 - x1) * B.pct / 100, 2); }
+      } else if (r.buf) {
+        // A critical-chain buffer: amber, the part used up in red, dashed edge (it is safety, not work).
+        const wd = Math.max(x2 - x1, 2), used = Math.min(1, r.buf[0]);
+        ctx.fillStyle = "rgba(242,178,51,.35)"; ctx.fillRect(x1, by, wd, bh);
+        if (used > 0) { ctx.fillStyle = "rgba(200,16,46,.55)"; ctx.fillRect(x1, by, wd * used, bh); }
+        ctx.strokeStyle = "#B7791F"; ctx.setLineDash([3, 2]); ctx.strokeRect(x1 + 0.5, by + 0.5, wd - 1, bh - 1); ctx.setLineDash([]);
       } else {
         const segs = B.segs.length ? B.segs : [[B.s, B.f] as [number, number]];
         const fill = r.manual ? "#BFE6D3" : isCrit ? K.cfill : K.fill, edge = r.manual ? "#2E9D6B" : isCrit ? K.crit : K.blue;

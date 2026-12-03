@@ -53,6 +53,7 @@ pub fn task_fields() -> &'static [FieldDef] {
             ("pcttype", "% Complete Type", Text, true), ("lp", "Longest Path", Flag, false), ("fpath", "Float Path", Int, false), ("elapsed", "Elapsed Duration", Flag, false), ("ignore_rc", "Ignore Resource Calendar", Flag, true), ("ext", "External Predecessors", Text, false),
             ("split", "Split", Flag, false), ("project_finish_var", "Finish Slack", Dur, false),
             ("dmin", "Optimistic Duration", Dur, true), ("dmax", "Pessimistic Duration", Dur, true),
+            ("safe", "Safe Duration", Dur, true), ("focused", "Focused Duration", Dur, true), ("chain", "Critical Chain", Flag, false), ("buftype", "Buffer Type", Text, false), ("bufused", "Buffer Used", Pct, false),
         ] { add(k, n, kd, "Schedule", e) }
         for (k, n, kd, e) in [
             ("pct", "% Complete", Pct, true), ("phys", "Physical % Complete", Pct, true), ("workpct", "% Work Complete", Pct, false), ("astart", "Actual Start", Date, true),
@@ -408,6 +409,11 @@ impl<'a> Calc<'a> {
             "ff" => F::Num(s.ff[i] as f64),
             "leveldelay" => F::Num(t.level_delay as f64),
             "dmin" | "dmax" => match if key == "dmin" { t.dmin } else { t.dmax } { 0 => F::Null, m => F::Num(m as f64) },
+            "safe" => if t.safe > 0 { F::Num(t.safe as f64) } else { F::Null },
+            "focused" => if t.focused > 0 { F::Num(t.focused as f64) } else { F::Null },
+            "chain" => F::Bool(p.ccpm.as_ref().is_some_and(|c| c.on && c.chain.contains(&t.uid))),
+            "buftype" => txt(match t.buffer.as_ref().map(|b| b.kind) { Some(crate::ccpm::BufKind::Project) => "Project", Some(crate::ccpm::BufKind::Feeding) => "Feeding", None => "" }),
+            "bufused" => match &t.buffer { Some(b) if b.size > 0 => F::Num((b.used as f64 / b.size as f64 * 100.0).round()), _ => F::Null },
             "acttype" => txt(match t.act_type { ActType::Task => "Task Dependent", ActType::ResourceDep => "Resource Dependent", ActType::Loe => "Level of Effort", ActType::StartMs => "Start Milestone", ActType::FinishMs => "Finish Milestone", ActType::WbsSummary => "WBS Summary" }),
             "pcttype" => txt(match t.pct_type { PctType::Duration => "Duration", PctType::Units => "Units", PctType::Physical => "Physical" }),
             "lp" => F::Bool(s.lp[i]),

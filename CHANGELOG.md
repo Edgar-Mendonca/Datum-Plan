@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.7 — 2026-12-03
+
+**Critical chain.** Plan with honest, unpadded estimates and protect the finish with buffers.
+
+- **Safe and focused durations.** Each task can have a Safe Duration (with the usual padding) and a Focused Duration (no padding, about even odds), as columns under Schedule. Turning critical chain on sets focused durations to a share of the safe ones (half by default) and keeps any you typed.
+- **Project › Critical Chain › Turn On.** The plan runs on the focused durations, people are levelled, and the critical chain is found: the longest chain of tasks counting both the links and who waits for whom. It shows in red.
+- **Buffers.** The safety taken out is pooled into buffers, shown as amber bars: a Project Buffer at the end of the chain (its end is the finish to promise) and a Feeding Buffer wherever another chain joins it. Sized at half of the safety removed, or the root of the sum of squares for long chains.
+- **Buffer status and the fever chart.** Project › Buffer Status takes a reading on the status date: each buffer gives up what its chain has used, so the dates it protects hold until it runs out. The Buffers view plots every reading on a fever chart (green, yellow, red) with a table of the buffers.
+- **Finish date odds.** With critical chain on, Schedule Risk runs each task between its focused and safe durations and leaves the buffers out: the chance of meeting the finish to promise.
+- **Rebuild Buffers** after the plan changes; **Turn Off** puts every task back on its safe duration.
+- For assistants: three AI Link tools (critical_chain, critical_chain_status, update_buffer_status), and the Ccpm and BufferStatus operations on the command line.
+
 ## 0.11.6 — 2026-11-28
 
 - **Fixed: editing a wrapped cell.** The edit box was one line high at the top of a tall row: the text scrolled sideways and the cell's own text showed through under it. It now covers the whole cell, wraps the text the same way and grows as you type; Enter saves, Esc cancels.

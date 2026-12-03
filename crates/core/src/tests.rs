@@ -1089,3 +1089,97 @@ fn move_to_takes_a_summary_with_its_tasks_and_the_level_of_its_new_place() {
     assert_eq!(doc.history_names(3).0, ["Edit Task Name (2 cells)", "Edit Duration", "Move tasks"]);
     assert!(doc.history_names(9).1.is_empty()); // a new step clears Redo
 }
+
+/// Critical chain, worked by hand. T1 10d → T2 10d, T3 4d → T2. Focused = half: 5, 5, 2 days.
+/// The chain is T1, T2 (2–13 Nov); the project buffer is half the safety removed from it, 5 days
+/// (16–20 Nov, the date to promise); T3 gets a feeding buffer of 1 day before T2.
+#[test]
+fn critical_chain_buffers_and_back() {
+    let mut doc = Doc::new(plan(&[(10, ""), (10, "1"), (4, "")]));
+    let u: Vec<u32> = doc.p.tasks.iter().map(|t| t.uid).collect();
+    op(&mut doc, Op::Set { uid: u[1], field: "preds".into(), value: "1,3".into() }).unwrap();
+    op(&mut doc, Op::Ccpm { on: true, share: None, method: None, feeding: None, level: None, reset: false }).unwrap();
+    let durs = |doc: &Doc| doc.p.tasks.iter().filter(|t| t.buffer.is_none()).map(|t| t.dur / D).collect::<Vec<_>>();
+    assert_eq!(durs(&doc), [5, 5, 2]);
+    let c = doc.p.ccpm.clone().unwrap();
+    assert_eq!(c.chain, [u[0], u[1]]);
+    assert_eq!((c.focused_finish, c.committed), (Some(d(2026, 11, 13)), Some(d(2026, 11, 20))));
+    let bufs: Vec<(String, i64)> = doc.p.tasks.iter().filter(|t| t.buffer.is_some()).map(|t| (t.name.clone(), t.dur / D)).collect();
+    assert_eq!(bufs, [("Feeding Buffer – T2".to_string(), 1), ("Project Buffer".to_string(), 5)]);
+    let s = schedule(&doc.p).unwrap();
+    let pb = doc.p.tasks.iter().position(|t| t.name == "Project Buffer").unwrap();
+    assert_eq!((date_of(s.es[pb]), date_of(s.ef[pb] - 1)), (d(2026, 11, 16), d(2026, 11, 20)));
+    // the critical chain shows as critical; columns say what each row is
+    let c2 = Calc::new(&doc.p, "%Y-%m-%d", d(2026, 11, 2));
+    assert_eq!((c2.text(0, "chain"), c2.text(2, "chain"), c2.text(pb, "buftype")), ("Yes".into(), "No".into(), "Project".into()));
+    // ssq sizing: root of 5² + 5² days = 7.07, rounded up to 8 days
+    op(&mut doc, Op::Ccpm { on: true, share: None, method: Some("ssq".into()), feeding: Some(false), level: None, reset: false }).unwrap();
+    let bufs: Vec<i64> = doc.p.tasks.iter().filter(|t| t.buffer.is_some()).map(|t| t.dur / D).collect();
+    assert_eq!(bufs, [8]);
+    // off: safe durations back, no buffers, focused ones kept for next time
+    op(&mut doc, Op::Ccpm { on: false, share: None, method: None, feeding: None, level: None, reset: false }).unwrap();
+    assert_eq!(durs(&doc), [10, 10, 4]);
+    assert_eq!(doc.p.tasks.len(), 3);
+    assert_eq!(doc.p.tasks.iter().map(|t| t.focused / D).collect::<Vec<_>>(), [5, 5, 2]);
+    assert!(doc.p.tasks[1].preds.iter().all(|l| u.contains(&l.pred)));
+}
+
+/// The chain follows people too: T1 and T3 share an engineer and have no link. On focused
+/// durations (T1 5d, T3 7d, T2 5d after T1) levelling puts T3 after T1, so T3 ends last and the
+/// chain is T1 → T3 through the engineer, not T1 → T2.
+#[test]
+fn critical_chain_follows_a_shared_person() {
+    let mut doc = Doc::new(plan(&[(10, ""), (10, "1"), (14, "")]));
+    let u: Vec<u32> = doc.p.tasks.iter().map(|t| t.uid).collect();
+    op(&mut doc, Op::ResInsert { name: "Engineer".into() }).unwrap();
+    op(&mut doc, Op::Set { uid: u[0], field: "res".into(), value: "Engineer".into() }).unwrap();
+    op(&mut doc, Op::Set { uid: u[2], field: "res".into(), value: "Engineer".into() }).unwrap();
+    op(&mut doc, Op::Ccpm { on: true, share: None, method: None, feeding: None, level: None, reset: false }).unwrap();
+    let c = doc.p.ccpm.clone().unwrap();
+    assert_eq!(c.chain, [u[0], u[2]]);
+    assert_eq!(c.focused_finish, Some(d(2026, 11, 17))); // T1 2–6 Nov, then T3 for 7 working days, 9–17 Nov
+    // project buffer: half of (5 + 7) days = 6 days
+    assert_eq!(doc.p.tasks.iter().find(|t| t.name == "Project Buffer").unwrap().dur / D, 6);
+    // off clears the levelling it added
+    op(&mut doc, Op::Ccpm { on: false, share: None, method: None, feeding: None, level: None, reset: false }).unwrap();
+    assert!(doc.p.tasks.iter().all(|t| t.level_delay == 0));
+}
+
+/// Buffer status: when the chain slips 2 days, the project buffer gives up 2 of its 5 days, the
+/// date to promise holds, and the reading (40 % used) goes on the fever chart.
+#[test]
+fn buffer_status_uses_up_the_buffer_and_holds_the_promise() {
+    let mut doc = Doc::new(plan(&[(10, ""), (10, "1")]));
+    let u: Vec<u32> = doc.p.tasks.iter().map(|t| t.uid).collect();
+    op(&mut doc, Op::Ccpm { on: true, share: None, method: None, feeding: None, level: None, reset: false }).unwrap();
+    op(&mut doc, Op::Set { uid: u[0], field: "dur".into(), value: "7d".into() }).unwrap();
+    op(&mut doc, Op::Set { uid: u[0], field: "pct".into(), value: "50".into() }).unwrap();
+    op(&mut doc, Op::BufferStatus { date: "2026-11-06".into() }).unwrap();
+    let pb = doc.p.tasks.iter().position(|t| t.name == "Project Buffer").unwrap();
+    let b = doc.p.tasks[pb].buffer.clone().unwrap();
+    assert_eq!((b.used / D, doc.p.tasks[pb].dur / D), (2, 3));
+    let pt = b.history.last().unwrap();
+    assert_eq!((pt.date, (pt.used * 100.0).round(), (pt.complete * 100.0).round()), (d(2026, 11, 6), 40.0, 29.0)); // 3.5 of 12 days done
+    assert_eq!(ccpm::zone(pt.complete, pt.used), "yellow");
+    let s = schedule(&doc.p).unwrap();
+    assert_eq!(date_of(s.ef[pb] - 1), d(2026, 11, 20));
+    // a status on the same day replaces its reading
+    op(&mut doc, Op::BufferStatus { date: "2026-11-06".into() }).unwrap();
+    assert_eq!(doc.p.tasks[pb].buffer.as_ref().unwrap().history.len(), 1);
+    // buffer status needs critical chain on
+    op(&mut doc, Op::Ccpm { on: false, share: None, method: None, feeding: None, level: None, reset: false }).unwrap();
+    assert!(op(&mut doc, Op::BufferStatus { date: "2026-11-06".into() }).is_err());
+}
+
+/// Finish date odds with critical chain on: each task runs from its focused to its safe duration
+/// and the buffers count for nothing, so every run finishes between the focused finish (13 Nov) and
+/// the all-safe finish (27 Nov), and the chance of the committed date (20 Nov) is shown.
+#[test]
+fn critical_chain_finish_odds() {
+    let mut doc = Doc::new(plan(&[(10, ""), (10, "1")]));
+    op(&mut doc, Op::Ccpm { on: true, share: None, method: None, feeding: None, level: None, reset: false }).unwrap();
+    let r = risk::simulate(&doc.p, &risk::SimOpts { iterations: 400, ..Default::default() }).unwrap();
+    assert!(date_of(r.p10 - 1) >= d(2026, 11, 13) && date_of(r.p90 - 1) <= d(2026, 11, 27), "{} {}", date_of(r.p10), date_of(r.p90));
+    assert_eq!(date_of(r.planned - 1), d(2026, 11, 20));
+    assert!(r.planned_chance > 0.4 && r.planned_chance < 1.0, "{}", r.planned_chance);
+}

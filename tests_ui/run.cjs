@@ -2036,6 +2036,30 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.keyboard.press("Escape"); await p.waitForTimeout(150);
     check("the Sort dialog offers the last sort again (dialogs remember their choices)", again === "d" && (await p.evaluate(() => localStorage.getItem("dlg-last-sort"))).includes("true"), again); }
 
+  // 0.11.7: critical chain — the dialog turns it on, the Buffers view shows buffers and the fever chart.
+  { await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(250);
+    await p.click(".tabs > button:text-is('Project')"); await p.waitForTimeout(150);
+    await p.click(".ribbon .rb[title^='Critical chain:']"); await p.waitForTimeout(250);
+    const dlg = await p.textContent(".dlg");
+    check("Project › Critical Chain explains focused and safe durations and buffers", /focused/.test(dlg) && /Project buffer|project buffer/.test(dlg) && /feeding buffer/i.test(dlg));
+    await p.fill(".dlg .form input >> nth=0", "40"); await p.selectOption(".dlg .form select", "ssq");
+    await p.click(".dlg button:text-is('Turn On')"); await p.waitForTimeout(250);
+    const op = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Ccpm).pop()?.[1].op.Ccpm);
+    check("Turn On sends the share, the buffer method and the options", op && op.on === true && Math.abs(op.share - 0.4) < 1e-9 && op.method === "ssq" && op.feeding === true && op.level === true, JSON.stringify(op));
+    await p.keyboard.press("Escape");
+    await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv1 = inv; window.__TAURI__.core.invoke = async (c, a) => c === "ccpm_info" ? { on: true, share: 0.5, method: "Half", feeding: true, chain: [{ uid: 2, name: "Design" }, { uid: 3, name: "Build" }], focused_finish: "2026-11-13", committed_finish: "2026-11-20",
+      buffers: [{ uid: 90, name: "Project Buffer", kind: "Project", size_days: 5, used_days: 2, used_share: 0.4, zone: "yellow", protects: ["Design", "Build"], feeds: null, readings: [{ date: "2026-11-04", chain_complete: 0.1, buffer_used: 0.1 }, { date: "2026-11-06", chain_complete: 0.29, buffer_used: 0.4 }] },
+        { uid: 91, name: "Feeding Buffer – Build", kind: "Feeding", size_days: 1, used_days: 1, used_share: 1, zone: "red", protects: ["Survey"], feeds: "Build", readings: [{ date: "2026-11-06", chain_complete: 0.5, buffer_used: 1 }] }] } : inv(c, a); });
+    await p.click('.side button[title="Buffers"]'); await p.waitForTimeout(300);
+    const v = await p.evaluate(() => ({ pts: document.querySelectorAll("svg.fever circle").length, rows: document.querySelectorAll(".page table.tbl tbody tr").length, chain: document.querySelectorAll("ol.chain li").length, txt: document.querySelector(".page").textContent }));
+    check("the Buffers view shows the fever chart, each buffer and the chain", v.pts === 3 && v.rows === 2 && v.chain === 2 && /2026-11-20/.test(v.txt) && /red/.test(v.txt), JSON.stringify({ ...v, txt: v.txt.slice(0, 160) }));
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-ccpm.png"), clip: { x: 60, y: 160, width: 1300, height: 560 } });
+    await p.click(".page button:text-is('Update Buffer Status')"); await p.waitForTimeout(200);
+    const bs = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.BufferStatus).pop()?.[1].op.BufferStatus);
+    check("Update Buffer Status takes a reading on the status date", bs && /^\d{4}-\d\d-\d\d$/.test(bs.date), JSON.stringify(bs));
+    await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv1; });
+    await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
+
   // 6. Every view opens without script errors.
   for (const v of await p.$$eval(".side button", bs => bs.map(x => x.title))) {
     await p.click(`.side button[title="${v}"]`);

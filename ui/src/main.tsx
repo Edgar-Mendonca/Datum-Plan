@@ -42,12 +42,13 @@ import { DelayView } from "./delay";
 import { setColourSafe } from "./charts";
 import { DocumentsView } from "./docreg";
 import { ProcurementView } from "./procure";
+import { BuffersView } from "./ccpm";
 
 const SIDE: ([View, string, string] | "-")[] = [
   ["setup", "setup", "Setup"], "-", ["gantt", "gantt", "Gantt"], ["tracking", "base", "Tracking"], ["network", "net", "Network"], ["logic", "net", "Logic"], ["linear", "track", "Location"], ["calendar", "cal", "Calendar"], ["taskusage", "table", "Task Usage"], "-",
   ["ressheet", "res", "Resources"], ["resusage", "load", "Res. Usage"], ["workload", "load", "Workload"], ["manpower", "team", "Manpower"], ["team", "team", "Team"], "-",
   ["sheets", "table", "Sheets"], "-",
-  ["update", "update", "Update"], ["board", "board", "Board"], ["milestones", "ms", "Milestones"], ["lookahead", "cal", "Look-ahead"], ["dashboard", "dash", "Dashboard"], ["progress", "track", "Progress"], ["scurve", "ev", "S-Curves"], ["reports", "report", "Reports"], ["builder", "builder", "Builder"], ["checks", "check", "Checks"], ["delay", "track", "Delay"], ["risks", "risk", "Risks"], ["simrisk", "ev", "Sched. Risk"], ["portfolio", "folder", "Portfolio"],
+  ["update", "update", "Update"], ["board", "board", "Board"], ["milestones", "ms", "Milestones"], ["lookahead", "cal", "Look-ahead"], ["dashboard", "dash", "Dashboard"], ["progress", "track", "Progress"], ["scurve", "ev", "S-Curves"], ["reports", "report", "Reports"], ["builder", "builder", "Builder"], ["checks", "check", "Checks"], ["delay", "track", "Delay"], ["risks", "risk", "Risks"], ["simrisk", "ev", "Sched. Risk"], ["ccpm", "risk", "Buffers"], ["portfolio", "folder", "Portfolio"],
 ];
 
 /** The sidebar, with a module's view when the plan has the module switched on. */
@@ -199,6 +200,7 @@ const App = () => {
               <Match when={view() === "builder"}><ReportBuilder /></Match>
               <Match when={view() === "reports"}><Reports /></Match>
               <Match when={view() === "risks"}><Risks /></Match>
+              <Match when={view() === "ccpm"}><BuffersView /></Match>
               <Match when={view() === "simrisk"}><ScheduleRisk /></Match>
               <Match when={view() === "lookahead"}><Lookahead /></Match>
               <Match when={view() === "manpower"}><Manpower /></Match>

@@ -118,6 +118,10 @@ pub fn simulate(p: &Project, o: &SimOpts) -> Result<SimResult, String> {
     let range = |i: usize| {
         let t = &p.tasks[i];
         let d = t.dur as f64;
+        // Critical chain: buffers are not work (the finish is compared with the committed date),
+        // and a task's range runs from its focused to its safe duration.
+        if t.buffer.is_some() { return (0.0, 0.0, 0.0) }
+        if t.dmin == 0 && t.dmax == 0 && t.safe > t.dur && p.ccpm.as_ref().is_some_and(|c| c.on) { return (d, d, t.safe as f64) }
         let lo = if t.dmin > 0 { (t.dmin as f64).min(d) } else { d * (1.0 - o.low.clamp(0.0, 100.0) / 100.0) };
         let hi = if t.dmax > 0 { (t.dmax as f64).max(d) } else { d * (1.0 + o.high.max(0.0) / 100.0) };
         (lo, d, hi)

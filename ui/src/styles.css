@@ -1603,3 +1603,11 @@ html.printing #printroot.trprint { display: block; padding: 0; }
 .gbody .row.sel .idc { cursor: grab; }
 .gfind.repl { border-top: 0; }
 .gfind .x.on { color: var(--blue); font-weight: 700; }
+
+/* Critical chain: buffers view */
+.ccrow { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+.ccrow .grow { flex: 1; min-width: 360px; }
+.ccrow h3 { margin: 10px 0 6px; font-size: 13px; color: var(--navy); }
+.fever { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
+.zone { display: inline-block; padding: 1px 8px; border-radius: 9px; color: #fff; font-size: 11px; text-transform: capitalize; }
+ol.chain { margin: 4px 0 0 18px; padding: 0; columns: 2; font-size: 12.5px; }

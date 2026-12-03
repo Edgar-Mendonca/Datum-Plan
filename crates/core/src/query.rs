@@ -125,6 +125,9 @@ pub struct GRow {
     pub sub: String,
     #[serde(skip_serializing_if = "is_zero_u32")]
     pub suid: u32,
+    /// A critical-chain buffer: the share of it used (0–1) and whether it is the project buffer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub buf: Option<(f64, bool)>,
 }
 
 fn is_zero_u32(v: &u32) -> bool { *v == 0 }
@@ -211,9 +214,10 @@ impl Calc<'_> {
         GRow {
             uid: t.uid, id: i + 1, lvl: t.level, kind: if s.summary[i] { "summary" } else { "task" },
             ms: !s.summary[i] && (t.dur == 0 || matches!(t.act_type, ActType::StartMs | ActType::FinishMs)),
-            crit: s.critical(p, i), late: self.val(i, "late").truth(), manual: t.manual, off: s.off[i], lp: s.lp[i],
+            crit: match &p.ccpm { Some(c) if c.on => c.chain.contains(&t.uid), _ => s.critical(p, i) }, late: self.val(i, "late").truth(), manual: t.manual, off: s.off[i], lp: s.lp[i],
             kids: s.summary[i], open: !q.collapsed.contains(&t.uid), hl, name: t.name.clone(), res: self.text(i, "res"), cells, icons, style: t.style.as_object().map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect()).unwrap_or_default(), bar: self.bar(i, q.baseline, &q.bls),
             ext: t.ext.iter().map(|x| crate::links::label(x, p.day_min)).collect(), ext_out: vec![], ext_moved: false, sub: String::new(), suid: 0,
+            buf: t.buffer.as_ref().map(|b| (if b.size > 0 { b.used as f64 / b.size as f64 } else { 0.0 }, b.kind == crate::ccpm::BufKind::Project)),
         }
     }
 

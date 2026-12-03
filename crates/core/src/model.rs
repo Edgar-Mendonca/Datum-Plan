@@ -244,6 +244,15 @@ pub struct Task {
     pub dmin: i64,
     #[serde(skip_serializing_if = "is_zero")]
     pub dmax: i64,
+    /// Critical chain: the safe (padded) and focused (aggressive) durations, in working minutes
+    /// (0 = not set). While critical chain is on, a task's duration is its focused one.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub safe: i64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub focused: i64,
+    /// This task is a critical-chain buffer (made and removed by Project › Critical Chain).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub buffer: Option<crate::ccpm::Buffer>,
     /// Installed quantities: planned and installed so far, in `qty_unit` (m, t, m³, each…).
     /// When `qty` is set, the installed share is the task's physical % complete.
     #[serde(skip_serializing_if = "is_zero_f")]
@@ -898,6 +907,9 @@ pub struct Project {
     pub baseline_unlocked: bool,
     /// Decimal places for percentages in the task sheet (0–2): 0.01 % of progress can show.
     pub pct_decimals: u8,
+    /// Critical chain settings (Project › Critical Chain); none until it is first turned on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ccpm: Option<crate::ccpm::Ccpm>,
     /// The Contract Register (kept when the module is switched off, until deleted).
     #[serde(skip_serializing_if = "Contract::is_empty")]
     pub contract: Contract,
@@ -1377,7 +1389,7 @@ fn is_zero(v: &i64) -> bool { *v == 0 }
 fn is_zero_u8(v: &u8) -> bool { *v == 0 }
 fn is_zero_i64(v: &i64) -> bool { *v == 0 }
 fn is_zero_f64(v: &f64) -> bool { *v == 0.0 }
-fn is_zero_u32(v: &u32) -> bool { *v == 0 }
+pub(crate) fn is_zero_u32(v: &u32) -> bool { *v == 0 }
 fn is_false(v: &bool) -> bool { !*v }
 fn is_day(u: &Unit) -> bool { *u == Unit::D }
 fn is_asap(c: &Constraint) -> bool { *c == Constraint::ASAP }
@@ -1396,7 +1408,7 @@ impl Project {
             code: String::new(), description: String::new(), client: String::new(), manager: String::new(), location: String::new(),
             company: String::new(), logo: String::new(), currency: Currency::default(), setup_done: false,
             id_prefix: "A".into(), id_start: 1000, id_step: 10, opts: SchedOpts::default(), health: Default::default(), delays: vec![],
-            fields: vec![], codes: vec![], risks: vec![], snapshots: vec![], credit: vec![], log: vec![], titles: BTreeMap::new(), sheets: vec![], names: vec![], pictures: vec![], periods: PeriodOpts::default(), notes: vec![], ui: Value::Null, subplans: vec![], master: String::new(), scenario_of: String::new(), scenario_mark: None, modules: vec![], baseline_unlocked: false, pct_decimals: 0, contract: Contract::default(), documents: DocRegister::default(), procurement: ProcRegister::default(), board: Board::default(),
+            fields: vec![], codes: vec![], risks: vec![], snapshots: vec![], credit: vec![], log: vec![], titles: BTreeMap::new(), sheets: vec![], names: vec![], pictures: vec![], periods: PeriodOpts::default(), notes: vec![], ui: Value::Null, subplans: vec![], master: String::new(), scenario_of: String::new(), scenario_mark: None, modules: vec![], baseline_unlocked: false, pct_decimals: 0, ccpm: None, contract: Contract::default(), documents: DocRegister::default(), procurement: ProcRegister::default(), board: Board::default(),
         }
     }
 
@@ -1495,7 +1507,7 @@ impl Project {
     #[allow(clippy::clone_on_copy)]
     pub fn head(&self) -> Project {
         let snapshots = self.snapshots.iter().map(|s| Snapshot { rows: vec![], ..Snapshot { date: s.date, label: s.label.clone(), comment: s.comment.clone(), finish: s.finish, pct: s.pct, cost: s.cost, rows: vec![], health: s.health } }).collect();
-        Project { tasks: vec![], snapshots, format: self.format.clone(), name: self.name.clone(), start: self.start.clone(), status: self.status.clone(), day_min: self.day_min.clone(), manual_default: self.manual_default.clone(), calendar: self.calendar.clone(), calendars: self.calendars.clone(), resources: self.resources.clone(), next_uid: self.next_uid.clone(), columns: self.columns.clone(), code: self.code.clone(), description: self.description.clone(), client: self.client.clone(), manager: self.manager.clone(), location: self.location.clone(), company: self.company.clone(), logo: self.logo.clone(), currency: self.currency.clone(), setup_done: self.setup_done.clone(), id_prefix: self.id_prefix.clone(), id_start: self.id_start.clone(), id_step: self.id_step.clone(), opts: self.opts.clone(), health: self.health.clone(), delays: self.delays.clone(), fields: self.fields.clone(), codes: self.codes.clone(), risks: self.risks.clone(), credit: self.credit.clone(), log: self.log.clone(), titles: self.titles.clone(), sheets: self.sheets.clone(), names: self.names.clone(), pictures: self.pictures.clone(), periods: self.periods.clone(), notes: self.notes.clone(), ui: self.ui.clone(), subplans: self.subplans.clone(), master: self.master.clone(), scenario_of: self.scenario_of.clone(), scenario_mark: self.scenario_mark, modules: self.modules.clone(), baseline_unlocked: self.baseline_unlocked, pct_decimals: self.pct_decimals, contract: self.contract.clone(), documents: self.documents.clone(), procurement: self.procurement.clone(), board: self.board.clone() }
+        Project { tasks: vec![], snapshots, format: self.format.clone(), name: self.name.clone(), start: self.start.clone(), status: self.status.clone(), day_min: self.day_min.clone(), manual_default: self.manual_default.clone(), calendar: self.calendar.clone(), calendars: self.calendars.clone(), resources: self.resources.clone(), next_uid: self.next_uid.clone(), columns: self.columns.clone(), code: self.code.clone(), description: self.description.clone(), client: self.client.clone(), manager: self.manager.clone(), location: self.location.clone(), company: self.company.clone(), logo: self.logo.clone(), currency: self.currency.clone(), setup_done: self.setup_done.clone(), id_prefix: self.id_prefix.clone(), id_start: self.id_start.clone(), id_step: self.id_step.clone(), opts: self.opts.clone(), health: self.health.clone(), delays: self.delays.clone(), fields: self.fields.clone(), codes: self.codes.clone(), risks: self.risks.clone(), credit: self.credit.clone(), log: self.log.clone(), titles: self.titles.clone(), sheets: self.sheets.clone(), names: self.names.clone(), pictures: self.pictures.clone(), periods: self.periods.clone(), notes: self.notes.clone(), ui: self.ui.clone(), subplans: self.subplans.clone(), master: self.master.clone(), scenario_of: self.scenario_of.clone(), scenario_mark: self.scenario_mark, modules: self.modules.clone(), baseline_unlocked: self.baseline_unlocked, pct_decimals: self.pct_decimals, ccpm: self.ccpm.clone(), contract: self.contract.clone(), documents: self.documents.clone(), procurement: self.procurement.clone(), board: self.board.clone() }
     }
 
     pub fn cal(&self, name: Option<&str>) -> &Calendar {

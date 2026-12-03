@@ -22,6 +22,10 @@ pub enum Op {
     Link { uids: Vec<u32> },
     /// Resource leveling of the given tasks (all when empty), or clearing it.
     Level { uids: Vec<u32>, clear: bool },
+    /// Critical chain on (or its buffers rebuilt) or off; settings left out keep their values.
+    Ccpm { on: bool, #[serde(default)] share: Option<f64>, #[serde(default)] method: Option<String>, #[serde(default)] feeding: Option<bool>, #[serde(default)] level: Option<bool>, #[serde(default)] reset: bool },
+    /// Critical chain buffer status on a date (empty: the status date).
+    BufferStatus { #[serde(default)] date: String },
     /// Splits a task: a pause of `gap` working minutes after `after` working minutes of work.
     Split { uid: u32, after: i64, gap: i64 },
     /// Hours typed for one person on one working day of a task (Task or Resource Usage by day).
@@ -422,6 +426,8 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::Project { .. } => "Project information".into(),
         Op::CalPut { .. } => "Change calendar".into(),
         Op::CalDelete { .. } => "Delete calendar".into(),
+        Op::Ccpm { on, .. } => if *on { "Critical chain".into() } else { "Critical chain off".into() },
+        Op::BufferStatus { .. } => "Buffer status".into(),
         Op::Baseline { clear, .. } => if *clear { "Clear baseline".into() } else { "Set baseline".into() },
         Op::Sheet { .. } | Op::SheetCells { .. } => "Edit sheet".into(),
         _ => {
@@ -597,6 +603,13 @@ fn set_by(p: &mut Project, i: usize, field: &str, value: &str, fmt: &str, s: Opt
             if t.qty > 0.0 { (t.pct_type, t.phys) = (PctType::Physical, (t.qty_done / t.qty * 100.0).clamp(0.0, 100.0).round() as u8) }
         }
         "qtyunit" => p.tasks[i].qty_unit = v.into(),
+        "safe" | "focused" => {
+            let m = if v.is_empty() { 0 } else { parse::dur(v, day)?.0 };
+            let on = p.ccpm.as_ref().is_some_and(|c| c.on);
+            let t = &mut p.tasks[i];
+            if t.buffer.is_some() { return Err("A buffer's size comes from its chain: rebuild the buffers instead (Project › Critical Chain).".into()) }
+            if field == "safe" { t.safe = m; if !on && m > 0 { t.dur = m } } else { t.focused = m; if on && m > 0 { t.dur = m } }
+        }
         "dmin" | "dmax" => {
             let m = if v.is_empty() { 0 } else { parse::dur(v, day)?.0 };
             if field == "dmin" { p.tasks[i].dmin = m } else { p.tasks[i].dmax = m }
@@ -952,6 +965,21 @@ fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
         }
         Op::Level { uids, clear } => {
             if clear { crate::level::clear(p, &uids) } else { crate::level::level(p, &uids)?; }
+        }
+        Op::Ccpm { on, share, method, feeding, level, reset } => {
+            if !on { crate::ccpm::turn_off(p); return Ok(()) }
+            let mut c = p.ccpm.clone().unwrap_or_default();
+            if let Some(x) = share { if !(0.05..=1.0).contains(&x) { return Err("The focused share is between 5 % and 100 % of the safe duration.".into()) } c.share = x }
+            if let Some(m) = method { c.method = match m.to_lowercase().as_str() { "half" | "50%" | "cut" => crate::ccpm::BufMethod::Half, "ssq" | "rsss" | "root" => crate::ccpm::BufMethod::Ssq, _ => return Err("Buffer sizing is half (50 % of the safety removed) or ssq (root of the sum of squares).".into()) } }
+            if let Some(f) = feeding { c.feeding = f }
+            if let Some(l) = level { c.level = l }
+            // Rebuilding: durations typed while it was on are the focused ones.
+            if p.ccpm.as_ref().is_some_and(|x| x.on) { for t in p.tasks.iter_mut().filter(|t| t.safe > 0 && t.buffer.is_none() && t.pct < 100) { t.focused = t.dur } }
+            crate::ccpm::turn_on(p, c, reset)?;
+        }
+        Op::BufferStatus { date } => {
+            let d = if date.trim().is_empty() { p.status.ok_or("Set a status date first, or give a date.")? } else { parse::date(&date)? };
+            crate::ccpm::status(p, d)?;
         }
         Op::Split { uid, after, gap } => {
             let i = p.idx(uid).ok_or("That task no longer exists.")?;

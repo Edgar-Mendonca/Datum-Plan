@@ -74,6 +74,7 @@ export interface Project {
   baseline_unlocked?: boolean;
   /** Decimal places for percentages in the task sheet (0–2). */
   pct_decimals?: number;
+  ccpm?: { on: boolean; share: number; method: string; feeding: boolean; level: boolean; chain: number[]; focused_finish: string | null; committed: string | null } | null;
   format: number; name: string; start: string; status: string | null; day_min: number; manual_default: boolean; calendar: string; calendars: Calendar[];
   resources: Resource[]; next_uid: number; columns: [string, number][]; code: string; description: string; client: string; manager: string; location: string;
   company: string; logo: string; currency: Currency; setup_done: boolean; id_prefix: string; id_start: number; id_step: number; opts: SchedOpts;
@@ -92,7 +93,7 @@ export interface Out { tabs: TabInfo[]; tab: number; project: Project; summary: 
 
 export interface Bar { s: number; f: number; ls: number; lf: number; bs: number | null; bf: number | null; dl: number | null; pct: number; segs: [number, number][]; links: [number, LinkType][]; more?: [number, number, number][] }
 export interface Row {
-  uid: number; id: number; lvl: number; kind: "task" | "summary" | "group" | "project" | "subplan"; ms: boolean; crit: boolean; late: boolean; manual: boolean; off: boolean; lp: boolean; ext?: string[]; ext_out?: string[]; ext_moved?: boolean; sub?: string; suid?: number;
+  uid: number; id: number; lvl: number; kind: "task" | "summary" | "group" | "project" | "subplan"; ms: boolean; crit: boolean; late: boolean; manual: boolean; off: boolean; lp: boolean; ext?: string[]; ext_out?: string[]; ext_moved?: boolean; sub?: string; suid?: number; buf?: [number, boolean];
   kids: boolean; open: boolean; hl: boolean; name: string; res: string; cells: string[]; icons?: [number, string][]; style?: Record<string, string>; bar: Bar;
 }
 export interface Col { key: string; name: string; kind: Kind; edit: boolean }

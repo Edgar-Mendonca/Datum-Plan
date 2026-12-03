@@ -431,6 +431,19 @@ In the **Risk Register**, link each risk to the tasks it would delay with **Link
 
 **Weather.** Outdoor work loses days to rain, wind or cold, more in some months than others. In **Project › Change Working Time**, give the calendar of that work (an *Outdoor* calendar, say) a **Weather** row: the share of its working days lost in each month, such as 20 % in January and 5 % in July. The plan's dates stay as they are; in each Schedule Risk run every working day on that calendar is lost with its month's chance, so the tasks on it slip by season. The notes under the results give the working days lost per run on average.
 
+### Critical Chain
+
+Critical chain plans with honest, unpadded estimates and pools the safety where it protects the finish. Use it when tasks are usually padded and the padding gets used up anyway.
+
+1. **Two estimates per task.** Each task has a **Safe Duration** (with the usual padding: the plan as you have it) and a **Focused Duration** (no padding, about even odds). Show both from **Add New Column ▾ › Schedule**. You don't have to type focused durations: turning critical chain on sets them to a share of the safe ones (half by default), and keeps any you typed.
+2. **Turn it on.** **Project › Critical Chain**, then **Turn On**. The plan runs on the focused durations, people are levelled, and the **critical chain** is found: the longest chain of tasks counting both the links and who waits for whom (a task waiting for a person busy on another task is on the chain even with no link). The chain shows in red.
+3. **Buffers.** The safety taken out of the tasks is pooled into buffers, which are tasks of the plan with amber bars. The **Project Buffer** sits at the end of the chain; its end is the **finish to promise**. A **Feeding Buffer** sits where another chain joins the critical chain, so a delay there does not reach it. A buffer's size is half of the safety its chain gave up, or, for long chains, the root of the sum of the squares (**Buffer size** in the dialog).
+4. **Track the buffers.** Enter progress as usual, then **Project › Buffer Status** (or **Update Buffer Status** in the dialog) on the status date. Each buffer gives up what its chain has used, so the dates it protects hold until it runs out; the used part of a buffer bar turns red.
+5. **The fever chart.** **Project › Fever Chart** (the **Buffers** view in the sidebar) plots each buffer's use against how much of its chain is done, one point per reading. **Green:** on track. **Yellow:** watch, and plan how to recover. **Red:** act now. The table lists every buffer, what it protects, its size, how much is used and its zone.
+6. **Finish date odds.** With critical chain on, **Schedule Risk** runs each task between its focused and safe durations (unless it has its own range) and leaves the buffers out, so it tells you how likely the finish to promise is.
+
+**Rebuild Buffers** in the dialog finds the chain again after the plan changes. **Turn Off** removes the buffers and gives every task its safe duration back; the focused durations are kept for next time.
+
 ### Delay analysis
 
 **Report › Delay Analysis** measures delay on the data the plan holds. The top lists what the plan has (tasks with a baseline, tasks started, snapshots) and each method with what it needs: a method runs when the data is there. The figures measure what moved; they do not say who is responsible.

@@ -2,6 +2,7 @@
 pub mod assist;
 pub mod board;
 pub mod cal;
+pub mod ccpm;
 pub mod check;
 pub mod delay;
 pub mod doc;
