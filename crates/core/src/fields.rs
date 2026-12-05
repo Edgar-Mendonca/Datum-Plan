@@ -57,7 +57,7 @@ pub fn task_fields() -> &'static [FieldDef] {
             ("bufsize", "Buffer Size", Dur, false), ("bufdays", "Buffer Used (days)", Dur, false), ("chaindone", "Chain Complete", Pct, false), ("bufzone", "Buffer Zone", Text, false),
         ] { add(k, n, kd, "Schedule", e) }
         for (k, n, kd, e) in [
-            ("pct", "% Complete", Pct, true), ("phys", "Physical % Complete", Pct, true), ("workpct", "% Work Complete", Pct, false), ("astart", "Actual Start", Date, true),
+            ("pct", "% Complete", Pct, true), ("phys", "Physical % Complete", Pct, true), ("assumed", "Progress Assumed", Flag, false), ("workpct", "% Work Complete", Pct, false), ("astart", "Actual Start", Date, true),
             ("afinish", "Actual Finish", Fin, true), ("adur", "Actual Duration", Dur, true), ("rem", "Remaining Duration", Dur, true), ("status", "Status", Text, false),
             ("qty", "Quantity", Num, true), ("qtydone", "Installed Quantity", Num, true), ("qtyunit", "Quantity Unit", Text, true), ("steps", "Steps", Int, false), ("plannedpct", "Baseline % Complete", Pct, false), ("pctvar", "% Complete Variance", Pct, false),
         ] { add(k, n, kd, "Progress", e) }
@@ -431,6 +431,7 @@ impl<'a> Calc<'a> {
             "pct" => F::Num(self.pctf[i]),
             "phys" => F::Num(t.phys as f64),
             "workpct" => F::Num(if l.work[i] > 0.0 { (l.awork[i] / l.work[i] * 100.0).round() } else { self.pct[i] as f64 }),
+            "assumed" => F::Bool(t.assumed),
             "astart" => opt(t.act_start),
             "afinish" => optf(t.act_finish),
             "adur" => F::Num((dur * self.pct[i] as i64 / 100) as f64),

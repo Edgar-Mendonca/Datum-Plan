@@ -1,4 +1,4 @@
-use crate::{cal::{at, date_of, WorkCal, DAY}, doc::{copy, Doc, Op}, fields::Calc, load, parse, sched::schedule, *};
+use crate::{cal::{at, date_of, WorkCal, DAY}, doc::{self, copy, Doc, Op}, fields::Calc, load, parse, sched::schedule, *};
 use chrono::NaiveDate;
 
 fn d(y: i32, m: u32, day: u32) -> NaiveDate {
@@ -1335,6 +1335,43 @@ fn critical_chain_survives_project_xml() {
     let key = |p: &Project| p.tasks.iter().filter_map(|t| t.buffer.as_ref().map(|b| (t.name.clone(), b.kind, b.size, b.used, b.planned, b.chain.clone(), b.feeds))).collect::<Vec<_>>();
     assert_eq!(key(&q), key(&doc.p));
     assert_eq!(c.alap, before.alap);
+}
+
+/// Moving the status date records no progress; Update Project's "as planned" does, says so first
+/// (the preview), and marks it assumed until real progress is typed; Check Schedule lists it.
+#[test]
+fn status_date_alone_records_no_progress_and_assumed_progress_is_marked() {
+    // T1 2–13 Nov (10d), T2 16–27 Nov after it, T3 30 Nov–4 Dec after T2
+    let mut doc = Doc::new(plan(&[(10, ""), (10, "1"), (5, "2")]));
+    let u: Vec<u32> = doc.p.tasks.iter().map(|t| t.uid).collect();
+    op(&mut doc, Op::StatusDate { date: "2026-11-20".into() }).unwrap();
+    assert_eq!(doc.p.status, Some(d(2026, 11, 20)));
+    assert!(doc.p.tasks.iter().all(|t| t.pct == 0 && t.act_start.is_none() && !t.assumed));
+    // what Update Project would do through 20 Nov: T1 done (start and finish), T2 half (a start)
+    let pv = doc::update_preview(&doc.p, "2026-11-20", false, "%Y-%m-%d").unwrap();
+    assert_eq!(pv, doc::UpdatePreview { progress: 2, starts: 2, finishes: 1, moved: 0 });
+    assert!(doc.p.tasks.iter().all(|t| t.pct == 0), "the preview changes nothing");
+    op(&mut doc, Op::UpdateProject { through: "2026-11-20".into(), reschedule: false }).unwrap();
+    assert_eq!(doc.p.tasks.iter().map(|t| (t.pct, t.assumed)).collect::<Vec<_>>(), [(100, true), (50, true), (0, false)]);
+    let c = Calc::new(&doc.p, "%Y-%m-%d", d(2026, 11, 20));
+    let ck = check::run(&c, &Default::default());
+    let a = ck.iter().find(|x| x.key == "assumed").unwrap();
+    assert_eq!((a.pass, a.uids.clone()), (false, vec![u[0], u[1]]));
+    assert_eq!(c.text(1, "assumed"), "Yes");
+    // typing the real figure makes it measured
+    op(&mut doc, Op::Set { uid: u[1], field: "pct".into(), value: "40".into() }).unwrap();
+    assert!(!doc.p.tasks[1].assumed && doc.p.tasks[0].assumed);
+    // Mark on Track marks too; clearing the status date with an empty one
+    op(&mut doc, Op::MarkOnTrack { uids: vec![u[1]] }).unwrap();
+    assert!(doc.p.tasks[1].assumed && doc.p.tasks[1].pct == 50);
+    op(&mut doc, Op::StatusDate { date: "".into() }).unwrap();
+    assert_eq!(doc.p.status, None);
+    // rescheduling: the preview counts the unstarted tasks it would move
+    let mut d2 = Doc::new(plan(&[(10, ""), (10, "1")]));
+    let pv = doc::update_preview(&d2.p, "2026-11-04", true, "%Y-%m-%d").unwrap();
+    assert_eq!((pv.progress, pv.moved), (0, 1));
+    op(&mut d2, Op::UpdateProject { through: "2026-11-04".into(), reschedule: true }).unwrap();
+    assert!(d2.p.tasks.iter().all(|t| !t.assumed));
 }
 
 /// Finish date odds with critical chain on: each task runs from its focused to its safe duration

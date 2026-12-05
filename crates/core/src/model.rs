@@ -294,6 +294,10 @@ pub struct Task {
     pub style: Value,
     #[serde(skip_serializing_if = "is_false")]
     pub timeline: bool,
+    /// Its progress was filled in as planned (Update Project or Mark on Track), not entered; typing
+    /// any progress field clears it.
+    #[serde(skip_serializing_if = "is_false")]
+    pub assumed: bool,
     /// Activity ID (as in XER files) or any short code.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub code: String,

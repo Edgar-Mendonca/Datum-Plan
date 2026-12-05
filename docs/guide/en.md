@@ -246,7 +246,7 @@ To change the baseline, save it again (**Set Baseline** overwrites it; **For: Se
 
 ![The Progress tab.](img/progress-tab.png)
 
-1. **Update.** Set % complete in steps (0%, 25%, 50%, 75%, 100%), **Mark on Track** (progress as planned up to the status date), **Update Tasks** and **Update Project**.
+1. **Update.** Set % complete in steps (0%, 25%, 50%, 75%, 100%), **Mark on Track** (progress as planned up to the status date), **Update Tasks** and **Update Project**. **Status Date** (and a click on the status date in the status bar) moves the reporting day only: it records no progress.
 2. **Period.** **Update Progress** (the update page), **Look-ahead**, **Status Date** and **Reporting Periods** (when your weeks and months end).
 3. **Baselines.** **Set Baseline**, **Store Snapshot**, **Show Baseline** (draw baseline bars), **Tracking Gantt** and **Unlock Baseline** / **Lock Baseline**.
 4. **Progress Reports.** **Progress Report**, **S-Curves**, **Manpower** and **Dashboard**.
@@ -266,7 +266,7 @@ Open **Update** in the sidebar. It lists the tasks due in the period, with:
 - **% Complete**: how far each task is.
 - **Remaining Duration**: how long is left; change it when a task will take longer than planned.
 
-**Set all to planned %** fills in the baseline's progress for everything, which you then correct where it differs. **Update Project…** marks work complete up to a date. When the period is updated, click **Close period**: Datum Plan stores everybody's progress at that date, so the S-curves, the dashboard and the trend reports show what really happened each period.
+**Set all to planned %** fills in the baseline's progress for everything, which you then correct where it differs. **Update Project…** by default only moves the status date. Its other choices mark work complete as planned up to the date, or move unstarted work after it; before it changes anything it says how many tasks it will change, and recording progress asks you to confirm. Progress filled in this way (or by Mark on Track) is marked **Progress Assumed** (a column under Tracking) and listed in **Check Schedule** as *Progress not measured* until you type the real figures. When the period is updated, click **Close period**: Datum Plan stores everybody's progress at that date, so the S-curves, the dashboard and the trend reports show what really happened each period.
 
 ### The Tracking Gantt
 

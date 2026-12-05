@@ -120,6 +120,8 @@ pub fn run(c: &Calc, lim: &Limits) -> Vec<Check> {
         (0..n).filter(|&i| s.summary[i] && !p.tasks[i].preds.is_empty()).collect(), 0.0);
     ratio(&mut out, p, "oos", "Out of sequence", "Started before a finish-to-start predecessor finished.", &all,
         dedup(s.edges.iter().filter(|e| e.kind == LinkType::FS && c.pct[e.s] > 0 && c.pct[e.p] < 100).map(|e| e.s).collect()), 0.0);
+    ratio(&mut out, p, "assumed", "Progress not measured", "Progress filled in as planned by Update Project or Mark on Track, not entered since. Type the real % complete (or confirm it) to clear.", &all,
+        all.iter().copied().filter(|&i| p.tasks[i].assumed && c.pct[i] > 0).collect(), 0.0);
     ratio(&mut out, p, "deadline", "Missed deadlines", "Tasks forecast to finish after their deadline.", &all,
         all.iter().copied().filter(|&i| p.tasks[i].deadline.is_some_and(|d| s.ef[i] > at(d) + DAY)).collect(), 0.0);
     out

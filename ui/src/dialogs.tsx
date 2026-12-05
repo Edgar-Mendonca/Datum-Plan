@@ -1,5 +1,5 @@
 // Dialogs: information, settings and editors.
-import { For, Show, createSignal, createMemo, Index, JSX } from "solid-js";
+import { For, Show, createSignal, createMemo, createEffect, Index, JSX } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { Calendar, CustomDef, Filter, Rule, Out, iso, dateDay, invoke, LevelPreview, fmtAt, Changes, Trend, fmtDay } from "./api";
 import { kept, allCols, saveAll, deleteCol, act, call, closeDialog, cols, fields, filter, group, openDialog, out, P, saveCols, setFilter, setGroup, setSort, sort, toast, setOut, useTable, tables, table, opts, setBackstage, grid, query, ghost, setGhost } from "./store";
@@ -226,14 +226,43 @@ export const setBaseline = (uids: number[]) => openDialog(() => {
     </Dialog>
   );
 });
+type UpdPreview = { progress: number; starts: number; finishes: number; moved: number };
+/** Update Project: by default it only moves the status date. Recording progress as planned, or
+ * rescheduling unfinished work, is a choice of its own, and the dialog says what it will change. */
 export const updateProject = () => openDialog(() => {
-  const [d, setD] = createSignal(P().status ?? iso(dateDay(new Date()))), [re, setRe] = kept("dlg-update-re", false);
+  const [d, setD] = createSignal(P().status ?? iso(dateDay(new Date()))), [mode, setMode] = createSignal<"status" | "progress" | "reschedule">("status");
+  const [pv, setPv] = createSignal<UpdPreview | null>(null);
+  createEffect(() => { const m = mode(), x = d(); setPv(null); if (m !== "status" && x) call<UpdPreview>("update_preview", { through: x, reschedule: m === "reschedule" }).then(r => r && setPv(r)); });
+  const what = () => { const p = pv(); if (mode() === "status") return "Only the status date moves: no progress, no actual dates."; if (!p) return "…";
+    return mode() === "progress" ? (p.progress ? `Records progress as planned on ${p.progress} task${p.progress === 1 ? "" : "s"}, fills ${p.starts} actual start${p.starts === 1 ? "" : "s"} and ${p.finishes} actual finish${p.finishes === 1 ? "" : "es"}. These are marked Progress Assumed until you enter the real figures.` : "No task gets progress: none is due by this date beyond what is entered.")
+      : `${p.moved} unstarted task${p.moved === 1 ? "" : "s"} due before the date will start after it.`; };
+  const ok = async () => {
+    if (!d()) return false;
+    if (mode() === "status") return (await act({ StatusDate: { date: d() } })) ? undefined : false;
+    const p = pv();
+    if (mode() === "progress" && p && p.progress > 0 && !(await askYes("Record progress as planned", `Mark ${p.progress} task${p.progress === 1 ? "" : "s"} as progressing exactly to plan through ${d()}? This is not measured progress: check them in Check Schedule (Progress not measured). Ctrl+Z takes it back.`, "Record Progress"))) return false;
+    const r = await act({ UpdateProject: { through: d(), reschedule: mode() === "reschedule" } });
+    if (r && mode() === "progress" && p?.progress) toast(`Progress recorded as planned on ${p.progress} task${p.progress === 1 ? "" : "s"} (marked Progress Assumed).`, true);
+    return r ? undefined : false;
+  };
   return (
-    <Dialog title="Update Project" help="update" ok={() => act({ UpdateProject: { through: d(), reschedule: re() } })}>
+    <Dialog title="Update Project" help="update" ok={ok} okText={mode() === "status" ? "Set Status Date" : mode() === "progress" ? "Record Progress…" : "Reschedule"}>
       <div class="form">
-        <Row label="Update work as complete through"><Text type="date" value={d()} set={setD} /></Row>
-        <Row label=""><Check label="Reschedule uncompleted work to start after this date" value={re()} set={setRe} /></Row>
-      </div><p class="muted">Sets % complete as planned up to the date, sets the status date, and keeps actual dates.</p>
+        <Row label="Status date"><Text type="date" value={d()} set={setD} /></Row>
+        <Row label="Action"><Pick value={mode()} set={x => setMode(x as "status" | "progress" | "reschedule")} options={[["status", "Only move the status date"], ["progress", "Mark work as complete through the date (as planned)"], ["reschedule", "Reschedule unfinished work to start after the date"]]} /></Row>
+      </div>
+      <p classList={{ muted: mode() === "status", warn: mode() === "progress" && !!pv()?.progress }}>{what()}</p>
+    </Dialog>
+  );
+});
+/** Status Date (Progress › Status Date): the reporting day only. */
+export const statusDate = () => openDialog(() => {
+  const [d, setD] = createSignal(P().status ?? iso(dateDay(new Date())));
+  return (
+    <Dialog title="Status Date" help="update" ok={async () => (await act({ StatusDate: { date: d() } })) ? undefined : false} okText="Set Status Date"
+      extra={<Show when={P().status}><button class="btn" onClick={async () => { if (await act({ StatusDate: { date: "" } })) closeDialog(); }}>Clear</button></Show>}>
+      <div class="form"><Row label="Status date"><Text type="date" value={d()} set={setD} /></Row></div>
+      <p class="muted">The day progress is reported up to. Moving it records no progress: enter actual dates and % complete for the work done, or use Update Project to record progress as planned.</p>
     </Dialog>
   );
 });

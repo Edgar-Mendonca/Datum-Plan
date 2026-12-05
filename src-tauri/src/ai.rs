@@ -744,8 +744,10 @@ mod tests {
         std::thread::sleep(Duration::from_millis(2500));
         assert!(!ours(&f), "another window's file is left alone");
         // That window closed and removed it: this window writes its own again.
+        // The keeper looks every 2 s; on a busy machine it may run late, so wait up to 10 s.
         std::fs::remove_file(&f).unwrap();
-        std::thread::sleep(Duration::from_millis(2500));
+        let t0 = std::time::Instant::now();
+        while !ours(&f) && t0.elapsed() < Duration::from_secs(10) { std::thread::sleep(Duration::from_millis(100)) }
         assert!(ours(&f), "the link file is back");
         on.store(false, Ordering::SeqCst);
         let _ = std::fs::remove_dir_all(&dir);

@@ -32,7 +32,7 @@ pub fn tools() -> Value {
         { "name": "unlink_tasks", "description": "Remove the link between two tasks.", "inputSchema": obj(json!({ "pred_uid": uid(), "succ_uid": uid() }), &["pred_uid", "succ_uid"]) },
         { "name": "delete_tasks", "description": "Delete tasks (and their subtasks).", "inputSchema": obj(json!({ "uids": { "type": "array", "items": { "type": "integer" } } }), &["uids"]) },
         { "name": "update_progress", "description": "Record progress on a task: % complete, and optionally actual start and finish (YYYY-MM-DD).", "inputSchema": obj(json!({ "uid": uid(), "pct": { "type": "integer" }, "actual_start": { "type": "string" }, "actual_finish": { "type": "string" } }), &["uid"]) },
-        { "name": "set_status_date", "description": "Set the plan's status (data) date, YYYY-MM-DD.", "inputSchema": obj(json!({ "date": { "type": "string" } }), &["date"]) },
+        { "name": "set_status_date", "description": "Set the plan's status (data) date, YYYY-MM-DD. Only the date moves: no progress is recorded (use this, not update_project, to move the status date).", "inputSchema": obj(json!({ "date": { "type": "string" } }), &["date"]) },
         { "name": "set_baseline", "description": "Save the current dates as a baseline (0 to 10), for the whole plan or some tasks. Ask the user first: it replaces that baseline.", "inputSchema": obj(json!({ "n": { "type": "integer" }, "uids": { "type": "array", "items": { "type": "integer" } } }), &[]) },
         { "name": "set_sheet_cells", "description": "Type into cells of a sheet (by name): {\"A1\":\"Vendor\",\"B2\":\"=SUM(C2:C9)\"}; an empty value clears a cell.", "inputSchema": obj(json!({ "name": { "type": "string" }, "cells": { "type": "object" } }), &["name", "cells"]) },
     ]);
@@ -96,8 +96,8 @@ pub fn tools() -> Value {
         { "name": "update_buffer_status", "description": "Critical chain buffer status on a date (YYYY-MM-DD; empty: the status date): each buffer gives up what its chain has used, so the dates it protects hold until it runs out, and the reading goes on the fever chart.", "inputSchema": obj(json!({ "date": { "type": "string" } }), &[]) },
         { "name": "level_resources", "description": "Level resources (all tasks, or some): delays tasks so no one is booked over capacity. Run level_preview first and ask the user.", "inputSchema": obj(json!({ "uids": ids("Task") }), &[]) },
         { "name": "clear_levelling", "description": "Remove the levelling delays (all tasks, or some).", "inputSchema": obj(json!({ "uids": ids("Task") }), &[]) },
-        { "name": "update_project", "description": "Update Project: mark work complete as scheduled through a date, or (reschedule) move unfinished work to start after it.", "inputSchema": obj(json!({ "through": { "type": "string" }, "reschedule": { "type": "boolean" } }), &["through"]) },
-        { "name": "mark_on_track", "description": "Mark tasks on track: progress as scheduled up to the status date.", "inputSchema": obj(json!({ "uids": uids() }), &["uids"]) },
+        { "name": "update_project", "description": "Update Project: RECORDS PROGRESS as scheduled through a date on every task due by then (% complete and actual dates, marked as assumed), or (reschedule) moves unfinished work to start after it. Ask the user first; to move only the status date use set_status_date.", "inputSchema": obj(json!({ "through": { "type": "string" }, "reschedule": { "type": "boolean" } }), &["through"]) },
+        { "name": "mark_on_track", "description": "Mark tasks on track: records progress as scheduled up to the status date (marked as assumed). Ask the user first.", "inputSchema": obj(json!({ "uids": uids() }), &["uids"]) },
         { "name": "split_task", "description": "Split a task: a pause (gap, like 3d) after some of its work (after, like 2d).", "inputSchema": obj(json!({ "uid": uid(), "after": { "type": "string" }, "gap": { "type": "string" } }), &["uid", "after", "gap"]) },
         { "name": "save_interim", "description": "Save the current start and finish of every task as interim plan 1–10 (Start1/Finish1 …), a lighter record than a baseline.", "inputSchema": obj(json!({ "n": { "type": "integer" } }), &["n"]) },
         { "name": "list_constraint_log", "description": "The constraint log of the look-ahead: what must be in place before a task can start (drawings, materials, permits…), its owner, need date and status.", "inputSchema": none() },
@@ -668,7 +668,7 @@ pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -
         }
         "set_status_date" => {
             let d = crate::parse::date_in(s(a, "date").ok_or("date is needed (YYYY-MM-DD).")?, fmt)?;
-            apply(doc, Op::ProjectSet { field: "status".into(), value: json!(d.to_string()) })?;
+            apply(doc, Op::StatusDate { date: d.to_string() })?;
             Ok(json!({ "status_date": d.to_string() }))
         }
         "set_baseline" => {

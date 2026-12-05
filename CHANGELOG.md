@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.12 — 2026-12-05
+
+Progress is recorded only when you mean it.
+
+- **Update Project no longer records progress by default.** Its first choice is now **Only move the status date**. Recording progress as planned (every task due by the date gets % complete and actual dates) and rescheduling unfinished work are choices of their own. Before anything changes, the dialog says what it will do ("Records progress as planned on 23 tasks, fills 23 actual starts and 9 actual finishes"), and recording progress asks you to confirm. Until now the dialog recorded progress whenever it was used to move the status date.
+- **Status Date** (Progress › Period, or a click on the status date in the status bar) opens a small dialog that moves the reporting day and nothing else.
+- **Assumed progress is marked.** Progress filled in as planned by Update Project or Mark on Track is marked **Progress Assumed** (a new column), and Check Schedule lists it as **Progress not measured** until you type the real figures; typing any progress field clears the mark.
+- **Fixed:** Update Project "as planned" through the status date found nothing to update once the status date had been moved there (unstarted work is held after the status date); it now works from the planned dates, as Mark on Track does.
+- For assistants: set_status_date moves only the date; update_project and mark_on_track say that they record progress and to ask first.
+
 ## 0.11.11 — 2026-12-05
 
 - **Fixed: the dashboard's progress figures were rounded to one decimal**, so a small variance read "-0.0%" while the task sheet showed -0.05%. The Actual progress, Planned progress and Variance cards (and their change since last period) now use the plan's percent decimals (Format › Percent, at least one), the variance carries its sign (+0.05%, -0.05%), and "-0.0" never shows.

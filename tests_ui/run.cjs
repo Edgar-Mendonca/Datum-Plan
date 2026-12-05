@@ -205,10 +205,10 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("Font group on the Task tab", (await p.$$(".fontg .fb")).length >= 8);
 
   // 5d. Print: Ctrl+P opens the print page with a preview; printing lays out the same pages with the paper size.
-  // 0.9.17: the status date is always in the status bar; a click opens Project Information to change it.
+  // 0.9.17: the status date is always in the status bar; a click opens the Status Date dialog (0.11.12) to change it.
   check("The status bar shows the status date (or that none is set)", ((await p.textContent(".status .sdate").catch(() => "")) ?? "").includes(fix.state.project.status ? "Status date:" : "Status date: not set (today)"));
   await p.click(".status .sdate"); await p.waitForTimeout(300);
-  check("…and a click on it opens Project Information, where it is set", ((await p.textContent(".dlg").catch(() => "")) ?? "").includes("Project Information"));
+  check("…and a click on it opens the Status Date dialog, where it is set", ((await p.textContent(".dlg").catch(() => "")) ?? "").includes("Status Date"));
   await p.keyboard.press("Escape"); await p.waitForTimeout(150);
   await p.keyboard.press("Control+p"); await p.waitForTimeout(400);
   const nprev = (await p.$$(".pprev .ppage")).length;
@@ -2105,6 +2105,30 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     check("the Buffers view lists what to check, buffers apart from resource alerts, and every chain", /past the start of C1/.test(v.warn) && v.tables[0] === 2 && v.tables[1] === 1 && v.chains === 2 && /Chain ending with Review 2/.test(v.txt) && /2026-12-14/.test(v.txt) && /the chain ending with B2/.test(v.txt), JSON.stringify({ ...v, txt: v.txt.slice(0, 200) }));
     await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv2; });
     await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
+
+  // 0.11.12: Update Project only moves the status date unless told otherwise; recording progress as
+  // planned says how many tasks first and asks; Status Date moves the date alone.
+  { await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200);
+    await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(150);
+    await p.click(".ribbon .rb:has(span:text-is('Update Project'))"); await p.waitForTimeout(250);
+    const t0 = await p.textContent(".dlg");
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
+    const o1 = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1].op);
+    check("Update Project moves only the status date by default", /Only move the status date/.test(t0) && /no progress/.test(t0) && !!o1?.StatusDate && !o1.UpdateProject, JSON.stringify(o1));
+    await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv4 = inv; window.__TAURI__.core.invoke = async (c, a) => c === "update_preview" ? { progress: 3, starts: 3, finishes: 1, moved: 0 } : inv(c, a); });
+    await p.click(".ribbon .rb:has(span:text-is('Update Project'))"); await p.waitForTimeout(250);
+    await p.selectOption(".dlg .form select", "progress"); await p.waitForTimeout(250);
+    const t1 = await p.textContent(".dlg");
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
+    const ask = await p.evaluate(() => [...document.querySelectorAll(".dlg")].map(d => d.textContent).join(" | "));
+    await p.click(".dlg footer button.pri:text-is('Record Progress')"); await p.waitForTimeout(250);
+    const o2 = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1].op);
+    check("recording progress as planned says how many tasks, asks, then updates", /on 3 tasks/.test(t1) && /Progress Assumed/.test(t1) && /Mark 3 tasks/.test(ask) && o2?.UpdateProject?.reschedule === false, JSON.stringify({ t1: t1.slice(0, 200), o2 }));
+    await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv4; });
+    await p.click(".ribbon .rb:has(span:text-is('Status Date'))"); await p.waitForTimeout(250);
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
+    const o3 = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1].op);
+    check("Progress › Status Date sets only the status date", !!o3?.StatusDate, JSON.stringify(o3)); }
 
   // 6. Every view opens without script errors.
   for (const v of await p.$$eval(".side button", bs => bs.map(x => x.title))) {

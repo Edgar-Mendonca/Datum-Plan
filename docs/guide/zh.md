@@ -246,7 +246,7 @@ Datum Plan 自动排程：修改工期或逻辑关系后，所有相关的日期
 
 ![Progress（进度）选项卡。](img/progress-tab.png)
 
-1. **Update（更新）。** 按档设置完成百分比（0%、25%、50%、75%、100%），**Mark on Track**（按计划标记，即按计划推进到状态日期）、**Update Tasks**（更新任务）和 **Update Project**（更新项目）。
+1. **Update（更新）。** 按档设置完成百分比（0%、25%、50%、75%、100%），**Mark on Track**（按计划标记，即按计划推进到状态日期）、**Update Tasks**（更新任务）和 **Update Project**（更新项目）。**Status Date**（状态日期，或单击状态栏中的状态日期）只移动报告日期，不记录任何进度。
 2. **Period（期间）。** **Update Progress**（进度更新页面）、**Look-ahead**（前瞻计划）、**Status Date**（状态日期）和 **Reporting Periods**（报告期间：每周、每月在哪天结束）。
 3. **Baselines（基准）。** **Set Baseline**（设置基准计划）、**Store Snapshot**（保存快照）、**Show Baseline**（显示基准横道）、**Tracking Gantt**（跟踪甘特图）以及 **Unlock Baseline** / **Lock Baseline**（解锁/锁定基准）。
 4. **Progress Reports（进度报告）。** **Progress Report**（进度报告）、**S-Curves**（S 曲线）、**Manpower**（人力）和 **Dashboard**（仪表板）。
@@ -266,7 +266,7 @@ Datum Plan 自动排程：修改工期或逻辑关系后，所有相关的日期
 - **% Complete**（完成百分比）：任务完成了多少。
 - **Remaining Duration**（剩余工期）：还需要多久；如果任务会比计划更久，就修改它。
 
-**Set all to planned %**（全部设为计划百分比）先把所有任务填为基准计划的进度，再逐项修正与实际不符的地方。**Update Project…**（更新项目）把截至某一日期的工作标记为完成。本期更新完毕后，点击 **Close period**（关闭期间）：Datum Plan 会保存所有任务在该日期的进度，这样 S 曲线、仪表板和趋势报告就能显示每个期间的真实情况。
+**Set all to planned %**（全部设为计划百分比）先把所有任务填为基准计划的进度，再逐项修正与实际不符的地方。**Update Project…**（更新项目）默认只移动状态日期。其他选项可按计划把截至该日期的工作标记为完成，或把未开始的工作移到该日期之后；在做出任何更改之前，它会说明将更改多少个任务，记录进度前还会请您确认。以这种方式（或用 Mark on Track）填入的进度会标记为 **Progress Assumed**（假定进度，Tracking 下的一列），并在 **Check Schedule** 中列为 *Progress not measured*（进度未实测），直到您输入实际数字。本期更新完毕后，点击 **Close period**（关闭期间）：Datum Plan 会保存所有任务在该日期的进度，这样 S 曲线、仪表板和趋势报告就能显示每个期间的真实情况。
 
 ### 跟踪甘特图
 

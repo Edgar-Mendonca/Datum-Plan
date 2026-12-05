@@ -34,6 +34,8 @@ pub enum Op {
     Interim { n: u8 },
     /// Marks work complete through a date (Update Project).
     UpdateProject { through: String, reschedule: bool },
+    /// Moves the status date only (no progress, no actual dates); empty clears it.
+    StatusDate { date: String },
     /// Freezes the plan at the status date (period performance).
     Snapshot { label: String, comment: String },
     /// Check Schedule settings: limits and weights of the health score.
@@ -441,6 +443,8 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::CalDelete { .. } => "Delete calendar".into(),
         Op::Ccpm { on, .. } => if *on { "Critical chain".into() } else { "Critical chain off".into() },
         Op::BufferStatus { .. } => "Buffer status".into(),
+        Op::StatusDate { .. } => "Status date".into(),
+        Op::UpdateProject { reschedule, .. } => if *reschedule { "Reschedule uncompleted work".into() } else { "Update work as complete".into() },
         Op::Baseline { clear, .. } => if *clear { "Clear baseline".into() } else { "Set baseline".into() },
         Op::Sheet { .. } | Op::SheetCells { .. } => "Edit sheet".into(),
         _ => {
@@ -467,6 +471,24 @@ fn set_pct(p: &mut Project, i: usize, n: u8) -> Result<(), String> { set_pct_by(
 /// Like `set_pct`, with the actual dates from schedule `s` (one schedule for many tasks, not one each).
 /// Task `i`'s % complete by time `dd` as scheduled in `s`: its work done by then (leaving out the
 /// pauses of a split task), to the nearest % so the remaining work keeps the planned finish; under
+/// What Update Project would do through `through`: tasks given progress, actual starts and finishes
+/// filled in, and (rescheduling) unstarted tasks moved after the date; nothing is changed.
+#[derive(serde::Serialize, Debug, PartialEq, Default)]
+pub struct UpdatePreview { pub progress: usize, pub starts: usize, pub finishes: usize, pub moved: usize }
+
+pub fn update_preview(p: &Project, through: &str, reschedule: bool, fmt: &str) -> Result<UpdatePreview, String> {
+    let mut q = p.clone();
+    exec(&mut q, Op::UpdateProject { through: through.into(), reschedule }, fmt)?;
+    let mut r = UpdatePreview::default();
+    for (a, b) in p.tasks.iter().zip(&q.tasks) {
+        r.progress += usize::from(b.pct > a.pct);
+        r.starts += usize::from(a.act_start.is_none() && b.act_start.is_some());
+        r.finishes += usize::from(a.act_finish.is_none() && b.act_finish.is_some());
+        r.moved += usize::from(a.cdate != b.cdate || a.constraint != b.constraint);
+    }
+    Ok(r)
+}
+
 /// 100 % until it is finished.
 fn planned_pct(p: &Project, s: &sched::Sched, i: usize, dd: i64) -> u8 {
     let c = &s.cals[s.ci[i]];
@@ -517,6 +539,8 @@ fn set_baseline(p: &mut Project, i: usize, n: u8, end: bool, v: &str, fmt: &str)
 fn set_by(p: &mut Project, i: usize, field: &str, value: &str, fmt: &str, s: Option<&sched::Sched>) -> Result<(), String> {
     let v = value.trim();
     if let Some((n, end)) = baseline_field(field) { return set_baseline(p, i, n, end, v, fmt) }
+    // Progress typed in is measured progress.
+    if matches!(field, "pct" | "phys" | "astart" | "afinish" | "adur" | "rem" | "qtydone") { p.tasks[i].assumed = false }
     let any_row = field.starts_with("c:") || field.starts_with("code:") || matches!(field, "name" | "notes" | "code" | "preds" | "active" | "timeline" | "deadline" | "priority" | "costaccount" | "responsible" | "hyperlink" | "style" | "fixedcost");
     if p.is_summary(i) && !any_row {
         return Err(format!("A summary task's {field} comes from the tasks under it."));
@@ -1045,9 +1069,11 @@ fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
                 t.custom.insert(format!("finish{n}"), serde_json::json!(date_of((s.ef[i] - 1).max(s.es[i])).to_string()));
             }
         }
+        Op::StatusDate { date } => p.status = if date.trim().is_empty() { None } else { Some(parse::date_in(&date, fmt)?) },
         Op::UpdateProject { through, reschedule } => {
             let d = parse::date_in(&through, fmt)?;
-            let s = sched::schedule(p)?;
+            // As planned: the dates without the status date, which holds unstarted work after it.
+            let s = sched::schedule(&Project { status: None, ..p.clone() })?;
             let dd = at(d) + DAY;
             for i in (0..p.tasks.len()).filter(|&i| !s.summary[i] && !s.off[i]) {
                 if reschedule {
@@ -1059,6 +1085,7 @@ fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
                 let done = planned_pct(p, &s, i, dd);
                 if done > p.tasks[i].pct {
                     set_pct_by(p, i, done, Some(&s))?;
+                    p.tasks[i].assumed = true;
                 }
             }
             p.status = Some(d);
@@ -1250,7 +1277,9 @@ fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             // On track means as planned: the dates before the status date holds unstarted work back.
             let s = sched::schedule(&Project { status: None, ..p.clone() })?;
             for i in idxs(p, &uids).into_iter().filter(|&i| !s.summary[i]) {
-                set_pct_by(p, i, planned_pct(p, &s, i, dd), Some(&s))?;
+                let n = planned_pct(p, &s, i, dd);
+                if n != p.tasks[i].pct { p.tasks[i].assumed = n > 0 }
+                set_pct_by(p, i, n, Some(&s))?;
             }
         }
         Op::BaselineLock { unlocked } => p.baseline_unlocked = unlocked,

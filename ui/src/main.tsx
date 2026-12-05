@@ -97,7 +97,7 @@ const StatusDate = () => {
   const old = () => (age() ?? 0) > 7;
   return (
     <Show when={out()}>
-      <button class="mode sdate" classList={{ old: old(), unset: !P().status }} onClick={() => import("./dialogs").then(m => m.projectInfo())}
+      <button class="mode sdate" classList={{ old: old(), unset: !P().status }} onClick={() => import("./dialogs").then(m => m.statusDate())}
         title={P().status ? `Progress, Baseline % Complete, variance and earned value are measured at the status date.${old() ? ` It is ${age()} days old: move it to the end of the last reporting period.` : ""} Click to change it.` : "No status date: progress is measured at today's date. Click to set one."}>
         Status date: <b>{P().status ? out()!.summary.status : "not set (today)"}</b>{old() ? ` · ${age()} days old` : ""}</button>
     </Show>
