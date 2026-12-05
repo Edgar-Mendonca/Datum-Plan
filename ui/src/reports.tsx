@@ -17,7 +17,13 @@ export const q = (cols: string[], rules: Rule[] = [], extra: object = {}) => ({
 export const r = (field: string, test: string, value = "", value2 = "", or = false): Rule => ({ field, test, value, value2, or });
 export const useRows = (key: () => any, query: () => object) => createResource(() => [tick(), JSON.stringify(key())], () => call<Grid>("query", { q: query() }));
 export const cum = (v: number[]) => { let s = 0; return v.map(x => (s += x)); };
-export const pct = (v: number) => `${v.toFixed(1)}%`;
+/** Decimals for progress figures: the plan's percent decimals (Format › Percent), at least one. */
+const pdp = () => Math.max(1, Math.min(2, P().pct_decimals ?? 0));
+/** A number to `dp` places, never "-0.0". */
+export const fix = (v: number, dp: number) => { const t = v.toFixed(dp); return /^-0(\.0+)?$/.test(t) ? t.slice(1) : t; };
+export const pct = (v: number) => `${fix(v, pdp())}%`;
+/** A difference in percentage points with its sign: +0.05%, -1.20%, 0.00%. */
+const pctDiff = (v: number) => { const t = fix(v, pdp()); return `${v > 0 && Number(t) !== 0 ? "+" : ""}${t}%`; };
 /** The bucket (first days in `b`) that holds `day`, for the status marker; null before the first. */
 export const bucketAt = (b: number[], day: number) => { const k = b.findIndex(x => x > day); return k < 0 ? b.length - 1 : k > 0 ? k - 1 : null; };
 export const label = (d: number, unit: string) => (unit === "month" ? fmtDay(d, "month") : fmtDay(d));
@@ -34,7 +40,7 @@ export const Brand = (p: { title: string; sub?: string }) => (
 export const Kpi = (p: { v: JSX.Element; l: string; d?: number; unit?: string; bad?: boolean; good?: boolean }) => (
   <div class="kpi" classList={{ bad: p.bad, good: p.good }}>
     <div class="v">{p.v}</div><div class="l">{p.l}</div>
-    <Show when={p.d !== undefined && !isNaN(p.d!)}><div class="d" classList={{ up: p.d! > 0.005, down: p.d! < -0.005 }}>{p.d! > 0 ? "▲" : p.d! < 0 ? "▼" : "■"} {Math.abs(p.d!).toFixed(1)}{p.unit ?? ""} vs last period</div></Show>
+    <Show when={p.d !== undefined && !isNaN(p.d!)}><div class="d" classList={{ up: p.d! > 0.005, down: p.d! < -0.005 }}>{p.d! > 0 ? "▲" : p.d! < 0 ? "▼" : "■"} {fix(Math.abs(p.d!), p.unit === "%" ? pdp() : 1)}{p.unit ?? ""} vs last period</div></Show>
   </div>
 );
 export const Table = (p: { g?: Grid; empty: string }) => (
@@ -216,7 +222,7 @@ const ProjectDashboard = () => {
       <div class="kpis">
         <Show when={on("actual")}><Kpi v={pct(rep()?.actual ?? s().pct)} l={s().measured_at ? `Actual progress (no status date: at ${s().measured_at})` : "Actual progress"} d={rep() ? rep()!.actual - rep()!.actual_prev : undefined} unit="%" /></Show>
         <Show when={on("planned")}><Kpi v={pct(rep()?.planned ?? 0)} l="Planned progress" d={rep() ? rep()!.planned - rep()!.planned_prev : undefined} unit="%" /></Show>
-        <Show when={on("variance")}><Kpi v={rep() ? `${(rep()!.actual - rep()!.planned).toFixed(1)}%` : ""} l="Variance (actual − planned)" bad={!!rep() && rep()!.actual < rep()!.planned - 0.5} good={!!rep() && rep()!.actual >= rep()!.planned} /></Show>
+        <Show when={on("variance")}><Kpi v={rep() ? pctDiff(rep()!.actual - rep()!.planned) : ""} l="Variance (actual − planned)" bad={!!rep() && rep()!.actual < rep()!.planned - 0.5} good={!!rep() && rep()!.actual >= rep()!.planned} /></Show>
         <Show when={on("finish")}><Kpi v={s().finish} l={`Forecast finish${s().var_finish ? ` (${s().var_finish} vs baseline)` : ""}`} /></Show>
         <Show when={on("spi")}><Kpi v={s().spi?.toFixed(2) ?? ""} l="SPI" bad={s().spi !== null && s().spi! < 0.95} good={s().spi !== null && s().spi! >= 1} /></Show>
         <Show when={on("es")}><EsKpis /></Show>

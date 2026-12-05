@@ -411,8 +411,12 @@ export const Gantt = () => {
   );
 };
 
-/** The timeline strip's height and the room for the start and finish on each side. */
-const TL_H = 80, TL_L = 104;
+/** The timeline strip's height (drag its lower edge, or right-click: Compact, Normal, Tall; kept per
+ * computer) and the room for the start and finish on each side. On a short window it starts compact. */
+const TL_L = 104, TL_MIN = 40, TL_MAX = 140;
+const tlDefault = () => (typeof innerHeight === "number" && innerHeight < 900 ? 56 : 80);
+const [tlH, setTlH0] = createSignal((() => { try { const v = Number(localStorage.getItem("tl-h")); return v >= TL_MIN && v <= TL_MAX ? v : tlDefault(); } catch { return tlDefault(); } })());
+const setTlH = (h: number) => { const v = Math.round(Math.max(TL_MIN, Math.min(TL_MAX, h))); setTlH0(v); try { localStorage.setItem("tl-h", String(v)); } catch { /* no storage: this session only */ } };
 /** The timeline bar: the whole project with the tasks marked Display on Timeline. */
 export const Timeline = () => {
   let cv!: HTMLCanvasElement;
@@ -422,19 +426,21 @@ export const Timeline = () => {
   const draw = () => {
     if (!cv || !timeline()) return;
     pal();
-    const H = TL_H, ctx = fit(cv, w(), H), s = out()?.summary;
+    const H = tlH(), ctx = fit(cv, w(), H), s = out()?.summary;
     ctx.fillStyle = K.bg; ctx.fillRect(0, 0, w(), H);
     ctx.textBaseline = "middle";
     if (!s) return;
     const L = TL_L, R = w() - TL_L, a = s.s, b = Math.max(s.f, a + 1), px = (d: number) => L + (d - a) / (b - a) * (R - L);
-    const B0 = 22, B1 = 58, mid = (B0 + B1) / 2;
+    // Tall enough: milestone names under the band and two lanes of bars; else one lane, no names.
+    const names = H >= 72, B0 = 20, B1 = H - (names ? 22 : 4), mid = (B0 + B1) / 2, two = B1 - B0 >= 30, laneH = two ? Math.min(14, (B1 - B0 - 6) / 2) : Math.min(14, B1 - B0 - 6);
     const clip = (t: string, room: number) => { if (ctx.measureText(t).width <= room) return t; let k = t.length; while (k > 1 && ctx.measureText(t.slice(0, k) + "…").width > room) k--; return k > 1 ? t.slice(0, k) + "…" : ""; };
     // Start and finish in their own columns, set off by a line from the band.
     ctx.strokeStyle = K.line; ctx.lineWidth = 1;
     for (const x of [L - 12, R + 12]) { ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, 8); ctx.lineTo(Math.round(x) + 0.5, H - 8); ctx.stroke(); }
     const ends = (x: number, cap: string, date: string, align: CanvasTextAlign) => {
-      ctx.textAlign = align; ctx.fillStyle = K.muted; ctx.font = "600 9.5px 'IBM Plex Mono', monospace"; ctx.fillText(cap, x, mid - 9);
-      ctx.fillStyle = K.ink; ctx.font = "12px 'Segoe UI', sans-serif"; ctx.fillText(date, x, mid + 8);
+      ctx.textAlign = align;
+      if (H >= 56) { ctx.fillStyle = K.muted; ctx.font = "600 9.5px 'IBM Plex Mono', monospace"; ctx.fillText(cap, x, mid - 9); }
+      ctx.fillStyle = K.ink; ctx.font = "12px 'Segoe UI', sans-serif"; ctx.fillText(date, x, H >= 56 ? mid + 8 : mid);
     };
     ends(L - 22, "START", s.start, "right"); ends(R + 22, "FINISH", s.finish, "left");
     ctx.textAlign = "left";
@@ -474,18 +480,20 @@ export const Timeline = () => {
     for (const r of items()) {
       if (r.ms) { ms.push(r); continue; }
       const x1 = px(r.bar.s), x2 = Math.max(px(r.bar.f), x1 + 2);
+      // One lane (a short strip): a summary is a thin line along the top, its tasks under it.
+      if (!two && r.kind === "summary") { ctx.fillStyle = K.blue; ctx.fillRect(x1, B0 + 1, x2 - x1, 2); continue; }
       let lane = lanes.findIndex(e => e <= x1); if (lane < 0) lane = lanes.length; lanes[lane] = x2 + 2;
-      const y = B0 + 3 + (lane % 2) * 16, sum = r.kind === "summary";
-      ctx.fillStyle = sum ? K.blue : K.fill; ctx.beginPath(); ctx.roundRect(x1, y, x2 - x1, 14, 2); ctx.fill();
-      const t = clip(r.name, x2 - x1 - 8);
-      if (t) { ctx.fillStyle = sum ? "#FFFFFF" : K.ink; ctx.fillText(t, x1 + 4, y + 7.5); }
+      const y = two ? B0 + 3 + (lane % 2) * (laneH + 2) : B0 + 4, sum = r.kind === "summary";
+      ctx.fillStyle = sum ? K.blue : K.fill; ctx.beginPath(); ctx.roundRect(x1, y, x2 - x1, laneH, 2); ctx.fill();
+      const t = laneH >= 11 ? clip(r.name, x2 - x1 - 8) : "";
+      if (t) { ctx.fillStyle = sum ? "#FFFFFF" : K.ink; ctx.fillText(t, x1 + 4, y + laneH / 2 + 0.5); }
     }
     let msEnd = -1e9;
     for (const r of ms.sort((p, q) => p.bar.s - q.bar.s)) {
-      const x = px(r.bar.s);
-      ctx.fillStyle = "#F2B233"; ctx.strokeStyle = K.bg; ctx.beginPath(); ctx.moveTo(x, mid - 8); ctx.lineTo(x + 8, mid); ctx.lineTo(x, mid + 8); ctx.lineTo(x - 8, mid); ctx.closePath(); ctx.fill(); ctx.stroke();
+      const x = px(r.bar.s), k = Math.min(8, (B1 - B0) / 2 - 2);
+      ctx.fillStyle = "#F2B233"; ctx.strokeStyle = K.bg; ctx.beginPath(); ctx.moveTo(x, mid - k); ctx.lineTo(x + k, mid); ctx.lineTo(x, mid + k); ctx.lineTo(x - k, mid); ctx.closePath(); ctx.fill(); ctx.stroke();
       const t = clip(r.name, 180), tw = ctx.measureText(t).width, lx = Math.min(Math.max(x - tw / 2, L), R - tw);
-      if (t && lx > msEnd + 10) { ctx.fillStyle = K.text; ctx.fillText(t, lx, B1 + 12); msEnd = lx + tw; }
+      if (names && t && lx > msEnd + 10) { ctx.fillStyle = K.text; ctx.fillText(t, lx, B1 + 12); msEnd = lx + tw; }
     }
     if (!items().length) {
       const t = "Right-click a task and choose Add to Timeline", tw = ctx.measureText(t).width, x = (L + R - tw) / 2;
@@ -511,7 +519,15 @@ export const Timeline = () => {
   const ro = new ResizeObserver(() => setW(cv.parentElement!.clientWidth));
   onMount(() => { ro.observe(cv.parentElement!); document.addEventListener("tl-redraw", draw); });
   onCleanup(() => { ro.disconnect(); document.removeEventListener("tl-redraw", draw); });
-  createEffect(() => { themeTick(); items(); w(); timeline(); out(); inView(); draw(); });
+  createEffect(() => { themeTick(); items(); w(); tlH(); timeline(); out(); inView(); draw(); });
+  // Drag the strip's lower edge to make it shorter or taller; double-click the edge for the default.
+  const resize = (e: MouseEvent) => {
+    e.preventDefault(); e.stopPropagation();
+    const y0 = e.clientY, h0 = tlH();
+    const mv = (m: MouseEvent) => setTlH(h0 + m.clientY - y0);
+    const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); };
+    addEventListener("mousemove", mv); addEventListener("mouseup", up);
+  };
   // Drag the box to scroll, drag an edge to zoom, click outside it to jump there, double-click for the whole project.
   const geo = () => { const s = out()!.summary, L = TL_L, R = w() - TL_L, a = s.s, b = Math.max(s.f, a + 1); return { L, R, day: (x: number) => a + (x - L) / (R - L) * (b - a), px: (d: number) => L + (d - a) / (b - a) * (R - L) }; };
   const part = (x: number) => { const v = inView(); if (!v || !out()) return ""; const g = geo(), x1 = g.px(v[0]), x2 = g.px(v[1]); return Math.abs(x - x1) < 6 ? "l" : Math.abs(x - x2) < 6 ? "r" : x > x1 && x < x2 ? "m" : ""; };
@@ -524,7 +540,9 @@ export const Timeline = () => {
     const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); };
     addEventListener("mousemove", mv); addEventListener("mouseup", up);
   };
-  return <div class="tlwrap" title="Drag the box to scroll the Gantt chart, drag its edges to zoom, double-click for the whole project">
+  return <div class="tlwrap" style={{ height: `${tlH()}px` }} title="Drag the box to scroll the Gantt chart, drag its edges to zoom, double-click for the whole project">
     <canvas ref={cv} onMouseDown={down} onMouseMove={e => { cv.style.cursor = { l: "ew-resize", r: "ew-resize", m: "grab", "": "pointer" }[part(e.offsetX)]!; }} onDblClick={() => document.dispatchEvent(new CustomEvent("gantt-fit"))}
-      onContextMenu={e => openMenu(e, [{ label: "Show Entire Project", run: () => document.dispatchEvent(new CustomEvent("gantt-fit")) }, { label: "Hide Timeline", run: C.timelineBar }])} /></div>;
+      onContextMenu={e => openMenu(e, [{ label: "Show Entire Project", run: () => document.dispatchEvent(new CustomEvent("gantt-fit")) }, "-",
+        { label: "Height: Compact", run: () => setTlH(44) }, { label: "Height: Normal", run: () => setTlH(80) }, { label: "Height: Tall", run: () => setTlH(120) }, "-", { label: "Hide Timeline", run: C.timelineBar }])} />
+    <div class="tlsize" title="Drag to make the timeline shorter or taller (double-click: the usual height)" onMouseDown={resize} onDblClick={() => setTlH(tlDefault())} /></div>;
 };

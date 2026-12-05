@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.11 — 2026-12-05
+
+- **Fixed: the dashboard's progress figures were rounded to one decimal**, so a small variance read "-0.0%" while the task sheet showed -0.05%. The Actual progress, Planned progress and Variance cards (and their change since last period) now use the plan's percent decimals (Format › Percent, at least one), the variance carries its sign (+0.05%, -0.05%), and "-0.0" never shows.
+- **The timeline strip's height is adjustable:** drag its lower edge, or right-click it and choose Compact, Normal or Tall; the height is kept on this computer. On a short window it starts compact. A compact strip shows one lane of bars (summaries as a thin line above their tasks) and leaves out the milestone names under the band.
+
 ## 0.11.10 — 2026-12-03
 
 - **Safer spreadsheet import.** The library that reads spreadsheets for import was updated to a version that fixes a published fault: a deliberately broken .xls, .xlsb or .ods file could crash the app or make it use up memory. Importing such a file now gives an error message instead.

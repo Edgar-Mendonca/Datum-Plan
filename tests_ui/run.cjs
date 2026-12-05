@@ -324,6 +324,16 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(400);
   check("timeline shows the zoom box", await p.evaluate(() => !!document.querySelector(".tlwrap canvas")));
   if (process.env.SHOT) { const y = await p.evaluate(() => document.querySelector(".tlwrap").getBoundingClientRect().top); await p.screenshot({ path: process.env.SHOT.replace(".png", "-timeline.png"), clip: { x: 0, y: y - 40, width: 1440, height: 200 } }); }
+  // 0.11.11: the timeline's height is adjustable (right-click, or drag its lower edge) and kept.
+  { await p.click(".tlwrap canvas", { button: "right", position: { x: 600, y: 30 } }); await p.waitForTimeout(150);
+    await p.click(".menu >> text=Height: Compact"); await p.waitForTimeout(200);
+    const h = await p.evaluate(() => [document.querySelector(".tlwrap").getBoundingClientRect().height, localStorage.getItem("tl-h")]);
+    if (process.env.SHOT) { const y = await p.evaluate(() => document.querySelector(".tlwrap").getBoundingClientRect().top); await p.screenshot({ path: process.env.SHOT.replace(".png", "-timeline-compact.png"), clip: { x: 0, y: y - 40, width: 1440, height: 140 } }); }
+    const box = await p.evaluate(() => { const b = document.querySelector(".tlsize").getBoundingClientRect(); return [b.x + 300, b.y + b.height / 2]; });
+    await p.mouse.move(box[0], box[1]); await p.mouse.down(); await p.mouse.move(box[0], box[1] + 30, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(200);
+    const h2 = await p.evaluate(() => document.querySelector(".tlwrap").getBoundingClientRect().height);
+    check("the timeline height is chosen from its menu, dragged by its edge and kept", Math.abs(h[0] - 45) <= 1 && h[1] === "44" && Math.abs(h2 - 75) <= 2, JSON.stringify([h, h2]));
+    await p.click(".tlwrap canvas", { button: "right", position: { x: 600, y: 30 } }); await p.waitForTimeout(150); await p.click(".menu >> text=Height: Normal"); await p.waitForTimeout(150); }
 
   // 0.3.6: Help tab links and glossary; font list.
   await p.click(".tabs > button:text-is('Help')"); await p.waitForTimeout(150);

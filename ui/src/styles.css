@@ -88,7 +88,9 @@ kbd { font: 10.5px "Segoe UI", sans-serif; color: var(--muted); border: 1px soli
 /* Gantt view */
 .ganttview { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .gmain { flex: 1; display: flex; min-height: 0; }
-.tlwrap { height: 80px; flex: none; border-bottom: 1px solid var(--line3); background: var(--bg2); cursor: pointer; }
+.tlwrap { flex: none; position: relative; border-bottom: 1px solid var(--line3); background: var(--bg2); cursor: pointer; }
+.tlsize { position: absolute; left: 0; right: 0; bottom: -3px; height: 6px; cursor: ns-resize; z-index: 2; }
+.tlsize:hover { background: linear-gradient(transparent 2px, var(--blue) 2px, var(--blue) 4px, transparent 4px); opacity: .5; }
 .tlwrap canvas { display: block; }
 .grid { display: flex; flex-direction: column; min-width: 120px; flex: none; }
 .hc { position: relative; flex: none; padding: 3px 4px 3px 6px; border-right: 1px solid var(--line); display: flex; align-items: flex-end; font-weight: 600; color: var(--text2); overflow: hidden; white-space: nowrap; }
