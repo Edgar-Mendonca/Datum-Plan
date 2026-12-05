@@ -246,7 +246,7 @@ Datum Plan 自动排程：修改工期或逻辑关系后，所有相关的日期
 
 ![Progress（进度）选项卡。](img/progress-tab.png)
 
-1. **Update（更新）。** 按档设置完成百分比（0%、25%、50%、75%、100%），**Mark on Track**（按计划标记，即按计划推进到状态日期）、**Update Tasks**（更新任务）和 **Update Project**（更新项目）。**Status Date**（状态日期，或单击状态栏中的状态日期）只移动报告日期，不记录任何进度。
+1. **Update（更新）。** 按档设置完成百分比（0%、25%、50%、75%、100%），**Mark on Track**（按计划标记，即按计划推进到状态日期）、**Update Tasks**（更新任务）和 **Update Project**（更新项目）。**Status Date**（状态日期，或单击状态栏中的状态日期）只移动报告日期，不记录任何进度。**From Spreadsheet**（从电子表格）可导入工作簿或 CSV 中实测的进度，每项作业一行：选择文件和工作表，确认标题所在行、关键列（Activity ID、唯一标识、WBS 或任务名称）以及每列对应的内容（实际开始、完成百分比、实物百分比、剩余或实际工期、实际完成）。各行按关键列匹配，绝不按行的位置匹配；以小数表示的百分比列（0.45）按 45% 读取。预览会列出每一项更改、计划中没有的编号以及无法读取的内容；**Update**（更新）一步完成全部更改（Ctrl+Z 可撤销），记为实测进度，并可同时设置状态日期。
 2. **Period（期间）。** **Update Progress**（进度更新页面）、**Look-ahead**（前瞻计划）、**Status Date**（状态日期）和 **Reporting Periods**（报告期间：每周、每月在哪天结束）。
 3. **Baselines（基准）。** **Set Baseline**（设置基准计划）、**Store Snapshot**（保存快照）、**Show Baseline**（显示基准横道）、**Tracking Gantt**（跟踪甘特图）以及 **Unlock Baseline** / **Lock Baseline**（解锁/锁定基准）。
 4. **Progress Reports（进度报告）。** **Progress Report**（进度报告）、**S-Curves**（S 曲线）、**Manpower**（人力）和 **Dashboard**（仪表板）。

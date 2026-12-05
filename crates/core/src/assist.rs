@@ -97,6 +97,7 @@ pub fn tools() -> Value {
         { "name": "level_resources", "description": "Level resources (all tasks, or some): delays tasks so no one is booked over capacity. Run level_preview first and ask the user.", "inputSchema": obj(json!({ "uids": ids("Task") }), &[]) },
         { "name": "clear_levelling", "description": "Remove the levelling delays (all tasks, or some).", "inputSchema": obj(json!({ "uids": ids("Task") }), &[]) },
         { "name": "update_project", "description": "Update Project: RECORDS PROGRESS as scheduled through a date on every task due by then (% complete and actual dates, marked as assumed), or (reschedule) moves unfinished work to start after it. Ask the user first; to move only the status date use set_status_date.", "inputSchema": obj(json!({ "through": { "type": "string" }, "reschedule": { "type": "boolean" } }), &["through"]) },
+        { "name": "update_progress_from_file", "description": "Update from Spreadsheet: read progress from a workbook or CSV (one row per activity: actual start, % complete, actual finish, remaining duration), matched to tasks by Activity ID (key_by: code, uid, wbs or name), never by row position. Without apply it only previews: the changes, IDs not in the plan, summaries left out and values it could not read. apply true makes the changes as one Undo step (measured progress); show the preview to the user and ask first.", "inputSchema": obj(json!({ "path": { "type": "string" }, "sheet": { "type": "string" }, "key_by": { "type": "string", "enum": ["code", "uid", "wbs", "name"] }, "apply": { "type": "boolean" } }), &["path"]) },
         { "name": "mark_on_track", "description": "Mark tasks on track: records progress as scheduled up to the status date (marked as assumed). Ask the user first.", "inputSchema": obj(json!({ "uids": uids() }), &["uids"]) },
         { "name": "split_task", "description": "Split a task: a pause (gap, like 3d) after some of its work (after, like 2d).", "inputSchema": obj(json!({ "uid": uid(), "after": { "type": "string" }, "gap": { "type": "string" } }), &["uid", "after", "gap"]) },
         { "name": "save_interim", "description": "Save the current start and finish of every task as interim plan 1–10 (Start1/Finish1 …), a lighter record than a baseline.", "inputSchema": obj(json!({ "n": { "type": "integer" } }), &["n"]) },
@@ -436,7 +437,7 @@ pub fn changes(name: &str) -> bool {
         | "add_resources" | "set_resource_fields" | "delete_resources" | "assign_resource" | "unassign_resource" | "add_calendar" | "set_calendar" | "delete_calendar"
         | "define_code" | "set_task_codes" | "define_custom_field" | "delete_custom_field" | "set_constraint" | "set_deadline" | "indent_tasks" | "outdent_tasks" | "move_tasks" | "set_task_notes" | "set_columns"
         | "set_risk" | "delete_risk" | "set_delay_event" | "delete_delay_event" | "add_fragnet" | "take_snapshot" | "set_health_settings" | "level_resources" | "clear_levelling" | "critical_chain" | "update_buffer_status"
-        | "update_project" | "mark_on_track" | "split_task" | "save_interim" | "set_constraint_log_item"
+        | "update_project" | "mark_on_track" | "update_progress_from_file" | "split_task" | "save_interim" | "set_constraint_log_item"
         | "set_project_settings" | "set_schedule_options" | "set_reporting_periods" | "set_baseline_lock" | "rename_column" | "set_percent_decimals" | "set_modules" | "set_bar_colours"
         | "set_conditional_formatting" | "set_period_notes" | "set_task_expenses" | "set_task_documents" | "set_task_notebook" | "set_resource_rates" | "set_resource_availability"
         | "set_resource_leave" | "define_credit_rule" | "find_replace"
@@ -1509,6 +1510,20 @@ pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -
             let uids: Vec<u32> = uid_list(a, "uids").unwrap_or_default();
             apply(doc, Op::Level { uids, clear: name == "clear_levelling" })?;
             Ok(summary(&Calc::new(&doc.p, fmt, today)))
+        }
+        "update_progress_from_file" => {
+            let path = std::path::PathBuf::from(s(a, "path").ok_or("path is needed (a .xlsx, .xls, .ods or .csv file).")?);
+            let (_, rows) = crate::io::table::read_sheet(&path, s(a, "sheet"))?;
+            let mut m = crate::progin::guess(&rows);
+            if let Some(k) = s(a, "key_by") { m.key_by = k.into() }
+            let pv = crate::progin::preview(&doc.p, fmt, today, &rows, &m);
+            let apply_it = a["apply"].as_bool() == Some(true) && !pv.cells.is_empty();
+            if apply_it { apply(doc, Op::Cells { cells: pv.cells.clone() })? }
+            let head = rows.get(m.header).cloned().unwrap_or_default();
+            let read: Vec<Value> = m.cols.iter().enumerate().filter(|(_, f)| !f.is_empty()).map(|(c, f)| json!({ "column": head.get(c), "field": f })).collect();
+            Ok(json!({ "applied": apply_it, "key_column": head.get(m.key), "key_by": m.key_by, "columns_read": read, "rows": pv.rows, "matched": pv.matched,
+                "tasks_to_update": pv.cells.iter().map(|c| c.0).collect::<std::collections::BTreeSet<_>>().len(), "changes": pv.changes.iter().take(200).collect::<Vec<_>>(),
+                "not_in_plan": pv.missing, "summaries_left_out": pv.summaries, "problems": pv.errors }))
         }
         "update_project" => {
             let d = parse::date_in(s(a, "through").ok_or("through is needed (YYYY-MM-DD).")?, fmt)?;

@@ -246,7 +246,7 @@ To change the baseline, save it again (**Set Baseline** overwrites it; **For: Se
 
 ![The Progress tab.](img/progress-tab.png)
 
-1. **Update.** Set % complete in steps (0%, 25%, 50%, 75%, 100%), **Mark on Track** (progress as planned up to the status date), **Update Tasks** and **Update Project**. **Status Date** (and a click on the status date in the status bar) moves the reporting day only: it records no progress.
+1. **Update.** Set % complete in steps (0%, 25%, 50%, 75%, 100%), **Mark on Track** (progress as planned up to the status date), **Update Tasks** and **Update Project**. **Status Date** (and a click on the status date in the status bar) moves the reporting day only: it records no progress. **From Spreadsheet** brings in progress measured in a workbook or CSV, one row per activity: choose the file and sheet, check the row with the titles, the key column (Activity ID, unique ID, WBS or task name) and what each column brings in (actual start, % complete, physical %, remaining or actual duration, actual finish). Rows are matched by the key, never by position; a % column of shares (0.45) reads as 45 %. The preview lists every change, the IDs not in the plan and anything it could not read; **Update** applies it as one step (Ctrl+Z takes it back), as measured progress, and can set the status date at the same time.
 2. **Period.** **Update Progress** (the update page), **Look-ahead**, **Status Date** and **Reporting Periods** (when your weeks and months end).
 3. **Baselines.** **Set Baseline**, **Store Snapshot**, **Show Baseline** (draw baseline bars), **Tracking Gantt** and **Unlock Baseline** / **Lock Baseline**.
 4. **Progress Reports.** **Progress Report**, **S-Curves**, **Manpower** and **Dashboard**.

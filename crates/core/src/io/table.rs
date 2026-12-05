@@ -51,8 +51,9 @@ fn guesses(headers: &[String]) -> Vec<String> {
 }
 
 fn csv_rows(text: &str) -> Vec<Vec<String>> {
-    let first = text.lines().next().unwrap_or("");
-    let sep = [',', ';', '\t'].into_iter().max_by_key(|c| first.matches(*c).count()).unwrap_or(',');
+    // The separator used most in the first lines (a title line above the table may have none).
+    let head: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).take(10).collect();
+    let sep = [',', ';', '\t'].into_iter().rev().max_by_key(|c| head.iter().map(|l| l.matches(*c).count()).sum::<usize>()).unwrap_or(',');
     let (mut rows, mut row, mut cell, mut q) = (vec![], vec![], String::new(), false);
     let mut it = text.trim_start_matches('\u{feff}').chars().peekable();
     while let Some(c) = it.next() {

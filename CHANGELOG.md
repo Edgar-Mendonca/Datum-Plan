@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.13 — 2026-12-05
+
+- **Update from Spreadsheet** (Progress › Update › From Spreadsheet): bring in progress measured in a workbook or CSV, one row per activity.
+  - Choose the file and sheet. The row with the titles, the key column and what each column brings in are found by their titles; check or change them.
+  - Columns it can bring in: actual start, % complete, physical %, remaining duration, actual duration, actual finish.
+  - Rows are matched to tasks by **Activity ID** (or unique ID, WBS or task name), never by row position, so the workbook can be in any order and hold rows the plan does not have.
+  - A % column of shares (0.45) reads as 45 %. Empty cells leave the plan as it is.
+  - Before anything changes, the preview lists every change (was → now), the IDs not in the plan, summary rows left out (they roll up) and any value it could not read.
+  - **Update** applies it as one step (Ctrl+Z takes it back), as measured progress, and can set the status date at the same time.
+- **Fixed:** a CSV with a title line above the table (no commas in it) was read as one column; the separator now comes from the first lines together. This also helps the Import Wizard.
+- For assistants: update_progress_from_file previews (and with apply, makes) the same update.
+
 ## 0.11.12 — 2026-12-05
 
 Progress is recorded only when you mean it.

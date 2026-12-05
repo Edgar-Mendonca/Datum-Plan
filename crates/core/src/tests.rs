@@ -1,4 +1,4 @@
-use crate::{cal::{at, date_of, WorkCal, DAY}, doc::{self, copy, Doc, Op}, fields::Calc, load, parse, sched::schedule, *};
+use crate::{cal::{at, date_of, WorkCal, DAY}, doc::{self, copy, Doc, Op}, progin, fields::Calc, load, parse, sched::schedule, *};
 use chrono::NaiveDate;
 
 fn d(y: i32, m: u32, day: u32) -> NaiveDate {
@@ -1372,6 +1372,63 @@ fn status_date_alone_records_no_progress_and_assumed_progress_is_marked() {
     assert_eq!((pv.progress, pv.moved), (0, 1));
     op(&mut d2, Op::UpdateProject { through: "2026-11-04".into(), reschedule: true }).unwrap();
     assert!(d2.p.tasks.iter().all(|t| !t.assumed));
+}
+
+/// Update from Spreadsheet: rows matched by Activity ID (not position), the header found under a
+/// title row, shares read as percentages, actual dates kept, unknown IDs, summaries and bad values
+/// reported, and the edits applied as measured progress in one step.
+#[test]
+fn progress_from_a_spreadsheet_by_activity_id() {
+    let mut p = plan(&[(0, ""), (10, ""), (10, "2"), (5, "3")]);
+    p.tasks[0].name = "Phase".into();
+    for (t, c) in p.tasks.iter_mut().zip(["P1", "P1.1", "P1.2", "P1.3"]) { t.code = c.into() }
+    for t in p.tasks.iter_mut().skip(1) { t.level = 1 }
+    p.status = Some(d(2026, 11, 20));
+    let rows: Vec<Vec<String>> = [
+        vec!["Monthly progress – Propane", "", "", "", ""],
+        vec!["Activity ID", "Description", "Actual Start", "% Complete", "Actual Finish"],
+        vec!["P1.3", "Testing", "", "", ""],
+        vec!["p1.1", "Design", "2026-11-03", "1", "2026-11-13"],
+        vec!["P1.2", "Build", "2026-11-16", "0.45", ""],
+        vec!["P9.9", "Not in the plan", "", "0.5", ""],
+        vec!["P1", "Phase", "", "0.3", ""],
+    ].iter().map(|r| r.iter().map(|x| x.to_string()).collect()).collect();
+    let m = progin::guess(&rows);
+    assert_eq!((m.header, m.key, m.key_by.as_str()), (1, 0, "code"));
+    assert_eq!(m.cols, ["", "", "astart", "pct", "afinish"]);
+    let pv = progin::preview(&p, "%Y-%m-%d", d(2026, 11, 20), &rows, &m);
+    assert_eq!((pv.rows, pv.matched, pv.missing.clone(), pv.summaries.clone()), (5, 3, vec!["P9.9".to_string()], vec!["P1".to_string()]));
+    // P1.1 done 3–13 Nov, P1.2 started 16 Nov at 45 %
+    let ch: Vec<(String, String, String)> = pv.changes.iter().map(|c| (c.code.clone(), c.field.clone(), c.now.clone())).collect();
+    assert!(ch.contains(&("P1.1".into(), "pct".into(), "100%".into())) && ch.contains(&("P1.2".into(), "pct".into(), "45%".into())), "{ch:?}");
+    assert!(ch.iter().any(|c| c.0 == "P1.1" && c.1 == "afinish") && ch.iter().any(|c| c.0 == "P1.2" && c.1 == "astart"), "{ch:?}");
+    assert!(p.tasks.iter().all(|t| t.pct == 0), "the preview changes nothing");
+    // applied as one step: measured progress, the actual dates as given
+    let mut doc = Doc::new(p);
+    op(&mut doc, Op::Cells { cells: pv.cells.clone() }).unwrap();
+    let t = |k: usize| (doc.p.tasks[k].pct, doc.p.tasks[k].act_start, doc.p.tasks[k].act_finish, doc.p.tasks[k].assumed);
+    assert_eq!(t(1), (100, Some(d(2026, 11, 3)), Some(d(2026, 11, 13)), false));
+    assert_eq!(t(2), (45, Some(d(2026, 11, 16)), None, false));
+    assert_eq!(doc.p.tasks[3].pct, 0);
+    assert_eq!(doc.history_names(1).0, ["Edit 5 cells"]);
+    // a value that is not a percentage is reported, the rest still read
+    let mut bad = rows.clone();
+    bad[4][3] = "half".into();
+    let pv = progin::preview(&doc.p, "%Y-%m-%d", d(2026, 11, 20), &bad, &m);
+    assert!(pv.errors.iter().any(|e| e.contains("half")), "{:?}", pv.errors);
+}
+
+/// A CSV with a title line above the table (no separator in it) is still split into columns.
+#[test]
+fn csv_with_a_title_line_is_split() {
+    let f = std::env::temp_dir().join(format!("dp-title-{}.csv", std::process::id()));
+    std::fs::write(&f, "Propane progress 04-Dec\nActivity ID,% Complete\nP1.1,0.4\n").unwrap();
+    let (_, rows) = io::table::read_sheet(&f, None).unwrap();
+    assert_eq!(rows[1], ["Activity ID", "% Complete"]);
+    assert_eq!(rows[2], ["P1.1", "0.4"]);
+    std::fs::write(&f, "A;B\n1;2\n").unwrap();
+    assert_eq!(io::table::read_sheet(&f, None).unwrap().1[1], ["1", "2"]);
+    let _ = std::fs::remove_file(&f);
 }
 
 /// Finish date odds with critical chain on: each task runs from its focused to its safe duration

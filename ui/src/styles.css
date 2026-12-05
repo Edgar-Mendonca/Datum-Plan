@@ -1616,3 +1616,9 @@ ol.chain { margin: 4px 0 0 18px; padding: 0; columns: 2; font-size: 12.5px; }
 .warnbox { background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-line); border-radius: 4px; padding: 6px 10px; margin: 8px 0; font-size: 12.5px; }
 .warnbox ul { margin: 4px 0 0 16px; padding: 0; }
 .dlg p.warn { background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-line); border-radius: 4px; padding: 6px 10px; }
+.pinmap td, .pinmap th { padding: 2px 8px; }
+.pinmap select { min-width: 180px; }
+.pinscroll { max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 4px; margin: 6px 0; }
+.dlg .form .inline { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.dlg .form .inline > select, .dlg .form .inline > input:not([type=checkbox]) { width: auto; flex: 0 1 auto; min-width: 160px; }
+.dlg .form .inline > label.chk { margin: 0; }

@@ -2130,6 +2130,25 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     const o3 = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1].op);
     check("Progress › Status Date sets only the status date", !!o3?.StatusDate, JSON.stringify(o3)); }
 
+  // 0.11.13: Update from Spreadsheet: pick a workbook, the columns are guessed, the preview lists the
+  // changes and what was left out, and Update sends them as one edit (with the status date if asked).
+  { await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv5 = inv; window.__TAURI__.core.invoke = async (c, a) => {
+      if (c === "docs_read") return { path: "C:/Progress/Propane Dec.xlsx", names: ["Progress", "Notes"], rows: [["Monthly progress"], ["Activity ID", "Description", "Actual Start", "% Complete", "Actual Finish"], ["A1010", "Design", "2026-11-03", "100%", "2026-11-13"], ["A1020", "Build", "2026-11-16", "45%", ""], ["P9.9", "Not here", "", "50%", ""]] };
+      if (c === "progress_guess") return { header: 1, key: 0, key_by: "code", cols: ["", "", "astart", "pct", "afinish"] };
+      if (c === "progress_preview") return { rows: 3, matched: 2, missing: ["P9.9"], summaries: [], errors: [], cells: [[2, "astart", "2026-11-03"], [2, "pct", "100"], [2, "afinish", "2026-11-13"], [3, "astart", "2026-11-16"], [3, "pct", "45"]],
+        changes: [{ uid: 2, code: "A1010", name: "Design", field: "pct", was: "0%", now: "100%" }, { uid: 3, code: "A1020", name: "Build", field: "pct", was: "0%", now: "45%" }] };
+      return inv(c, a); }; });
+    await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(150);
+    await p.click(".ribbon .rb:has(span:text-is('From Spreadsheet'))"); await p.waitForTimeout(400);
+    const t = await p.textContent(".dlg");
+    await p.click(".dlg label:has-text('Also set the status date to')"); await p.waitForTimeout(100);
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-progin.png") });
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(300);
+    const ops = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").slice(-2).map(c => c[1].op));
+    check("Update from Spreadsheet previews by Activity ID and applies as one edit", /Propane Dec\.xlsx/.test(t) && /2 tasks to update/.test(t) && /Not in the plan:\s*P9\.9/.test(t) && /45%/.test(t)
+      && !!ops[0]?.StatusDate && ops[1]?.Cells?.cells?.length === 5, JSON.stringify({ ops, t: t.slice(0, 160) }));
+    await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv5; }); }
+
   // 6. Every view opens without script errors.
   for (const v of await p.$$eval(".side button", bs => bs.map(x => x.title))) {
     await p.click(`.side button[title="${v}"]`);

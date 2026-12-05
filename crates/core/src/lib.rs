@@ -19,6 +19,7 @@ pub mod model;
 pub mod network;
 pub mod ops;
 pub mod parse;
+pub mod progin;
 pub mod progress;
 pub mod query;
 pub mod report;
