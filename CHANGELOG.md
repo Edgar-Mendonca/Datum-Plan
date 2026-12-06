@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.14 — 2026-12-06
+
+- **A choice for what the status date does to unstarted work** (Project › Schedule Options › **Move unstarted work after the status date**).
+  - **On** (as before): when the status date passes a task that has not started, the task moves to start after the status date, and its successors follow.
+  - **Off**: the task stays on its planned dates and shows as late. The dates then change only when you enter actuals or progress or edit the plan, as some schedulers do by default.
+  - Kept with the plan.
+- **Late now also means "should have started":** an unstarted task due to start before the status date is marked late. Check Schedule's *Invalid dates* lists unstarted work due to start before the status date, not only work due to finish before it.
+- For assistants: set_schedule_options takes keep_unstarted.
+
 ## 0.11.13 — 2026-12-05
 
 - **Update from Spreadsheet** (Progress › Update › From Spreadsheet): bring in progress measured in a workbook or CSV, one row per activity.

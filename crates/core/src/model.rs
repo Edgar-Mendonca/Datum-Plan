@@ -462,6 +462,10 @@ pub struct SchedOpts {
     /// Resource calendars drive task dates: each assigned person works on their own calendar
     /// (base calendar plus their leave) and the task finishes when the last of them does.
     pub res_cals: bool,
+    /// Keep unstarted work where it was planned when the status date passes it (it shows as late);
+    /// off: it moves to start after the status date. Dates then change only with actuals and edits.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub keep_unstarted: bool,
 }
 
 impl Default for SchedOpts {
@@ -469,7 +473,7 @@ impl Default for SchedOpts {
         Self {
             retained: true, critical_float: 0, longest_path: false, lag_cal: LagCal::Successor, float_paths: 0, open_ends_critical: false,
             level_within_slack: false, level_split: false, level_order: LevelOrder::Standard, effort_default: false,
-            task_type_default: TaskType::FixedDuration, from_finish: false, finish_date: None, res_cals: false,
+            task_type_default: TaskType::FixedDuration, from_finish: false, finish_date: None, res_cals: false, keep_unstarted: false,
         }
     }
 }

@@ -256,7 +256,8 @@ pub fn schedule(p: &Project) -> Result<Sched, String> {
         }
         // The earliest start on calendar `c`: finish links and constraints count back on it.
         let want = |c: &WorkCal| {
-            let mut v = match data { Some(dd) if t.pct == 0 => dd.max(start), _ => start };
+            // Unstarted work starts after the status date, unless the plan keeps it where planned.
+            let mut v = match data { Some(dd) if t.pct == 0 && !o.keep_unstarted => dd.max(start), _ => start };
             if !(t.manual && t.mstart.is_some()) {
                 for &e in inc[i].iter().filter(|&&e| !loe[edges[e].p]) {
                     let x = need(&edges[e], &es, &ef);

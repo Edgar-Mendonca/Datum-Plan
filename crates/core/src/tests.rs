@@ -1431,6 +1431,35 @@ fn csv_with_a_title_line_is_split() {
     let _ = std::fs::remove_file(&f);
 }
 
+/// Keep unstarted work in place: with the status date past a task that has not started, the task
+/// stays on its planned dates (late, and listed by the checks) instead of moving after the date;
+/// entering progress is what moves the plan.
+#[test]
+fn unstarted_work_can_stay_where_planned() {
+    // T1 2–13 Nov, T2 16–27 Nov; status date 10 Nov, nothing started
+    let mut p = plan(&[(10, ""), (10, "1")]);
+    p.status = Some(d(2026, 11, 10));
+    let s = schedule(&p).unwrap();
+    assert_eq!(date_of(s.es[0]), d(2026, 11, 11), "by default unstarted work moves after the status date");
+    p.opts.keep_unstarted = true;
+    let s = schedule(&p).unwrap();
+    assert_eq!((date_of(s.es[0]), date_of(s.ef[1] - 1)), (d(2026, 11, 2), d(2026, 11, 27)), "kept where planned");
+    let c = Calc::new(&p, "%Y-%m-%d", d(2026, 11, 10));
+    assert_eq!((c.text(0, "late"), c.text(1, "late")), ("Yes".into(), "No".into()));
+    let ck = check::run(&c, &Default::default());
+    assert_eq!(ck.iter().find(|x| x.key == "dates").unwrap().uids, vec![p.tasks[0].uid]);
+    // progress entered: the remaining work goes after the status date, and its successor follows
+    let mut doc = Doc::new(p);
+    let u = doc.p.tasks[0].uid;
+    op(&mut doc, Op::Set { uid: u, field: "astart".into(), value: "2026-11-04".into() }).unwrap();
+    op(&mut doc, Op::Set { uid: u, field: "pct".into(), value: "40".into() }).unwrap();
+    let s = schedule(&doc.p).unwrap();
+    assert_eq!(date_of(s.es[0]), d(2026, 11, 4));
+    assert!(date_of(s.ef[0] - 1) > d(2026, 11, 13) && date_of(s.es[1]) > d(2026, 11, 16), "{} {}", date_of(s.ef[0] - 1), date_of(s.es[1]));
+    // the option is kept with the plan only when on
+    assert!(serde_json::to_string(&SchedOpts::default()).unwrap().find("keep_unstarted").is_none());
+}
+
 /// Finish date odds with critical chain on: each task runs from its focused to its safe duration
 /// and the buffers count for nothing, so every run finishes between the focused finish (13 Nov) and
 /// the all-safe finish (27 Nov), and the chance of the committed date (20 Nov) is shown.

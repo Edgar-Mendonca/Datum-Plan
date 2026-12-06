@@ -2149,6 +2149,15 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
       && !!ops[0]?.StatusDate && ops[1]?.Cells?.cells?.length === 5, JSON.stringify({ ops, t: t.slice(0, 160) }));
     await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv5; }); }
 
+  // 0.11.14: Schedule Options can keep unstarted work where planned when the status date passes it.
+  { await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(150);
+    await p.click(".ribbon .rb:has(span:text-is('Schedule Options'))"); await p.waitForTimeout(250);
+    await p.click(".dlg label:has-text('Move unstarted work after the status date')"); await p.waitForTimeout(150);
+    const t = await p.textContent(".dlg");
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
+    const o = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.ProjectSet?.field === "opts").pop()?.[1].op.ProjectSet.value);
+    check("Schedule Options can keep unstarted work on its planned dates", /stays on its planned dates/.test(t) && o?.keep_unstarted === true, JSON.stringify(o)); }
+
   // 6. Every view opens without script errors.
   for (const v of await p.$$eval(".side button", bs => bs.map(x => x.title))) {
     await p.click(`.side button[title="${v}"]`);
