@@ -138,6 +138,12 @@ export const act = async (op: object, quiet = false): Promise<boolean> => {
   try { setOut(await invoke<Out>("apply", { op })); return true; }
   catch (e) { if (!quiet) toast(String(e)); return false; }
 };
+/** One change to the plan shown and the other open plans of its project (master and subplans),
+ * each its own Undo step; returns the names of the plans changed (none when it failed). */
+export const actGroup = async (op: object): Promise<string[]> => {
+  try { const [o, names] = await invoke<[Out, string[]]>("apply_group", { op }); setOut(o); return names; }
+  catch (e) { toast(String(e)); return []; }
+};
 export const set = (uid: number, field: string, value: string) => act({ Set: { uid, field, value } });
 export const call = async <T = any>(cmd: string, args?: object): Promise<T | undefined> => {
   try { return await invoke<T>(cmd, args); } catch (e) { toast(String(e)); return undefined; }

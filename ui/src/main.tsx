@@ -150,6 +150,9 @@ const App = () => {
       // Once, on the first start: point new users to the guide.
       try { if (!localStorage.getItem("guide-hint")) { localStorage.setItem("guide-hint", "1"); setTimeout(() => toast("New to Datum Plan? Help › Guide has a step-by-step guide (PDF) in English and 中文."), 1500); } } catch { /* no storage: no hint */ }
       setInterval(() => { if (opts().autosave > 0) invoke("autosave").catch(() => {}); }, Math.max(1, opts().autosave) * 60000);
+      // AutoSave: 10 seconds after the last change, every open plan that has a file is saved to it.
+      let saving: ReturnType<typeof setTimeout> | undefined;
+      createEffect(() => { const o = out(); if (!opts().autoSave || !o) return; o.rev; const dirty = o.dirty || o.tabs.some(t => t.dirty); clearTimeout(saving); if (dirty) saving = setTimeout(() => invoke<Out | null>("save_open").then(r => { if (r) setOut(r); }).catch(e => toast(`AutoSave: ${e}`)), 10000); });
       listen("close-requested", () => D.confirmClose(() => invoke("quit")));
       initAi();
       // No browser menu (Back, Reload…) outside text fields: our own menus open where they apply.
@@ -160,6 +163,7 @@ const App = () => {
     const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
     if (dialogs().length) return;
     if ((ctrl && k === "k") || (e.altKey && k === "q")) { e.preventDefault(); palette(); }
+    else if (ctrl && e.altKey && k === "s") { e.preventDefault(); C.saveAll(); }
     else if (ctrl && k === "s") { e.preventDefault(); C.save(e.shiftKey); }
     else if (ctrl && e.key === "Tab") { e.preventDefault(); import("./plans").then(m => m.nextTab(e.shiftKey ? -1 : 1)); }
     else if (ctrl && k === "w") { e.preventDefault(); import("./plans").then(m => m.closeTab(out()!.tab)); }

@@ -2154,9 +2154,43 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.click(".ribbon .rb:has(span:text-is('Schedule Options'))"); await p.waitForTimeout(250);
     await p.click(".dlg label:has-text('Move unstarted work after the status date')"); await p.waitForTimeout(150);
     const t = await p.textContent(".dlg");
+    // every label stays beside its own control (the note must not push the grid out of step)
+    const pairs = await p.evaluate(() => [...document.querySelectorAll(".dlg .form > *")].map(e => [e.getBoundingClientRect(), e.textContent.trim()]).reduce((a, [r], k, all) => k % 2 && all[k - 1][1] ? a.concat(Math.abs(r.top - all[k - 1][0].top) < 12) : a, []));
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-schedopts.png") });
     await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
     const o = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.ProjectSet?.field === "opts").pop()?.[1].op.ProjectSet.value);
-    check("Schedule Options can keep unstarted work on its planned dates", /stays on its planned dates/.test(t) && o?.keep_unstarted === true, JSON.stringify(o)); }
+    check("Schedule Options can keep unstarted work on its planned dates, with each label beside its control", /stays on its planned dates/.test(t) && o?.keep_unstarted === true && pairs.length > 8 && pairs.every(Boolean), JSON.stringify({ o, pairs })); }
+
+  // 0.11.15: Save All and AutoSave in the quick access toolbar; Status Date and Set Baseline for the
+  // whole project (master and open subplans) in one go.
+  { await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv6 = inv; window.__TAURI__.core.invoke = async (c, a) => {
+      if (c === "group_size") return 5;
+      if (c === "apply_group") { window.__calls.push(["apply_group", a]); return [await inv("state"), ["Master", "Sub 1", "Sub 2", "Sub 3", "Sub 4"]]; }
+      if (c === "save_open" || c === "save_all" || c === "set_options") { window.__calls.push([c, a]); return await inv("state"); }
+      if (c === "apply") { const r = await inv(c, a); return r && { ...r, dirty: true, rev: (r.rev ?? 0) + Math.random() }; }
+      return inv(c, a); }; });
+    await p.click(".qat button[title^='Save All']"); await p.waitForTimeout(200);
+    await p.click(".qat button.asw"); await p.waitForTimeout(200);
+    const asw = await p.evaluate(() => [document.querySelector(".qat .asw").classList.contains("on"), window.__calls.filter(c => c[0] === "set_options").pop()?.[1].opts.autoSave, window.__calls.some(c => c[0] === "save_all")]);
+    await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(150);
+    await p.click(".ribbon .rb:has(span:text-is('Status Date'))"); await p.waitForTimeout(300);
+    const t = await p.textContent(".dlg");
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(300);
+    const g1 = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply_group").pop()?.[1].op);
+    await p.click(".ribbon .rb:has(span:text-is('Set Baseline'))"); await p.waitForTimeout(300);
+    const tb = await p.textContent(".dlg");
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(300);
+    const g2 = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply_group").pop()?.[1].op);
+    check("Save All and the AutoSave switch in the toolbar", asw[0] && asw[1] === true && asw[2], JSON.stringify(asw));
+    check("Status Date and Set Baseline can apply to the master and its subplans in one go", /4 more: master and subplans/.test(t) && !!g1?.StatusDate && /4 more/.test(tb) && !!g2?.Baseline && g2.Baseline.uids.length === 0, JSON.stringify({ g1, g2 }));
+    // AutoSave: a change, then the plans with a file are saved about 10 s later
+    const n0 = await p.evaluate(() => window.__calls.filter(c => c[0] === "save_open").length);
+    await p.click(".ribbon .pcts button[title='0% complete']"); await p.waitForTimeout(200);
+    await p.waitForTimeout(10600);
+    const n1 = await p.evaluate(() => window.__calls.filter(c => c[0] === "save_open").length);
+    check("AutoSave saves the open plans shortly after a change", n1 > n0, `${n0} → ${n1}`);
+    await p.click(".qat button.asw"); await p.waitForTimeout(150);
+    await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv6; }); }
 
   // 6. Every view opens without script errors.
   for (const v of await p.$$eval(".side button", bs => bs.map(x => x.title))) {

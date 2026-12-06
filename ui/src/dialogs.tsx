@@ -1,8 +1,8 @@
 // Dialogs: information, settings and editors.
-import { For, Show, createSignal, createMemo, createEffect, Index, JSX } from "solid-js";
+import { For, Show, createSignal, createMemo, createEffect, createResource, Index, JSX } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { Calendar, CustomDef, Filter, Rule, Out, iso, dateDay, invoke, LevelPreview, fmtAt, Changes, Trend, fmtDay } from "./api";
-import { kept, allCols, saveAll, deleteCol, act, call, closeDialog, cols, fields, filter, group, openDialog, out, P, saveCols, setFilter, setGroup, setSort, sort, toast, setOut, useTable, tables, table, opts, setBackstage, grid, query, ghost, setGhost } from "./store";
+import { actGroup, kept, allCols, saveAll, deleteCol, act, call, closeDialog, cols, fields, filter, group, openDialog, out, P, saveCols, setFilter, setGroup, setSort, sort, toast, setOut, useTable, tables, table, opts, setBackstage, grid, query, ghost, setGhost } from "./store";
 import { ChartBox, line } from "./charts";
 import { Dialog, Row, Text, Pick, Check, Tabs, askText, askYes } from "./ui";
 import * as F from "./fmt";
@@ -194,7 +194,7 @@ export const scheduleOptions = () => openDialog(() => {
     <Dialog title="Schedule Options" help="change" ok={() => act({ ProjectSet: { field: "opts", value: { ...o, critical_float: Math.round(+o.critical_float) } } })}>
       <div class="form">
         <Row label="Status date"><Check label="Move unstarted work after the status date" value={!o.keep_unstarted} set={x => setO("keep_unstarted", !x)} /></Row>
-        <Show when={o.keep_unstarted}><p class="muted">Unstarted work stays on its planned dates when the status date passes it, marked late and listed in Check Schedule (Invalid dates). The dates change only when you enter actuals or edit the plan.</p></Show>
+        <Show when={o.keep_unstarted}><Row label=""><span class="muted">Unstarted work stays on its planned dates when the status date passes it, marked late and listed in Check Schedule (Invalid dates). The dates change only when you enter actuals or edit the plan.</span></Row></Show>
         <Row label="Out-of-sequence progress"><Pick value={o.retained ? "r" : "p"} set={x => setO("retained", x === "r")} options={[["r", "Retained logic"], ["p", "Progress override"]]} /></Row>
         <Row label="Critical tasks"><Pick value={o.longest_path ? "lp" : "tf"} set={x => setO("longest_path", x === "lp")} options={[["tf", "Total float ≤ limit"], ["lp", "Longest path"]]} /></Row>
         <Row label="Critical when float ≤ (days)"><Text type="number" value={o.critical_float / P().day_min} set={x => setO("critical_float", +x * P().day_min)} /></Row>
@@ -218,12 +218,21 @@ export const setBaseline = (uids: number[]) => openDialog(() => {
   // The baseline number and Entire project / Selected tasks are as you last chose them.
   const [n, setN] = kept("dlg-bl-n", 0), [all, setAll0] = kept("dlg-bl-all", true), [clear, setClear] = createSignal(false);
   const setAll = (v: boolean) => setAll0(uids.length ? v : true);
+  // The project's other open plans (master and subplans) can take the same baseline in one go.
+  const [gn] = createResource(() => call<number>("group_size")), [subs, setSubs] = kept("dlg-bl-subs", true);
+  const many = () => all() && (gn() ?? 1) > 1 && subs();
+  const ok = async () => {
+    const op = { Baseline: { uids: all() ? [] : uids, clear: clear(), n: n() } };
+    if (many()) { const names = await actGroup(op); if (names.length) toast(`${clear() ? "Baseline cleared" : "Baseline saved"} in ${names.length} plans: ${names.join(", ")}.`, true); return names.length > 0 || false; }
+    const r = await act(op); if (r) toast(clear() ? "Baseline cleared." : "Baseline saved.", true); return r;
+  };
   return (
-    <Dialog title="Set Baseline" help="baselines" ok={() => act({ Baseline: { uids: all() ? [] : uids, clear: clear(), n: n() } }).then(ok => { if (ok) toast(clear() ? "Baseline cleared." : "Baseline saved.", true); return ok; })}>
+    <Dialog title="Set Baseline" help="baselines" ok={ok}>
       <div class="form">
         <Row label="Action"><Pick value={clear() ? "c" : "s"} set={x => setClear(x === "c")} options={[["s", "Set baseline"], ["c", "Clear baseline"]]} /></Row>
         <Row label="Baseline"><Pick value={String(n())} set={x => setN(+x)} options={Array.from({ length: 11 }, (_, k) => [String(k), k ? `Baseline ${k}` : "Baseline"] as [string, string])} /></Row>
         <Row label="For"><Pick value={all() ? "a" : "s"} set={x => setAll(x === "a")} options={[["a", "Entire project"], ["s", `Selected tasks (${uids.length})`]]} /></Row>
+        <Show when={all() && (gn() ?? 1) > 1}><Row label=""><Check label={`Also the project's other open plans (${(gn() ?? 1) - 1} more: master and subplans)`} value={subs()} set={setSubs} /></Row></Show>
       </div>
     </Dialog>
   );
@@ -234,13 +243,14 @@ type UpdPreview = { progress: number; starts: number; finishes: number; moved: n
 export const updateProject = () => openDialog(() => {
   const [d, setD] = createSignal(P().status ?? iso(dateDay(new Date()))), [mode, setMode] = createSignal<"status" | "progress" | "reschedule">("status");
   const [pv, setPv] = createSignal<UpdPreview | null>(null);
+  const [gn] = createResource(() => call<number>("group_size")), [subs, setSubs] = kept("dlg-sd-subs", true);
   createEffect(() => { const m = mode(), x = d(); setPv(null); if (m !== "status" && x) call<UpdPreview>("update_preview", { through: x, reschedule: m === "reschedule" }).then(r => r && setPv(r)); });
   const what = () => { const p = pv(); if (mode() === "status") return "Only the status date moves: no progress, no actual dates."; if (!p) return "…";
     return mode() === "progress" ? (p.progress ? `Records progress as planned on ${p.progress} task${p.progress === 1 ? "" : "s"}, fills ${p.starts} actual start${p.starts === 1 ? "" : "s"} and ${p.finishes} actual finish${p.finishes === 1 ? "" : "es"}. These are marked Progress Assumed until you enter the real figures.` : "No task gets progress: none is due by this date beyond what is entered.")
       : `${p.moved} unstarted task${p.moved === 1 ? "" : "s"} due before the date will start after it.`; };
   const ok = async () => {
     if (!d()) return false;
-    if (mode() === "status") return (await act({ StatusDate: { date: d() } })) ? undefined : false;
+    if (mode() === "status") return (await setStatusDate(d(), (gn() ?? 1) > 1 && subs())) ? undefined : false;
     const p = pv();
     if (mode() === "progress" && p && p.progress > 0 && !(await askYes("Record progress as planned", `Mark ${p.progress} task${p.progress === 1 ? "" : "s"} as progressing exactly to plan through ${d()}? This is not measured progress: check them in Check Schedule (Progress not measured). Ctrl+Z takes it back.`, "Record Progress"))) return false;
     const r = await act({ UpdateProject: { through: d(), reschedule: mode() === "reschedule" } });
@@ -253,17 +263,28 @@ export const updateProject = () => openDialog(() => {
         <Row label="Status date"><Text type="date" value={d()} set={setD} /></Row>
         <Row label="Action"><Pick value={mode()} set={x => setMode(x as "status" | "progress" | "reschedule")} options={[["status", "Only move the status date"], ["progress", "Mark work as complete through the date (as planned)"], ["reschedule", "Reschedule unfinished work to start after the date"]]} /></Row>
       </div>
+      <Show when={mode() === "status" && (gn() ?? 1) > 1}><div class="form"><Row label=""><Check label={`Also the project's other open plans (${(gn() ?? 1) - 1} more: master and subplans)`} value={subs()} set={setSubs} /></Row></div></Show>
       <p classList={{ muted: mode() === "status", warn: mode() === "progress" && !!pv()?.progress }}>{what()}</p>
     </Dialog>
   );
 });
 /** Status Date (Progress › Status Date): the reporting day only. */
+/** Moves the status date in the plan shown and, when asked, in the project's other open plans. */
+const setStatusDate = async (date: string, all: boolean): Promise<boolean> => {
+  if (!all) return act({ StatusDate: { date } });
+  const names = await actGroup({ StatusDate: { date } });
+  if (names.length) toast(`Status date ${date ? `set to ${date}` : "cleared"} in ${names.length} plans: ${names.join(", ")}.`, true);
+  return names.length > 0;
+};
 export const statusDate = () => openDialog(() => {
   const [d, setD] = createSignal(P().status ?? iso(dateDay(new Date())));
+  const [gn] = createResource(() => call<number>("group_size")), [subs, setSubs] = kept("dlg-sd-subs", true);
+  const all = () => (gn() ?? 1) > 1 && subs();
   return (
-    <Dialog title="Status Date" help="update" ok={async () => (await act({ StatusDate: { date: d() } })) ? undefined : false} okText="Set Status Date"
-      extra={<Show when={P().status}><button class="btn" onClick={async () => { if (await act({ StatusDate: { date: "" } })) closeDialog(); }}>Clear</button></Show>}>
-      <div class="form"><Row label="Status date"><Text type="date" value={d()} set={setD} /></Row></div>
+    <Dialog title="Status Date" help="update" ok={async () => (await setStatusDate(d(), all())) ? undefined : false} okText="Set Status Date"
+      extra={<Show when={P().status}><button class="btn" onClick={async () => { if (await setStatusDate("", all())) closeDialog(); }}>Clear</button></Show>}>
+      <div class="form"><Row label="Status date"><Text type="date" value={d()} set={setD} /></Row>
+        <Show when={(gn() ?? 1) > 1}><Row label=""><Check label={`Also the project's other open plans (${(gn() ?? 1) - 1} more: master and subplans)`} value={subs()} set={setSubs} /></Row></Show></div>
       <p class="muted">The day progress is reported up to. Moving it records no progress: enter actual dates and % complete for the work done, or use Update Project to record progress as planned.</p>
     </Dialog>
   );

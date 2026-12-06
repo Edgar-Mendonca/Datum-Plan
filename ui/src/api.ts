@@ -135,7 +135,7 @@ export interface Changes { items: Change[]; finish: [string, string]; finish_var
 export interface Trend { uid: number; name: string; points: [number, number][]; baseline: number | null }
 export interface Net { nodes: { uid: number; col: number; row: number }[]; links: { from: number; to: number; kind: LinkType; crit: boolean; driving: boolean; lag: string }[]; cols: number; rows: number; bands?: { name: string; row: number; rows: number }[] }
 export interface Diff { uid: number; name: string; change: string; was: string[]; now: string[]; finish_var: string }
-export interface Options { chartStyles?: Record<string, Partial<import("./xchart").ChartDef>>; docTemplates?: Record<string, Partial<DocRegister>>; procTemplates?: Record<string, Partial<ProcRegister>>; dateFmt: string; autosave: number; beta: boolean; currency: Currency; company: string; logo: string; workspace: string; pool?: string; setupPanel: boolean; theme: string; colourSafe?: boolean;
+export interface Options { autoSave?: boolean; chartStyles?: Record<string, Partial<import("./xchart").ChartDef>>; docTemplates?: Record<string, Partial<DocRegister>>; procTemplates?: Record<string, Partial<ProcRegister>>; dateFmt: string; autosave: number; beta: boolean; currency: Currency; company: string; logo: string; workspace: string; pool?: string; setupPanel: boolean; theme: string; colourSafe?: boolean;
   openLast: boolean; startView: string; manualDefault: boolean; weekEnd: number; monthEnd: number; paper: string; landscape: boolean; spellLang?: string; dictionary?: string[]; aiLink?: boolean }
 
 /** Days since 1970-01-01 (local) to a Date at local midnight + fraction. */

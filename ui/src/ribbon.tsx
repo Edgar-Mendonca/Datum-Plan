@@ -2,7 +2,7 @@
 import { modules, openContract, openDocuments, openProcurement } from "./contract";
 import { linkSelected, linkedPlans, updateLinks, subplans, shareSetup } from "./plans";
 import { For, Show, JSX, createSignal, createMemo, createEffect, onMount, onCleanup } from "solid-js";
-import { kept, setOut, call, out, grid, cur, tab, setTab, setBackstage, view, openMenu, Item, toast, fields, filter, setFilter, ALL, setGroup, group, setSort, sort, useTable, tables, table, setProjSum, projSum, showSubs, setShowSubs, setHideSum, hideSum, baseline, setBaseline, moreBls, setMoreBls, details, timeline, P, act, openDialog, closeDialog, setLevel, setZoom, saveCols, cols, theme, setTheme } from "./store";
+import { kept, opts, setOpts, setOut, call, out, grid, cur, tab, setTab, setBackstage, view, openMenu, Item, toast, fields, filter, setFilter, ALL, setGroup, group, setSort, sort, useTable, tables, table, setProjSum, projSum, showSubs, setShowSubs, setHideSum, hideSum, baseline, setBaseline, moreBls, setMoreBls, details, timeline, P, act, openDialog, closeDialog, setLevel, setZoom, saveCols, cols, theme, setTheme } from "./store";
 import { C, ALL_CMDS } from "./cmds";
 import { aiOn, aiLink } from "./ai";
 import { pathOn, setPathOn } from "./path";
@@ -165,7 +165,10 @@ export const TitleBar = (p: { update: string | null }) => (void createEffect(fol
     <div class="bar">
       <div class="qat">
         <img src="logo.svg" alt="" class="logo" />
+        <button class="asw" classList={{ on: !!opts().autoSave }} title={opts().autoSave ? "AutoSave is on: each open plan with a file is saved to it shortly after a change. Click to turn it off." : "AutoSave is off. Click to save each open plan with a file to it shortly after every change."}
+          onClick={async () => { const o = { ...opts(), autoSave: !opts().autoSave }; if (await call("set_options", { opts: o })) { setOpts(o); toast(o.autoSave ? "AutoSave on: open plans with a file are saved to it shortly after each change." : "AutoSave off.", true); } }}><span class="k">AutoSave</span><span class="sw"><i /></span></button>
         <button title="Save (Ctrl+S)" onClick={() => C.save()}><Icon n="save" /></button>
+        <button title="Save All: every open plan with unsaved changes (Ctrl+Alt+S)" onClick={() => C.saveAll()}><Icon n="saveall" /></button>
         <button title={out()?.undo_names?.[0] ? `Undo: ${out()!.undo_names![0]} (Ctrl+Z)` : "Undo (Ctrl+Z)"} disabled={!out()?.undo} onClick={C.undo}><Icon n="undo" /></button>
         <button class="qdd" title="Undo several steps" disabled={!out()?.undo} onClick={e => histMenu(e, false)}>▾</button>
         <button title={out()?.redo_names?.[0] ? `Redo: ${out()!.redo_names![0]} (Ctrl+Y)` : "Redo (Ctrl+Y)"} disabled={!out()?.redo} onClick={C.redo}><Icon n="redo" /></button>

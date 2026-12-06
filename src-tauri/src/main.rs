@@ -18,6 +18,8 @@ struct Options {
     date_fmt: String,
     /// Minutes between recovery saves; 0 turns them off.
     autosave: u32,
+    /// AutoSave: every open plan with a .dplan file is saved to it shortly after each change.
+    auto_save: bool,
     /// Offer beta (pre-release) versions in Check for updates.
     beta: bool,
     /// Defaults for new plans: currency, company and logo for reports.
@@ -59,7 +61,7 @@ struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { date_fmt: "%d-%b-%y".into(), autosave: 5, beta: false, currency: Default::default(), company: String::new(), logo: String::new(), workspace: String::new(), pool: String::new(), setup_panel: true, theme: "auto".into(), colour_safe: false, open_last: false, start_view: "gantt".into(), manual_default: false, week_end: 4, month_end: 0, paper: "A4".into(), landscape: true, spell_lang: "en-GB".into(), dictionary: vec![], ai_link: false, chart_styles: serde_json::json!({}), doc_templates: serde_json::json!({}), proc_templates: serde_json::json!({}) }
+        Self { date_fmt: "%d-%b-%y".into(), autosave: 5, auto_save: false, beta: false, currency: Default::default(), company: String::new(), logo: String::new(), workspace: String::new(), pool: String::new(), setup_panel: true, theme: "auto".into(), colour_safe: false, open_last: false, start_view: "gantt".into(), manual_default: false, week_end: 4, month_end: 0, paper: "A4".into(), landscape: true, spell_lang: "en-GB".into(), dictionary: vec![], ai_link: false, chart_styles: serde_json::json!({}), doc_templates: serde_json::json!({}), proc_templates: serde_json::json!({}) }
     }
 }
 
@@ -331,6 +333,67 @@ fn apply(st: State<St>, op: Op) -> R<Out> {
         regroup(&mut a);
         Ok(out(&a))
     })
+}
+
+/// The tabs of the project shown: its master and the master's open subplans (only the shown tab
+/// for a plan on its own).
+fn group_tabs(a: &App) -> Vec<usize> {
+    let tabs = tab_list(a);
+    let me = &tabs[a.cur];
+    let g = match me.role { "master" => a.cur as i64, "sub" => me.group, _ => -1 };
+    (0..tabs.len()).filter(|&k| k == a.cur || (g >= 0 && ((tabs[k].role == "master" && k as i64 == g) || (tabs[k].role == "sub" && tabs[k].group == g)))).collect()
+}
+
+/// Applies one change to every plan of the project shown (the master and its open subplans), each
+/// as its own Undo step; all or nothing: when one plan refuses it, none is changed. Returns the
+/// window's state and the names of the plans changed.
+#[tauri::command]
+fn apply_group(st: State<St>, op: Op) -> R<(Out, Vec<String>)> {
+    guard(|| { let mut a = st.lock(); let names = apply_group_in(&mut a, op)?; Ok((out(&a), names)) })
+}
+
+/// `apply_group` on the app: all or nothing, the names of the plans changed.
+fn apply_group_in(a: &mut App, op: Op) -> R<Vec<String>> {
+    let fmt = a.opts.date_fmt.clone();
+    let ks = group_tabs(a);
+    // First on copies, so that a plan refusing it leaves every plan as it was.
+    let mut names = vec![];
+    for &k in &ks {
+        let p = if k == a.cur { &a.doc.p } else { &a.others.get(k).and_then(Option::as_ref).ok_or("That plan is not open.")?.p };
+        Doc::new(p.clone()).apply(op.clone(), &fmt).map_err(|e| format!("{}: {e}", p.name))?;
+        names.push(p.name.clone());
+    }
+    for &k in &ks { apply_at(a, k, op.clone())? }
+    regroup(a);
+    Ok(names)
+}
+
+/// How many plans `apply_group` would change: the shown one and its project's other open plans.
+#[tauri::command]
+fn group_size(st: State<St>) -> usize { group_tabs(&st.lock()).len() }
+
+/// Saves the open plans that have a .dplan file and unsaved changes (AutoSave); plans never saved
+/// are left to File › Save As. Returns the window's state when something was saved.
+#[tauri::command]
+fn save_open(app: AppHandle, st: State<St>) -> R<Option<Out>> {
+    let mut a = st.lock();
+    if save_open_in(&mut a)? == 0 { return Ok(None) }
+    write_recovery(&app, &a);
+    Ok(Some(out(&a)))
+}
+
+/// Saves the open plans with a .dplan file and unsaved changes; how many were saved.
+fn save_open_in(a: &mut App) -> R<usize> {
+    let cur = a.cur;
+    let mut n = 0;
+    for k in 0..a.others.len() {
+        let d = if k == cur { &mut a.doc } else { match a.others.get_mut(k).and_then(Option::as_mut) { Some(d) => d, None => continue } };
+        let Some(p) = d.path.clone().filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("dplan"))) else { continue };
+        if !d.dirty { continue }
+        d.save(&p)?;
+        n += 1;
+    }
+    Ok(n)
 }
 
 #[tauri::command]
@@ -1291,7 +1354,16 @@ fn formula_shift(items: Vec<(String, i64, i64)>) -> Vec<String> {
 /// Returns None when a file name was not given.
 #[tauri::command]
 async fn save_all(app: AppHandle, st: State<'_, St>) -> R<Option<Out>> {
-    let n = st.lock().others.len();
+    let (n, back) = { let a = st.lock(); (a.others.len(), a.cur) };
+    let r = save_each(&app, &st, n).await;
+    // The window stays on the plan it showed.
+    let mut a = st.lock();
+    show_tab(&mut a, back);
+    r.map(|done| done.then(|| out(&a)))
+}
+
+/// Saves every tab with unsaved changes; false when a file name was not given.
+async fn save_each(app: &AppHandle, st: &State<'_, St>, n: usize) -> R<bool> {
     for k in 0..n {
         let (dirty, path, name) = {
             let mut a = st.lock();
@@ -1303,15 +1375,14 @@ async fn save_all(app: AppHandle, st: State<'_, St>) -> R<Option<Out>> {
             Some(p) => p,
             None => match app.dialog().file().add_filter("Datum Plan", &["dplan"]).set_file_name(format!("{name}.dplan")).blocking_save_file() {
                 Some(f) => f.into_path().map_err(|e| e.to_string())?,
-                None => return Ok(None),
+                None => return Ok(false),
             },
         };
         st.lock().doc.save(&path)?;
-        remember(&app, &path);
+        remember(app, &path);
     }
-    let a = st.lock();
-    write_recovery(&app, &a);
-    Ok(Some(out(&a)))
+    write_recovery(app, &st.lock());
+    Ok(true)
 }
 
 /// A plan another plan links to: an open tab with that file, or the file read from disk
@@ -2059,7 +2130,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
-            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, export_changes, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, progress_guess, progress_preview, level_preview, manpower, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
+            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, export_changes, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, apply_group, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
             options, set_options, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
         .run(tauri::generate_context!())
@@ -2071,6 +2142,41 @@ mod tests {
     use super::*;
     /// The many-plans commands the AI Link shares with the window: links, subplans, scenarios,
     /// compare and the portfolio, on the linked example saved in a folder.
+    /// The status date and the baseline for the whole project: the master and its open subplans
+    /// take the change (each its own Undo step), a plan of another project does not; AutoSave saves
+    /// the plans with a file and unsaved changes.
+    #[test]
+    fn a_change_for_the_whole_project_and_autosave() {
+        let dir = std::env::temp_dir().join(format!("dp-group-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut ds = vec![];
+        for (f, p) in templates::linked_example(chrono::NaiveDate::from_ymd_opt(2027, 1, 4).unwrap()) { let mut d = Doc::new(p); d.save(&dir.join(&f)).unwrap(); ds.push(d) }
+        let mut other = Doc::new(Project::new("Elsewhere", chrono::NaiveDate::from_ymd_opt(2027, 1, 4).unwrap()));
+        other.save(&dir.join("Elsewhere.dplan")).unwrap();
+        ds.push(other);
+        let n = ds.len();
+        let mut it = ds.into_iter();
+        let mut a = App { doc: it.next().unwrap(), others: std::iter::once(None).chain(it.map(Some)).collect(), cur: 0, opts: Options::default(), clip: vec![], table: None, files: HashMap::new() };
+        regroup(&mut a);
+        // from a subplan's tab: the master and every subplan, not the other project
+        let sub = (0..n).find(|&k| tab_list(&a)[k].role == "sub").unwrap();
+        show_tab(&mut a, sub);
+        let names = apply_group_in(&mut a, Op::StatusDate { date: "2027-02-05".into() }).unwrap();
+        assert_eq!(names.len(), n - 1, "{names:?}");
+        let ds = docs(&a);
+        assert!(ds.iter().filter(|d| d.p.name != "Elsewhere").all(|d| d.p.status == chrono::NaiveDate::from_ymd_opt(2027, 2, 5) && d.dirty));
+        assert!(ds.iter().any(|d| d.p.name == "Elsewhere" && d.p.status.is_none() && !d.dirty));
+        apply_group_in(&mut a, Op::Baseline { uids: vec![], clear: false, n: 0 }).unwrap();
+        assert!(docs(&a).iter().filter(|d| d.p.name != "Elsewhere").all(|d| d.p.tasks.iter().all(|t| t.bls.contains_key(&0))));
+        // AutoSave: the changed plans saved, the window stays where it was
+        let shown = a.cur;
+        assert_eq!(save_open_in(&mut a).unwrap(), n - 1);
+        assert!(docs(&a).iter().all(|d| !d.dirty) && a.cur == shown);
+        assert_eq!(save_open_in(&mut a).unwrap(), 0, "nothing left to save");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn many_plans_links_subplans_scenarios_compare_and_portfolio() {
         let dir = std::env::temp_dir().join(format!("dp-many-{}", std::process::id()));

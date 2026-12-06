@@ -49,6 +49,8 @@ export const C = {
   undo: async () => setOut(await call<Out>("history", { redo: false })),
   redo: async () => setOut(await call<Out>("history", { redo: true })),
   history: async (redo: boolean, steps: number) => setOut(await call<Out>("history", { redo, steps })),
+  /** Save All: every open plan with unsaved changes (asking for a name where a plan has none). */
+  saveAll: async () => { const o = await call<Out | null>("save_all"); if (o) { setOut(o); toast("Every open plan is saved.", true); } },
   save: async (asNew = false) => { const o = await call<Out | null>("save", { asNew }); if (o) { setOut(o); toast("Saved.", true); } },
   open: () => loadOut("open", { path: null }),
   importFile: () => D.importFile(),

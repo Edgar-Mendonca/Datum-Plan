@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.15 — 2026-12-06
+
+- **Save All** ([Ctrl+Alt+S], the double disk beside Save in the quick access toolbar, or File › Save All): saves every open plan with unsaved changes, master and subplans included, and stays on the plan you are looking at.
+- **AutoSave switch** in the quick access toolbar: when on, every open plan that already has a file is saved to it about ten seconds after a change. Kept on this computer. A plan never saved still needs Save As once.
+- **One status date and one baseline for the whole project.** In a master or one of its subplans, Status Date, Update Project ("Only move the status date") and Set Baseline offer **Also the project's other open plans**: the master and every open subplan take the change at once, each as its own Undo step. If one plan refuses it, none is changed.
+- **Fixed:** in Schedule Options, the note under "Move unstarted work after the status date" pushed the rows below it out of line, so labels sat beside the wrong settings.
+
 ## 0.11.14 — 2026-12-06
 
 - **A choice for what the status date does to unstarted work** (Project › Schedule Options › **Move unstarted work after the status date**).

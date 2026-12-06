@@ -1622,3 +1622,10 @@ ol.chain { margin: 4px 0 0 18px; padding: 0; columns: 2; font-size: 12.5px; }
 .dlg .form .inline { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .dlg .form .inline > select, .dlg .form .inline > input:not([type=checkbox]) { width: auto; flex: 0 1 auto; min-width: 160px; }
 .dlg .form .inline > label.chk { margin: 0; }
+/* AutoSave switch in the quick access toolbar */
+.qat button.asw { gap: 5px; align-items: center; padding: 2px 6px; font: 600 9.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.qat .asw .sw { width: 24px; height: 13px; border-radius: 7px; background: var(--line3); position: relative; display: inline-block; transition: background .15s; }
+.qat .asw .sw i { position: absolute; left: 2px; top: 2px; width: 9px; height: 9px; border-radius: 50%; background: #fff; transition: left .15s; }
+.qat .asw.on { color: var(--blue); }
+.qat .asw.on .sw { background: var(--blue); }
+.qat .asw.on .sw i { left: 13px; }
