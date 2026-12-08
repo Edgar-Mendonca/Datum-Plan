@@ -271,7 +271,7 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
   // Category (or time) labels under the plot: level, slanted, or every k-th when crowded.
   let rot = 0, every = 1, xlabH = 0;
   // A data table under the plot: a row per series under the categories (it takes the axis labels' place).
-  const tableOn = !!c.table && !horiz && !scatter && !time && n > 0, rh = fs * 1.5;
+  const tableOn = !!c.table && !horiz && !scatter && (time ? time.ticksAt.length > 0 : n > 0), rh = fs * 1.5;
   const nameW = tableOn ? Math.max(...names.map(t => tw(t, fs * 0.9))) + fs * 1.5 + 8 : 0;
   if (tableOn && left < nameW + 6) left = nameW + 6;
   if (tableOn) { xlabH = rh * (c.series.length + 1) + 2; bottom -= xlabH + 4; }
@@ -303,7 +303,7 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
     if (!c.y?.hide) axes.push(horiz ? text(v, pb + fs * 0.9, fmtNum(t, y1fmt), { anchor: "middle" }) : text(pl - 6, v, fmtNum(t, y1fmt), { anchor: "end" }));
   }
   if (s2 && !c.y2?.hide) for (const t of s2.ticks) { const v = pos(t, s2); axes.push(text(pr + 6 + (c.ends && lineIdx.length ? 0 : 0), v, fmtNum(t, y2fmt))); if (c.y2?.grid) grid.push(<line x1={pl} x2={pr} y1={v} y2={v} style={{ stroke: GRID }} stroke-width=".8" stroke-dasharray="3 3" />); }
-  if (time) time.ticksAt.forEach((t, k) => { if (k % every) return; const x = tX(t); if (c.x?.grid) grid.push(<line x1={x} x2={x} y1={pt} y2={pb} style={{ stroke: GRID }} stroke-width=".8" />); if (!c.x?.hide) axes.push(rot ? text(x + fs * 0.3, pb + 6, time.tickLabel(k), { anchor: "end", rot, base: "hanging" }) : text(x, pb + fs * 0.9, time.tickLabel(k), { anchor: "middle" })); });
+  if (time) time.ticksAt.forEach((t, k) => { if (k % every) return; const x = tX(t); if (c.x?.grid) grid.push(<line x1={x} x2={x} y1={pt} y2={pb} style={{ stroke: GRID }} stroke-width=".8" />); if (!c.x?.hide && !tableOn) axes.push(rot ? text(x + fs * 0.3, pb + 6, time.tickLabel(k), { anchor: "end", rot, base: "hanging" }) : text(x, pb + fs * 0.9, time.tickLabel(k), { anchor: "middle" })); });
   else if (scatter && xsc) { for (const t of xsc.ticks) { const x = pl + ((t - xsc.mn) / (xsc.mx - xsc.mn)) * (pr - pl); if (c.x?.grid) grid.push(<line x1={x} x2={x} y1={pt} y2={pb} style={{ stroke: GRID }} stroke-width=".8" />); if (!c.x?.hide) axes.push(text(x, pb + fs * 0.9, fmtNum(t, catFmt), { anchor: "middle" })); } }
   else for (let j = 0; j < n; j++) {
     const at = catAt(j);
@@ -313,14 +313,20 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
   }
   if (tableOn) {
     const y0 = pb + 4, x0 = pl - nameW, rows = c.series.length, yb = y0 + rh * (rows + 1);
-    const fv = (i: number, v: number) => fmtNum(v, d.fmts[i] || (onY2(i) ? y2fmt : y1fmt)), cells = (j: number) => [catLabel(j), ...c.series.map((_, i) => (val(i, j) === null ? "" : fv(i, val(i, j)!)))];
-    const widest = Math.max(1, ...Array.from({ length: n }, (_, j) => Math.max(...cells(j).map(t => tw(t, fs * 0.9)))));
-    const tf = Math.max(6, Math.min(fs * 0.9, (fs * 0.9 * (band - 6)) / widest));
+    // On a time axis a column is a labelled period: each series shows its last point in it (a bar's
+    // period value, a curve's value at the period's end).
+    const tk = time?.ticksAt ?? [], cols = time ? tk.length : n;
+    const at = (j: number) => (time ? tX(tk[j]) : catAt(j)), edge = (j: number) => (!time ? pl + band * j : j <= 0 ? pl : j >= cols ? pr : (at(j - 1) + at(j)) / 2);
+    const tv = (i: number, j: number) => { if (!time) return val(i, j); let b: number | null = null, bx = -Infinity;
+      for (let q = 0; q < (d.vals[i]?.length ?? 0); q++) { const x = sxOf(i, q), v = val(i, q); if (x === null || v === null || x < tk[j] || (j + 1 < cols && x >= tk[j + 1]) || x < bx) continue; b = v; bx = x; } return b; };
+    const fv = (i: number, v: number) => fmtNum(v, d.fmts[i] || (onY2(i) ? y2fmt : y1fmt)), cells = (j: number) => [time ? time.tickLabel(j) : catLabel(j), ...c.series.map((_, i) => { const v = tv(i, j); return v === null ? "" : fv(i, v); })];
+    const fit = Math.min(...Array.from({ length: cols }, (_, j) => (edge(j + 1) - edge(j) - 6) / Math.max(1, ...cells(j).map(t => tw(t, fs * 0.9)))));
+    const tf = Math.max(6, Math.min(fs * 0.9, fs * 0.9 * fit));
     const L = (a: number, b: number, c2: number, d2: number) => <line x1={a} x2={b} y1={c2} y2={d2} style={{ stroke: AXIS }} stroke-width=".7" />;
     axes.push(L(pl, pr, y0, y0)); for (let r = 1; r <= rows + 1; r++) axes.push(L(x0, pr, y0 + rh * r, y0 + rh * r));
-    for (let j = 0; j <= n; j++) axes.push(L(pl + band * j, pl + band * j, y0, yb));
+    for (let j = 0; j <= cols; j++) axes.push(L(edge(j), edge(j), y0, yb));
     axes.push(L(x0, x0, y0 + rh, yb));
-    for (let j = 0; j < n; j++) { const cl = cells(j); cl.forEach((t, r) => t && axes.push(text(catAt(j), y0 + rh * r + rh / 2, t, { size: tf, anchor: "middle", bold: r === 0 }))); }
+    for (let j = 0; j < cols; j++) { const cl = cells(j); cl.forEach((t, r) => t && axes.push(text(at(j), y0 + rh * r + rh / 2, t, { size: tf, anchor: "middle", bold: r === 0 }))); }
     c.series.forEach((_, i) => { const y = y0 + rh * (i + 1) + rh / 2; axes.push(<rect x={x0 + 4} y={y - fs * 0.32} width={fs * 0.9} height={fs * 0.64} fill={colorOf(c, i)} rx="1" />); axes.push(text(x0 + 6 + fs, y, names[i], { size: fs * 0.9 })); });
   }
   // Each axis's labels (and title) are a part a click selects.

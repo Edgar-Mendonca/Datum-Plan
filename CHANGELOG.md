@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.16 — 2026-12-08
+
+- **Fixed:** Format Chart › **Data table under the chart** did nothing on the S-curve with period bars (Report look), or on any chart with a date axis. The table now shows under it: one column per week or month, the period's bars and the cumulative curves at the period's end, with the series names and colours on the left. It is also in Copy and PNG.
+- serde_json 1.0.157 (RUSTSEC-2026-0649).
+
 ## 0.11.15 — 2026-12-06
 
 - **Save All** ([Ctrl+Alt+S], the double disk beside Save in the quick access toolbar, or File › Save All): saves every open plan with unsaved changes, master and subplans included, and stays on the plan you are looking at.

@@ -997,6 +997,12 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.click(".chartpane .cfchk:has-text('Data labels on every series') input"); await p.waitForTimeout(300);
     const looks = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Ui?.key === "chartLooks").pop()?.[1].op.Ui.value);
     check("…and keeps the chart's new look with the plan, by its title", !!looks && looks[t]?.labels === true, JSON.stringify(looks).slice(0, 200));
+    // 0.11.16: the data table also goes under a chart on a date axis (the S-curve with its period bars).
+    { const nl = (await p.$$(".chartbox:not(.bare) .cv >> nth=0 >> svg line")).length;
+      await p.click(".chartpane .cfchk:has-text('Data table') input"); await p.waitForTimeout(300);
+      const tx = await p.$$eval(".chartbox:not(.bare) .cv >> nth=0 >> svg text", e => e.map(x => x.textContent));
+      check("…and its Data table draws the figures under a date-axis chart (the S-curve)", (await p.$$(".chartbox:not(.bare) .cv >> nth=0 >> svg line")).length > nl + 4 && tx.filter(x => /%$/.test(x ?? "")).length > 6, `${nl} ${tx.slice(0, 30)}`);
+      await p.click(".chartpane .cfchk:has-text('Data table') input"); await p.waitForTimeout(200); }
     await p.click(".chartpane header .x"); await p.waitForTimeout(150);
     check("…and closes", !(await p.$(".chartpane-fixed .chartpane")));
     await p.mouse.move(0, 0);
