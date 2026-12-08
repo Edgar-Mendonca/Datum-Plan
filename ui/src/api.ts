@@ -116,6 +116,8 @@ export interface TaskInfo {
 export interface Usage { buckets: number[]; unit: string; person: number[]; rows: { uid: number; of: number | null; name: string; lvl: number; sum: boolean; total: number; vals: number[]; over: boolean[]; cap?: number[] }[] }
 export interface LogItem { id: number; uid: number; kind: string; text: string; owner: string; need: string | null; status: string }
 export interface CreditRule { name: string; steps: [string, number][] }
+export interface MhRow { package: string; discipline: string; planned: number[]; earned: (number | null)[]; forecast: (number | null)[]; planned_cum: number[]; earned_cum: (number | null)[]; planned_total: number; earned_total: number }
+export interface ManHours { buckets: number[]; unit: string; status_day: number; person: number[]; packages: string[]; disciplines: string[]; rows: MhRow[] }
 export interface Manpower { buckets: number[]; unit: string; status_day: number; trades: { name: string; planned: number[]; actual: (number | null)[]; forecast: (number | null)[] }[] }
 export interface EarnedSchedule { es: number; at: number; pd: number; spi_t: number; sv_t: number; ieac: number; planned_finish: number; forecast_finish: number }
 export interface Lookahead { from: number; to: number; rows: { uid: number; code: string; name: string; es: number; ef: number; pct: number; res: string; crit: boolean; open: number; overdue: number }[] }

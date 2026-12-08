@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.17 — 2026-12-08
+
+- **Man-hours by package and discipline** (Manpower › **By package and discipline**). In a master, each subplan is a package (open or not), and so is the master; a plan on its own is one package. A resource's Group is its discipline.
+  - **Planned** hours are each task's baseline work spread over its baseline dates, so they stay as baselined when crews change. **Earned** hours are planned hours × the progress made in each period, up to the status date.
+  - Pick a package, a discipline or both. Show **Hours** or **People** (hours ÷ one person's hours; set **A person works … h a week**, for example 48).
+  - A chart of planned against earned per week or month with the cumulative curves, a histogram of planned hours by discipline, a table of planned, earned and % earned per discipline and package with totals, and the figures per period.
+  - **Workbook**: Summary, Monthly, Weekly (each with a histogram and cumulative curves), By package and Detail (one row per package, discipline and period, for pivot tables).
+
 ## 0.11.16 — 2026-12-08
 
 - **Fixed:** Format Chart › **Data table under the chart** did nothing on the S-curve with period bars (Report look), or on any chart with a date axis. The table now shows under it: one column per week or month, the period's bars and the cumulative curves at the period's end, with the series names and colours on the left. It is also in Copy and PNG.

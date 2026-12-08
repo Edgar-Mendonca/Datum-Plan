@@ -30,6 +30,7 @@ fn answer(doc: &mut Doc, c: &str, a: &Value) -> Result<Value, String> {
         "board" => json!(board::board(&Calc::new(&doc.p, FMT, today))),
         "milestones" => json!(milestones::list(&Calc::new(&doc.p, FMT, today), a["base"].as_u64().unwrap_or(0) as u8, 5)),
         "workload" => json!(workload::workload(&Calc::new(&doc.p, FMT, today), a["unit"].as_str().unwrap_or("week"))),
+        "manhours" => { let c = Calc::new(&doc.p, FMT, today); json!(datum_core::progress::manhours(&[(doc.p.name.clone(), &c)], a["unit"].as_str().unwrap_or("week"), a["weekHours"].as_f64().unwrap_or(0.0))) }
         "role_candidates" => json!(roles::candidates(&Calc::new(&doc.p, FMT, today), a["role"].as_u64().unwrap_or(0) as u32, &a["uids"].as_array().map(|v| v.iter().filter_map(|x| x.as_u64().map(|x| x as u32)).collect::<Vec<_>>()).unwrap_or_default())?),
         "linear_view" => json!(linear::linear(&Calc::new(&doc.p, FMT, today))),
         "logic_diagram" => json!(tsld::diagram(&Calc::new(&doc.p, FMT, today), a["phase"].as_bool().unwrap_or(true), a["gap"].as_i64().unwrap_or(0), a["per"].as_i64().unwrap_or(0))),

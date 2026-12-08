@@ -1629,3 +1629,7 @@ ol.chain { margin: 4px 0 0 18px; padding: 0; columns: 2; font-size: 12.5px; }
 .qat .asw.on { color: var(--blue); }
 .qat .asw.on .sw { background: var(--blue); }
 .qat .asw.on .sw i { left: 13px; }
+.mhweek { display: inline-flex; align-items: center; gap: 4px; }
+.mhweek input { width: 52px; }
+.mhsum th.c { text-align: center; }
+.mhsum tbody tr { cursor: pointer; }

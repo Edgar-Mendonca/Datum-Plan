@@ -35,7 +35,8 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     window.__TAURI__ = { core: { invoke: async (c, a) => {
       window.__calls.push([c, a]);
       if (c === "apply" || c === "history") { const s = await bridge(c, a); f.state = { ...f.state, rev: f.state.rev + 1, project: { ...f.state.project, ...s.project }, undo: s.undo, redo: s.redo }; return f.state; }
-      if (c === "procurement" || c === "documents" || c === "contract" || c === "board" || c === "workload") return bridge(c, a);
+      if (c === "procurement" || c === "documents" || c === "contract" || c === "board" || c === "workload" || c === "manhours") return bridge(c, a);
+      if (c === "export_manhours") return "/tmp/Plan - Man-hours.xlsx";
       if (c === "set_options") { m.options = a.opts; return null; }
       if (c in m) return m[c];
       return null;
@@ -82,7 +83,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     check("a person opens to the tasks that make up their hours", (await p.$$(".wltask")).length === busy.tasks.length);
     const src = p.locator(".wltask", { hasText: task.name }).first();
     const dst = p.locator(".wlperson").nth(await rowOf(other.name)).locator("td.wc").nth(1);
-    await src.dragTo(dst); await W(800);
+    await src.dragTo(dst, { sourcePosition: { x: 40, y: 8 } }); await W(800);
     const o = await WL(), b2 = people(o).find(x => x.uid === busy.uid), o2 = people(o).find(x => x.uid === other.uid);
     check(`dragged onto ${other.name}, the task is theirs and ${busy.name} has less work`, !b2.tasks.some(t => t.uid === task.uid) && o2.tasks.some(t => t.uid === task.uid) && b2.booked.reduce((a, x) => a + x, 0) < busy.booked.reduce((a, x) => a + x, 0), JSON.stringify([b2.tasks.map(t => t.uid), o2.tasks.map(t => t.uid)]));
   });
@@ -92,10 +93,30 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.click(`.wlperson >> nth=${await rowOf(other.name)} >> .wltog`); await W(300);
     const src = p.locator(".wltask", { hasText: task.name }).first();
     const dst = p.locator(".wlperson").nth(await rowOf(other.name)).locator("td.wc").nth(later);
-    await src.dragTo(dst); await W(800);
+    await src.dragTo(dst, { sourcePosition: { x: 40, y: 8 } }); await W(800);
     const tk = (await S()).tasks.find(x => x.uid === task.uid);
     const o2 = await WL(), t2 = people(o2).find(x => x.uid === other.uid).tasks.find(x => x.uid === task.uid);
     check("dragged to a later week of the same person, it starts no earlier than that week", tk.constraint === "SNET" && t2.hours.findIndex(h => h > 0) >= later, JSON.stringify([tk.constraint, tk.cdate, o.periods[later], t2.hours.findIndex(h => h > 0), later]));
+  });
+  // 0.11.17: man-hours by package and discipline, planned from the baseline against earned.
+  await T("man-hours by package and discipline", async () => {
+    await call("apply", { op: { Baseline: { uids: [], clear: false, n: 0 } } });
+    await p.click('.side button[title="Manpower"]'); await W(400);
+    await p.click(".page .ptools .seg button:has-text('By package and discipline')"); await W(600);
+    const m = await call("manhours", { unit: "week", weekHours: 48 }), tot = m.rows.find(r => !r.package && !r.discipline);
+    const cell = await p.$$eval(".mhsum tbody tr.sumr td", t => t.map(x => x.textContent));
+    check("the table gives the planned man-hours by discipline and their total, as the engine works them out", m.disciplines.length > 1 && tot.planned_total > 0 && cell[0] === "Total" && cell.at(-3) === Math.round(tot.planned_total).toLocaleString(), JSON.stringify([cell, tot.planned_total]));
+    check("...with the planned-against-earned chart and the histogram by discipline", (await p.$$(".page .chartbox svg")).length >= 2);
+    const d = m.disciplines[0], r = m.rows.find(x => !x.package && x.discipline === d);
+    await p.click(`.mhsum tbody tr:has(td:text-is("${d}"))`); await W(400);
+    const per = await p.$$eval(".page .panel:last-child tbody tr", rs => rs.map(r => r.children[1].textContent));
+    check("a discipline clicked shows its own hours per period", per.length === m.buckets.length && per.some((x, j) => x !== "" && x === Math.round(r.planned[j]).toLocaleString() && r.planned[j] > 0), JSON.stringify([d, per.slice(0, 8), r.planned.slice(0, 8).map(Math.round), tot.planned.slice(0, 8).map(Math.round), await p.$$eval(".mhsum tbody tr.hl td", t => t.map(x => x.textContent).slice(0, 2))]));
+    await p.click(".page .ptools .seg button:has-text('People')"); await W(400);
+    check("People divides by a person's hours (48 h a week)", (await p.textContent(".page .panel .muted")).includes("48 h a week") && !!(await p.$(".page .chartbox svg")));
+    await p.click(".page .ptools button:has-text('Workbook')"); await W(300);
+    check("Workbook saves the man-hours as a workbook", (await p.evaluate(() => window.__calls.some(c => c[0] === "export_manhours" && c[1].weekHours === 48))) && (await p.textContent("#toast")).includes("Man-hours.xlsx"));
+    await p.click(".page .ptools .seg button:has-text('Hours')"); await W(100);
+    await p.click(".page .ptools .seg button:has-text('By trade')"); await W(300);
   });
   if (process.env.SHOT) { await p.screenshot({ path: process.env.SHOT }); }
 

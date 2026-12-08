@@ -869,6 +869,47 @@ fn manpower(st: State<St>, unit: String) -> datum_core::progress::Manpower {
     datum_core::progress::manpower(&calc(&st.lock()), &unit)
 }
 
+/// The packages of the project shown: the master first, then each subplan (open, or read from its
+/// file); a plan on its own is its only package.
+fn project_plans(a: &App) -> Vec<Project> {
+    let tabs = tab_list(a);
+    let m = match tabs[a.cur].role { "master" => Some(a.cur), "sub" if tabs[a.cur].group >= 0 => Some(tabs[a.cur].group as usize), _ => None };
+    let ds = docs(a);
+    let Some(m) = m else { return vec![a.doc.p.clone()] };
+    let md = ds[m];
+    let mut v = vec![md.p.clone()];
+    for sp in &md.p.subplans {
+        let p = match tab_of(a, &sp.file) { Some(k) => Some(ds[k].p.clone()), None => sub_path(md.path.as_deref(), &sp.file).and_then(|p| Doc::open(&p).ok()).map(|d| d.p) };
+        v.extend(p);
+    }
+    v
+}
+fn manhours_of(a: &App, unit: &str, week_hours: f64) -> (String, datum_core::progress::ManHours) {
+    let ps = project_plans(a);
+    let cs: Vec<Calc> = ps.iter().map(|p| Calc::new(p, &a.opts.date_fmt, today())).collect();
+    let named: Vec<(String, &Calc)> = ps.iter().zip(&cs).map(|(p, c)| (p.name.clone(), c)).collect();
+    (ps[0].name.clone(), datum_core::progress::manhours(&named, unit, week_hours))
+}
+
+/// Man-hours by package and discipline: planned (baseline) against earned, per week or month.
+#[tauri::command]
+fn manhours(st: State<St>, unit: String, week_hours: f64) -> datum_core::progress::ManHours {
+    manhours_of(&st.lock(), &unit, week_hours).1
+}
+
+/// The same as a workbook: Summary, Monthly, Weekly, By package and Detail sheets.
+#[tauri::command]
+async fn export_manhours(app: AppHandle, st: State<'_, St>, week_hours: f64) -> R<Option<String>> {
+    let (name, sheets) = {
+        let a = st.lock();
+        let (name, m) = manhours_of(&a, "month", week_hours);
+        (name, vec![("Monthly".to_string(), m), ("Weekly".to_string(), manhours_of(&a, "week", week_hours).1)])
+    };
+    let Some(path) = app.dialog().file().add_filter("Workbook", &["xlsx"]).set_file_name(format!("{name} - Man-hours.xlsx")).blocking_save_file().and_then(|f| f.into_path().ok()) else { return Ok(None) };
+    io::mh_book::write(&path, &name, &sheets)?;
+    Ok(Some(path.display().to_string()))
+}
+
 #[tauri::command]
 fn earned_schedule(st: State<St>) -> Option<datum_core::progress::EarnedSchedule> {
     datum_core::progress::earned_schedule(&calc(&st.lock()))
@@ -2130,7 +2171,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
-            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, export_changes, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, apply_group, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
+            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, export_changes, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, apply_group, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
             options, set_options, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
         .run(tauri::generate_context!())
@@ -2169,6 +2210,11 @@ mod tests {
         assert!(ds.iter().any(|d| d.p.name == "Elsewhere" && d.p.status.is_none() && !d.dirty));
         apply_group_in(&mut a, Op::Baseline { uids: vec![], clear: false, n: 0 }).unwrap();
         assert!(docs(&a).iter().filter(|d| d.p.name != "Elsewhere").all(|d| d.p.tasks.iter().all(|t| t.bls.contains_key(&0))));
+        // Man-hours by package: the master first, then its subplans, never the other project.
+        let ps = project_plans(&a);
+        assert!(ps.len() == n - 1 && ps[0].subplans.len() == n - 2 && ps.iter().all(|p| p.name != "Elsewhere"), "{:?}", ps.iter().map(|p| &p.name).collect::<Vec<_>>());
+        let (name, mh) = manhours_of(&a, "month", 0.0);
+        assert!(name == ps[0].name && mh.packages.iter().all(|x| ps.iter().any(|p| &p.name == x)));
         // AutoSave: the changed plans saved, the window stays where it was
         let shown = a.cur;
         assert_eq!(save_open_in(&mut a).unwrap(), n - 1);

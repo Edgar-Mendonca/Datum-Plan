@@ -504,6 +504,15 @@ Double-click a task to show it in the Gantt chart. For the plan's own way of sol
 
 1. Choose **All trades** or one trade. The grey bars are the people planned per week (or month), the blue bars the people's work done (earned from progress), and the dashed line the forecast for the rest.
 
+**By package and discipline** (at the top of the page) gives the man-hours of a whole project: in a master, each subplan is a package (open or not, read from its file) and the master itself is one too; a plan on its own is one package. A resource's **Group** is its discipline. Set a baseline first: planned hours are each task's baseline work spread over its baseline dates.
+
+![Man-hours by package and discipline.](img/manpower-package.png)
+
+1. **Package** and **Discipline** pick what the charts and the period table show: all of it, one package, one discipline, or one discipline in one package.
+2. **Hours** or **People**. People = hours ÷ one person's hours in the period; set **A person works … h a week** to your working week (for example 48 h for six days of eight hours). Kept on this computer.
+3. **Workbook** saves it all: a Summary (planned, earned and % earned per discipline and package), Monthly and Weekly sheets (totals, cumulative, people and each discipline's planned hours, with a histogram and cumulative curves), By package and a Detail sheet (one row per package, discipline and period) for pivot tables.
+The first chart compares planned and earned hours per week or month, with the cumulative curves; the second is the histogram of planned hours by discipline. Under them, a table gives planned, earned and % earned per discipline and package, with totals (click a discipline to see it alone), and then the figures per period. Earned is planned hours × the progress made in each period, up to the status date: it measures progress in hours, not hours booked on timesheets.
+
 ## Sheets: your own reports and dashboards
 
 ![A sheet used as a weekly report: the toolbar, plan numbers by name, a live milestone list and vendors with their flags.](img/sheets.png)

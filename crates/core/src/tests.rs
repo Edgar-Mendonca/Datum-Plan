@@ -891,6 +891,55 @@ fn manpower_by_trade_planned_done_and_forecast() {
 }
 
 #[test]
+fn manhours_by_package_and_discipline_planned_against_earned() {
+    // Two packages: A has Civil (1 person × 5 days) and Electrical (2 × 5 days); B has Civil (1 × 10 days).
+    let pkg = |tasks: &[(i64, &str)], who: &[(u32, &str, f64)]| {
+        let mut p = plan(tasks);
+        for (k, &(uid, group, units)) in who.iter().enumerate() {
+            p.resources.push(Resource { uid, name: format!("R{uid}"), group: group.into(), max: 5.0, ..Default::default() });
+            p.tasks[k].res = vec![Assign { res: uid, units, table: 0, ..Default::default() }];
+        }
+        let mut doc = Doc::new(p);
+        op(&mut doc, Op::Baseline { uids: vec![], clear: false, n: 0 }).unwrap();
+        doc.p.status = Some(d(2026, 11, 3));
+        doc
+    };
+    let mut a = pkg(&[(5, ""), (5, "")], &[(1, "Civil", 1.0), (2, "Electrical", 2.0)]);
+    let b = pkg(&[(10, "")], &[(1, "Civil", 1.0)]);
+    a.p.tasks[0].act_start = Some(d(2026, 11, 2));
+    a.p.tasks[0].pct = 50;
+    // Doubling the crew after the baseline leaves the planned hours as baselined.
+    a.p.tasks[1].res[0].units = 4.0;
+    let (ca, cb) = (Calc::new(&a.p, "%d-%b-%y", d(2026, 11, 3)), Calc::new(&b.p, "%d-%b-%y", d(2026, 11, 3)));
+    let m = crate::progress::manhours(&[("A".into(), &ca), ("B".into(), &cb)], "month", 48.0);
+    assert_eq!((m.packages.clone(), m.disciplines.clone()), (vec!["A".to_string(), "B".into()], vec!["Civil".to_string(), "Electrical".into()]));
+    let r = |p: &str, d: &str| m.rows.iter().find(|r| r.package == p && r.discipline == d).unwrap_or_else(|| panic!("{p}/{d}"));
+    let keys: Vec<(&str, &str)> = m.rows.iter().map(|r| (r.package.as_str(), r.discipline.as_str())).collect();
+    assert_eq!(keys, [("A", "Civil"), ("A", "Electrical"), ("A", ""), ("B", "Civil"), ("B", ""), ("", "Civil"), ("", "Electrical"), ("", "")]);
+    assert_eq!((r("A", "Civil").planned_total, r("A", "Electrical").planned_total, r("B", "Civil").planned_total), (40.0, 80.0, 80.0));
+    assert_eq!((r("", "Civil").planned_total, r("", "").planned_total), (120.0, 200.0));
+    // Earned: half of A's civil task (20 h); nothing else has progress.
+    assert_eq!((r("A", "Civil").earned_total, r("", "").earned_total), (20.0, 20.0));
+    let last = m.buckets.len() - 1;
+    assert_eq!(r("", "").planned_cum[last], 200.0);
+    assert!(r("", "").earned.iter().skip(1).all(|x| x.is_none()) && r("", "").earned[0] == Some(20.0));
+    // A person works 48 h a week: a 30-day month holds 48 × 30 / 7 hours.
+    let k = m.buckets.iter().position(|&x| x == at(d(2026, 11, 1)) / DAY).unwrap();
+    assert!((m.person[k] - 48.0 * 30.0 / 7.0).abs() < 1e-9);
+    // The workbook: Summary, Monthly, By package, Detail; the summary's grand total is the planned total.
+    let w = crate::progress::manhours(&[("A".into(), &ca), ("B".into(), &cb)], "week", 48.0);
+    let f = std::env::temp_dir().join(format!("dp-mh-{}.xlsx", std::process::id()));
+    crate::io::mh_book::write(&f, "Project", &[("Monthly".into(), m), ("Weekly".into(), w)]).unwrap();
+    use calamine::{open_workbook_auto, Data, Reader};
+    let mut wb = open_workbook_auto(&f).unwrap();
+    assert_eq!(wb.sheet_names(), ["Summary", "Monthly", "Weekly", "By package", "Detail"]);
+    let sm = wb.worksheet_range("Summary").unwrap();
+    let total = sm.rows().find(|r| r.first() == Some(&Data::String("Total".into()))).unwrap();
+    assert_eq!((total[7].clone(), total[8].clone()), (Data::Float(200.0), Data::Float(20.0)));
+    let _ = std::fs::remove_file(&f);
+}
+
+#[test]
 fn rules_of_credit_and_installed_quantities() {
     let mut doc = Doc::new(plan(&[(5, ""), (5, ""), (5, "")]));
     let (a, b) = (doc.p.tasks[0].uid, doc.p.tasks[1].uid);

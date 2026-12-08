@@ -30,45 +30,13 @@ pub struct Manpower { pub buckets: Vec<i64>, pub unit: String, pub status_day: i
 type Series = (Vec<f64>, Vec<f64>, Vec<f64>);
 
 pub fn manpower(c: &Calc, unit: &str) -> Manpower {
-    let (p, s, l) = (c.p, &c.s, &c.l);
-    let n = p.tasks.len();
-    let bl = |i: usize| p.tasks[i].bls.get(&0).map_or((s.es[i], s.ef[i]), |b| (b.start, b.finish));
-    let leaves: Vec<usize> = (0..n).filter(|&i| !s.summary[i] && !s.off[i]).collect();
-    let lo = leaves.iter().map(|&i| bl(i).0.min(s.es[i])).min().unwrap_or(s.start).div_euclid(DAY);
-    let hi = leaves.iter().map(|&i| bl(i).1.max(s.ef[i])).max().unwrap_or(s.finish).div_euclid(DAY);
+    let (lo, hi) = span(c);
     let b = buckets(lo, hi.max(lo), unit);
-    let mut ends: Vec<i64> = b.iter().skip(1).copied().collect();
-    ends.push(b.last().map_or(lo + 1, |&x| buckets(x, x + 400, unit).get(1).copied().unwrap_or(x + 1)));
-    let pc = &s.cals[p.calendars.iter().position(|x| x.name == p.calendar).unwrap_or(0)];
-    let person: Vec<f64> = b.iter().zip(&ends).map(|(&a, &e)| (a..e).map(|d| pc.day_minutes(date_of(d * DAY)) as f64).sum::<f64>().max(1.0)).collect();
-    // Minutes of work per (task, trade).
-    let trade = |k: usize| { let g = p.resources[k].group.trim(); if g.is_empty() { "No trade".to_string() } else { g.to_string() } };
-    let mut work: BTreeMap<(usize, String), f64> = BTreeMap::new();
-    for (&(k, i, _), &m) in &l.assign_daily {
-        if p.resources[k].kind == ResKind::Work { *work.entry((i, trade(k))).or_default() += m }
-    }
-    let h = history(c);
-    let dd = c.progress_at();
-    let mut names: Vec<String> = work.keys().map(|x| x.1.clone()).collect();
-    names.sort();
-    names.dedup();
-    names.sort_by_key(|x| x == "No trade");
+    let ends = ends_of(&b, unit);
+    let person = person_minutes(c, &b, &ends);
+    let rows = trade_minutes(c, &b, &ends, false);
     let nb = b.len();
-    let mut rows: BTreeMap<String, Series> = names.iter().map(|x| (x.clone(), (vec![0.0; nb], vec![0.0; nb], vec![0.0; nb]))).collect();
-    for ((i, t), &m) in &work {
-        let (bs, bf) = bl(*i);
-        let cal = &s.cals[s.ci[*i]];
-        let at = |d: i64| progress_at(c, *i, d * DAY, &h);
-        let row = rows.get_mut(t).expect("every trade has a row");
-        for j in 0..nb {
-            let (a, e) = (b[j], ends[j]);
-            row.0[j] += m * (share(cal, bs, bf, e * DAY) - share(cal, bs, bf, a * DAY));
-            let (x, y) = (at(a), at(e));
-            row.1[j] += m * (y.1 - x.1);
-            row.2[j] += m * (y.2 - x.2);
-        }
-    }
-    let first_future = b.iter().position(|&d| d * DAY >= dd).unwrap_or(nb);
+    let first_future = first_future(c, &b);
     let mk = |name: String, v: &Series| Trade {
         name,
         planned: (0..nb).map(|j| v.0[j] / person[j]).collect(),
@@ -77,9 +45,154 @@ pub fn manpower(c: &Calc, unit: &str) -> Manpower {
     };
     let mut total = (vec![0.0; nb], vec![0.0; nb], vec![0.0; nb]);
     for v in rows.values() { for j in 0..nb { total.0[j] += v.0[j]; total.1[j] += v.1[j]; total.2[j] += v.2[j] } }
+    let mut names: Vec<String> = rows.keys().cloned().collect();
+    names.sort_by_key(|x| x == "No trade");
     let mut trades = vec![mk("All trades".into(), &total)];
     trades.extend(names.into_iter().map(|x| { let v = &rows[&x]; mk(x, v) }));
-    Manpower { buckets: b, unit: unit.into(), status_day: dd / DAY - 1, trades }
+    Manpower { buckets: b, unit: unit.into(), status_day: c.progress_at() / DAY - 1, trades }
+}
+
+/// The first and last day of the plan's work, baseline and current dates together.
+fn span(c: &Calc) -> (i64, i64) {
+    let (p, s) = (c.p, &c.s);
+    let bl = |i: usize| p.tasks[i].bls.get(&0).map_or((s.es[i], s.ef[i]), |b| (b.start, b.finish));
+    let leaves: Vec<usize> = (0..p.tasks.len()).filter(|&i| !s.summary[i] && !s.off[i]).collect();
+    let lo = leaves.iter().map(|&i| bl(i).0.min(s.es[i])).min().unwrap_or(s.start).div_euclid(DAY);
+    let hi = leaves.iter().map(|&i| bl(i).1.max(s.ef[i])).max().unwrap_or(s.finish).div_euclid(DAY);
+    (lo, hi)
+}
+/// The day after each period (the start of the next).
+fn ends_of(b: &[i64], unit: &str) -> Vec<i64> {
+    let mut ends: Vec<i64> = b.iter().skip(1).copied().collect();
+    ends.push(b.last().map_or(1, |&x| buckets(x, x + 400, unit).get(1).copied().unwrap_or(x + 1)));
+    ends
+}
+/// One person's working minutes in each period, on the plan's calendar.
+fn person_minutes(c: &Calc, b: &[i64], ends: &[i64]) -> Vec<f64> {
+    let p = c.p;
+    let pc = &c.s.cals[p.calendars.iter().position(|x| x.name == p.calendar).unwrap_or(0)];
+    b.iter().zip(ends).map(|(&a, &e)| (a..e).map(|d| pc.day_minutes(date_of(d * DAY)) as f64).sum::<f64>().max(1.0)).collect()
+}
+/// The first period that starts on or after the status date (work done is shown before it).
+fn first_future(c: &Calc, b: &[i64]) -> usize {
+    let dd = c.progress_at();
+    b.iter().position(|&d| d * DAY >= dd).unwrap_or(b.len())
+}
+/// Minutes of work per trade (a work resource's Group) and period: planned over the baseline dates,
+/// earned from progress, forecast. With `base_work`, a task's hours are its baseline work (shared
+/// between its trades as their current work is), so the plan stays as it was baselined.
+fn trade_minutes(c: &Calc, b: &[i64], ends: &[i64], base_work: bool) -> BTreeMap<String, Series> {
+    let (p, s, l) = (c.p, &c.s, &c.l);
+    let bl = |i: usize| p.tasks[i].bls.get(&0).map_or((s.es[i], s.ef[i]), |b| (b.start, b.finish));
+    let trade = |k: usize| { let g = p.resources[k].group.trim(); if g.is_empty() { "No trade".to_string() } else { g.to_string() } };
+    let mut work: BTreeMap<(usize, String), f64> = BTreeMap::new();
+    for (&(k, i, _), &m) in &l.assign_daily {
+        if p.resources[k].kind == ResKind::Work { *work.entry((i, trade(k))).or_default() += m }
+    }
+    if base_work {
+        let mut tot: BTreeMap<usize, f64> = BTreeMap::new();
+        for ((i, _), m) in &work { *tot.entry(*i).or_default() += m }
+        for ((i, _), m) in work.iter_mut() {
+            let bw = p.tasks[*i].bls.get(&0).and_then(|x| x.work).unwrap_or(0.0);
+            if bw > 0.0 && tot[i] > 0.0 { *m *= bw / tot[i] }
+        }
+    }
+    let h = history(c);
+    let nb = b.len();
+    let mut rows: BTreeMap<String, Series> = BTreeMap::new();
+    for ((i, t), &m) in &work {
+        let (bs, bf) = bl(*i);
+        let cal = &s.cals[s.ci[*i]];
+        let at = |d: i64| progress_at(c, *i, d * DAY, &h);
+        let row = rows.entry(t.clone()).or_insert_with(|| (vec![0.0; nb], vec![0.0; nb], vec![0.0; nb]));
+        for j in 0..nb {
+            let (a, e) = (b[j], ends[j]);
+            row.0[j] += m * (share(cal, bs, bf, e * DAY) - share(cal, bs, bf, a * DAY));
+            let (x, y) = (at(a), at(e));
+            row.1[j] += m * (y.1 - x.1);
+            row.2[j] += m * (y.2 - x.2);
+        }
+    }
+    rows
+}
+
+/// Man-hours of one package (plan) and discipline (resource group) per period; an empty package
+/// or discipline is the total over them.
+#[derive(Serialize, Debug, Default, Clone)]
+pub struct MhRow {
+    pub package: String,
+    pub discipline: String,
+    pub planned: Vec<f64>,
+    /// Earned (progress × planned hours) up to the period holding the status date.
+    pub earned: Vec<Option<f64>>,
+    pub forecast: Vec<Option<f64>>,
+    pub planned_cum: Vec<f64>,
+    pub earned_cum: Vec<Option<f64>>,
+    pub planned_total: f64,
+    pub earned_total: f64,
+}
+/// Planned against earned man-hours by package and discipline, for a master and its subplans.
+#[derive(Serialize, Debug, Default)]
+pub struct ManHours {
+    pub buckets: Vec<i64>,
+    pub unit: String,
+    pub status_day: i64,
+    /// One person's hours in each period (for people = hours ÷ these).
+    pub person: Vec<f64>,
+    pub packages: Vec<String>,
+    pub disciplines: Vec<String>,
+    /// Per package its disciplines then its total; then each discipline's total; the grand total last.
+    pub rows: Vec<MhRow>,
+}
+
+/// Man-hours by package (each plan given, by name) and discipline. Planned hours are the baseline
+/// work spread over the baseline dates; earned are the planned hours times the progress made in
+/// each period. `week_hours` is one person's hours a week (0: the first plan's calendar).
+pub fn manhours(plans: &[(String, &Calc)], unit: &str, week_hours: f64) -> ManHours {
+    let Some(c0) = plans.first().map(|x| x.1) else { return ManHours { unit: unit.into(), ..Default::default() } };
+    let (lo, hi) = plans.iter().map(|x| span(x.1)).fold((i64::MAX, i64::MIN), |a, b| (a.0.min(b.0), a.1.max(b.1)));
+    let b = buckets(lo, hi.max(lo), unit);
+    let ends = ends_of(&b, unit);
+    let nb = b.len();
+    let person: Vec<f64> = if week_hours > 0.0 { b.iter().zip(&ends).map(|(&a, &e)| week_hours * (e - a) as f64 / 7.0).collect() } else { person_minutes(c0, &b, &ends).iter().map(|m| m / 60.0).collect() };
+    let mut one: Vec<MhRow> = vec![];
+    let mut packages = vec![];
+    for (name, c) in plans {
+        let ff = first_future(c, &b);
+        let rows = trade_minutes(c, &b, &ends, true);
+        if rows.values().all(|v| v.0.iter().all(|&x| x == 0.0)) { continue }
+        packages.push(name.clone());
+        for (t, v) in rows {
+            one.push(MhRow { package: name.clone(), discipline: t, planned: v.0.iter().map(|m| m / 60.0).collect(),
+                earned: (0..nb).map(|j| (j < ff).then(|| v.1[j] / 60.0)).collect(), forecast: (0..nb).map(|j| (j + 1 >= ff).then(|| v.2[j] / 60.0)).collect(), ..Default::default() });
+        }
+    }
+    let mut disciplines: Vec<String> = one.iter().map(|r| r.discipline.clone()).collect();
+    disciplines.sort();
+    disciplines.dedup();
+    disciplines.sort_by_key(|x| x == "No trade");
+    let sum = |package: &str, discipline: &str, rs: &[&MhRow]| {
+        let opt = |f: &dyn Fn(&MhRow) -> &Vec<Option<f64>>, j: usize| rs.iter().filter_map(|r| f(r)[j]).fold(None, |a: Option<f64>, x| Some(a.unwrap_or(0.0) + x));
+        MhRow { package: package.into(), discipline: discipline.into(), planned: (0..nb).map(|j| rs.iter().map(|r| r.planned[j]).sum()).collect(),
+            earned: (0..nb).map(|j| opt(&|r| &r.earned, j)).collect(), forecast: (0..nb).map(|j| opt(&|r| &r.forecast, j)).collect(), ..Default::default() }
+    };
+    let mut rows = vec![];
+    for pk in &packages {
+        let mine: Vec<&MhRow> = one.iter().filter(|r| &r.package == pk).collect();
+        rows.extend(disciplines.iter().filter_map(|d| mine.iter().find(|r| &r.discipline == d).map(|r| (*r).clone())));
+        rows.push(sum(pk, "", &mine));
+    }
+    for d in &disciplines { rows.push(sum("", d, &one.iter().filter(|r| &r.discipline == d).collect::<Vec<_>>())) }
+    rows.push(sum("", "", &one.iter().collect::<Vec<_>>()));
+    for r in &mut rows {
+        let mut acc = 0.0;
+        r.planned_cum = r.planned.iter().map(|x| { acc += x; acc }).collect();
+        r.planned_total = acc;
+        let mut acc = 0.0;
+        r.earned_cum = r.earned.iter().map(|x| x.map(|x| { acc += x; acc })).collect();
+        r.earned_total = acc;
+    }
+    ManHours { buckets: b, unit: unit.into(), status_day: c0.progress_at() / DAY - 1, person, packages, disciplines, rows }
 }
 
 /// Earned schedule: the time at which the plan expected the progress made so far.

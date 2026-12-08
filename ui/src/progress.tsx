@@ -2,7 +2,7 @@
 // with its constraint log, and the Rules of Credit dialog. The engine works out every value
 // (crates/core/src/progress.rs); these pages only show them.
 import { For, Index, Show, createSignal, createResource, createMemo, createEffect } from "solid-js";
-import { Manpower as MP, Lookahead as LA, LogItem, CreditRule, fmtDay } from "./api";
+import { Manpower as MP, ManHours as MH, MhRow, Lookahead as LA, LogItem, CreditRule, fmtDay } from "./api";
 import { call, P, act, tick, selRows, curRow, openDialog, toast, setView, grid } from "./store";
 import { selectUid } from "./cmds";
 import { Page } from "./views";
@@ -13,12 +13,19 @@ import { Seg, Dialog } from "./ui";
 // ---------- Manpower ----------
 // The choices live outside the pages so that their printed copies show the same.
 const [unit, setUnit] = createSignal("week"), [trade, setTrade] = createSignal("All trades");
-export const Manpower = () => {
+const [mode, setMode] = createSignal("trade");
+const store = (k: string, v?: string) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* private window */ } return null; };
+export const Manpower = () => (
+  <Show when={mode() === "package"} fallback={<ByTrade />}><ByPackage /></Show>
+);
+const modeSeg = () => <Seg options={[["trade", "By trade"], ["package", "By package and discipline"]]} value={mode()} set={setMode} />;
+const ByTrade = () => {
   const [m] = createResource(() => [tick(), unit()], () => call<MP>("manpower", { unit: unit() }));
   const t = () => m()?.trades.find(x => x.name === trade()) ?? m()?.trades[0];
   const r1 = (v: number | null) => (v === null ? null : Math.round(v * 10) / 10);
   return (
     <Page title="Manpower" help="manpower" tools={<>
+      {modeSeg()}
       <select onChange={e => setTrade(e.currentTarget.value)}><For each={m()?.trades ?? []}>{x => <option selected={x.name === trade()}>{x.name}</option>}</For></select>
       <Seg options={[["week", "Weeks"], ["month", "Months"]]} value={unit()} set={setUnit} />
     </>}>
@@ -28,6 +35,66 @@ export const Manpower = () => {
             marker={bucketAt(m()!.buckets, m()!.status_day) ?? -1} markerLabel="Status"
             datasets={[bar("Planned", t()!.planned.map(r1), COL.grey), bar("Done (earned from progress)", t()!.actual.map(r1), COL.blue), { ...line("Forecast", t()!.forecast.map(r1), COL.red, [5, 4]), tension: 0, cubicInterpolationMode: "default" as const }]} />
           <p class="muted">Planned spreads each task's hours over its baseline dates (current dates without a baseline). Done is the work earned from progress (% complete × planned hours) in each period, as stored at each period close; it is not hours booked. People = hours ÷ one person's working hours in the period.</p>
+        </div>
+      </Show>
+    </Page>
+  );
+};
+
+// Man-hours by package (the master and its subplans) and discipline (a resource's Group): planned
+// from the baseline against earned from progress, per week or month. The engine works out every
+// figure (progress::manhours); this page only shows them.
+const PAL = ["#2F6FCF", "#E07B24", "#2E9D57", "#C0392B", "#6D3FC8", "#7FB2E5", "#D4A017", "#8C564B", "#E377C2", "#17BECF", "#9AA3AF", "#1F2937"];
+const [pkg, setPkg] = createSignal(""), [disc, setDisc] = createSignal(""), [people, setPeople] = createSignal("hours");
+const [weekH, setWeekH] = createSignal(store("mh-week") ?? "48");
+const ByPackage = () => {
+  const wh = () => Math.max(0, +weekH() || 0);
+  const [m] = createResource(() => [tick(), unit(), wh()] as const, ([, u, w]) => call<MH>("manhours", { unit: u, weekHours: w }));
+  const row = (p: string, d: string) => m()?.rows.find(r => r.package === p && r.discipline === d);
+  const sel = () => row(pkg(), disc()) ?? row("", "");
+  const h = (v: number | null | undefined) => (v === null || v === undefined ? "" : Math.round(v).toLocaleString());
+  const per = (v: (number | null)[]) => (people() === "people" ? v.map((x, j) => (x === null ? null : Math.round((x / Math.max(1e-9, m()!.person[j])) * 10) / 10)) : v.map(x => (x === null ? null : Math.round(x))));
+  const labs = () => m()!.buckets.map(b => label(b, unit()));
+  const pc = (r?: MhRow) => (r && r.planned_total > 0 ? `${((r.earned_total / r.planned_total) * 100).toFixed(1)}%` : "");
+  const book = async () => { const path = await call<string | null>("export_manhours", { weekHours: wh() }); if (path) toast(`Saved ${path}: Summary, Monthly, Weekly, By package and Detail sheets, with a histogram to edit in your spreadsheet program.`, true); };
+  const setW = (v: string) => { setWeekH(v); store("mh-week", v); };
+  const what = () => `${pkg() || "All packages"} · ${disc() || "All disciplines"}`;
+  const unitName = () => (unit() === "month" ? "month" : "week");
+  return (
+    <Page title="Manpower" help="manpower" tools={<>
+      {modeSeg()}
+      <select title="Package" onChange={e => setPkg(e.currentTarget.value)}><option value="">All packages</option><For each={m()?.packages ?? []}>{x => <option value={x} selected={x === pkg()}>{x}</option>}</For></select>
+      <select title="Discipline" onChange={e => setDisc(e.currentTarget.value)}><option value="">All disciplines</option><For each={m()?.disciplines ?? []}>{x => <option value={x} selected={x === disc()}>{x}</option>}</For></select>
+      <Seg options={[["week", "Weeks"], ["month", "Months"]]} value={unit()} set={setUnit} />
+      <Seg options={[["hours", "Hours"], ["people", "People"]]} value={people()} set={setPeople} />
+      <label class="muted mhweek" title="One person's working hours a week, for People = hours ÷ a person's hours in the period">A person works <input type="number" min="1" max="168" value={weekH()} onChange={e => setW(e.currentTarget.value)} /> h a week</label>
+      <button onClick={book} title="Save as a workbook: Summary, Monthly, Weekly, By package and Detail sheets, with a histogram">Workbook</button>
+    </>}>
+      <Show when={m() && m()!.rows.length > 1} fallback={<p class="empty">Assign work resources to tasks and set a baseline to see man-hours. A resource's Group is its discipline; in a master, each subplan is a package.</p>}>
+        <div class="panel">
+          <ChartBox title={`${what()}: planned against earned ${people() === "people" ? "people" : "man-hours"} per ${unitName()}`} type="bar" fmt={people() === "people" ? "num" : "hours"} y={people() === "people" ? "People" : "Hours"} size="tall"
+            days={m()!.buckets} labels={labs()} marker={bucketAt(m()!.buckets, m()!.status_day) ?? -1} markerLabel="Status" y2={people() === "people" ? undefined : "Cumulative hours"} ends={false}
+            datasets={[bar("Planned", per(sel()!.planned), COL.sky), bar("Earned", per(sel()!.earned), COL.green),
+              ...(people() === "people" ? [] : [{ ...line("Planned cum.", sel()!.planned_cum.map(Math.round), COL.black), yAxisID: "y2" }, { ...line("Earned cum.", sel()!.earned_cum.map(x => (x === null ? null : Math.round(x))), COL.green), yAxisID: "y2" }])]} />
+          <p class="muted">Planned spreads each task's baseline work over its baseline dates. Earned is planned hours × the progress made in each period, to the status date; it is not hours booked. People = hours ÷ one person's hours in the period ({weekH()} h a week).</p>
+        </div>
+        <div class="panel">
+          <ChartBox title={`${pkg() || "All packages"}: planned ${people() === "people" ? "people" : "man-hours"} by discipline (histogram)`} type="bar" stacked fmt={people() === "people" ? "num" : "hours"} y={people() === "people" ? "People" : "Hours"} size="tall"
+            days={m()!.buckets} labels={labs()} marker={bucketAt(m()!.buckets, m()!.status_day) ?? -1} markerLabel="Status"
+            datasets={m()!.disciplines.map((d, i) => bar(d, per(row(pkg(), d)?.planned ?? m()!.buckets.map(() => 0)), PAL[i % PAL.length], "h"))} />
+        </div>
+        <div class="panel"><h2>Man-hours by discipline and package</h2>
+          <div class="dscroll"><table class="tbl mhsum"><thead>
+            <tr><th rowspan="2">Discipline</th><For each={[...m()!.packages, ""]}>{p => <th colspan="3" class="c">{p || "Total"}</th>}</For></tr>
+            <tr><For each={[...m()!.packages, ""]}>{() => <><th class="r">Planned</th><th class="r">Earned</th><th class="r">%</th></>}</For></tr></thead>
+            <tbody><For each={[...m()!.disciplines, ""]}>{d => <tr classList={{ sumr: !d, hl: !!d && d === disc() }} onClick={() => setDisc(d)}><td>{d || "Total"}</td>
+              <For each={[...m()!.packages, ""]}>{p => { const r = row(p, d); return <><td class="r">{h(r?.planned_total)}</td><td class="r">{h(r?.earned_total)}</td><td class="r muted">{pc(r)}</td></>; }}</For></tr>}</For></tbody></table></div>
+        </div>
+        <div class="panel"><h2>{what()} per {unitName()}</h2>
+          <div class="dscroll"><table class="tbl"><thead><tr><th>{unit() === "month" ? "Month" : "Week of"}</th><th class="r">Planned h</th><th class="r">Earned h</th><th class="r">Planned cum.</th><th class="r">Earned cum.</th><th class="r">Planned people</th><th class="r">Earned people</th></tr></thead>
+            <tbody><For each={m()!.buckets}>{(b, j) => { const r = () => sel()!, pp = () => m()!.person[j()], e = () => r().earned[j()]; return <tr classList={{ hl: bucketAt(m()!.buckets, m()!.status_day) === j() }}><td>{label(b, unit())}</td>
+              <td class="r">{h(r().planned[j()])}</td><td class="r">{h(e())}</td><td class="r">{h(r().planned_cum[j()])}</td><td class="r">{h(r().earned_cum[j()])}</td>
+              <td class="r">{(r().planned[j()] / pp()).toFixed(1)}</td><td class="r">{e() === null ? "" : (e()! / pp()).toFixed(1)}</td></tr>; }}</For></tbody></table></div>
         </div>
       </Show>
     </Page>

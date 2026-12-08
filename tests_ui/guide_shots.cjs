@@ -122,6 +122,9 @@ const srv = http.createServer((q, r) => {
   await side("Look-ahead");
   await shot("lookahead", [[".tbl.look", 1], [".page .panel", 2, 1]], { x: 66, y: 160, width: 1374, height: 560 });
   await side("Manpower"); await shot("manpower", [[".page .ptools select", 1]]);
+  await p.click(".page .ptools .seg button:has-text('By package and discipline')"); await wait(600);
+  await shot("manpower-package", [[".page .ptools select", 1, 0], [".page .ptools .seg", 2, 2], [".page .ptools button[title^='Save as a workbook']", 3]]);
+  await p.click(".page .ptools .seg button:has-text('By trade')"); await wait(200);
   await side("Risks"); await shot("risks", [[".page thead th:nth-child(8)", 1]], { x: 66, y: 160, width: 1374, height: 380 });
   await side("Gantt");
   // 6. Help tab and Report tab.

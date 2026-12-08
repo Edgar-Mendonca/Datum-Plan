@@ -132,6 +132,17 @@ fn main() {
 }
 
 /// The engine's answers the mocked window reads for plan `p`.
+/// Man-hours by package: the linked example (a master and its subplans) baselined, or the plan alone.
+fn manhours(p: &Project, today: NaiveDate) -> progress::ManHours {
+    let mut ps: Vec<Project> = templates::linked_example(today).into_iter().map(|(_, q)| { let mut d = Doc::new(q); let _ = d.apply(Op::Baseline { uids: vec![], clear: false, n: 0 }, "%d-%b-%y"); d.p }).collect();
+    let cs: Vec<Calc> = ps.iter().map(|q| Calc::new(q, "%d-%b-%y", today)).collect();
+    let m = progress::manhours(&ps.iter().zip(&cs).map(|(q, c)| (q.name.clone(), c)).collect::<Vec<_>>(), "week", 48.0);
+    if m.packages.len() > 1 { return m }
+    ps = vec![p.clone()];
+    let c = Calc::new(&ps[0], "%d-%b-%y", today);
+    progress::manhours(&[(ps[0].name.clone(), &c)], "week", 48.0)
+}
+
 fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
     let p = p.clone();
     let c = Calc::new(&p, "%d-%b-%y", today);
@@ -172,7 +183,7 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
             v
         };
     let t2 = |k: usize| p.tasks.get(k).map_or((0, String::new()), |t| (t.uid, t.name.clone()));
-    serde_json::json!({
+    let mut v = serde_json::json!({
         "state": { "tabs": if guide { serde_json::json!([{ "name": p.name, "path": null, "dirty": false, "moved": 0, "role": "", "group": -1, "level": 0, "project": "" }]) } else { serde_json::json!([{ "name": p.name, "path": "C:/Plans/Main.dplan", "dirty": false, "moved": 0, "role": "master", "group": 0, "level": 0, "project": p.name }, { "name": "Engineering", "path": "C:/Plans/Engineering.dplan", "dirty": true, "moved": 2, "role": "sub", "group": 0, "level": 0, "project": p.name }]) }, "tab": 0, "project": proj, "summary": c.summary(), "path": if guide { None } else { Some("C:/Plans/Main.dplan") }, "dirty": false, "undo": false, "redo": false, "clip": 0, "rev": 1 },
         "query": g, "query:timeline": tl, "query:tracking": tracking, "scurve": report::scurve(&c, "week", "duration", None), "period_report": report::period_report(&c, "week", None),
         "periods": report::period_ends(&c, "week"), "curve": report::curve(&c, "week"), "usage": report::usage(&c, "resource", "work", "week"), "usage:group": report::usage(&c, "group", "work", "week"),
@@ -187,5 +198,7 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
         "link_states": [{ "uid": t2(1).0, "task": t2(1).1, "k": 0, "link": { "file": "C:/Plans/Engineering.dplan", "uid": 2, "kind": "FS", "lag": 10080, "elapsed": true, "plan": "Engineering", "code": "E1010", "name": "IFC drawings issued", "start": c.s.start, "finish": c.s.start + 10 * cal::DAY }, "now_start": c.s.start, "now_finish": c.s.start + 15 * cal::DAY, "state": "changed" }],
         "sheet_catalog": { "functions": sheet::functions(), "names": sheet::project_names(&c).into_iter().map(|(n, _, d)| (n, d)).collect::<Vec<_>>(), "tasks": sheet::task_columns(&c).into_iter().map(|x| x.1).collect::<Vec<_>>(), "resources": sheet::RES_COLS.iter().map(|x| x.1).collect::<Vec<_>>() },
         "resources": c.res_grid(&["name", "kind", "label", "initials", "group", "max", "rate", "ovt", "per_use", "cal", "code", "country", "email", "work", "cost"].map(String::from)), "network": network::layout(&c, &rows), "empty": if guide { serde_json::Value::Null } else { empty_plan() }, "field_list": { "task": fields::task_fields(), "resource": fields::resource_fields(), "filters": query::builtin_filters() },
-    })
+    });
+    v["manhours"] = serde_json::to_value(manhours(&p, today)).unwrap();
+    v
 }
