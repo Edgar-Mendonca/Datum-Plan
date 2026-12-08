@@ -120,6 +120,9 @@ struct TabInfo {
     /// "master", "sub" or "" (a plan on its own); the master's tab (-1 when it is not open), the
     /// depth under the master, and the project's (master's) name.
     role: &'static str, group: i64, level: u8, project: String,
+    /// The tab's short name (kept in the plan; empty: the plan's name) and the project's colour
+    /// (kept in the master; empty: chosen from the project's name).
+    short: String, color: String,
 }
 
 /// Every open plan in tab order (the shown one is `a.doc`).
@@ -137,7 +140,9 @@ fn tab_list(a: &App) -> Vec<TabInfo> {
             Place::Orphan => ("sub", -1, 0, Path::new(links::file_name(&d.p.master)).file_stem().map(|f| f.to_string_lossy().to_string()).unwrap_or_default()),
             Place::Alone => ("", -1, 0, String::new()),
         };
-        TabInfo { name: d.p.name.clone(), path: d.path.as_ref().map(|p| p.display().to_string()), dirty: d.dirty, moved: moved.len(), role, group, level, project }
+        let ui = |p: &Project, key: &str| p.ui.get(key).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+        let color = if group >= 0 { ui(&ds[group as usize].p, "projectColor") } else { String::new() };
+        TabInfo { name: d.p.name.clone(), path: d.path.as_ref().map(|p| p.display().to_string()), dirty: d.dirty, moved: moved.len(), role, group, level, project, short: ui(&d.p, "tabName"), color }
     }).collect()
 }
 
@@ -1516,6 +1521,16 @@ async fn add_subplan(app: AppHandle, st: State<'_, St>) -> R<Option<Out>> {
     Ok(Some(add_subplan_in(&app, &mut st.lock(), path)?))
 }
 
+/// A tab's right-click › Add to Project: the open plan in tab `k` becomes a subplan of the master in tab `master`.
+#[tauri::command]
+fn join_project(app: AppHandle, st: State<St>, master: usize, k: usize) -> R<Out> {
+    let mut a = st.lock();
+    let path = docs(&a).get(k).and_then(|d| d.path.clone()).ok_or("Save this plan first: a subplan is kept as its own file.")?;
+    if master >= docs(&a).len() { return Err("That master plan is not open.".into()) }
+    show_tab(&mut a, master);
+    add_subplan_in(&app, &mut a, path)
+}
+
 /// A saved plan becomes a subplan of the shown master (the window's picker or the AI Link).
 fn add_subplan_in(app: &AppHandle, a: &mut App, path: PathBuf) -> R<Out> {
     let here = a.doc.path.clone().ok_or("Save the master plan first.")?;
@@ -2171,7 +2186,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
-            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, export_changes, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, apply_group, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
+            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, export_changes, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, apply_group, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
             options, set_options, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
         .run(tauri::generate_context!())
@@ -2210,6 +2225,14 @@ mod tests {
         assert!(ds.iter().any(|d| d.p.name == "Elsewhere" && d.p.status.is_none() && !d.dirty));
         apply_group_in(&mut a, Op::Baseline { uids: vec![], clear: false, n: 0 }).unwrap();
         assert!(docs(&a).iter().filter(|d| d.p.name != "Elsewhere").all(|d| d.p.tasks.iter().all(|t| t.bls.contains_key(&0))));
+        // A tab's short name comes from its own plan; the project's colour from the master, for every subplan.
+        let m = (0..n).find(|&k| tab_list(&a)[k].role == "master").unwrap();
+        fn mk(a: &mut App, k: usize) -> &mut Doc { if k == a.cur { &mut a.doc } else { a.others[k].as_mut().unwrap() } }
+        mk(&mut a, sub).p.ui["tabName"] = "Short".into();
+        mk(&mut a, m).p.ui["projectColor"] = "#0E7490".into();
+        let tl = tab_list(&a);
+        assert_eq!((tl[sub].short.as_str(), tl[sub].color.as_str(), tl[m].color.as_str()), ("Short", "#0E7490", "#0E7490"));
+        assert!(tl.iter().filter(|t| t.role.is_empty()).all(|t| t.color.is_empty() && t.short.is_empty()));
         // Man-hours by package: the master first, then its subplans, never the other project.
         let ps = project_plans(&a);
         assert!(ps.len() == n - 1 && ps[0].subplans.len() == n - 2 && ps.iter().all(|p| p.name != "Elsewhere"), "{:?}", ps.iter().map(|p| &p.name).collect::<Vec<_>>());

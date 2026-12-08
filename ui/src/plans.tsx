@@ -5,7 +5,7 @@ import { Out, Row as GRow, SubPlan, TabInfo, fmtAt } from "./api";
 import { act, call, out, P, setOut, openMenu, openDialog, closeDialog, toast, useTable, table, tick, refresh, grid, setView, view, toggleSub, setShowSubs } from "./store";
 import { rowTop } from "./grid";
 import { selectUid } from "./cmds";
-import { Dialog, Row } from "./ui";
+import { Dialog, Row, askText } from "./ui";
 import { C } from "./cmds";
 
 type ExtLink = { file: string; uid: number; kind: string; lag: number; elapsed?: boolean; plan: string; code: string; name: string; start: number; finish: number };
@@ -70,11 +70,39 @@ const tabMenu = (e: MouseEvent, k: number) => {
   openMenu(e, [
     ...(t.role === "master" ? [{ label: "Open All Subplans", run: () => showTab(k).then(openAll) }, { label: "Apply Setup to Subplans…", run: () => showTab(k).then(shareSetup) }, { label: "New Subplan…", run: () => showTab(k).then(newSubplan) }, { label: "Subplans…", run: () => showTab(k).then(subplans) }, "-" as const] : []),
     ...(t.role === "sub" && t.group < 0 && t.project ? [{ label: `Open Master (“${t.project}”)`, run: () => goToLink(`${t.project}.dplan`, 0) }, "-" as const] : []),
+    { label: "Rename Tab…", run: () => renameTab(k) },
+    ...(t.role ? [{ label: "Project Colour", sub: colourItems(k) }] : []),
+    ...(!t.role ? out()!.tabs.flatMap((m, mk) => (m.role === "master" ? [{ label: `Add to Project “${m.name}”`, run: () => joinProject(mk, k) }] : [])) : []),
+    "-" as const,
     { label: "Close", run: () => closeTab(k) },
     ...(g >= 0 ? [{ label: `Close Project (“${out()!.tabs[g].name}”)`, run: () => closeProject(g) }] : []),
     { label: "Close All Plans", run: closeAll },
     ...(t.moved ? ["-" as const, { label: "Update Links", run: () => showTab(k).then(() => updateLinks(true)) }] : []),
   ]);
+};
+/** A short name for the tab (kept in the plan); empty goes back to the plan's name. */
+const renameTab = async (k: number) => {
+  const t = out()!.tabs[k], v = await askText("Rename Tab", `A short name for the tab of “${t.name}” (empty: the plan's name)`, t.short || t.name);
+  if (v === null) return;
+  if (k !== out()!.tab) await showTab(k);
+  await act({ Ui: { key: "tabName", value: v.trim() === t.name ? "" : v.trim() } });
+};
+/** The project's colour, kept in the master (every subplan follows it). */
+const PCOL: [string, string][] = [["Blue", "#2F6FCF"], ["Green", "#1E7D46"], ["Amber", "#B45309"], ["Purple", "#6D3FC8"], ["Teal", "#0E7490"], ["Red", "#C0392B"], ["Slate", "#475569"], ["Magenta", "#9D174D"]];
+const colourItems = (k: number) => {
+  const m = groupOf(k), t = out()!.tabs[k];
+  const set = async (c: string) => {
+    if (m < 0) { toast(`Open the master of “${t.project}” to choose the project's colour: it is kept there.`); return; }
+    const back = out()!.tab;
+    if (m !== back) await showTab(m);
+    await act({ Ui: { key: "projectColor", value: c } });
+    if (m !== back) await showTab(back);
+  };
+  return [...PCOL.map(([n, c]) => ({ label: n, swatch: c, on: t.color === c, run: () => set(c) })), "-" as const, { label: "Automatic (from the project's name)", on: !t.color, run: () => set("") }];
+};
+const joinProject = async (m: number, k: number) => {
+  const o = await call<Out | null>("join_project", { master: m, k });
+  if (o) { setOut(o); useTable(table()); toast(`“${o.tabs[k]?.name ?? "The plan"}” is now a subplan of “${o.tabs[m]?.name ?? "the master"}”.`, true); }
 };
 /** The master tab of the project a tab belongs to (-1: none open). */
 const groupOf = (k: number) => { const t = out()!.tabs[k]; return t.role === "master" ? k : t.group; };
@@ -231,8 +259,8 @@ export const subRowMenu = (e: MouseEvent, r: GRow) => openMenu({ x: e.clientX, y
 ]);
 /** A project's colour: the same for its master and subplans. */
 const GC = ["#2F6FCF", "#1E7D46", "#B45309", "#6D3FC8", "#0E7490", "#C0392B"];
-const gcol = (t: TabInfo) => (t.role ? GC[[...t.project].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % GC.length] : "");
-const tabTitle = (t: TabInfo) => `${t.role === "master" ? `Master plan of the project “${t.name}”\n` : t.role === "sub" ? `Subplan of “${t.project}”${t.group < 0 ? " (the master is not open)" : ""}\n` : ""}${t.path ?? "Not saved yet"}`;
+const gcol = (t: TabInfo) => (t.role ? t.color || GC[[...t.project].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % GC.length] : "");
+const tabTitle = (t: TabInfo) => `${t.short ? `${t.name}\n` : ""}${t.role === "master" ? `Master plan of the project “${t.name}”\n` : t.role === "sub" ? `Subplan of “${t.project}”${t.group < 0 ? " (the master is not open)" : ""}\n` : ""}${t.path ?? "Not saved yet"}`;
 /** Ctrl+Tab / Ctrl+Shift+Tab. */
 export const nextTab = (d: number) => { const n = out()?.tabs.length ?? 1; if (n > 1) showTab((out()!.tab + d + n) % n); };
 const plusMenu = (e: MouseEvent) => openMenu(e, [
@@ -251,11 +279,12 @@ export const example = async () => {
 };
 
 /** The tab strip: one tab per open plan, with unsaved changes marked; + adds one. A project's plans
- *  sit together in one framed group, labelled with the project: the master first, its subplans after. */
+ *  sit together, the master first, with one thin line in the project's colour under them and the
+ *  project's name at their left; plans on their own follow after a gap, in grey. */
 const PlanTab = (p: { t: TabInfo; k: number }) => (
   <div class="plantab" classList={{ on: p.k === out()!.tab, proj: !!p.t.role, master: p.t.role === "master", sub: p.t.role === "sub" }} style={p.t.role === "sub" && p.t.level ? { "padding-left": `${12 + p.t.level * 8}px` } : undefined} title={tabTitle(p.t)} onClick={() => p.k !== out()!.tab && showTab(p.k)} onAuxClick={e => { if (e.button === 1) closeTab(p.k); }} onContextMenu={e => { e.preventDefault(); tabMenu(e, p.k); }}>
-    <Show when={p.t.role === "master"}><i class="pm">◆</i><b class="pbadge">Master</b></Show><Show when={p.t.role === "sub"}><i class="ps">{p.t.level ? "↳".repeat(p.t.level) : "▸"}</i><b class="pbadge sub">Sub</b></Show>
-    <span class="nm">{p.t.name || "Untitled"}</span><Show when={p.t.dirty}><i class="dot" title="Unsaved changes">•</i></Show>
+    <Show when={p.t.role === "master"}><b class="pm" title="Master plan">◆ M</b></Show><Show when={p.t.role === "sub" && p.t.level}><i class="ps">{"↳".repeat(p.t.level)}</i></Show>
+    <span class="nm">{p.t.short || p.t.name || "Untitled"}</span><Show when={p.t.dirty}><i class="dot" title="Unsaved changes">•</i></Show>
     <Show when={p.t.moved}><i class="mv" title={`${p.t.moved} ${p.t.moved === 1 ? "task waits" : "tasks wait"} for another plan that has moved. Project › Update Links brings the dates in.`}>⟳ {p.t.moved}</i></Show>
     <button class="x" title="Close (Ctrl+W)" onClick={e => { e.stopPropagation(); closeTab(p.k); }}>×</button>
   </div>
@@ -271,8 +300,8 @@ export const PlanTabs = () => (
     <For each={tabGroups()}>{grp => {
       const first = () => out()!.tabs[grp.items[0]];
       return <Show when={grp.key} fallback={<PlanTab t={first()} k={grp.items[0]} />}>
-        <div class="pgroup" style={{ "--g": gcol(first()) }} title={`Project “${first().project}”: ${grp.items.length} open plan${grp.items.length > 1 ? "s" : ""}`}>
-          <span class="pglabel">Project · {first().project}{first().role === "sub" && first().group < 0 ? " (master not open)" : ""}</span>
+        <div class="pgroup" style={{ "--g": gcol(first()) }}>
+          <span class="pglabel" title={`Project “${first().project}”: ${grp.items.length} open plan${grp.items.length > 1 ? "s" : ""}. Right-click for its colour.`} onContextMenu={e => { e.preventDefault(); openMenu(e, colourItems(grp.items[0])); }}><i />{first().project}{first().role === "sub" && first().group < 0 ? " (master not open)" : ""}</span>
           <div class="pgtabs"><For each={grp.items}>{k => <PlanTab t={out()!.tabs[k]} k={k} />}</For></div>
         </div>
       </Show>;

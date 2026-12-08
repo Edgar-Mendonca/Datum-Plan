@@ -677,7 +677,21 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   const tm = await p.textContent(".menu");
   check("right-clicking a tab offers Close, Close All Plans and Update Links", ["Close", "Close All Plans", "Update Links"].every(t => tm.includes(t)), tm);
   await p.keyboard.press("Escape"); await p.waitForTimeout(100);
-  check("a project's tabs sit in one framed group with the project's name, master first with a Master badge, subplan with a Sub badge", await p.evaluate(() => { const g = document.querySelector(".plantabs .pgroup"); const t = g?.querySelectorAll(".plantab") ?? []; return !!g && t.length === 2 && g.querySelector(".pglabel").textContent.startsWith("Project") && t[0].classList.contains("master") && t[0].querySelector(".pbadge").textContent === "Master" && t[1].querySelector(".pbadge.sub")?.textContent === "Sub"; }));
+  check("a project's tabs sit together over one line in the project's colour, its name at the left, the master marked ◆ M and subplans without a badge, all square", await p.evaluate(() => { const g = document.querySelector(".plantabs .pgroup"); const t = [...(g?.querySelectorAll(".plantab") ?? [])]; const cs = e => getComputedStyle(e); return !!g && t.length === 2 && g.querySelector(".pglabel").textContent.trim() === t[0].querySelector(".nm").textContent && t[0].querySelector(".pm")?.textContent === "◆ M" && !document.querySelector(".pbadge") && cs(g).borderBottomWidth === "2px" && cs(g).borderTopWidth === "0px" && t.every(x => cs(x).borderTopLeftRadius === "0px"); }));
+  // 0.11.18: a short name for a tab, the project's colour, and the ribbon's fold button in plain sight.
+  { await p.click(".plantabs .plantab >> nth=0", { button: "right" }); await p.waitForTimeout(200);
+    check("a tab's menu offers Rename Tab and Project Colour", (await p.textContent(".menu")).includes("Rename Tab…") && (await p.textContent(".menu")).includes("Project Colour"));
+    await p.click(".menu button:has-text('Rename Tab…')"); await p.waitForTimeout(200);
+    await p.fill(".dlg input", "Main"); await p.click(".dlg footer .btn.pri"); await p.waitForTimeout(300);
+    const ui = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Ui).map(c => c[1].op.Ui));
+    check("…Rename Tab keeps a short name in the plan", ui.some(u => u.key === "tabName" && u.value === "Main"), JSON.stringify(ui.slice(-2)));
+    await p.click(".plantabs .pglabel", { button: "right" }); await p.waitForTimeout(200);
+    await p.click(".menu button:has-text('Teal')"); await p.waitForTimeout(300);
+    check("…and right-clicking the project's name chooses its colour, kept in the master", await p.evaluate(() => window.__calls.some(c => c[0] === "apply" && c[1].op.Ui?.key === "projectColor" && c[1].op.Ui.value === "#0E7490")));
+    const rm = await p.evaluate(() => { const b = document.querySelector(".tabs .ribmin"), r = b.getBoundingClientRect(), cs = getComputedStyle(b); return r.width >= 20 && r.height >= 18 && cs.borderTopStyle === "solid" && !!b.querySelector("svg path"); });
+    check("the ribbon's fold button is a framed button with a clear arrow", rm);
+    const sd = await p.evaluate(() => [...document.querySelectorAll(".status > *")].filter(e => !e.classList.contains("grow")).slice(1, 3).every(e => getComputedStyle(e, "::before").width === "1px"));
+    check("the status bar's items are parted by light lines", sd); }
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-ptabs.png"), clip: { x: 0, y: 150, width: 900, height: 60 } });
   await p.click(".plantabs .plantab >> nth=0", { button: "right" }); await p.waitForTimeout(200);
   const pm = await p.textContent(".menu");

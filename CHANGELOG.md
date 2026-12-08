@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.18 — 2026-12-08
+
+- **Calmer, square plan tabs.** A project's tabs now sit together over one thin line in the project's colour, with the project's name at their left. The frame, the tinted backgrounds and the MASTER/SUB badges are gone; the master is marked **◆ M**. Every tab is square, like the rest of the app.
+- **Short tab names:** right-click a tab › **Rename Tab…**. The full name shows on hover; the short name is kept in the plan (empty goes back to the plan's name).
+- **Project colour:** right-click the project's name (or a tab › **Project Colour**) and choose one of eight colours. It is kept in the master, so every subplan follows it.
+- **Add to Project:** a plan outside the project sits after a small gap; its right-click menu offers **Add to Project “…”**, which makes it a subplan of the open master.
+- The ribbon's fold arrow (top right) is now a framed button you can see. The status bar's items are parted by light lines. The Manpower page's **Workbook** looks like a button.
+
 ## 0.11.17 — 2026-12-08
 
 - **Man-hours by package and discipline** (Manpower › **By package and discipline**). In a master, each subplan is a package (open or not), and so is the master; a plan on its own is one package. A resource's Group is its discipline.

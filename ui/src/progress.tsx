@@ -68,7 +68,7 @@ const ByPackage = () => {
       <Seg options={[["week", "Weeks"], ["month", "Months"]]} value={unit()} set={setUnit} />
       <Seg options={[["hours", "Hours"], ["people", "People"]]} value={people()} set={setPeople} />
       <label class="muted mhweek" title="One person's working hours a week, for People = hours ÷ a person's hours in the period">A person works <input type="number" min="1" max="168" value={weekH()} onChange={e => setW(e.currentTarget.value)} /> h a week</label>
-      <button onClick={book} title="Save as a workbook: Summary, Monthly, Weekly, By package and Detail sheets, with a histogram">Workbook</button>
+      <button class="btn" onClick={book} title="Save as a workbook: Summary, Monthly, Weekly, By package and Detail sheets, with a histogram">Workbook</button>
     </>}>
       <Show when={m() && m()!.rows.length > 1} fallback={<p class="empty">Assign work resources to tasks and set a baseline to see man-hours. A resource's Group is its discipline; in a master, each subplan is a package.</p>}>
         <div class="panel">
