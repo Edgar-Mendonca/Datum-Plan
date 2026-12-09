@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.19 — 2026-12-09
+
+- **Fold a project:** click the project's name on the tab strip to fold its subplans into one chip (**+4**, with a dot when one has unsaved changes); click it or the chip to unfold. Kept on this computer.
+- **Many tabs:** tabs shrink evenly to fit instead of scrolling off, and a square **▾** at the right lists every open plan by project.
+- A little more space between the tab strip and the timeline.
+
 ## 0.11.18 — 2026-12-08
 
 - **Calmer, square plan tabs.** A project's tabs now sit together over one thin line in the project's colour, with the project's name at their left. The frame, the tinted backgrounds and the MASTER/SUB badges are gone; the master is marked **◆ M**. Every tab is square, like the rest of the app.

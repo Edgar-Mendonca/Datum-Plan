@@ -2,7 +2,7 @@
 // other plans, and the Linked Plans panel that shows them and brings their dates up to date.
 import { For, Show, createMemo, createResource, createSignal } from "solid-js";
 import { Out, Row as GRow, SubPlan, TabInfo, fmtAt } from "./api";
-import { act, call, out, P, setOut, openMenu, openDialog, closeDialog, toast, useTable, table, tick, refresh, grid, setView, view, toggleSub, setShowSubs } from "./store";
+import { act, call, out, P, setOut, kept, openMenu, openDialog, closeDialog, toast, useTable, table, tick, refresh, grid, setView, view, toggleSub, setShowSubs } from "./store";
 import { rowTop } from "./grid";
 import { selectUid } from "./cmds";
 import { Dialog, Row, askText } from "./ui";
@@ -295,17 +295,33 @@ const tabGroups = () => {
   (out()?.tabs ?? []).forEach((t, k) => { const key = t.role ? gcol(t) + "\u0001" + t.project : "", last = g[g.length - 1]; if (key && last?.key === key) last.items.push(k); else g.push({ key, items: [k] }); });
   return g;
 };
+/** Projects folded to one chip (by project name), kept on this computer. */
+const [folded, setFolded] = kept<string[]>("tab-fold", []);
+const fold = (name: string) => setFolded(folded().includes(name) ? folded().filter(x => x !== name) : [...folded(), name]);
+/** ▾ at the right: every open plan, by project, to jump to one. */
+const allTabs = (e: MouseEvent) => openMenu(e, tabGroups().flatMap((grp, n) => {
+  const items = grp.items.map(k => { const t = out()!.tabs[k]; return { label: `${grp.key ? (t.role === "master" ? "◆ " : "\u2003") : ""}${t.short || t.name || "Untitled"}${t.dirty ? " •" : ""}`, on: k === out()!.tab, run: () => showTab(k) }; });
+  return [...(n && grp.key ? ["-" as const] : []), ...(grp.key ? [{ label: `Project · ${out()!.tabs[grp.items[0]].project}`, off: true }] : []), ...items, ...(grp.key ? ["-" as const] : [])];
+}).filter((x, i, a) => !(x === "-" && (i === 0 || a[i - 1] === "-" || i === a.length - 1))));
 export const PlanTabs = () => (
   <div class="plantabs">
+    <div class="ptrack">
     <For each={tabGroups()}>{grp => {
       const first = () => out()!.tabs[grp.items[0]];
+      const isFolded = () => folded().includes(first().project) && grp.items.length > 1;
+      // Folded: the master (or the plan shown, when it is one of the project's) and a chip for the rest.
+      const shown = () => (isFolded() ? [grp.items.includes(out()!.tab) ? out()!.tab : grp.items[0]] : grp.items);
+      const hidden = () => grp.items.filter(k => !shown().includes(k));
       return <Show when={grp.key} fallback={<PlanTab t={first()} k={grp.items[0]} />}>
-        <div class="pgroup" style={{ "--g": gcol(first()) }}>
-          <span class="pglabel" title={`Project “${first().project}”: ${grp.items.length} open plan${grp.items.length > 1 ? "s" : ""}. Right-click for its colour.`} onContextMenu={e => { e.preventDefault(); openMenu(e, colourItems(grp.items[0])); }}><i />{first().project}{first().role === "sub" && first().group < 0 ? " (master not open)" : ""}</span>
-          <div class="pgtabs"><For each={grp.items}>{k => <PlanTab t={out()!.tabs[k]} k={k} />}</For></div>
+        <div class="pgroup" classList={{ folded: isFolded() }} style={{ "--g": gcol(first()) }}>
+          <button class="pglabel" title={`Project “${first().project}”: ${grp.items.length} open plan${grp.items.length > 1 ? "s" : ""}. Click to ${isFolded() ? "unfold" : "fold"} its tabs; right-click for its colour.`} onClick={() => fold(first().project)} onContextMenu={e => { e.preventDefault(); openMenu(e, colourItems(grp.items[0])); }}><i />{first().project}{first().role === "sub" && first().group < 0 ? " (master not open)" : ""}</button>
+          <div class="pgtabs"><For each={shown()}>{k => <PlanTab t={out()!.tabs[k]} k={k} />}</For>
+            <Show when={isFolded()}><button class="pchip" title={`${hidden().map(k => out()!.tabs[k].short || out()!.tabs[k].name).join("\n")}\nClick to unfold`} onClick={() => fold(first().project)}>+{hidden().length}<Show when={hidden().some(k => out()!.tabs[k].dirty)}><i class="dot" title="Unsaved changes">•</i></Show></button></Show></div>
         </div>
       </Show>;
     }}</For>
+    </div>
+    <button class="pall" title="Every open plan, by project" onClick={allTabs}>▾</button>
     <button class="padd" title="Open another plan in a new tab: a blank plan, a template, a saved plan or an example" onClick={plusMenu}>＋</button>
     <Show when={(() => { const t = out()?.tabs[out()!.tab]; return t?.role === "sub" && t.group < 0 && t.project ? t : null; })()}>{t => (
       <button class="pmaster" title="This plan is a subplan; its master keeps the project's list of plans" onClick={() => goToLink(`${t().project}.dplan`, 0)}>Part of “{t().project}” · Open master</button>)}</Show>

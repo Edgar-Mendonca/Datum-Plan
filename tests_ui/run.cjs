@@ -692,6 +692,17 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     check("the ribbon's fold button is a framed button with a clear arrow", rm);
     const sd = await p.evaluate(() => [...document.querySelectorAll(".status > *")].filter(e => !e.classList.contains("grow")).slice(1, 3).every(e => getComputedStyle(e, "::before").width === "1px"));
     check("the status bar's items are parted by light lines", sd); }
+  // 0.11.19: fold a project to one chip, every plan from ▾, tabs that shrink instead of scrolling.
+  { const n0 = (await p.$$(".plantabs .plantab")).length;
+    await p.click(".plantabs .pglabel"); await p.waitForTimeout(200);
+    check("clicking the project's name folds its subplans into one chip", (await p.$$(".plantabs .plantab")).length === n0 - 1 && (await p.textContent(".plantabs .pchip")).startsWith("+1"));
+    await p.click(".plantabs .pchip"); await p.waitForTimeout(200);
+    check("…and the chip unfolds them", (await p.$$(".plantabs .plantab")).length === n0 && !(await p.$(".plantabs .pchip")));
+    await p.click(".plantabs .pall"); await p.waitForTimeout(200);
+    const all = await p.$$eval(".menu button", b => b.map(x => x.textContent));
+    check("▾ lists every open plan, by project", all.some(x => x.includes("Project ·")) && all.filter(x => !x.includes("Project ·")).length === n0, JSON.stringify(all));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+    check("the tab strip never scrolls: tabs shrink to fit", await p.evaluate(() => { const t = document.querySelector(".plantabs .ptrack"); return getComputedStyle(t).overflowX === "hidden" && getComputedStyle(document.querySelector(".plantab")).flexShrink === "1"; })); }
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-ptabs.png"), clip: { x: 0, y: 150, width: 900, height: 60 } });
   await p.click(".plantabs .plantab >> nth=0", { button: "right" }); await p.waitForTimeout(200);
   const pm = await p.textContent(".menu");
