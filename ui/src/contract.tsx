@@ -15,7 +15,8 @@ import { showTab } from "./plans";
 export const MODULES: [string, string, string, string][] = [
   ["contract", "Contract Register", "Contract dates against their forecast and delay damages at risk, payments and the cash-in curve, variations, notices and their time bars, guarantees, invoices and obligations.", "contract"],
   ["documents", "Document Register", "Vendor documents and every submission: review cycles in working days, return codes, status, client delay, weighted progress and S-curves.", "documents"],
-  ["procurement", "Procurement Register", "Sub-orders from enquiry to delivery: planned against actual and promised dates, the date each is needed, an expediting log, weighted progress and S-curves.", "procurement"],  ["hse", "HSE", "A monthly safety log: the HSE pyramid from unsafe acts to fatalities, man-hours worked (the plan's earned man-hours unless typed), LTIFR, TRIR, and days and man-hours since the last lost time injury.", "hse"],
+  ["procurement", "Procurement Register", "Sub-orders from enquiry to delivery: planned against actual and promised dates, the date each is needed, an expediting log, weighted progress and S-curves.", "procurement"],
+  ["hse", "Health, Safety and Environment (HSE)", "A monthly safety log: the HSE pyramid from unsafe acts to fatalities, man-hours worked (the plan's earned man-hours unless typed), LTIFR, TRIR, and days and man-hours since the last lost time injury.", "hse"],
 ];
 export const hasModule = (k: string) => (out()?.project.modules ?? []).includes(k);
 /** Whether a module holds data in this plan, and the op that empties it. */

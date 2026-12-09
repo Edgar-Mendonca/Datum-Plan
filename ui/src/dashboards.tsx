@@ -50,7 +50,7 @@ const KINDS: [Kind, string, string][] = [
   ["text", "Text", "A heading or a note"],
   ["image", "Picture", "A logo or picture from the plan's library (Project › Pictures)"],
 ];
-const PLAN_CHARTS: [string, string][] = [["scurve", "S-curve"], ["periodbars", "Progress per period"], ["phases", "Progress by phase"], ["costev", "Cost and earned value"], ["manpower", "Manpower histogram"], ["hse", "HSE pyramid (HSE module)"]];
+const PLAN_CHARTS: [string, string][] = [["scurve", "S-curve"], ["periodbars", "Progress per period"], ["phases", "Progress by phase"], ["costev", "Cost and earned value"], ["manpower", "Manpower histogram"], ["hse", "Health, Safety and Environment (HSE) pyramid"]];
 const PLAN_LISTS: [string, string][] = [["milestones", "Milestones"], ["late", "Late tasks"], ["critical", "Critical tasks"], ["upcoming", "Starting next period"], ["completed", "Completed this period"]];
 const CHART_TYPES: [string, string][] = [["bar", "Columns"], ["stacked", "Stacked columns"], ["hbar", "Bars"], ["line", "Line"], ["area", "Area"], ["doughnut", "Doughnut"], ["pie", "Pie"]];
 const FMTS: [string, string][] = [["", "Automatic"], ["#,##0", "Whole number"], ["#,##0.00", "Number 1,234.50"], ["0.00", "Index 0.95"], ['0"%"', "Percent of 100"], ["0%", "Percent of 1"], ["money", "Currency"], ["date", "Date"]];

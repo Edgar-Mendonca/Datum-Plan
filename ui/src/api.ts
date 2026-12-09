@@ -118,9 +118,9 @@ export interface LogItem { id: number; uid: number; kind: string; text: string; 
 export interface CreditRule { name: string; steps: [string, number][] }
 export interface MhRow { package: string; discipline: string; planned: number[]; earned: (number | null)[]; forecast: (number | null)[]; planned_cum: number[]; earned_cum: (number | null)[]; planned_total: number; earned_total: number }
 export interface HseMonth { month: string; hours: number | null; counts: number[] }
-export interface Hse { months: HseMonth[]; base?: number; last_lti?: string | null }
-export interface HseRow { month: string; hours: number; from_plan: boolean; typed: number | null; counts: number[]; recordable: number; cum_hours: number }
-export interface HseOut { levels: string[]; base: number; rows: HseRow[]; totals: number[]; latest: number[]; latest_month: string; hours: number; ltifr: number; trir: number; days_since_lti: number | null; hours_since_lti: number; last_lti: string | null; sources: string[] }
+export interface Hse { months: HseMonth[]; base?: number; last_lti?: string | null; target_ltifr?: number | null; target_trir?: number | null }
+export interface HseRow { month: string; hours: number; from_plan: boolean; typed: number | null; counts: number[]; recordable: number; cum_hours: number; to_date: string | null; ltifr12: number; trir12: number }
+export interface HseOut { levels: string[]; base: number; rows: HseRow[]; totals: number[]; latest: number[]; latest_month: string; hours: number; ltifr: number; trir: number; days_since_lti: number | null; hours_since_lti: number; last_lti: string | null; sources: string[]; ratios: (number | null)[]; target_ltifr: number | null; target_trir: number | null; packages: { name: string; hours: number; counts: number[]; recordable: number }[] }
 export interface ManHours { buckets: number[]; unit: string; status_day: number; person: number[]; packages: string[]; disciplines: string[]; rows: MhRow[] }
 export interface Manpower { buckets: number[]; unit: string; status_day: number; trades: { name: string; planned: number[]; actual: (number | null)[]; forecast: (number | null)[] }[] }
 export interface EarnedSchedule { es: number; at: number; pd: number; spi_t: number; sv_t: number; ieac: number; planned_finish: number; forecast_finish: number }

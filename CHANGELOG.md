@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.21 — 2026-12-09
+
+- **Health, Safety and Environment (HSE)**, written out on the module's page, in Project › Modules, the dashboard tile, the workbook and help.
+- **Copy and PNG for the pyramid**, like the charts: a sharp, page-wide picture with its title.
+- **Targets** for LTIFR and TRIR: a rate turns green at or under its target and red over it (no colour without a target).
+- **Rolling rates:** a chart of LTIFR and TRIR over twelve rolling months, with the targets; also in the workbook.
+- **The pyramid's ratios:** each level against lost time injuries (1 : 12).
+- **In a master, By plan:** each plan's man-hours and counts (also a workbook sheet).
+- Months read as "Nov 2026"; the month holding the status date says how far it goes ("Dec 2026 (to 04 Dec)"), so its lower hours do not read as a drop.
+- With no incident logged, the chart shows the man-hours per month and says so, instead of an empty count axis.
+
 ## 0.11.20 — 2026-12-09
 
 - **HSE module** (Project › Modules › HSE): a simple monthly safety log, off until you switch it on.

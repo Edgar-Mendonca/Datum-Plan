@@ -142,6 +142,16 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     check("the pyramid draws six levels with their counts", (await p.$$(".hsepyr rect")).length === 6 && (await p.$$eval(".hsepyr text", t => t.map(x => x.textContent))).includes("12"));
     await p.click(".page .ptools button:has-text('Workbook')"); await W(300);
     check("Workbook saves the HSE log", (await p.evaluate(() => window.__calls.some(c => c[0] === "export_hse"))) && (await p.textContent("#toast")).includes("HSE.xlsx"));
+    // 0.11.21: the full name, months by name, targets that colour the rates, the pyramid copied like a chart, rolling rates.
+    check("the page says Health, Safety and Environment (HSE)", (await p.textContent(".page h1")).includes("Health, Safety and Environment (HSE)"));
+    check("months read as 'Dec 2026', the month holding the status date says how far", (await p.$$eval(".hselog tbody td:first-child", t => t.map(x => x.textContent))).every(x => /^[A-Z][a-z]{2} \d{4}( \(to \d{2} [A-Z][a-z]{2}\))?$/.test(x)));
+    await p.fill(".hseopt input.tgt >> nth=0", "0.5"); await p.press(".hseopt input.tgt >> nth=0", "Tab"); await W(500);
+    const ht = await call("hse");
+    check("an LTIFR target goes to the engine and the rate over it turns red", ht.target_ltifr === 0.5 && ht.ltifr > 0.5 && !!(await p.$(".page .kpi.bad:has-text('LTIFR')")), JSON.stringify([ht.target_ltifr, ht.ltifr]));
+    await p.evaluate(() => { window.__calls.length = 0; });
+    await p.click(".hsebox header button:has-text('Copy')"); await W(800);
+    check("the pyramid has Copy and PNG, like the charts", (await p.evaluate(() => window.__calls.some(c => c[0] === "copy_picture" && c[1].png.startsWith("data:image/png")))) && !!(await p.$(".hsebox header button:has-text('PNG')")));
+    check("the pyramid shows each level against lost time injuries", (await p.$$eval(".hsepyr .hseratio", t => t.map(x => x.textContent))).includes("1 : 12"));
   });
   if (process.env.SHOT) { await p.screenshot({ path: process.env.SHOT }); }
 

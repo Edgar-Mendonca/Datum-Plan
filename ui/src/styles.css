@@ -1649,3 +1649,8 @@ ol.chain { margin: 4px 0 0 18px; padding: 0; columns: 2; font-size: 12.5px; }
 .hsedot { display: inline-block; width: 8px; height: 8px; margin-right: 4px; vertical-align: 0; }
 .hsetile { height: 100%; display: flex; align-items: center; justify-content: center; padding: 6px; }
 .hsetile .hsepyr { max-height: 100%; }
+.hseopt input.tgt { width: 64px; }
+.hsebox .hsepyr { padding: 8px 12px 12px; }
+.hseratio { fill: var(--muted); }
+.hselog tr.part td { color: var(--muted); }
+.hsepk td, .hsepk th { white-space: nowrap; }

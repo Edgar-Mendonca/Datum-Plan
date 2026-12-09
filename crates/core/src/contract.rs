@@ -12,7 +12,7 @@ pub const MODULES: [(&str, &str, &str); 4] = [
     ("contract", "Contract Register", "Contract dates against their forecast and delay damages at risk, payment milestones and the cash-in curve, variations, notices and their time bars, guarantees and insurances, invoices and obligations."),
     ("documents", "Document Register", "Vendor documents and every submission: review cycles in working days, return codes, status, client delay, weighted progress and S-curves."),
     ("procurement", "Procurement Register", "Sub-orders from enquiry to delivery: planned against actual and promised dates, the date each is needed, an expediting log, weighted progress and S-curves."),
-    ("hse", "HSE", "A monthly safety log: the HSE pyramid from unsafe acts to fatalities, man-hours worked (the plan's earned man-hours unless typed), LTIFR, TRIR, and days and man-hours since the last lost time injury."),
+    ("hse", "Health, Safety and Environment (HSE)", "A monthly safety log: the HSE pyramid from unsafe acts to fatalities, man-hours worked (the plan's earned man-hours unless typed), LTIFR, TRIR, and days and man-hours since the last lost time injury."),
 ];
 
 /// What a contract date shows.

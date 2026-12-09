@@ -933,12 +933,26 @@ fn hse_pyramid_rates_and_time_since_the_last_lti() {
     let nov = v.rows.iter().find(|r| r.month == "2026-11").unwrap();
     assert!((nov.hours - nh * 2.0).abs() < 0.11, "{} {nh}", nov.hours);
     assert_eq!((nov.counts, v.sources.clone()), ([0, 1, 0, 2, 3, 19], vec!["S".to_string()]));
+    // In a master, each plan's share: the master's own log and the subplan's.
+    assert_eq!(v.packages.iter().map(|p| (p.name.as_str(), p.counts[3])).collect::<Vec<_>>(), [("P", 3), ("S", 1)]);
+    // The month holding the status date is so far; rolling rates over twelve months; the pyramid against LTIs.
+    let v1 = crate::hse::view((&doc.p.hse, &[("P".into(), &c)]), &[], d(2026, 12, 15));
+    let (n1, d1) = (v1.rows.iter().find(|r| r.month == "2026-11").unwrap(), v1.rows.iter().find(|r| r.month == "2026-12").unwrap());
+    assert_eq!((n1.to_date, d1.to_date), (None, Some(d(2026, 12, 15))));
+    assert!((n1.ltifr12 - 200_000.0 / (99_980.0 + n1.hours)).abs() < 1e-6, "{}", n1.ltifr12);
+    assert_eq!(v1.ratios, [Some(0.0), Some(1.0), Some(1.0), Some(3.0), Some(8.0), Some(35.0)]);
+    assert!(v1.packages.is_empty());
+    // Targets kept (a bad one dropped).
+    let mut h = doc.p.hse.clone();
+    (h.target_ltifr, h.target_trir) = (Some(0.5), Some(-1.0));
+    op(&mut doc, Op::Hse { h: Box::new(h) }).unwrap();
+    assert_eq!((doc.p.hse.target_ltifr, doc.p.hse.target_trir), (Some(0.5), None));
     // The workbook: Summary and Monthly log; the pyramid's total and every month.
     let f = std::env::temp_dir().join(format!("dp-hse-{}.xlsx", std::process::id()));
     crate::io::hse_book::write(&f, "Project", &v).unwrap();
     use calamine::{open_workbook_auto, Data, Reader};
     let mut wb = open_workbook_auto(&f).unwrap();
-    assert_eq!(wb.sheet_names(), ["Summary", "Monthly log"]);
+    assert_eq!(wb.sheet_names(), ["Summary", "Monthly log", "By package"]);
     let sm = wb.worksheet_range("Summary").unwrap();
     let total = sm.rows().find(|r| r.first() == Some(&Data::String("Total".into()))).unwrap();
     assert_eq!(total[1], Data::Float(v.totals.iter().sum::<u32>() as f64));

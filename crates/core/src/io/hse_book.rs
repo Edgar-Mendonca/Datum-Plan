@@ -26,7 +26,7 @@ pub fn write(path: &Path, title: &str, h: &HseOut) -> Result<(), String> {
     {
         let ws = wb.add_worksheet();
         ws.set_name("Summary").map_err(e)?;
-        ws.write_string_with_format(0, 0, format!("{title} – HSE"), &title_f).map_err(e)?;
+        ws.write_string_with_format(0, 0, format!("{title} – Health, Safety and Environment (HSE)"), &title_f).map_err(e)?;
         ws.write_string_with_format(1, 0, format!("Rates per {base} man-hours. Man-hours left empty in the log are the plan's earned man-hours."), &note_f).map_err(e)?;
         ws.set_column_width(0, 38).map_err(e)?;
         ws.set_column_width(1, 16).map_err(e)?;
@@ -35,11 +35,13 @@ pub fn write(path: &Path, title: &str, h: &HseOut) -> Result<(), String> {
             ("Man-hours worked".into(), h.hours, &num),
             (format!("LTIFR (per {base} h)"), h.ltifr, &two),
             (format!("TRIR (per {base} h)"), h.trir, &two),
+            (format!("LTIFR target (per {base} h)"), h.target_ltifr.unwrap_or(f64::NAN), &two),
+            (format!("TRIR target (per {base} h)"), h.target_trir.unwrap_or(f64::NAN), &two),
             ("Safe man-hours since the last LTI".into(), h.hours_since_lti, &num),
         ];
         for (i, (l, v, f)) in figs.iter().enumerate() {
             ws.write_string_with_format(3 + i as u32, 0, l, &txt).map_err(e)?;
-            ws.write_number_with_format(3 + i as u32, 1, *v, f).map_err(e)?;
+            if v.is_nan() { ws.write_string_with_format(3 + i as u32, 1, "No target", &txt).map_err(e)?; } else { ws.write_number_with_format(3 + i as u32, 1, *v, f).map_err(e)?; }
         }
         let r = 3 + figs.len() as u32;
         ws.write_string_with_format(r, 0, "Days without LTI", &txt).map_err(e)?;
@@ -76,7 +78,7 @@ pub fn write(path: &Path, title: &str, h: &HseOut) -> Result<(), String> {
         ws.set_name("Monthly log").map_err(e)?;
         let mut head = vec!["Month".to_string(), "Man-hours".into(), "From the plan".into()];
         head.extend(h.levels.iter().cloned());
-        head.extend(["Recordable".to_string(), "Cumulative man-hours".into()]);
+        head.extend(["Recordable".to_string(), "Cumulative man-hours".into(), format!("LTIFR, 12 months (per {base} h)"), format!("TRIR, 12 months (per {base} h)"), "Note".into()]);
         for (j, t) in head.iter().enumerate() { ws.write_string_with_format(0, j as u16, t, &head_f).map_err(e)?; ws.set_column_width(j as u16, if j == 0 { 10.0 } else { 13.0 }).map_err(e)?; }
         ws.set_row_height(0, 45).map_err(e)?;
         for (i, r) in h.rows.iter().enumerate() {
@@ -87,6 +89,9 @@ pub fn write(path: &Path, title: &str, h: &HseOut) -> Result<(), String> {
             for (k, c) in r.counts.iter().enumerate() { ws.write_number_with_format(rr, 3 + k as u16, *c as f64, &num).map_err(e)?; }
             ws.write_number_with_format(rr, 9, r.recordable as f64, &num).map_err(e)?;
             ws.write_number_with_format(rr, 10, r.cum_hours, &num).map_err(e)?;
+            ws.write_number_with_format(rr, 11, r.ltifr12, &two).map_err(e)?;
+            ws.write_number_with_format(rr, 12, r.trir12, &two).map_err(e)?;
+            if let Some(d) = r.to_date { ws.write_string_with_format(rr, 13, format!("To {}", d.format("%d-%b-%y")), &txt).map_err(e)?; }
         }
         ws.set_freeze_panes(1, 1).map_err(e)?;
         if !h.rows.is_empty() {
@@ -107,6 +112,23 @@ pub fn write(path: &Path, title: &str, h: &HseOut) -> Result<(), String> {
             col.y2_axis().set_name("Man-hours").set_num_format("#,##0").set_font(&font).set_min(0);
             col.set_width(980).set_height(460);
             ws.insert_chart(b + 3, 0, &col).map_err(e)?;
+        }
+    }
+    // By package: a master's own log and each subplan's.
+    if !h.packages.is_empty() {
+        let ws = wb.add_worksheet();
+        ws.set_name("By package").map_err(e)?;
+        let mut head = vec!["Plan".to_string(), "Man-hours".into()];
+        head.extend(h.levels.iter().cloned());
+        head.push("Recordable".into());
+        for (j, t) in head.iter().enumerate() { ws.write_string_with_format(0, j as u16, t, &head_f).map_err(e)?; ws.set_column_width(j as u16, if j == 0 { 36.0 } else { 13.0 }).map_err(e)?; }
+        ws.set_row_height(0, 45).map_err(e)?;
+        for (i, p) in h.packages.iter().enumerate() {
+            let rr = 1 + i as u32;
+            ws.write_string_with_format(rr, 0, &p.name, &txt).map_err(e)?;
+            ws.write_number_with_format(rr, 1, p.hours, &num).map_err(e)?;
+            for (k, c) in p.counts.iter().enumerate() { ws.write_number_with_format(rr, 2 + k as u16, *c as f64, &num).map_err(e)?; }
+            ws.write_number_with_format(rr, 8, p.recordable as f64, &num).map_err(e)?;
         }
     }
     wb.save(path).map_err(e)

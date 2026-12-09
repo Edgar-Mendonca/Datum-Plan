@@ -143,7 +143,7 @@ const srv = http.createServer((q, r) => {
     p = await page({ ...fix, state: { ...fix.state, project: { ...fix.state.project, ...fix.hse_project } } });
     await side("HSE");
     await p.evaluate(() => { const t = document.querySelector("#toast"); if (t) t.style.display = "none"; });
-    await shot("hse", [[".page .kpis", 1], [".hsepyr", 2], [".page .ptools .hseopt", 3, 0], [".hselog", 4]]);
+    await shot("hse", [[".page .kpis", 1], [".hsepyr", 2], [".page .ptools .hseopt", 3, 0]]);
   }
   // 8. The tutorial example with its note (dump tutorial > tests_ui/tutorial_fixture.json).
   const tut = path.join(__dirname, "tutorial_fixture.json");
