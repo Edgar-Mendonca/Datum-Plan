@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.20 — 2026-12-09
+
+- **HSE module** (Project › Modules › HSE): a simple monthly safety log, off until you switch it on.
+  - **The pyramid:** six levels, from fatalities at the top to unsafe acts and conditions at the base, for the whole log or the latest month.
+  - **The figures:** man-hours worked, LTIFR and TRIR per 1,000,000 man-hours (or 200,000), days without a lost time injury and safe man-hours since the last one.
+  - **The monthly log:** type each month's man-hours and counts, or paste rows from a workbook. Man-hours left empty are the plan's earned man-hours; in a master, they include every subplan that keeps no log of its own, and a subplan with the module on adds its own.
+  - A chart of incidents and man-hours per month, **Workbook** (a Summary with the pyramid, and the Monthly log with its chart), and an **HSE pyramid** chart tile for dashboards.
+
 ## 0.11.19 — 2026-12-09
 
 - **Fold a project:** click the project's name on the tab strip to fold its subplans into one chip (**+4**, with a dot when one has unsaved changes); click it or the chip to unfold. Kept on this computer.

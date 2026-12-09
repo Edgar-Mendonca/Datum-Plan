@@ -896,6 +896,26 @@ fn manhours_of(a: &App, unit: &str, week_hours: f64) -> (String, datum_core::pro
     (ps[0].name.clone(), datum_core::progress::manhours(&named, unit, week_hours))
 }
 
+/// HSE (a module): the plan's log and figures. In a master, its months also count the man-hours of
+/// the subplans that keep no log, and each subplan with the module on adds its own log.
+fn hse_of(a: &App) -> (String, datum_core::hse::HseOut) {
+    let ps = if tab_list(a)[a.cur].role == "master" { project_plans(a) } else { vec![a.doc.p.clone()] };
+    let cs: Vec<Calc> = ps.iter().map(|p| Calc::new(p, &a.opts.date_fmt, today())).collect();
+    let on = |p: &Project| p.modules.iter().any(|m| m == "hse");
+    let own: Vec<(String, &Calc)> = ps.iter().zip(&cs).enumerate().filter(|(i, (p, _))| *i == 0 || !on(p)).map(|(_, (p, c))| (p.name.clone(), c)).collect();
+    let others: Vec<(String, &datum_core::hse::Hse, &Calc)> = ps.iter().zip(&cs).skip(1).filter(|(p, _)| on(p)).map(|(p, c)| (p.name.clone(), &p.hse, c)).collect();
+    (ps[0].name.clone(), datum_core::hse::view((&ps[0].hse, &own), &others, today()))
+}
+#[tauri::command]
+fn hse(st: State<St>) -> datum_core::hse::HseOut { hse_of(&st.lock()).1 }
+#[tauri::command]
+async fn export_hse(app: AppHandle, st: State<'_, St>) -> R<Option<String>> {
+    let (name, h) = hse_of(&st.lock());
+    let Some(path) = app.dialog().file().add_filter("Workbook", &["xlsx"]).set_file_name(format!("{name} - HSE.xlsx")).blocking_save_file().and_then(|f| f.into_path().ok()) else { return Ok(None) };
+    io::hse_book::write(&path, &name, &h)?;
+    Ok(Some(path.display().to_string()))
+}
+
 /// Man-hours by package and discipline: planned (baseline) against earned, per week or month.
 #[tauri::command]
 fn manhours(st: State<St>, unit: String, week_hours: f64) -> datum_core::progress::ManHours {
@@ -2186,7 +2206,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
-            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, export_changes, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, apply_group, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
+            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, export_changes, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, apply_group, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
             options, set_options, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
         .run(tauri::generate_context!())
@@ -2237,6 +2257,14 @@ mod tests {
         let ps = project_plans(&a);
         assert!(ps.len() == n - 1 && ps[0].subplans.len() == n - 2 && ps.iter().all(|p| p.name != "Elsewhere"), "{:?}", ps.iter().map(|p| &p.name).collect::<Vec<_>>());
         let (name, mh) = manhours_of(&a, "month", 0.0);
+        // HSE: the master's log counts the man-hours of the subplans without the module; one with it adds its own log.
+        let shown0 = a.cur;
+        show_tab(&mut a, m);
+        mk(&mut a, sub).p.modules = vec!["hse".into()];
+        let sub_name = docs(&a)[sub].p.name.clone();
+        let (_, h0) = hse_of(&a);
+        assert_eq!(h0.sources, vec![sub_name]);
+        show_tab(&mut a, shown0);
         assert!(name == ps[0].name && mh.packages.iter().all(|x| ps.iter().any(|p| &p.name == x)));
         // AutoSave: the changed plans saved, the window stays where it was
         let shown = a.cur;

@@ -138,6 +138,13 @@ const srv = http.createServer((q, r) => {
   await p.click(".tabs .file"); await wait(200);
   await p.click(".bs aside button:has-text('Print')"); await wait(1200);
   await shot("print", [[".pbtns", 1], [".pset", 2, 0, "in"], [".pwrap", 3]]);
+  // 7b. The HSE module (a copy of the plan with the module on and a sample log).
+  if (fix.hse_project) {
+    p = await page({ ...fix, state: { ...fix.state, project: { ...fix.state.project, ...fix.hse_project } } });
+    await side("HSE");
+    await p.evaluate(() => { const t = document.querySelector("#toast"); if (t) t.style.display = "none"; });
+    await shot("hse", [[".page .kpis", 1], [".hsepyr", 2], [".page .ptools .hseopt", 3, 0], [".hselog", 4]]);
+  }
   // 8. The tutorial example with its note (dump tutorial > tests_ui/tutorial_fixture.json).
   const tut = path.join(__dirname, "tutorial_fixture.json");
   if (fs.existsSync(tut)) {

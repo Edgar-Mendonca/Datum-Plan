@@ -33,6 +33,7 @@ pub mod docreg;
 pub mod regtable;
 pub mod portfolio;
 pub mod procure;
+pub mod hse;
 pub mod setupshare;
 pub mod sheetmove;
 pub mod sheetx;

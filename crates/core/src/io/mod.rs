@@ -2,6 +2,7 @@
 pub mod book;
 pub mod scurve_book;
 pub mod mh_book;
+pub mod hse_book;
 pub mod sheetbook;
 pub mod formats;
 pub mod mspdi;

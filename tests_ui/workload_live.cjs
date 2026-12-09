@@ -35,7 +35,8 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     window.__TAURI__ = { core: { invoke: async (c, a) => {
       window.__calls.push([c, a]);
       if (c === "apply" || c === "history") { const s = await bridge(c, a); f.state = { ...f.state, rev: f.state.rev + 1, project: { ...f.state.project, ...s.project }, undo: s.undo, redo: s.redo }; return f.state; }
-      if (c === "procurement" || c === "documents" || c === "contract" || c === "board" || c === "workload" || c === "manhours") return bridge(c, a);
+      if (c === "procurement" || c === "documents" || c === "contract" || c === "board" || c === "workload" || c === "manhours" || c === "hse") return bridge(c, a);
+      if (c === "export_hse") return "/tmp/Plan - HSE.xlsx";
       if (c === "export_manhours") return "/tmp/Plan - Man-hours.xlsx";
       if (c === "set_options") { m.options = a.opts; return null; }
       if (c in m) return m[c];
@@ -117,6 +118,30 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     check("Workbook saves the man-hours as a workbook", (await p.evaluate(() => window.__calls.some(c => c[0] === "export_manhours" && c[1].weekHours === 48))) && (await p.textContent("#toast")).includes("Man-hours.xlsx"));
     await p.click(".page .ptools .seg button:has-text('Hours')"); await W(100);
     await p.click(".page .ptools .seg button:has-text('By trade')"); await W(300);
+  });
+  // 0.11.20: the HSE module, switched on in Project › Modules; a month typed; the figures from the engine.
+  await T("the HSE module", async () => {
+    await p.click(".tabs > button:text-is('Project')"); await W(150);
+    { const h = await p.$(".ribbon button[title^='Add registers']"); if (!(await h.isVisible())) { await p.evaluate(el => el.closest(".grp")?.querySelector(".gfold")?.click(), h); await W(200); } }
+    await p.click(".ribbon button[title^='Add registers']"); await W(250);
+    await p.click(".dlg label.chk:has-text('HSE') input"); await p.click(".dlg .btn.pri:text-is('Apply')"); await W(500);
+    check("HSE shows in the sidebar once the module is on", !!(await p.$('.side button[title="HSE"]')));
+    await p.click('.side button[title="HSE"]'); await W(500);
+    const h0 = await call("hse");
+    check("the log lists the months with earned man-hours, in grey from the plan", (await p.$$(".hselog tbody tr")).length === h0.rows.length && h0.rows.every(r => r.from_plan) && (await p.$$(".hselog input.num.plan")).length === h0.rows.length, JSON.stringify(h0.rows.slice(0, 3)));
+    await p.click(".page .btn:has-text('+ Add month')"); await W(500);
+    const last = await p.$$eval(".hselog tbody tr", rs => rs.length);
+    const row = `.hselog tbody tr >> nth=${last - 1}`;
+    await p.fill(`${row} >> input.num >> nth=0`, "100000"); await p.press(`${row} >> input.num >> nth=0`, "Tab"); await W(400);
+    await p.fill(`${row} >> input.num >> nth=2`, "1"); await p.press(`${row} >> input.num >> nth=2`, "Tab"); await W(400);
+    await p.fill(`${row} >> input.num >> nth=6`, "12"); await p.press(`${row} >> input.num >> nth=6`, "Tab"); await W(500);
+    const h = await call("hse");
+    check("a month typed: its man-hours, an LTI and unsafe acts go to the engine", h.totals[1] === 1 && h.totals[5] === 12 && h.rows.some(r => r.typed === 100000), JSON.stringify([h.totals, h.rows.slice(-1)]));
+    const kp = await p.$$eval(".page .kpi", k => k.map(x => x.textContent));
+    check("the figures show LTIFR per 1,000,000 h and days without LTI, as the engine works them out", kp.some(x => x.includes(h.ltifr.toFixed(2)) && x.includes("1,000,000")) && kp.some(x => x.includes("days without LTI")), JSON.stringify(kp));
+    check("the pyramid draws six levels with their counts", (await p.$$(".hsepyr rect")).length === 6 && (await p.$$eval(".hsepyr text", t => t.map(x => x.textContent))).includes("12"));
+    await p.click(".page .ptools button:has-text('Workbook')"); await W(300);
+    check("Workbook saves the HSE log", (await p.evaluate(() => window.__calls.some(c => c[0] === "export_hse"))) && (await p.textContent("#toast")).includes("HSE.xlsx"));
   });
   if (process.env.SHOT) { await p.screenshot({ path: process.env.SHOT }); }
 

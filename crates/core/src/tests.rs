@@ -891,6 +891,62 @@ fn manpower_by_trade_planned_done_and_forecast() {
 }
 
 #[test]
+fn hse_pyramid_rates_and_time_since_the_last_lti() {
+    use crate::hse::{Hse, HseMonth};
+    // A plan with one person on a 5-day task, half done in November: 20 earned man-hours.
+    let mut p = plan(&[(5, "")]);
+    p.resources.push(Resource { uid: 1, name: "R1".into(), group: "Civil".into(), max: 1.0, ..Default::default() });
+    p.tasks[0].res = vec![Assign { res: 1, units: 1.0, table: 0, ..Default::default() }];
+    let mut doc = Doc::new(p);
+    op(&mut doc, Op::Baseline { uids: vec![], clear: false, n: 0 }).unwrap();
+    op(&mut doc, Op::Modules { on: vec!["hse".into()] }).unwrap();
+    doc.p.tasks[0].act_start = Some(d(2026, 11, 2));
+    (doc.p.tasks[0].pct, doc.p.status) = (50, Some(d(2026, 12, 15)));
+    let m = |month: &str, hours: Option<f64>, counts: [u32; 6]| HseMonth { month: month.into(), hours, counts };
+    // Months out of order and a bad one: cleaned and sorted.
+    let h = Hse { months: vec![m("2026-11", None, [0, 1, 0, 1, 3, 15]), m("2026-10", Some(99_980.0), [0, 0, 1, 2, 5, 20]), m("bad", None, [1; 6])], ..Default::default() };
+    op(&mut doc, Op::Hse { h: Box::new(h) }).unwrap();
+    assert_eq!(doc.p.hse.months.iter().map(|x| x.month.as_str()).collect::<Vec<_>>(), ["2026-10", "2026-11"]);
+    assert!(doc.p.modules.contains(&"hse".to_string()));
+    let c = Calc::new(&doc.p, "%d-%b-%y", d(2026, 12, 15));
+    let v = crate::hse::view((&doc.p.hse, &[("P".into(), &c)]), &[], d(2026, 12, 15));
+    // Empty months take the plan's earned man-hours (20 h, from the start in November to the status
+    // date in December); 100,000 h in all. The latest month is December, without incidents.
+    let (nov, dec) = (v.rows.iter().find(|r| r.month == "2026-11").unwrap(), v.rows.iter().find(|r| r.month == "2026-12").unwrap());
+    assert!(nov.from_plan && dec.from_plan && nov.hours + dec.hours == 20.0 && nov.hours > 10.0 && !v.rows[0].from_plan, "{:?}", v.rows);
+    assert_eq!((v.hours, v.totals, v.latest_month.as_str(), v.latest), (100_000.0, [0, 1, 1, 3, 8, 35], "2026-12", [0; 6]));
+    // Per 1,000,000 h: one LTI is 10, two recordables 20.
+    assert_eq!((v.base, v.ltifr, v.trir), (1_000_000.0, 10.0, 20.0));
+    // The last LTI: the end of November from the log; 15 days and December's hours since.
+    assert_eq!((v.last_lti, v.days_since_lti, v.hours_since_lti), (Some(d(2026, 11, 30)), Some(15), dec.hours.round()));
+    let (nh, dh) = (nov.hours, dec.hours);
+    // A typed date: 30 days, and December's hours with the part of November after it (15 of 30 days).
+    let mut h = doc.p.hse.clone();
+    (h.last_lti, h.base) = (Some(d(2026, 11, 15)), 200_000);
+    op(&mut doc, Op::Hse { h: Box::new(h) }).unwrap();
+    let c = Calc::new(&doc.p, "%d-%b-%y", d(2026, 12, 15));
+    let v = crate::hse::view((&doc.p.hse, &[("P".into(), &c)]), &[], d(2026, 12, 15));
+    assert_eq!((v.days_since_lti, v.hours_since_lti, v.ltifr), (Some(30), (dh + nh * 15.0 / 30.0).round(), 2.0));
+    // A master adds a subplan's own log; its empty months take that subplan's earned hours.
+    let sub = Hse { months: vec![m("2026-11", None, [0, 0, 0, 1, 0, 4])], ..Default::default() };
+    let v = crate::hse::view((&doc.p.hse, &[("P".into(), &c)]), &[("S".into(), &sub, &c)], d(2026, 12, 15));
+    let nov = v.rows.iter().find(|r| r.month == "2026-11").unwrap();
+    assert!((nov.hours - nh * 2.0).abs() < 0.11, "{} {nh}", nov.hours);
+    assert_eq!((nov.counts, v.sources.clone()), ([0, 1, 0, 2, 3, 19], vec!["S".to_string()]));
+    // The workbook: Summary and Monthly log; the pyramid's total and every month.
+    let f = std::env::temp_dir().join(format!("dp-hse-{}.xlsx", std::process::id()));
+    crate::io::hse_book::write(&f, "Project", &v).unwrap();
+    use calamine::{open_workbook_auto, Data, Reader};
+    let mut wb = open_workbook_auto(&f).unwrap();
+    assert_eq!(wb.sheet_names(), ["Summary", "Monthly log"]);
+    let sm = wb.worksheet_range("Summary").unwrap();
+    let total = sm.rows().find(|r| r.first() == Some(&Data::String("Total".into()))).unwrap();
+    assert_eq!(total[1], Data::Float(v.totals.iter().sum::<u32>() as f64));
+    assert_eq!(wb.worksheet_range("Monthly log").unwrap().rows().count(), 1 + v.rows.len());
+    let _ = std::fs::remove_file(&f);
+}
+
+#[test]
 fn manhours_by_package_and_discipline_planned_against_earned() {
     // Two packages: A has Civil (1 person × 5 days) and Electrical (2 × 5 days); B has Civil (1 × 10 days).
     let pkg = |tasks: &[(i64, &str)], who: &[(u32, &str, f64)]| {

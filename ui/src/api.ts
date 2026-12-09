@@ -80,7 +80,7 @@ export interface Project {
   resources: Resource[]; next_uid: number; columns: [string, number][]; code: string; description: string; client: string; manager: string; location: string;
   company: string; logo: string; currency: Currency; setup_done: boolean; id_prefix: string; id_start: number; id_step: number; opts: SchedOpts;
   health?: Health; delays?: any[]; fields: CustomDef[]; codes: CodeDef[]; risks: Risk[]; log: LogItem[]; credit: CreditRule[]; snapshots: { date: string | null; label: string; comment: string; finish: number; pct: number; cost: number }[]; ui: any;
-  subplans?: SubPlan[]; master?: string; scenario_of?: string; modules?: string[]; board?: Board; contract?: Contract; documents?: DocRegister; procurement?: ProcRegister;
+  subplans?: SubPlan[]; master?: string; scenario_of?: string; modules?: string[]; board?: Board; contract?: Contract; documents?: DocRegister; procurement?: ProcRegister; hse?: Hse;
   titles: Record<string, string>; sheets: SheetData[]; names?: DefName[]; pictures?: Picture[]; periods: { week_end: number; month_end: number; weight: string }; notes: PeriodNote[];
 }
 export interface Summary {
@@ -117,6 +117,10 @@ export interface Usage { buckets: number[]; unit: string; person: number[]; rows
 export interface LogItem { id: number; uid: number; kind: string; text: string; owner: string; need: string | null; status: string }
 export interface CreditRule { name: string; steps: [string, number][] }
 export interface MhRow { package: string; discipline: string; planned: number[]; earned: (number | null)[]; forecast: (number | null)[]; planned_cum: number[]; earned_cum: (number | null)[]; planned_total: number; earned_total: number }
+export interface HseMonth { month: string; hours: number | null; counts: number[] }
+export interface Hse { months: HseMonth[]; base?: number; last_lti?: string | null }
+export interface HseRow { month: string; hours: number; from_plan: boolean; typed: number | null; counts: number[]; recordable: number; cum_hours: number }
+export interface HseOut { levels: string[]; base: number; rows: HseRow[]; totals: number[]; latest: number[]; latest_month: string; hours: number; ltifr: number; trir: number; days_since_lti: number | null; hours_since_lti: number; last_lti: string | null; sources: string[] }
 export interface ManHours { buckets: number[]; unit: string; status_day: number; person: number[]; packages: string[]; disciplines: string[]; rows: MhRow[] }
 export interface Manpower { buckets: number[]; unit: string; status_day: number; trades: { name: string; planned: number[]; actual: (number | null)[]; forecast: (number | null)[] }[] }
 export interface EarnedSchedule { es: number; at: number; pd: number; spi_t: number; sv_t: number; ieac: number; planned_finish: number; forecast_finish: number }

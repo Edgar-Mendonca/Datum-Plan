@@ -15,7 +15,7 @@ import { showTab } from "./plans";
 export const MODULES: [string, string, string, string][] = [
   ["contract", "Contract Register", "Contract dates against their forecast and delay damages at risk, payments and the cash-in curve, variations, notices and their time bars, guarantees, invoices and obligations.", "contract"],
   ["documents", "Document Register", "Vendor documents and every submission: review cycles in working days, return codes, status, client delay, weighted progress and S-curves.", "documents"],
-  ["procurement", "Procurement Register", "Sub-orders from enquiry to delivery: planned against actual and promised dates, the date each is needed, an expediting log, weighted progress and S-curves.", "procurement"],
+  ["procurement", "Procurement Register", "Sub-orders from enquiry to delivery: planned against actual and promised dates, the date each is needed, an expediting log, weighted progress and S-curves.", "procurement"],  ["hse", "HSE", "A monthly safety log: the HSE pyramid from unsafe acts to fatalities, man-hours worked (the plan's earned man-hours unless typed), LTIFR, TRIR, and days and man-hours since the last lost time injury.", "hse"],
 ];
 export const hasModule = (k: string) => (out()?.project.modules ?? []).includes(k);
 /** Whether a module holds data in this plan, and the op that empties it. */
@@ -23,6 +23,7 @@ const DATA: Record<string, [() => boolean, object]> = {
   contract: [() => { const c = P().contract; return !!c && !!(c.dates.length || c.payments.length || c.value || c.variations?.length || c.notices?.length || c.guarantees?.length || c.invoices?.length || c.obligations?.length); }, { Contract: { c: {} } }],
   documents: [() => { const r = P().documents; return !!r && !!(r.docs.length || r.log.length); }, { Documents: { r: {} } }],
   procurement: [() => !!P().procurement?.items.length, { Procurement: { r: {} } }],
+  hse: [() => !!P().hse?.months.length, { Hse: { h: {} } }],
 };
 
 /** Project › Modules: tick the modules this plan uses. Switching one off keeps its data unless the user deletes it. */

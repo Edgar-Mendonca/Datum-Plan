@@ -767,7 +767,7 @@ Below, **Other open plans wait for** lists the tasks of this plan that tasks in 
 
 ## Modules: registers when you need them
 
-A plan can take on extra registers, called **modules**: the Contract Register, the Document Register and the Procurement Register. **Project › Modules** lists them. Tick one and **Apply**: its view joins the sidebar and the Project tab. A plan without modules stays exactly as it was. Untick a module to hide it; the dialog asks whether to keep its data in the plan (the default) or delete it.
+A plan can take on extra registers, called **modules**: the Contract Register, the Document Register, the Procurement Register and HSE. **Project › Modules** lists them. Tick one and **Apply**: its view joins the sidebar and the Project tab. A plan without modules stays exactly as it was. Untick a module to hide it; the dialog asks whether to keep its data in the plan (the default) or delete it.
 
 ### Contract Register
 
@@ -833,6 +833,19 @@ To share resources between plans, keep one plan whose Resource Sheet lists them 
 ### Copy a picture
 
 **Report › Copy Picture** copies the task sheet and the Gantt chart as you see them (scroll and zoom first) as a picture; paste it into a document, slides or a workbook. Every chart has a **Copy** button beside **PNG** for the same. For whole pages with a header and footer, use **File › Print**.
+
+### HSE
+
+![The HSE module: the figures, the pyramid, incidents and man-hours per month, and the monthly log.](img/hse.png)
+
+**HSE** (sidebar, once the module is on) keeps a simple monthly safety log.
+
+1. **The figures:** man-hours worked, **LTIFR** (fatalities and lost time injuries) and **TRIR** (those plus restricted work and medical treatment cases) per 1,000,000 man-hours, days without a lost time injury, and safe man-hours since the last one.
+2. **The pyramid:** six levels from fatalities at the top to unsafe acts and conditions at the base, for the whole log or the latest month (**Whole log** / **Latest month**).
+3. **Rates per** 1,000,000 h or 200,000 h. **Last LTI** is the date of the last lost time injury; left empty, it is the end of the last month that logged one. **Workbook** saves a Summary with the pyramid and the Monthly log with its chart.
+4. **The monthly log:** type each month's man-hours and counts, or paste rows from your workbook (month, man-hours, then the six levels from fatalities down). **+ Add month** adds the next month; × clears a month.
+
+Man-hours left empty are the plan's **earned man-hours** for the month (shown in grey), the same figures as Manpower › By package and discipline. In a master, they include the master and every subplan that does not keep its own log; a subplan with the HSE module on adds its own log and hours. **Dashboard** can show the pyramid in a **Chart** tile (HSE pyramid).
 
 ## Files: save, import and export
 

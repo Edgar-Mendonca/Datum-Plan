@@ -200,5 +200,18 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
         "resources": c.res_grid(&["name", "kind", "label", "initials", "group", "max", "rate", "ovt", "per_use", "cal", "code", "country", "email", "work", "cost"].map(String::from)), "network": network::layout(&c, &rows), "empty": if guide { serde_json::Value::Null } else { empty_plan() }, "field_list": { "task": fields::task_fields(), "resource": fields::resource_fields(), "filters": query::builtin_filters() },
     });
     v["manhours"] = serde_json::to_value(manhours(&p, today)).unwrap();
+    // HSE (guide only): a sample log over the plan's months, on a copy with the module on.
+    if guide {
+        let mut q = p.clone();
+        q.modules = vec!["hse".into()];
+        let c0 = Calc::new(&q, "%d-%b-%y", today);
+        let m0 = hse::view((&q.hse, &[(q.name.clone(), &c0)]), &[], today);
+        let sample: [[u32; 6]; 4] = [[0, 1, 1, 3, 6, 25], [0, 0, 0, 2, 4, 18], [0, 0, 0, 1, 5, 22], [0, 0, 1, 2, 7, 30]];
+        q.hse.months = m0.rows.iter().zip(sample.iter().cycle()).zip([8_400.0, 11_800.0, 12_600.0, 13_100.0].iter().cycle()).map(|((r, s), h)| hse::HseMonth { month: r.month.clone(), hours: Some(*h), counts: *s }).collect();
+        if q.hse.months.is_empty() { q.hse.months = vec![hse::HseMonth { month: "2026-11".into(), hours: Some(12_000.0), counts: sample[1] }] }
+        let c1 = Calc::new(&q, "%d-%b-%y", today);
+        v["hse"] = serde_json::to_value(hse::view((&q.hse, &[(q.name.clone(), &c1)]), &[], today)).unwrap();
+        v["hse_project"] = serde_json::json!({ "modules": q.modules, "hse": q.hse });
+    }
     v
 }

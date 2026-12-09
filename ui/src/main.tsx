@@ -42,6 +42,7 @@ import { DelayView } from "./delay";
 import { setColourSafe } from "./charts";
 import { DocumentsView } from "./docreg";
 import { ProcurementView } from "./procure";
+import { HseView } from "./hse";
 import { BuffersView } from "./ccpm";
 
 const SIDE: ([View, string, string] | "-")[] = [
@@ -53,7 +54,7 @@ const SIDE: ([View, string, string] | "-")[] = [
 
 /** The sidebar, with a module's view when the plan has the module switched on. */
 const side = () => {
-  const mods: [View, string, string][] = [...(hasModule("contract") ? [["contract", "money", "Contract"] as [View, string, string]] : []), ...(hasModule("documents") ? [["documents", "docs", "Documents"] as [View, string, string]] : []), ...(hasModule("procurement") ? [["procurement", "proc", "Procurement"] as [View, string, string]] : [])];
+  const mods: [View, string, string][] = [...(hasModule("contract") ? [["contract", "money", "Contract"] as [View, string, string]] : []), ...(hasModule("documents") ? [["documents", "docs", "Documents"] as [View, string, string]] : []), ...(hasModule("procurement") ? [["procurement", "proc", "Procurement"] as [View, string, string]] : []), ...(hasModule("hse") ? [["hse", "hse", "HSE"] as [View, string, string]] : [])];
   return [...SIDE, ...(mods.length ? ["-" as const, ...mods] : [])];
 };
 
@@ -219,6 +220,7 @@ const App = () => {
               <Match when={view() === "contract"}><ContractView /></Match>
               <Match when={view() === "documents"}><DocumentsView /></Match>
               <Match when={view() === "procurement"}><ProcurementView /></Match>
+              <Match when={view() === "hse"}><HseView /></Match>
             </Switch>
           </Show>
           <TourCard views={side().filter(x => x !== "-").map(x => [(x as [View, string, string])[0], (x as [View, string, string])[2]] as [View, string])} />

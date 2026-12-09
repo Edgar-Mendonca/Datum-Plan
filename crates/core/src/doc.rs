@@ -52,6 +52,8 @@ pub enum Op {
     Documents { r: Box<DocRegister> },
     /// Replaces the Procurement Register.
     Procurement { r: Box<ProcRegister> },
+    /// The HSE log, replaced whole.
+    Hse { h: Box<crate::hse::Hse> },
     /// The Task Board's settings (what it shows, columns, lanes, look-ahead, WIP limits, blocks).
     Board { b: Board },
     /// Moves a card on the Task Board (see `board::move_card`): a task's actual dates or field, a
@@ -1126,6 +1128,7 @@ fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
         Op::Contract { c } => { let mut c = *c; crate::contract::clean(&mut c); p.contract = c; }
         Op::Documents { r } => { let mut r = *r; crate::docreg::clean(&mut r); p.documents = r; }
         Op::Procurement { r } => { let mut r = *r; crate::procure::clean(&mut r); p.procurement = r; }
+        Op::Hse { h } => { let mut h = *h; crate::hse::clean(&mut h); p.hse = h; }
         Op::PoolTake { from, cals, add } => { crate::portfolio::take(p, &from, &cals, add); }
         Op::ProjectSet { field, value } => {
             let mut v = serde_json::to_value(&*p).map_err(|e| e.to_string())?;

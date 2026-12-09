@@ -2,6 +2,8 @@
 // (ui.dashboards). Tiles read the plan live: numbers and rings from spreadsheet formulas (=SPI,
 // =COUNTIF(Tasks[Late],TRUE)), the plan's charts and lists, charts and tables from sheet ranges or
 // formulas, and country flags. The engine works out every formula in one call (dash_eval).
+import { Pyramid } from "./hse";
+import type { HseOut } from "./api";
 import { For, Show, Switch, Match, createMemo, createResource, createSignal, JSX } from "solid-js";
 import { askText, askYes } from "./ui";
 import { act, call, out, P, tick, openMenu, openDialog, Item, keepView } from "./store";
@@ -48,7 +50,7 @@ const KINDS: [Kind, string, string][] = [
   ["text", "Text", "A heading or a note"],
   ["image", "Picture", "A logo or picture from the plan's library (Project › Pictures)"],
 ];
-const PLAN_CHARTS: [string, string][] = [["scurve", "S-curve"], ["periodbars", "Progress per period"], ["phases", "Progress by phase"], ["costev", "Cost and earned value"], ["manpower", "Manpower histogram"]];
+const PLAN_CHARTS: [string, string][] = [["scurve", "S-curve"], ["periodbars", "Progress per period"], ["phases", "Progress by phase"], ["costev", "Cost and earned value"], ["manpower", "Manpower histogram"], ["hse", "HSE pyramid (HSE module)"]];
 const PLAN_LISTS: [string, string][] = [["milestones", "Milestones"], ["late", "Late tasks"], ["critical", "Critical tasks"], ["upcoming", "Starting next period"], ["completed", "Completed this period"]];
 const CHART_TYPES: [string, string][] = [["bar", "Columns"], ["stacked", "Stacked columns"], ["hbar", "Bars"], ["line", "Line"], ["area", "Area"], ["doughnut", "Doughnut"], ["pie", "Pie"]];
 const FMTS: [string, string][] = [["", "Automatic"], ["#,##0", "Whole number"], ["#,##0.00", "Number 1,234.50"], ["0.00", "Index 0.95"], ['0"%"', "Percent of 100"], ["0%", "Percent of 1"], ["money", "Currency"], ["date", "Date"]];
@@ -130,6 +132,7 @@ export const CustomDashboard = (p: { k: number }) => {
   const [rep] = createResource(() => needs("phases", "upcoming", "completed") && [tick(), unit()], () => call<PeriodReport>("period_report", { kind: unit(), end: null }));
   const [curve] = createResource(() => needs("costev") && [tick(), unit()], () => call<Curve>("curve", { unit: unit() }));
   const [use] = createResource(() => needs("manpower") && [tick(), unit()], () => call<Usage>("usage", { by: "resource", what: "work", unit: unit() }));
+  const [hse] = createResource(() => needs("hse") && [tick()], () => call<HseOut>("hse"));
   const put = (tiles: Tile[]) => save(dashboards().map((x, i) => (i === p.k ? { ...x, tiles } : x)));
   const setTile = (t: Tile) => put(d().tiles.map(x => (x.id === t.id ? t : x)));
   const move = (id: string, before: string) => { const v = [...d().tiles], a = v.findIndex(x => x.id === id), [m] = v.splice(a, 1); const b = v.findIndex(x => x.id === before); v.splice(b < 0 ? v.length : b, 0, m); put(v); };
@@ -160,7 +163,7 @@ export const CustomDashboard = (p: { k: number }) => {
               <Show when={edit()}><div class="dtools">
                 <button title="Change" onClick={() => editTile(t, setTile)}>✎</button><button title="Size" onClick={e => sizeMenu(e, t)}>⤢</button>
                 <button title="Remove" onClick={() => put(d().tiles.filter(x => x.id !== t.id))}>×</button></div></Show>
-              <TileView t={t} val={val} unit={unit()} sc={sc()} rep={rep()} curve={curve()} use={use()} />
+              <TileView t={t} val={val} unit={unit()} sc={sc()} rep={rep()} curve={curve()} use={use()} hse={hse()} />
             </div>
           )}</For>
         </div>
@@ -169,7 +172,7 @@ export const CustomDashboard = (p: { k: number }) => {
   );
 };
 
-type TileProps = { t: Tile; val: (f: string | undefined, fmt?: string) => Shown[][] | undefined; unit: string; sc?: SCurve; rep?: PeriodReport; curve?: Curve; use?: Usage };
+type TileProps = { t: Tile; val: (f: string | undefined, fmt?: string) => Shown[][] | undefined; unit: string; sc?: SCurve; rep?: PeriodReport; curve?: Curve; use?: Usage; hse?: HseOut };
 const one = (v?: Shown[][]) => v?.[0]?.[0];
 const subText = (p: TileProps) => (p.t.sub?.startsWith("=") ? one(p.val(p.t.sub))?.[0] : p.t.sub) ?? "";
 
@@ -237,6 +240,7 @@ const ChartTile = (p: TileProps) => {
         datasets={[line("Planned value", cum(c().planned), COL.grey, [6, 4]), line("Earned value", cum(c().earned), COL.green), line("Actual cost", cum(c().actual), COL.red), line("Forecast", cum(c().forecast), COL.blue, [2, 3])]} />}</Show></Match>
       <Match when={p.t.plan === "manpower"}><Show when={p.use}>{u => <ChartBox title={p.t.title} type="bar" fmt="hours" stacked size="fill" bare days={u().buckets} labels={u().buckets.map(d => label(d, p.unit))}
         datasets={u().rows.filter(x => x.of === null).slice(0, 8).map((x, i) => bar(x.name, x.vals, pal[i % 8], "h"))} />}</Show></Match>
+      <Match when={p.t.plan === "hse"}><Show when={p.hse} fallback={<p class="muted">Switch the HSE module on (Project › Modules) to show its pyramid.</p>}>{h => <div class="hsetile"><Pyramid h={h()} /></div>}</Show></Match>
     </Switch>
   );
 };
