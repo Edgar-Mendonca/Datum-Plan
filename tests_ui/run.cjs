@@ -922,7 +922,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.click(".osave .btn.pri"); await p.waitForTimeout(200); await p.click(".bs aside .back"); await p.waitForTimeout(300);
     for (let i = 0; i < 2; i++) { await p.click(".ribbon label.chk:has-text('Project Summary Task') input"); await p.waitForTimeout(300); }
     await p.keyboard.press("Escape"); await p.waitForTimeout(150);
-    const look = await p.evaluate(() => { const r = document.querySelector(".gbody .row"); const cs = [...r.querySelectorAll(".c")]; return { fill: !!r.querySelector(".pctc.fill"), neg: cs.filter(c => c.classList.contains("negc")).map(c => c.textContent.trim()) }; });
+    const look = await p.evaluate(() => { const r = document.querySelector(".gbody .row"); const cs = [...r.querySelectorAll(".c")]; const fi = r.querySelector(".pctc.pfill i"), fc = fi?.closest(".c"); return { fill: !!fi && fi.getBoundingClientRect().height >= 15 && Math.abs(fi.getBoundingClientRect().width / fc.getBoundingClientRect().width - 0.45) < 0.08, neg: cs.filter(c => c.classList.contains("negc")).map(c => c.textContent.trim()) }; });
     check("% Complete can fill its cell, and unfavourable variances turn red (behind, negative slack, late)", look.fill && look.neg.join() === "-12%,-3 days,2 days", JSON.stringify(look));
     const pc = await p.evaluate(() => { const c = [...document.querySelector(".gbody .row.proj").querySelectorAll(".c")].find(x => x.textContent.trim().endsWith("Plan")); const b = c.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; });
     await p.mouse.click(pc[0], pc[1]); await p.waitForTimeout(100);
@@ -940,6 +940,30 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.click(".osave .btn.pri"); await p.waitForTimeout(200); await p.click(".bs aside .back"); await p.waitForTimeout(300);
     await p.click(".ctxgrp:not(.sheetctx) button"); await p.waitForTimeout(150);
     for (let i = 0; i < 2; i++) { await p.click(".ribbon label.chk:has-text('Project Summary Task') input"); await p.waitForTimeout(300); } await p.keyboard.press("Escape"); }
+  // 0.11.26: ▲▼ step a cell (one change on Enter); the Details pane's General tab lines up and steps too.
+  { await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv5 = inv; window.__TAURI__.core.invoke = async (c, a) => {
+      if (c === "step_cell") { window.__step = a; return a.up ? "2 days" : "0 days"; }
+      if (c === "task_info") return { task: { uid: a.uid }, preds: [], succs: [], assigns: [], fields: [["code", "Activity ID", "Text", "A1"], ["name", "Name", "Text", "Kickoff"], ["dur", "Duration", "Dur", "1 day"], ["pct", "% Complete", "Pct", "0%"], ["start", "Start", "Date", "26-Oct-26"], ["finish", "Finish", "Date", "26-Oct-26"], ["deadline", "Deadline", "Date", ""], ["expfinish", "Expected Finish", "Date", ""], ["priority", "Priority", "Int", "500"], ["responsible", "Responsible", "Text", ""], ["wbs", "WBS", "Text", "1.4"], ["tf", "Total Slack", "Dur", "0 days"]] };
+      return inv(c, a); }; });
+    const at = await p.evaluate(() => { const h = [...document.querySelectorAll(".hc")].find(h => h.textContent.trim().startsWith("Duration"))?.getBoundingClientRect(); const r = [...document.querySelectorAll(".gbody .row")].find(x => x.textContent.includes("Kickoff"))?.getBoundingClientRect(); return h && r && [h.x + 12, r.y + r.height / 2]; });
+    if (at) { await p.mouse.click(at[0], at[1]); await p.waitForTimeout(300); }
+    const shown = !!(await p.$(".gspin"));
+    if (shown) { await p.click(".gspin button:first-child"); await p.waitForTimeout(300); }
+    const val = await p.$eval("input.edit", x => x.value).catch(() => "");
+    await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+    const cells = await p.evaluate(() => JSON.stringify(window.__calls.filter(c => c[0] === "apply" && c[1].op.Cells).pop()?.[1].op.Cells.cells));
+    check("▲ beside a duration cell steps it (the engine works out the step) and Enter saves it once", shown && val === "2 days" && /"dur","2 days"/.test(cells) && (await p.evaluate(() => window.__step?.key === "dur" && window.__step.up)), JSON.stringify({ shown, val, cells }));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+    if (at) { await p.mouse.click(at[0], at[1]); await p.waitForTimeout(400); }
+    const al = await p.evaluate(() => { const ls = [...document.querySelectorAll(".dgrid label")]; const x = t => ls.find(l => l.textContent.trim() === t)?.getBoundingClientRect().x; return [x("Expected Finish"), x("Priority"), x("Deadline")]; });
+    check("General tab: Priority starts a row under Expected Finish (labels and boxes line up)", al[0] !== undefined && al[0] === al[1] && al[1] === al[2], JSON.stringify(al));
+    const n0 = await p.evaluate(() => window.__calls.length);
+    await p.click(".dgrid .dspin button:first-child"); await p.waitForTimeout(300);
+    const dv = await p.evaluate(() => document.querySelector(".dgrid .dspin")?.previousElementSibling?.value);
+    await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+    const sent = await p.evaluate(n => JSON.stringify(window.__calls.slice(n).filter(c => c[0] === "apply").map(c => c[1].op)), n0);
+    check("…and its ▲ steps the Duration box, saved once with Enter", dv === "2 days" && (sent.match(/2 days/g) ?? []).length === 1, JSON.stringify({ dv, sent }));
+    await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv5; }); }
   await p.click(".ribbon label.chk:has-text('Project Summary Task') input"); await p.waitForTimeout(300);
   // 0.8.11: a saved plan reopens with the view it was closed with (filter, zoom, details tab, sheet, …).
   { const fx = { ...fix, state: { ...fix.state, path: "C:/Plans/Keep.dplan" } };

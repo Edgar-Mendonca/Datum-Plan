@@ -760,7 +760,7 @@ export const shortcuts = () => openDialog(() => (
   </Dialog>
 ));
 const SHORTCUTS: [string, [string, string][]][] = [
-  ["Task sheet", [["Insert", "New task"], ["Ctrl++ / Ctrl+−", "Insert / delete task"], ["Delete", "Clear cells (whole rows: delete tasks)"], ["Alt+Shift+→ / ←", "Indent / outdent"], ["F2 or Enter", "Edit the cell"], ["Enter / Tab (editing)", "Save and move down / right"],
+  ["Task sheet", [["Insert", "New task"], ["Ctrl+Up / Ctrl+Down (editing)", "Step a duration, date, percentage or number (also ▲▼ on the cell)"], ["Ctrl++ / Ctrl+−", "Insert / delete task"], ["Delete", "Clear cells (whole rows: delete tasks)"], ["Alt+Shift+→ / ←", "Indent / outdent"], ["F2 or Enter", "Edit the cell"], ["Enter / Tab (editing)", "Save and move down / right"],
     ["Ctrl+Enter (editing)", "Put the value in every selected cell"], ["Esc", "Cancel the edit or selection"], ["Ctrl+D", "Fill down"], ["Alt+↓ or F4", "Open a cell's list"], ["Ctrl+F2", "Link selected tasks"], ["Shift+F2", "Task information"],
     ["Ctrl+F, F3", "Find in the task sheet, find next"], ["Ctrl+H", "Replace in the task sheet"], ["Ctrl+G", "Go to a task ID"], ["Drag a selected row's ID", "Move the task (with the tasks under it) to another place"], ["Ctrl+A", "Select all"], ["Ctrl+B / I / U", "Bold, italic, underline"], ["Ctrl+Alt+V", "Paste Special"]]],
   ["Gantt chart", [["Ctrl+wheel", "Zoom the timescale"], ["Ctrl++ / Ctrl+− / Ctrl+0", "Zoom in, out, entire project (click the chart first)"], ["Drag a bar", "Move it; drag its end to resize, its progress line to update"],

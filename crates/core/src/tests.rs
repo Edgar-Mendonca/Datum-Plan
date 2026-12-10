@@ -1632,3 +1632,25 @@ fn critical_chain_finish_odds() {
     assert_eq!(date_of(r.planned - 1), d(2026, 11, 20));
     assert!(r.planned_chance > 0.4 && r.planned_chance < 1.0, "{}", r.planned_chance);
 }
+
+/// 0.11.26: the ▲▼ beside a cell steps durations by their unit, dates by working days, percentages by 5.
+#[test]
+fn cells_step_up_and_down() {
+    let p = plan(&[(5, "")]);
+    let c = Calc::new(&p, "%d-%b-%y", d(2026, 11, 1));
+    let st = |k: &str, t: &str, up: bool| c.step(0, k, t, up).unwrap_or_default();
+    assert_eq!(st("dur", "7 days", true), "8 days");
+    assert_eq!(st("dur", "1 day", false), "0 days");
+    assert_eq!(st("dur", "0 days", false), "0 days");
+    assert_eq!(st("dur", "6 hrs", true), "7 hrs");
+    assert_eq!(st("pct", "47%", true), "50%");
+    assert_eq!(st("pct", "50.00%", true), "55%");
+    assert_eq!(st("pct", "100%", true), "100%");
+    assert_eq!(st("pct", "3%", false), "0%");
+    // Friday 06-Nov-26 and Monday 09-Nov-26: the weekend is skipped both ways.
+    assert_eq!(st("start", "06-Nov-26", true), "09-Nov-26");
+    assert_eq!(st("finish", "09-Nov-26", false), "06-Nov-26");
+    assert_eq!(st("start", "04-Nov-26", true), "05-Nov-26");
+    assert!(c.step(0, "name", "Task", true).is_none());
+    assert!(c.step(0, "start", "not a date", true).is_none());
+}

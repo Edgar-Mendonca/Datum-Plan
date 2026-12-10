@@ -323,6 +323,43 @@ impl<'a> Calc<'a> {
         self.names.get(&n).cloned()
     }
 
+    /// The value one step up or down from `text` in column `key` of task `i` (the ▲▼ beside a cell):
+    /// durations by one of the unit shown, dates to the next or previous working day of the task's
+    /// calendar, percentages to the next multiple of 5, numbers by 1. None when the field does not step
+    /// or the text does not read.
+    pub fn step(&self, i: usize, key: &str, text: &str, up: bool) -> Option<String> {
+        let d = if up { 1.0 } else { -1.0 };
+        let kind = match key.strip_prefix("c:") {
+            Some(c) => [("number", Kind::Num), ("cost", Kind::Cost), ("duration", Kind::Dur), ("date", Kind::Date), ("start", Kind::Date), ("finish", Kind::Date)].into_iter().find(|(p, _)| c.starts_with(p))?.1,
+            None => self.kind(key),
+        };
+        let number = || { let t = text.trim(); let v: f64 = t.chars().filter(|c| c.is_ascii_digit() || matches!(c, '.' | '-')).collect::<String>().parse().ok()?; Some(if t.starts_with('(') { -v.abs() } else { v }) };
+        match kind {
+            Kind::Dur => {
+                let day = self.p.day_min.max(1);
+                let (m, u, elapsed) = parse::dur_any(text, day).ok()?;
+                if elapsed { return None }
+                Some(parse::fmt_dur((m + d as i64 * parse::unit_min(u, day)).max(0), u, day))
+            }
+            Kind::Pct => {
+                let v = number()?;
+                let n = if up { (v / 5.0 + 1e-9).floor() * 5.0 + 5.0 } else { (v / 5.0 - 1e-9).ceil() * 5.0 - 5.0 };
+                Some(format!("{}%", parse::num(n.clamp(0.0, 100.0))))
+            }
+            Kind::Num | Kind::Int | Kind::Cost => Some(parse::num(number()? + d)),
+            Kind::Date | Kind::Fin => {
+                let c = &self.s.cals[*self.s.ci.get(i)?];
+                let mut day = parse::date_in(text, &self.fmt).ok()?;
+                for _ in 0..400 {
+                    day = if up { day.succ_opt()? } else { day.pred_opt()? };
+                    if c.is_work_day(day) { break }
+                }
+                Some(day.format(&self.fmt).to_string())
+            }
+            _ => None,
+        }
+    }
+
     pub fn kind(&self, key: &str) -> Kind {
         if key.starts_with("code:") {
             return Kind::Text;

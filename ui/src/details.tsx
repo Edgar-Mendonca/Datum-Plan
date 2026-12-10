@@ -1,5 +1,5 @@
 // The details pane under the Gantt chart: details tabs for the selected task.
-import { For, Show, createResource, JSX, Switch, Match } from "solid-js";
+import { For, Show, createResource, createEffect, on, JSX, Switch, Match } from "solid-js";
 import { TaskInfo, Rel } from "./api";
 import { call, curUid, tick, detailsTab, setDetailsTab, set, act, P, out, fields } from "./store";
 import { selectUid } from "./cmds";
@@ -17,12 +17,23 @@ export const useInfo = (uid: () => number) => createResource(() => [uid(), tick(
 export const F = (p: { info: TaskInfo; k: string; label?: string; opts?: string[]; wide?: boolean }) => {
   const f = () => p.info.fields.find(x => x[0] === p.k);
   const text = () => f()?.[3] ?? "";
+  const kind = () => fields().task.find(x => x.key === p.k)?.kind ?? "";
+  let sent = "";
+  createEffect(on(text, () => { sent = ""; }, { defer: true }));
+  const put = (v: string) => { if (v !== text() && v !== sent) { sent = v; set(p.info.task.uid, p.k, v); } };
+  /** ▲▼ (and Ctrl+Up/Down) step the value in the box; it is saved on Enter or on leaving the box (one change). */
+  let box!: HTMLInputElement;
+  const step = async (up: boolean) => { const v = await call<string | null>("step_cell", { uid: p.info.task.uid, key: p.k, text: box.value, up }); if (v) { box.value = v; box.focus(); } };
+  const keys = (e: KeyboardEvent) => { if (e.ctrlKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); step(e.key === "ArrowUp"); } else if (e.key === "Enter") put(box.value); };
+  const Spin = () => <span class="dspin" onMouseDown={e => e.preventDefault()}><button title="Up one step (Ctrl+Up)" onClick={() => step(true)}>▲</button><button title="Down one step (Ctrl+Down)" onClick={() => step(false)}>▼</button></span>;
   return <>
     <label>{p.label ?? f()?.[1] ?? p.k}</label>
     {p.opts ? <select value={text()} onChange={e => set(p.info.task.uid, p.k, e.currentTarget.value)}><For each={p.opts}>{o => <option>{o}</option>}</For></select>
-      : ["Date", "Fin"].includes(fields().task.find(x => x.key === p.k)?.kind ?? "")
-        ? <span class="dfield"><input value={text()} onChange={e => set(p.info.task.uid, p.k, e.currentTarget.value)} /><DateBtn value={text()} set={v => set(p.info.task.uid, p.k, v)} /></span>
-        : <input value={text()} class={p.wide ? "wide" : ""} onChange={e => set(p.info.task.uid, p.k, e.currentTarget.value)} />}
+      : ["Date", "Fin"].includes(kind())
+        ? <span class="dfield"><input ref={box} value={text()} onKeyDown={keys} onBlur={e => put(e.currentTarget.value)} /><Spin /><DateBtn value={text()} set={v => set(p.info.task.uid, p.k, v)} /></span>
+        : ["Dur", "Pct", "Num", "Int", "Cost"].includes(kind())
+          ? <span class="dfield"><input ref={box} value={text()} class={p.wide ? "wide" : ""} onKeyDown={keys} onBlur={e => put(e.currentTarget.value)} /><Spin /></span>
+          : <input value={text()} class={p.wide ? "wide" : ""} onChange={e => set(p.info.task.uid, p.k, e.currentTarget.value)} />}
   </>;
 };
 export const RO = (p: { info: TaskInfo; k: string; label?: string }) => {
@@ -97,7 +108,7 @@ export const TaskTab = (p: { info: TaskInfo; tab: string }): JSX.Element => {
           <F info={p.info} k="acttype" opts={["Task Dependent", "Resource Dependent", "Level of Effort", "Start Milestone", "Finish Milestone", "WBS Summary"]} /><F info={p.info} k="pcttype" opts={["Duration", "Units", "Physical"]} />
           <F info={p.info} k="ctype" opts={["As Soon As Possible", "As Late As Possible", "Start No Earlier Than", "Start No Later Than", "Finish No Earlier Than", "Finish No Later Than", "Must Start On", "Must Finish On"]} /><F info={p.info} k="cdate" />
           <F info={p.info} k="deadline" /><F info={p.info} k="cal" opts={["", ...P().calendars.map(c => c.name)]} />
-          <F info={p.info} k="expfinish" /><span />
+          <F info={p.info} k="expfinish" /><span /><span />
           <Show when={P().opts.res_cals}><F info={p.info} k="ignore_rc" opts={["No", "Yes"]} /><span /><span /></Show>
           <F info={p.info} k="priority" /><F info={p.info} k="responsible" />
           <RO info={p.info} k="wbs" /><RO info={p.info} k="tf" />

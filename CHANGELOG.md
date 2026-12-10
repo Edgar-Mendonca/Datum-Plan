@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.26 — 2026-12-10
+
+- **▲▼ to step a value** one step at a time: the selected cell of a duration, date, percentage or number column shows small arrows at its right edge, and so do those boxes in the Details pane. A duration moves by one of its unit, a date to the next or previous working day of the task's calendar (a Friday goes to Monday), a percentage to the next multiple of 5, a number by 1. Ctrl+Up and Ctrl+Down do the same while editing. The value is saved on Enter or when you leave the cell, as one change and one Undo step.
+- Fixed: **% Complete as a filled cell** (0.11.23) drew a small square in the corner instead of filling the cell (its style shared a name with the fill handle).
+- Fixed: in the Details pane's **General** tab, the rows under Expected Finish were shifted one place, so Priority's box sat beside "Responsible" and the WBS beside "Total Slack".
+
 ## 0.11.25 — 2026-12-10
 
 - **The rest of the icons in two tones**, as 0.11.24 began: Home, pictures, Scroll to Task, % Complete, zoom, Merge, Wrap Text, Sheets, Fill, custom fields, manual and auto scheduling, Filter, Group, Sort, Insert, Split, Rename, Hide, Clear, Replace, notes, Lock and Unlock, calendars, Setup and the modules' buttons. Border, line and alignment buttons keep their plain drawings, which read best small.

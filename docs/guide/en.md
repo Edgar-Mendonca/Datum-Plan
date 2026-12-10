@@ -99,6 +99,8 @@ Datum Plan schedules automatically: when you change a duration or a link, every 
 
 Columns with a list of values (**Task Mode**, **Type**, **Calendar**, **Resource Names**, activity codes and lookup fields) show a ▾ on the cell under the pointer: click it and click the value, two clicks. In **Resource Names** each click ticks a person on or off (units such as [50%] are kept); **Type names and units…** (or [[F2]]) opens the cell for typing. Double-click on the cell, or [[Alt+Down]], opens the list too. With several rows selected, the value goes into all of them.
 
+**Step a value with ▲▼.** The selected cell of a duration, date, percentage or number column shows small ▲▼ arrows at its right edge (in the Details pane, beside the box). Each click moves the value one step: a duration by one of its unit (1 day, or 1 hour when it is in hours), a date to the next or previous working day of the task's calendar (a Friday goes to Monday), a percentage to the next multiple of 5, a number by 1. [[Ctrl+Up]] and [[Ctrl+Down]] do the same while you edit. Click as often as you need: the value is saved when you press [[Enter]] or leave the cell, as one change (one Undo step).
+
 ### Work faster in the task sheet
 
 - **Wrap Text.** A long task name can show in full: right-click the **Task Name** heading and choose **Wrap Text** (or **Home › Alignment › Wrap Text** with a cell of the column selected). The text breaks onto more lines, up to four, and the row grows to fit; the Gantt bar stays in the middle of its row. Make the column wider and the rows shrink again. It works for any text column and is kept with the plan, for each table. A name that does not fit shows whole when you point at it.
@@ -928,6 +930,7 @@ Each change Claude makes shows at once, with a note at the bottom, and is one **
 | [[Insert]] | New task |
 | [[Delete]] | Delete tasks |
 | [[F2]] or [[Enter]] | Edit the cell |
+| [[Ctrl+Up]] / [[Ctrl+Down]] (while editing) | Step a duration, date, percentage or number up or down |
 | [[Alt+Shift+→]] / [[Alt+Shift+←]] | Indent / outdent |
 | [[Ctrl+F2]] | Link the selected tasks |
 | [[Shift+F2]] | Task information |

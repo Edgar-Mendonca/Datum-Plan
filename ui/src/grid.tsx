@@ -20,6 +20,8 @@ const IDW = 44, LH = 15, MAXL = 4;
 const { projectRow, rowCss } = F;
 /** Percent columns drawn as a bar or a filled cell (File › Options › Task sheet). */
 const PCTS = new Set(["pct", "phys", "workpct"]);
+/** Kinds of column with ▲▼ steps. */
+const STEPS = new Set(["Dur", "Date", "Fin", "Pct", "Num", "Int", "Cost"]);
 /** Unfavourable values: behind or short below zero, late or over above zero, indices under 1. */
 const LOW = new Set(["pctvar", "tf", "ff", "project_finish_var", "sv", "cv", "vac"]), HIGH = new Set(["vstart", "vfinish", "vdur", "vcost", "vwork"]), IDX = new Set(["spi", "cpi"]);
 const num = (t: string) => { const v = parseFloat(t.replace(/[^\d.-]/g, "")); return t.trim().startsWith("(") ? -Math.abs(v) : v; };
@@ -549,7 +551,7 @@ export const Grid = (p: { width?: number }) => {
       {r.kind === "subplan" && <i class="subico" title="A subplan of this project (read-only here; double-click to open it)">◇</i>}{wrapKeys().has("name") ? <span class="wt">{t}</span> : t}
     </>;
     if (icon) return <span class="ico" title={t}>{icon}</span>;
-    if (PCTS.has(c.key) && r.kind !== "group" && appOpts().pctStyle !== "num" && t) return <span class="pctc" classList={{ fill: appOpts().pctStyle === "fill" }}><i style={{ width: `${Math.min(100, parseFloat(t) || 0)}%` }} /><span>{t}</span></span>;
+    if (PCTS.has(c.key) && r.kind !== "group" && appOpts().pctStyle !== "num" && t) return <span class="pctc" classList={{ pfill: appOpts().pctStyle === "fill" }}><i style={{ width: `${Math.min(100, parseFloat(t) || 0)}%` }} /><span>{t}</span></span>;
     if (t.startsWith("#")) return <span class="err" title="Formula error">{t}</span>;
     return wrapKeys().has(c.key) ? <span class="wt">{t}</span> : t;
   };
@@ -559,6 +561,19 @@ export const Grid = (p: { width?: number }) => {
     if (t.length < 4 || c.key === "mode" || r.icons?.some(x => x[0] === k)) return false;
     const room = widths()[k] - 12 - (c.key === "name" ? r.lvl * 16 + 14 : 0);
     return t.length * 4 > room && (wrapKeys().has(c.key) ? linesOf(t, room) >= MAXL && textPx(t) > room * MAXL * 0.9 : textPx(t) > room);
+  };
+  /** The ▲▼ on the selected or edited cell of a column that steps (durations, dates, percentages, numbers). */
+  const spinAt = createMemo(() => {
+    const e = edit(), row = e ? e.row : cur().row, col = e ? e.col : cur().col, c = grid().cols[col], r = rows()[row];
+    if (!c || !r || r.uid <= 0 || !c.edit || !STEPS.has(c.kind) || (e && rowHt(row) > RH)) return null;
+    return { row, col, c, r };
+  });
+  /** One step: the engine works out the value; the editor holds it until Enter or leaving the cell (one change, one Undo). */
+  const spin = async (up: boolean) => {
+    const x = spinAt(); if (!x) return;
+    const text = edit()?.text ?? x.r.cells[x.col] ?? "";
+    const v = await call<string | null>("step_cell", { uid: x.r.uid, key: x.c.key, text, up });
+    if (v) setEdit({ row: x.row, col: x.col, text: v });
   };
   const fillHandle = createMemo(() => {
     const g = ranges()[ranges().length - 1];
@@ -637,13 +652,19 @@ export const Grid = (p: { width?: number }) => {
               <div class="gdate" style={{ left: `${(cur().col <= frozen() ? lefts()[cur().col] + box.scrollLeft : lefts()[cur().col]) + widths()[cur().col] - 20}px`, top: `${rowTop(cur().row) + 1}px` }}>
                 <DateBtn value={x().r.cells[cur().col] ?? ""} title="Pick a date (or type it)" set={v => act({ Cells: { cells: [[x().r.uid, x().c.key, v]] } })} />
               </div>)}</Show>
+            <Show when={spinAt()}>{x => (
+              <div class="gspin" style={{ left: `${(x().col <= frozen() ? lefts()[x().col] + box.scrollLeft : lefts()[x().col]) + Math.max(widths()[x().col], edit() ? 96 : 0) - (!edit() && ["Date", "Fin"].includes(x().c.kind) ? 36 : 16)}px`, top: `${rowTop(x().row) + 1}px` }}
+                onMouseDown={m => { m.preventDefault(); m.stopPropagation(); }}>
+                <button title="Up one step (Ctrl+Up)" onClick={() => spin(true)}>▲</button><button title="Down one step (Ctrl+Down)" onClick={() => spin(false)}>▼</button>
+              </div>)}</Show>
             <Show when={edit()}>{e => {
               const c = grid().cols[e().col];
               const opts = c && choices(c.key);
               const style = { left: `${e().col <= frozen() ? lefts()[e().col] + box.scrollLeft : lefts()[e().col]}px`, top: `${rowTop(e().row)}px`, width: `${Math.max(widths()[e().col], c?.key === "name" ? 220 : 96)}px` };
               const keys = (x: KeyboardEvent) => {
                 x.stopPropagation();
-                if (x.key === "Enter") { x.preventDefault(); commit(x.shiftKey ? [-1, 0] : [1, 0], x.ctrlKey); }
+                if (x.ctrlKey && (x.key === "ArrowUp" || x.key === "ArrowDown") && spinAt()) { x.preventDefault(); spin(x.key === "ArrowUp"); }
+                else if (x.key === "Enter") { x.preventDefault(); commit(x.shiftKey ? [-1, 0] : [1, 0], x.ctrlKey); }
                 else if (x.key === "Tab") { x.preventDefault(); commit([0, x.shiftKey ? -1 : 1]); }
                 else if (x.key === "Escape") { setEdit(null); box.focus(); }
               };
