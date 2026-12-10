@@ -31,12 +31,13 @@ Datum Plan checks for a new version when it starts. When one is ready, an amber 
 
 ![The Home page (File › Home).](img/home.png)
 
-1. **New plans.** Start from a blank project or a template. Templates come with tasks, links, people, rates and man-hours, so you can see a complete plan at once.
-2. **Guide.** Downloads this guide (PDF) in English or Chinese.
-3. **About and updates.** The version, **Check again** for updates, links to GitHub, the release notes and **Report an issue**.
-4. **Recent plans.** Click one to open it.
+1. **New.** A blank project, or **Import from a file** (XML, XER, workbooks, CSV or JSON).
+2. **Templates.** The chips above them filter by kind (Engineering & EPC, Construction, Software, Research). Templates come with tasks, links, people, rates and man-hours, so you can see a complete plan at once.
+3. **Examples.** The guided **Tutorial** and the **Linked plans** example.
+4. **Recent.** Each plan as a card with a small Gantt, its finish, its % complete and when it was saved. The plans of one project (a master and its subplans) sit together under the project's name, with **Open all**.
+5. **About and updates.** The version, **Check again** for updates, links to GitHub, the release notes and **Report an issue**.
 
-The left side of the File page also has **Open**, **Import**, **Save**, **Save As**, **Export**, **Print**, **Roadmap**, **Options** and **Updates**. The arrow at the top goes back to the plan. **Options › Colour-blind safe colours** switches charts and statuses to colours told apart with every common kind of colour-blindness. **Options › Second calendar** shows dates in a second calendar beside the Gregorian ones: Hijri (Umm al-Qura or tabular), Persian, Hebrew, Chinese, Buddhist, Japanese, Indian national, Ethiopian or Coptic. It appears in the Gantt timescale, the bars' tips, each day of the Calendar view, the tips of date cells and the status date. It only changes what you see: plans, their dates and files stay Gregorian.
+The left side of the File page also has **Open**, **Import**, **Save**, **Save As**, **Export**, **Print**, **Roadmap**, **Guide** (this guide as a PDF, in English or Chinese), **Options** and **Updates**. The arrow at the top goes back to the plan. **Options › Colour-blind safe colours** switches charts and statuses to colours told apart with every common kind of colour-blindness. **Options › Second calendar** shows dates in a second calendar beside the Gregorian ones: Hijri (Umm al-Qura or tabular), Persian, Hebrew, Chinese, Buddhist, Japanese, Indian national, Ethiopian or Coptic. It appears in the Gantt timescale, the bars' tips, each day of the Calendar view, the tips of date cells and the status date. It only changes what you see: plans, their dates and files stay Gregorian. **Options › Task sheet** sets how **% Complete** shows (a thin bar under the value, the cell filled up to the value, or the number only) and whether unfavourable variances turn red (red text, or red text on a light red cell): % Complete Variance, SV, CV and slack below zero; start, finish, duration, cost and work variances above zero (late or over); SPI and CPI under 1.
 
 ### The tutorial: learn by looking
 
@@ -531,7 +532,7 @@ When you open **Sheets**, the ribbon opens on **Home**; **Sheet Tools › Format
 **Home** has the tools the task sheet and the Sheets share:
 
 - **Clipboard:** Paste (with Paste Special), Cut, Copy and Format Painter. A paste brings the copied cells' formulas, look and number formats in one step; one copied cell pasted on a larger selection fills all of it.
-- **Font:** font, size (up to 48), bold, italic, underline, strikethrough, font colour and fill. The colour arrows open a palette (theme colours with lighter and darker shades, standard and recent colours, **More Colors…**).
+- **Font:** font, size (up to 48), bold, italic, underline, strikethrough, font colour and fill. The colour arrows open a palette (theme colours with lighter and darker shades, standard and recent colours, **More Colors…**). In the task sheet they also format the project summary row; **Gantt Chart Tools › Format › Styles › Text Styles** sets bold, italic, font colour and fill for every row of a kind at once (the project row, summary tasks, critical tasks or milestones), kept with the plan and printed. A row's own formatting goes on top.
 - **Alignment:** top, middle and bottom; left, centre and right; indent; **Wrap Text**; **Merge & Center** (the arrow: Merge Across, Merge Cells, Unmerge Cells). Merging keeps only the upper-left value; Undo brings the others back.
 - **Editing:** **Find** (Find and Replace), **Fill** (Down and Right), **Clear** (All, Formats or Contents) and **Sort** A to Z or Z to A (formulas move with their rows, empty cells go last).
 

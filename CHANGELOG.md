@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.11.23 — 2026-12-10
+
+- **A new Home page** (File › Home), in sections like the family's other apps:
+  - **New:** a blank project, or Import from a file;
+  - **Templates** with filter chips (All, Engineering & EPC, Construction, Software, Research), each with its small Gantt;
+  - **Examples:** the guided Tutorial and the Linked plans example;
+  - **Recent** plans as cards: a small Gantt, the finish, % complete and when it was saved. A project's plans (the master and its subplans) sit together under its name, with **Open all**.
+  - Guide moves to the File page's side bar, beside Roadmap; **What's new** reads as headings and nested bullets.
+- **% Complete as a filled cell** (File › Options › Task sheet): a thin bar under the value (as before), the cell filled up to the value, or the number only. Also for Physical % Complete and % Work Complete.
+- **Unfavourable variances in red** (same place; off unless you switch it on): red text, or red text on a light red cell, for % Complete Variance, SV, CV and slack below zero; start, finish, duration, cost and work variances above zero; SPI and CPI under 1.
+- **The project summary row can be formatted** (fill, font colour, bold and the rest of the Font group). It refused before, as it is not a task; its formatting is kept with the plan and printed.
+- **Text Styles** (Gantt Chart Tools › Format › Styles, beside Bar Styles): bold, italic, font colour and fill for every row of a kind at once: the project row, summary tasks, critical tasks or milestones. A row's own formatting goes on top.
+
 ## 0.11.22 — 2026-12-10
 
 - **A second calendar** (File › Options › Second calendar; asked for in issue #12): dates are also shown in Hijri (Umm al-Qura or tabular), Persian, Hebrew, Chinese, Buddhist, Japanese, Indian national, Ethiopian or Coptic, beside the Gregorian ones: in the Gantt timescale, the bars' tips, each day of the Calendar view, the tips of date cells and the status date. Display only: plans, dates and files stay Gregorian. Kept on this computer.

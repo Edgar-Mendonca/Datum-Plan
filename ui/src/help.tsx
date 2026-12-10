@@ -86,7 +86,7 @@ export const HELP: Record<string, Topic> = {
   split: { t: "Split view", what: "Panels beside the chart: the details pane under it and the timeline bar above it." },
   // Format tab
   format: { t: "Format", what: "How the Gantt chart and the task sheet look.",
-    how: ["Bar Styles sets the colour of each bar type.", "Conditional Formatting colours cells or rows by a rule, e.g. late tasks in red."] },
+    how: ["Styles › Bar Styles sets the colour of each bar type; Styles › Text Styles sets bold, italic and colours for the project row, summary tasks, critical tasks or milestones.", "Conditional Formatting colours cells or rows by a rule, e.g. late tasks in red."] },
   columns: { t: "Columns", what: "Add, remove and set up the task sheet's columns.",
     how: ["Insert Column adds any field.", "Formula Column adds a column worked out by a spreadsheet formula.", "Columns… shows, hides and orders the columns. Custom Fields defines your own fields."] },
   barstyles: { t: "Bar styles", what: "What the Gantt bars show: critical tasks in red, the float after each task, late tasks, and the baseline under the bars." },

@@ -131,6 +131,29 @@ fn main() {
     println!("{v}");
 }
 
+/// File › Home: the template cards and recent plans (the linked example) as the shell gives them.
+fn home_cards(today: NaiveDate) -> (serde_json::Value, serde_json::Value) {
+    let mini = |p: &Project, c: &Calc, n: usize| -> Vec<(u8, f64, f64)> {
+        let (s0, f0) = (c.s.start as f64 / 1440.0, c.s.finish as f64 / 1440.0);
+        let span = (f0 - s0).max(1.0);
+        (0..p.tasks.len()).filter(|&i| !c.s.off[i]).take(n).map(|i| (if c.s.summary[i] { 1 } else if p.tasks[i].dur == 0 { 2 } else { 0 }, (c.s.es[i] as f64 / 1440.0 - s0) / span, (c.s.ef[i] as f64 / 1440.0 - s0) / span)).collect()
+    };
+    let tpls = templates::TEMPLATES.iter().map(|t| {
+        let p = templates::build(t, today);
+        let c = Calc::new(&p, "%d-%b-%y", today);
+        serde_json::json!({ "id": t.id, "name": t.name, "desc": t.desc, "color": t.color, "tasks": (0..p.tasks.len()).filter(|&i| !c.s.summary[i]).count(), "days": ((c.s.finish - c.s.start) as f64 / 1440.0).ceil(), "bars": mini(&p, &c, usize::MAX) })
+    }).collect::<Vec<_>>();
+    const PCTS: [f64; 4] = [38.0, 72.0, 45.0, 12.0];
+    let start = today - chrono::Days::new(40);
+    let recent = templates::linked_example(start).into_iter().enumerate().map(|(k, (f, mut p))| {
+        if k == 0 { p.subplans = vec![SubPlan { file: "Engineering.dplan".into(), name: "Engineering".into(), level: 0 }] } else { p.master = "Main schedule.dplan".into() }
+        let c = Calc::new(&p, "%d-%b-%y", today);
+        let sm = c.summary();
+        serde_json::json!({ "path": format!("C:/Plans/Compressor station/{f}"), "name": f.trim_end_matches(".dplan"), "modified": format!("{} 1{k}:2{k}", today.format("%d-%b-%y")), "title": p.name, "project": "Main schedule", "master": k == 0, "color": "", "finish": sm.finish, "pct": PCTS[k % 4], "tasks": (0..p.tasks.len()).filter(|&i| !c.s.summary[i]).count(), "bars": mini(&p, &c, 14) })
+    }).chain([serde_json::json!({ "path": "C:/Plans/Office fit-out.dplan", "name": "Office fit-out", "modified": "02-Dec-26 09:12", "title": "Office fit-out", "project": "", "finish": "29-Jan-27", "pct": 64.0, "tasks": 24, "bars": [] })]).collect::<Vec<_>>();
+    (tpls.into(), recent.into())
+}
+
 /// The engine's answers the mocked window reads for plan `p`.
 /// Man-hours by package: the linked example (a master and its subplans) baselined, or the plan alone.
 fn manhours(p: &Project, today: NaiveDate) -> progress::ManHours {
@@ -200,6 +223,7 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
         "resources": c.res_grid(&["name", "kind", "label", "initials", "group", "max", "rate", "ovt", "per_use", "cal", "code", "country", "email", "work", "cost"].map(String::from)), "network": network::layout(&c, &rows), "empty": if guide { serde_json::Value::Null } else { empty_plan() }, "field_list": { "task": fields::task_fields(), "resource": fields::resource_fields(), "filters": query::builtin_filters() },
     });
     v["manhours"] = serde_json::to_value(manhours(&p, today)).unwrap();
+    if guide { (v["templates"], v["recent"]) = home_cards(today) }
     // HSE (guide only): a sample log over the plan's months, on a copy with the module on.
     if guide {
         let mut q = p.clone();

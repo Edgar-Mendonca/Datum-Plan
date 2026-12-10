@@ -860,6 +860,26 @@ export const barStyles = () => openDialog(() => {
   );
 });
 
+/** Format › Text Styles: bold, italic, font and fill colours for every row of a kind (kept in the plan). */
+export const textStyles = () => openDialog(() => {
+  const [st, setSt] = createStore(Object.fromEntries(F.ROW_KINDS.map(([k]) => [k, F.parse(F.textStyles()[k])])) as Record<string, F.St>);
+  const put = (k: string, v: Partial<F.St>) => setSt(k, x => ({ ...x, ...v }));
+  const Colour = (p: { k: string; f: "c" | "f" }) => <span class="inline"><input type="color" value={st[p.k][p.f] || (p.f === "c" ? "#0C1A2B" : "#FFFFFF")} onInput={e => put(p.k, { [p.f]: e.currentTarget.value })} />
+    <Show when={st[p.k][p.f]}><button class="btn sm" title="No colour" onClick={() => put(p.k, { [p.f]: undefined })}>×</button></Show></span>;
+  return (
+    <Dialog title="Text Styles" help="format" ok={() => act({ Ui: { key: "textStyles", value: Object.fromEntries(F.ROW_KINDS.map(([k]) => [k, F.ser(st[k])]).filter(x => x[1])) } })}>
+      <table class="tstyles"><thead><tr><th /><th>Bold</th><th>Italic</th><th>Font colour</th><th>Fill</th><th>Sample</th></tr></thead><tbody>
+        <For each={F.ROW_KINDS}>{([k, l]) => <tr><td>{l}</td>
+          <td><input type="checkbox" checked={!!st[k].b} onChange={e => put(k, { b: e.currentTarget.checked })} /></td>
+          <td><input type="checkbox" checked={!!st[k].i} onChange={e => put(k, { i: e.currentTarget.checked })} /></td>
+          <td><Colour k={k} f="c" /></td><td><Colour k={k} f="f" /></td>
+          <td><span class="tsample" style={F.css(F.ser(st[k]))}>Task name 12d</span></td></tr>}</For>
+      </tbody></table>
+      <p class="muted">Every row of a kind takes its style in the task sheet and printouts; a row's own formatting (Font group) goes on top. To format only the project row, select it and use the Font group.</p>
+    </Dialog>
+  );
+});
+
 // ---------- recurring task ----------
 export const recurring = (at: number) => openDialog(() => {
   const [v, setV] = createStore({ name: "Weekly meeting", dur: "1h", every: "week", interval: 1, count: 10, start: P().start });

@@ -139,6 +139,11 @@ kbd { font: 10.5px "Segoe UI", sans-serif; color: var(--muted); border: 1px soli
 .ico { font-size: 12px; }
 .pctc { position: relative; display: block; }
 .pctc i { position: absolute; left: -5px; top: 15px; height: 3px; background: var(--sky); border-radius: 2px; }
+.pctc > span { position: relative; }
+.pctc.fill { margin: 0 -5px; padding: 0 5px; }
+.pctc.fill i { left: 0; top: 1px; bottom: 1px; height: auto; border-radius: 0; background: var(--sel2); opacity: .75; }
+.c.neg { color: var(--crit) !important; font-weight: 500; }
+.c.negc { background: var(--err-bg) !important; }
 .edit { position: absolute; height: 20px; border: 2px solid var(--blue) !important; border-radius: 0 !important; padding: 0 4px; outline: none; z-index: 2; background: var(--bg2); }
 .split { width: 5px; cursor: col-resize; background: var(--line); flex: none; }
 .split:hover, .dsplit:hover { background: var(--sky); }
@@ -1655,3 +1660,39 @@ ol.chain { margin: 4px 0 0 18px; padding: 0; columns: 2; font-size: 12.5px; }
 .hselog tr.part td { color: var(--muted); }
 .hsepk td, .hsepk th { white-space: nowrap; }
 .calgrid .day .altd { float: right; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* File › Home: sections like the family's other apps (new, templates with filters, examples, recent by project). */
+.hsec { margin-bottom: 22px; }
+.hhead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.hhead h2 { margin: 0 0 6px !important; }
+.hhead .chips { margin: 0 0 6px; }
+.chips button { padding: 3px 10px; border: 1px solid var(--line); background: var(--bg2); font-size: 11.5px; color: var(--text2); }
+.chips button:hover { border-color: var(--blue); }
+.chips button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+.tiles.big { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.tiles.big .tile .pic { height: 64px; }
+.tile em { font: 10.5px var(--mono); color: var(--muted); font-style: normal; margin-top: auto; padding-top: 6px; }
+.rgroup { margin-bottom: 14px; }
+.rhead { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12.5px; }
+.rhead i { width: 10px; height: 10px; display: inline-block; }
+.rhead .btn { margin-left: auto; }
+.rcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.rcard { text-align: left; padding: 8px; background: var(--bg2); border: 1px solid var(--line); border-top: 3px solid var(--pc); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rcard:hover { border-color: var(--blue); border-top-color: var(--pc); box-shadow: 0 3px 12px rgba(20,50,94,.12); }
+.rcard .pic { height: 56px; background: var(--panel); margin-bottom: 4px; display: flex; align-items: center; justify-content: center; color: var(--blue); }
+.rcard .pic svg { width: 100%; height: 100%; }
+.rcard .pic svg.ic { width: 22px; height: 22px; }
+.rcard > b { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rcard > span, .rcard small { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rcard .tag { font: 500 9.5px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); border: 1px solid var(--line); padding: 0 4px; margin-left: 6px; vertical-align: 1px; }
+.rmeta { display: flex; justify-content: space-between; font-size: 11px; color: var(--text2); }
+.rpct { height: 3px; background: var(--line2); }
+.rpct i { display: block; height: 100%; background: var(--green); }
+.notes ul { margin: 2px 0 6px; padding-left: 16px; }
+.notes ul ul { padding-left: 14px; }
+.notes li { margin: 3px 0; }
+.notes ul li { margin-left: 0; }
+.tstyles { border-collapse: collapse; margin-bottom: 8px; }
+.tstyles th { font: 500 10px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 4px 8px; text-align: left; }
+.tstyles td { padding: 4px 8px; border-top: 1px solid var(--line2); }
+.tstyles input[type=color] { width: 34px; height: 22px; padding: 0; }
+.tsample { display: inline-block; padding: 1px 6px; border: 1px solid var(--line2); }

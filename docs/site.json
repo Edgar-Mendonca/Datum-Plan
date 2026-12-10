@@ -89,7 +89,7 @@
       "title": "Stable",
       "when": "Goal",
       "items": [
-        "A signed installer (no Windows warning), text styles by task type, saved custom views, a frozen file format."
+        "A signed installer (no Windows warning), saved custom views, a frozen file format."
       ]
     }
   ]

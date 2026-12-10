@@ -60,11 +60,16 @@ struct Options {
     /// A second calendar shown beside the Gregorian dates (display only): "" none, or a calendar
     /// such as islamic-umalqura, persian, hebrew, chinese.
     alt_cal: String,
+    /// How the task sheet shows % Complete: "bar" (a thin bar under the value), "fill" (the cell
+    /// filled up to the value) or "num" (the number only).
+    pct_style: String,
+    /// Unfavourable variances in the task sheet: "" as other values, "text" in red, "cell" in red on a light red cell.
+    neg_red: String,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { date_fmt: "%d-%b-%y".into(), autosave: 5, auto_save: false, beta: false, currency: Default::default(), company: String::new(), logo: String::new(), workspace: String::new(), pool: String::new(), setup_panel: true, theme: "auto".into(), colour_safe: false, open_last: false, start_view: "gantt".into(), manual_default: false, week_end: 4, month_end: 0, paper: "A4".into(), landscape: true, spell_lang: "en-GB".into(), dictionary: vec![], ai_link: false, chart_styles: serde_json::json!({}), doc_templates: serde_json::json!({}), proc_templates: serde_json::json!({}), alt_cal: String::new() }
+        Self { date_fmt: "%d-%b-%y".into(), autosave: 5, auto_save: false, beta: false, currency: Default::default(), company: String::new(), logo: String::new(), workspace: String::new(), pool: String::new(), setup_panel: true, theme: "auto".into(), colour_safe: false, open_last: false, start_view: "gantt".into(), manual_default: false, week_end: 4, month_end: 0, paper: "A4".into(), landscape: true, spell_lang: "en-GB".into(), dictionary: vec![], ai_link: false, chart_styles: serde_json::json!({}), doc_templates: serde_json::json!({}), proc_templates: serde_json::json!({}), alt_cal: String::new(), pct_style: "bar".into(), neg_red: String::new() }
     }
 }
 
@@ -422,6 +427,16 @@ fn next_monday() -> chrono::NaiveDate {
 #[derive(Serialize)]
 struct Tpl { id: &'static str, name: &'static str, desc: &'static str, color: &'static str, tasks: usize, days: i64, bars: Vec<(u8, f64, f64)> }
 
+/// A miniature Gantt of a plan's first `n` rows: (0 task / 1 summary / 2 milestone, start, end) as 0–1 fractions.
+fn mini(p: &Project, c: &Calc, n: usize) -> Vec<(u8, f64, f64)> {
+    let (s0, f0) = (c.s.start as f64 / 1440.0, c.s.finish as f64 / 1440.0);
+    let span = (f0 - s0).max(1.0);
+    (0..p.tasks.len()).filter(|&i| !c.s.off[i]).take(n).map(|i| {
+        let kind = if c.s.summary[i] { 1 } else if p.tasks[i].dur == 0 { 2 } else { 0 };
+        (kind, (c.s.es[i] as f64 / 1440.0 - s0) / span, (c.s.ef[i] as f64 / 1440.0 - s0) / span)
+    }).collect()
+}
+
 /// Template cards with a miniature Gantt: (0 task / 1 summary / 2 milestone, start, end) as 0–1 fractions.
 #[tauri::command]
 fn templates() -> Vec<Tpl> {
@@ -430,13 +445,8 @@ fn templates() -> Vec<Tpl> {
         .map(|t| {
             let p = templates::build(t, next_monday());
             let c = Calc::new(&p, "%d-%b-%y", today());
-            let (s0, f0) = (c.s.start as f64 / 1440.0, c.s.finish as f64 / 1440.0);
-            let span = (f0 - s0).max(1.0);
-            let bars = (0..p.tasks.len()).map(|i| {
-                let kind = if c.s.summary[i] { 1 } else if p.tasks[i].dur == 0 { 2 } else { 0 };
-                (kind, (c.s.es[i] as f64 / 1440.0 - s0) / span, (c.s.ef[i] as f64 / 1440.0 - s0) / span)
-            }).collect();
-            Tpl { id: t.id, name: t.name, desc: t.desc, color: t.color, tasks: (0..p.tasks.len()).filter(|&i| !c.s.summary[i]).count(), days: (f0 - s0).ceil() as i64, bars }
+            let days = ((c.s.finish - c.s.start) as f64 / 1440.0).ceil() as i64;
+            Tpl { id: t.id, name: t.name, desc: t.desc, color: t.color, tasks: (0..p.tasks.len()).filter(|&i| !c.s.summary[i]).count(), days, bars: mini(&p, &c, usize::MAX) }
         })
         .collect()
 }
@@ -2032,7 +2042,22 @@ fn recover(app: AppHandle, st: State<St>, keep: bool) -> R<Option<Out>> {
 }
 
 #[derive(Serialize)]
-struct Recent { path: String, name: String, modified: String }
+struct Recent { path: String, name: String, modified: String, #[serde(flatten)] info: Option<PlanCard> }
+/// What a recent plan's card shows, kept per file and worked out again only when the file changes.
+#[derive(Serialize, Deserialize, Clone, Default)]
+struct PlanCard { stamp: String, title: String, project: String, master: bool, color: String, finish: String, pct: f64, tasks: usize, bars: Vec<(u8, f64, f64)> }
+fn plan_card(path: &str, stamp: String, fmt: &str) -> Option<PlanCard> {
+    let p = Doc::open(Path::new(path)).ok()?.p;
+    let c = Calc::new(&p, fmt, today());
+    let (finish, pct) = if c.error.is_none() { let sm = c.summary(); (sm.finish, sm.pct) } else { (String::new(), 0.0) };
+    // A project is named after its master's file, so a master and its subplans group together.
+    let stem = |f: &str| links::file_name(f).trim_end_matches(".dplan").to_string();
+    let project = if !p.subplans.is_empty() { stem(path) } else if !p.master.is_empty() { stem(&p.master) } else { String::new() };
+    let master = !p.subplans.is_empty();
+    let color = p.ui.get("projectColor").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+    let tasks = (0..p.tasks.len()).filter(|&i| !c.s.summary[i] && !c.s.off[i]).count();
+    Some(PlanCard { stamp, title: p.name.clone(), project, master, color, finish, pct, tasks, bars: mini(&p, &c, 14) })
+}
 
 fn recent_paths(app: &AppHandle) -> Vec<String> {
     options_file(app).map(|f| f.with_file_name("recent.json")).and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
@@ -2050,16 +2075,24 @@ fn remember(app: &AppHandle, path: &Path) {
 }
 
 #[tauri::command]
-fn recent(app: AppHandle) -> Vec<Recent> {
-    recent_paths(&app)
+fn recent(app: AppHandle, st: State<St>) -> Vec<Recent> {
+    let fmt = st.lock().opts.date_fmt.clone();
+    let file = options_file(&app).map(|f| f.with_file_name("recent_cards.json"));
+    let mut cache: HashMap<String, PlanCard> = file.as_ref().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    let v: Vec<Recent> = recent_paths(&app)
         .into_iter()
         .filter_map(|p| {
             let m = std::fs::metadata(&p).ok()?.modified().ok()?;
             let modified = chrono::DateTime::<chrono::Local>::from(m).format("%d-%b-%y %H:%M").to_string();
             let name = Path::new(&p).file_stem()?.to_string_lossy().into_owned();
-            Some(Recent { path: p, name, modified })
+            let stamp = format!("{m:?}{fmt}{}", today());
+            let info = match cache.get(&p) { Some(c) if c.stamp == stamp => Some(c.clone()), _ => plan_card(&p, stamp, &fmt) };
+            Some(Recent { path: p, name, modified, info })
         })
-        .collect()
+        .collect();
+    cache = v.iter().filter_map(|r| Some((r.path.clone(), r.info.clone()?))).collect();
+    if let Some(f) = file { let _ = doc::write_atomic(&f, serde_json::to_string(&cache).unwrap_or_default().as_bytes()); }
+    v
 }
 
 /// A .dplan path passed on the command line (double-clicked in Explorer).

@@ -20,7 +20,7 @@ const srv = http.createServer((q, r) => {
   if (process.env.README) await p.addInitScript(() => { localStorage.setItem("guide-hint", "1"); localStorage.setItem("pane-details", "0"); });
   await p.addInitScript(f => {
     const opts = { dateFmt: "%d-%b-%y", autosave: 0, beta: false, currency: { code: "USD", symbol: "$", decimals: 2, after: false }, company: "Northwind Engineering", logo: "", workspace: "", setupPanel: false, theme: "light" };
-    const m = { ...f, options: opts, startup_file: null, recovery: null, check_update: null, templates: [], recent: [], version: "0.5.3", checks: [], sheet_view: f.sheet_view ?? null, task_info: null };
+    const m = { ...f, options: opts, startup_file: null, recovery: null, check_update: null, templates: f.templates ?? [], recent: f.recent ?? [], version: "0.11.23", checks: [], sheet_view: f.sheet_view ?? null, task_info: null };
     window.__TAURI__ = { core: { invoke: async (c, a) => {
       if (c === "query" && JSON.stringify(a).includes('"timeline"')) return m["query:timeline"];
       if (c === "query" && JSON.stringify(a).includes('"astart"')) return m["query:tracking"];
@@ -135,7 +135,10 @@ const srv = http.createServer((q, r) => {
   await tab("Report"); await shot("report-tab", [["grp:View Reports", 1], ["grp:Health", 2], ["grp:Export", 3]], TOP);
   await tab("Home");
   // 7. Print.
-  await p.click(".tabs .file"); await wait(200);
+  await p.click(".tabs .file"); await wait(400);
+  await p.setViewportSize({ width: 1440, height: 1320 }); await wait(300);
+  await shot("home", [[".home > div > .hsec:nth-of-type(1) h2", 1, 0, "right"], [".home > div > .hsec:nth-of-type(2) h2", 2, 0, "right"], [".home > div > .hsec:nth-of-type(3) h2", 3, 0, "right"], [".home > div > .hsec:nth-of-type(4) h2", 4, 0, "right"], [".home > .card", 5, 0, "in"]]);
+  await p.setViewportSize({ width: 1440, height: 900 }); await wait(300);
   await p.click(".bs aside button:has-text('Print')"); await wait(1200);
   await shot("print", [[".pbtns", 1], [".pset", 2, 0, "in"], [".pwrap", 3]]);
   // 7b. The HSE module (a copy of the plan with the module on and a sample log).

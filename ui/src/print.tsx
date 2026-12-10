@@ -150,7 +150,7 @@ const layout = createMemo(() => {
   const kp = ps.kindPx ?? {}, rp = ps.rowPx ?? {}, zk = ps.font / 10;
   const kindPx = (r: Row) => rp[r.uid] ?? (r.ms ? kp.ms : r.kind === "summary" || r.kind === "project" ? (r.lvl === 0 ? kp.top ?? kp.sum : kp.sum) : r.kind === "task" ? kp.task : undefined);
   const over = g.rows.map(r => kindPx(r) !== undefined);
-  let zs = g.rows.map(r => { const z = F.parse(r.style?.["*"] ?? "").z; return kindPx(r) ?? (z ? z * 0.85 * zk : fs); });
+  let zs = g.rows.map(r => { const z = F.parse(F.rowStyles(r)["*"] ?? "").z; return kindPx(r) ?? (z ? z * 0.85 * zk : fs); });
   if (ps.fitText) colsP = colsP.map(c => {
     const name = c.c.key === "name", ind = (i: number) => (name ? g.rows[i].lvl * 10 : 0), hw = textW(c.c.name, fs - 0.5) + 10;
     const top = g.rows.map((r, i) => [(r.cells[c.j] ?? "").length * zs[i] + ind(i), i]).sort((a, b) => b[0] - a[0]).slice(0, 8);
@@ -259,7 +259,7 @@ const Strip = (p: { a: number; b: number; dx: number; r0: number; rows: Row[]; y
             {(() => { const hl = textW(c.c.name, fs - 0.5) > c.w - 8 ? wrapText(c.c.name, c.w - 8, fs - 0.5).slice(0, 2) : [c.c.name];
               return <text x={4} y={SH - SH * 0.3 - (hl.length - 1) * (fs - 0.5) * 1.15} font-size={String(fs - 0.5)} font-weight="600" fill="#0C1A2B"><For each={hl}>{(l, m) => <tspan x={4} dy={m() ? (fs - 0.5) * 1.15 : 0}>{l}</tspan>}</For></text>; })()}
             <For each={p.rows}>{(r, i) => {
-              const rs = r.style ?? {}, f = F.parse([rs["*"], rs[c.c.key]].filter(Boolean).join(";")), ind = c.c.key === "name" ? r.lvl * 10 : 0, t = r.cells[c.j] ?? "", n = p.r0 + i(), z = L.over[n] ? L.zs[n] : f.z ? f.z * 0.85 * L.zk : L.zs[n];
+              const rs = F.rowStyles(r), f = F.parse([rs["*"], rs[c.c.key]].filter(Boolean).join(";")), ind = c.c.key === "name" ? r.lvl * 10 : 0, t = r.cells[c.j] ?? "", n = p.r0 + i(), z = L.over[n] ? L.zs[n] : f.z ? f.z * 0.85 * L.zk : L.zs[n];
               const al = f.a || (RIGHT.includes(c.c.kind) ? "r" : ""), y = p.ys[i()], h = p.hs[i()], lines = L.lines[n]?.[L.colsP.findIndex(x => x.c.key === c.c.key)] ?? null, two = !!lines && lines.length > 1;
               return <g>{f.f && <rect x={0} y={y} width={c.w} height={h} fill={f.f} />}
                 <text x={al === "r" ? c.w - 4 : al === "c" ? c.w / 2 : 4 + ind} y={y + (two ? 0 : h / 2 + z * 0.35)} font-size={String(z)} text-anchor={al === "r" ? "end" : al === "c" ? "middle" : "start"} fill={f.c || (r.kind === "subplan" ? "#4C2A99" : r.off || r.sub ? "#7A8594" : "#1B2733")}

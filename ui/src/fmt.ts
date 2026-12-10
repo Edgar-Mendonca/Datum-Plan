@@ -1,7 +1,8 @@
 // Text formatting (Font and Alignment groups) for the task sheet and the Sheets tabs.
 // A style is a short string such as "b;i;c:#C0392B;f:#FFF2CC;z:12;a:c"; the engine stores it as is.
 import { createSignal, JSX } from "solid-js";
-import { toast } from "./store";
+import { toast, out } from "./store";
+import type { Row } from "./api";
 
 export type St = { b?: boolean; i?: boolean; u?: boolean; s?: boolean; w?: boolean; c?: string; f?: string; z?: number; a?: string; n?: string; v?: string; x?: number; bt?: string; bb?: string; bl?: string; br?: string };
 /** Border sides; a side is "kind #colour", kind thin, med, thick, dbl, dash or dot. */
@@ -65,3 +66,16 @@ export const [painter, setPainter] = createSignal<string | null>(null);
 export const paint = () => { const s = target()?.get()[0]?.[1] ?? ""; setPainter(s); toast("Format Painter: select the cells to format."); };
 /** Called by the grids when a mouse selection ends. */
 export const painted = () => { const s = painter(); if (s === null) return; setPainter(null); change(() => parse(s)); };
+
+type Styles = Record<string, string>;
+/** The project row's own formatting, and Format › Text Styles by kind of row (both kept in the plan). */
+export const projectRow = (): Styles => (out()?.project.ui as { projectRow?: Styles } | undefined)?.projectRow ?? {};
+export const textStyles = (): Styles => (out()?.project.ui as { textStyles?: Styles } | undefined)?.textStyles ?? {};
+export const ROW_KINDS: [string, string][] = [["project", "Project row"], ["summary", "Summary tasks"], ["critical", "Critical tasks"], ["milestone", "Milestones"]];
+const kindOf = (r: Row) => (r.kind === "project" ? "project" : r.kind === "summary" ? "summary" : r.kind !== "task" ? "" : r.ms ? "milestone" : r.crit ? "critical" : "");
+/** A row's style strings by column ("*" for the whole row): its kind's text style under its own formatting. */
+export const rowStyles = (r: Row): Styles => {
+  const t = textStyles()[kindOf(r)], own = (r.kind === "project" ? projectRow() : r.style) ?? {};
+  return t ? { ...own, "*": [t, own["*"]].filter(Boolean).join(";") } : own;
+};
+export const rowCss = (r: Row, key: string): JSX.CSSProperties => { const s = rowStyles(r); return s["*"] || s[key] ? { ...css(s["*"]), ...css(s[key]) } : {}; };

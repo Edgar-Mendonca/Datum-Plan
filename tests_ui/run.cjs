@@ -416,7 +416,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200);
   // 0.3.10: Roadmap on the File page; "fit to 1 page wide" gives exactly one page across.
   await p.click(".tabs .file"); await p.waitForTimeout(150);
-  await p.click(".tile:has-text('Roadmap')"); await p.waitForTimeout(200);
+  await p.click(".bs aside button:has-text('Roadmap')"); await p.waitForTimeout(200);
   check("Roadmap page lists what comes next", (await p.$$(".rmstage")).length >= 3 && (await p.textContent(".roadmap")).includes("What-if") && (await p.textContent(".roadmap")).includes("Delay analysis"));
   await p.click(".bs aside button:has-text('Print')"); await p.waitForTimeout(600);
   const across = await p.$$eval(".pprev .ppage", ps => ps.length);
@@ -605,7 +605,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("Help › Guide offers English and 中文 and downloads the chosen one", cards.join() === "English,中文" && JSON.stringify(await p.evaluate(() => window.__calls.filter(c => c[0] === "guide").pop())).includes('"lang":"zh"'));
   await p.keyboard.press("Escape"); await p.waitForTimeout(100);
   await p.click(".tabs .file"); await p.waitForTimeout(150);
-  check("the File page has a Guide tile", !!(await p.$(".tile:has-text('Guide')")));
+  check("the File page has Guide in its side bar", !!(await p.$(".bs aside button:has-text('Guide')")));
   await p.click(".bs aside .back"); await p.waitForTimeout(150);
   await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
 
@@ -898,7 +898,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(400);
   // 0.8.10: the Gantt's Show/Hide ticks (Project Summary Task above all) stay as the user left them after a restart.
   await p.click(".ctxgrp:not(.sheetctx) button"); await p.waitForTimeout(150);
-  await p.click("label.chk:has-text('Project Summary Task') input"); await p.waitForTimeout(300);
+  await p.click(".ribbon label.chk:has-text('Project Summary Task') input"); await p.waitForTimeout(300);
   check("ticking Project Summary Task is remembered for the next start", (await p.evaluate(() => localStorage.getItem("show-projsum"))) === "1");
   { const rc = await b.newContext({ viewport: { width: 1440, height: 900 }, storageState: await p.context().storageState() }); const rp = await rc.newPage(); await rp.addInitScript(mock, fix);
     await rp.goto(url); await rp.waitForTimeout(700); if (await rp.$(".bs aside .back")) { await rp.click(".bs aside .back"); await rp.waitForTimeout(300); }
@@ -907,14 +907,40 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await rc.close(); }
   // 0.11.9: the project summary row can be renamed (its name is the plan's name).
   { await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv3 = inv; window.__TAURI__.core.invoke = async (c, a) => { const r = await inv(c, a); if (c === "query" && r?.rows?.length && a?.q?.project_summary) { const top = r.rows[0], k = (r.cols ?? []).findIndex(x => x.key === "name"); return { ...r, rows: [{ ...top, uid: 0, id: 0, kind: "project", name: "Plan", cells: top.cells.map((v, j) => j === k ? "Plan" : v), kids: true, open: true }, ...r.rows] }; } return r; }; });
-    for (let i = 0; i < 2; i++) { await p.click("label.chk:has-text('Project Summary Task') input"); await p.waitForTimeout(300); }
+    for (let i = 0; i < 2; i++) { await p.click(".ribbon label.chk:has-text('Project Summary Task') input"); await p.waitForTimeout(300); }
     await p.keyboard.press("Escape"); await p.waitForTimeout(150);
     const cell = await p.evaluate(() => { const r = [...document.querySelectorAll(".gbody .row")].find(x => [...x.querySelectorAll(".c")].some(c => c.textContent.trim().endsWith("Plan"))); const c = r && [...r.querySelectorAll(".c")].find(x => x.textContent.trim().endsWith("Plan")); if (!c) return null; const b = c.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; });
     if (cell) { await p.mouse.click(cell[0], cell[1]); await p.keyboard.press("F2"); await p.waitForTimeout(150); await p.keyboard.press("Control+A"); await p.keyboard.type("Plant Upgrade"); await p.keyboard.press("Enter"); await p.waitForTimeout(250); }
     const op = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.ProjectSet).pop()?.[1].op.ProjectSet);
     check("the project summary row can be renamed: the plan takes the new name", !!cell && op?.field === "name" && op?.value === "Plant Upgrade", JSON.stringify({ cell, op }));
     await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv3; }); }
-  await p.click("label.chk:has-text('Project Summary Task') input"); await p.waitForTimeout(300);
+  // 0.11.23: % Complete as a filled cell, unfavourable variances in red, the project row formatted, Text Styles.
+  { await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv4 = inv; window.__TAURI__.core.invoke = async (c, a) => { const r = await inv(c, a); if (c !== "query" || !r?.rows?.length) return r; const top = r.rows[0], k = (r.cols ?? []).findIndex(x => x.key === "name"), ex = [["pct", "45%"], ["pctvar", "-12%"], ["tf", "-3 days"], ["vfinish", "2 days"]];
+      return { ...r, cols: [...r.cols, ...ex.map(([key]) => ({ key, name: key, kind: "Text", edit: false }))], rows: [{ ...top, uid: 0, id: 0, kind: "project", name: "Plan", cells: top.cells.map((v, j) => j === k ? "Plan" : v), kids: true, open: true, style: {} }, ...r.rows].map(x => ({ ...x, cells: [...x.cells, ...ex.map(e => e[1])] })) }; }; });
+    await p.click(".tabs .file"); await p.waitForTimeout(150); await p.click(".bs aside button:has-text('Options')"); await p.waitForTimeout(200);
+    await p.selectOption(".opt:has-text('% Complete shows as') select", "fill"); await p.selectOption(".opt:has-text('Unfavourable variances') select", "cell");
+    await p.click(".osave .btn.pri"); await p.waitForTimeout(200); await p.click(".bs aside .back"); await p.waitForTimeout(300);
+    for (let i = 0; i < 2; i++) { await p.click(".ribbon label.chk:has-text('Project Summary Task') input"); await p.waitForTimeout(300); }
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    const look = await p.evaluate(() => { const r = document.querySelector(".gbody .row"); const cs = [...r.querySelectorAll(".c")]; return { fill: !!r.querySelector(".pctc.fill"), neg: cs.filter(c => c.classList.contains("negc")).map(c => c.textContent.trim()) }; });
+    check("% Complete can fill its cell, and unfavourable variances turn red (behind, negative slack, late)", look.fill && look.neg.join() === "-12%,-3 days,2 days", JSON.stringify(look));
+    const pc = await p.evaluate(() => { const c = [...document.querySelector(".gbody .row.proj").querySelectorAll(".c")].find(x => x.textContent.trim().endsWith("Plan")); const b = c.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; });
+    await p.mouse.click(pc[0], pc[1]); await p.waitForTimeout(100);
+    await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100); await p.click(".ribbon button[title='Bold (Ctrl+B)']"); await p.waitForTimeout(300);
+    const op = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1].op);
+    const w = await p.evaluate(() => getComputedStyle([...document.querySelector(".gbody .row.proj").querySelectorAll(".c")].find(x => x.textContent.trim().endsWith("Plan"))).fontWeight);
+    check("the project summary row takes formatting like any row (kept in the plan)", op?.Ui?.key === "projectRow" && op.Ui.value.name === "b" && w === "700", JSON.stringify({ op, w }));
+    await p.click(".ctxgrp:not(.sheetctx) button"); await p.waitForTimeout(150); await p.click(".ribbon button[title^='Bar Styles']"); await p.waitForTimeout(150); await p.click(".menu button:has-text('Text Styles')"); await p.waitForTimeout(200);
+    await p.click(".dlg .tstyles tr:has-text('Summary tasks') td:nth-child(3) input"); await p.click(".dlg .btn.pri"); await p.waitForTimeout(300);
+    const ts = await p.evaluate(() => { const r = document.querySelector(".gbody .row.sum:not(.proj)"); return r && getComputedStyle(r.querySelectorAll(".c")[1]).fontStyle; });
+    check("Format › Text Styles styles every summary row at once", ts === "italic", String(ts));
+    await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv4; });
+    await p.click(".tabs .file"); await p.waitForTimeout(150); await p.click(".bs aside button:has-text('Options')"); await p.waitForTimeout(200);
+    await p.selectOption(".opt:has-text('% Complete shows as') select", "bar"); await p.selectOption(".opt:has-text('Unfavourable variances') select", "");
+    await p.click(".osave .btn.pri"); await p.waitForTimeout(200); await p.click(".bs aside .back"); await p.waitForTimeout(300);
+    await p.click(".ctxgrp:not(.sheetctx) button"); await p.waitForTimeout(150);
+    for (let i = 0; i < 2; i++) { await p.click(".ribbon label.chk:has-text('Project Summary Task') input"); await p.waitForTimeout(300); } await p.keyboard.press("Escape"); }
+  await p.click(".ribbon label.chk:has-text('Project Summary Task') input"); await p.waitForTimeout(300);
   // 0.8.11: a saved plan reopens with the view it was closed with (filter, zoom, details tab, sheet, …).
   { const fx = { ...fix, state: { ...fix.state, path: "C:/Plans/Keep.dplan" } };
     const open = async (st) => { const rc = await b.newContext({ viewport: { width: 1440, height: 900 }, storageState: st ?? await p.context().storageState() }); const rp = await rc.newPage(); await rp.addInitScript(mock, fx); await rp.goto(url); await rp.waitForTimeout(700); if (await rp.$(".bs aside .back")) { await rp.click(".bs aside .back"); await rp.waitForTimeout(300); } return [rc, rp]; };

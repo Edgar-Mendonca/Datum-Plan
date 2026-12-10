@@ -4,7 +4,7 @@
 import { altTip } from "./altcal";
 import { For, Show, createSignal, createMemo, createEffect, onMount, onCleanup, untrack, on, JSX } from "solid-js";
 import { Col, Row } from "./api";
-import { out, group, toggleSub, grid, cols, setCols, saveCols, hideCol, unhideCol, hiddenCols, sel, setSel, cur, setCur, act, openMenu, Item, fields, P, setSort, sort, setGroup, refresh, table, filter, setFilter, ALL, toast, call } from "./store";
+import { out, group, toggleSub, grid, cols, setCols, saveCols, hideCol, unhideCol, hiddenCols, sel, setSel, cur, setCur, act, openMenu, Item, fields, P, setSort, sort, setGroup, refresh, table, filter, setFilter, ALL, toast, call, opts as appOpts } from "./store";
 /** Columns measured at the status date: their heading says at which date. */
 const MEASURED = ["plannedpct", "pctvar"];
 import { C, selectUid } from "./cmds";
@@ -17,6 +17,17 @@ import { Icon, DateBtn, askText } from "./ui";
 
 export const RH = 20;
 const IDW = 44, LH = 15, MAXL = 4;
+const { projectRow, rowCss } = F;
+/** Percent columns drawn as a bar or a filled cell (File › Options › Task sheet). */
+const PCTS = new Set(["pct", "phys", "workpct"]);
+/** Unfavourable values: behind or short below zero, late or over above zero, indices under 1. */
+const LOW = new Set(["pctvar", "tf", "ff", "project_finish_var", "sv", "cv", "vac"]), HIGH = new Set(["vstart", "vfinish", "vdur", "vcost", "vwork"]), IDX = new Set(["spi", "cpi"]);
+const num = (t: string) => { const v = parseFloat(t.replace(/[^\d.-]/g, "")); return t.trim().startsWith("(") ? -Math.abs(v) : v; };
+const bad = (k: string, t = "") => {
+  if (!t || !(LOW.has(k) || HIGH.has(k) || IDX.has(k))) return false;
+  const v = num(t);
+  return !isNaN(v) && (LOW.has(k) ? v < 0 : HIGH.has(k) ? v > 0 : v < 1);
+};
 /** Row tops when a column wraps its text (rows of different heights; one more entry for the end);
  *  null when every row is RH high. The Gantt chart draws its bars on the same rows. */
 export const [tops, setTops] = createSignal<Float64Array | null>(null);
@@ -163,10 +174,19 @@ export const Grid = (p: { width?: number }) => {
   const fmtTarget: F.Target = {
     get: () => {
       const out: [string, string][] = [], whole = wholeRows();
-      for (const g of ranges()) { const n = norm(g); for (let r = n.r0; r <= n.r1 && out.length < 20000; r++) { const x = rows()[r]; if (!x || x.uid <= 0) continue; for (let c = whole ? -1 : n.c0; c <= (whole ? -1 : n.c1); c++) { const key = c < 0 ? "*" : grid().cols[c]?.key; if (key) out.push([`${x.uid}|${key}`, x.style?.[key] ?? ""]); } } }
+      for (const g of ranges()) { const n = norm(g); for (let r = n.r0; r <= n.r1 && out.length < 20000; r++) { const x = rows()[r], pr = x?.kind === "project"; if (!x || (x.uid <= 0 && !pr)) continue; for (let c = whole ? -1 : n.c0; c <= (whole ? -1 : n.c1); c++) { const key = c < 0 ? "*" : grid().cols[c]?.key; if (key) out.push([`${x.uid}|${key}`, (pr ? projectRow() : x.style)?.[key] ?? ""]); } } }
       return out;
     },
-    set: list => act({ Style: { cells: list.map(([id, v]) => { const [u, key] = id.split("|"); return [+u, key, v]; }) } }),
+    // The project row is not a task: its formatting is kept with the plan's window settings.
+    set: list => {
+      const cells = list.map(([id, v]) => { const [u, key] = id.split("|"); return [+u, key, v] as [number, string, string]; });
+      const pr = { ...projectRow() };
+      for (const [u, k, v] of cells) if (u === 0) { if (v) pr[k] = v; else delete pr[k]; }
+      const ts = cells.filter(c => c[0] > 0), ops: unknown[] = [];
+      if (ts.length) ops.push({ Style: { cells: ts } });
+      if (cells.some(c => c[0] === 0)) ops.push({ Ui: { key: "projectRow", value: pr } });
+      return ops.length === 1 ? act(ops[0] as object) : act({ Batch: ops });
+    },
     paste: (what, tr) => pasteSpecial(what, tr),
   };
   onMount(() => { ro.observe(box); document.addEventListener("grid-scroll", sync); F.setTarget(fmtTarget); });
@@ -529,7 +549,7 @@ export const Grid = (p: { width?: number }) => {
       {r.kind === "subplan" && <i class="subico" title="A subplan of this project (read-only here; double-click to open it)">◇</i>}{wrapKeys().has("name") ? <span class="wt">{t}</span> : t}
     </>;
     if (icon) return <span class="ico" title={t}>{icon}</span>;
-    if (c.key === "pct" && r.kind !== "group") return <span class="pctc"><i style={{ width: `${parseFloat(t) || 0}%` }} />{t}</span>;
+    if (PCTS.has(c.key) && r.kind !== "group" && appOpts().pctStyle !== "num" && t) return <span class="pctc" classList={{ fill: appOpts().pctStyle === "fill" }}><i style={{ width: `${Math.min(100, parseFloat(t) || 0)}%` }} /><span>{t}</span></span>;
     if (t.startsWith("#")) return <span class="err" title="Formula error">{t}</span>;
     return wrapKeys().has(c.key) ? <span class="wt">{t}</span> : t;
   };
@@ -594,9 +614,9 @@ export const Grid = (p: { width?: number }) => {
                 classList={{ sum: r.kind === "summary" || r.kind === "project" || r.kind === "subplan", subp: r.kind === "subplan", subc: !!r.sub && r.kind !== "subplan", grp: r.kind === "group", sel: selSet().has(r.uid), off: r.off, late: r.late, hl: r.hl, proj: r.kind === "project", [`tp${pathMap().get(r.uid) ?? 0}`]: pathMap().size > 0 && (pathMap().get(r.uid) ?? 0) > 1 }}>
                 <div class="c idc" style={{ width: `${IDW}px`, position: "sticky", left: "0", "z-index": 1 }} title={r.late ? "Late" : ""}>{r.uid > 0 ? r.id : ""}{r.late && <i class="ind late">!</i>}{r.manual && <i class="ind">✎</i>}{r.uid > 0 && r.ext?.length ? <i class="ind xin" classList={{ moved: r.ext_moved }} title={`Waits for a task in another plan:\n${r.ext.join("\n")}${r.ext_moved ? "\n\nThat plan has moved since: Project › Update Links." : ""}\n(click: go to it, edit or update)`} onClick={e => { e.stopPropagation(); import("./plans").then(m => m.linkMenu(e, r.uid)); }}>{r.ext_moved ? "⇠!" : "⇠"}</i> : null}{r.uid > 0 && r.ext_out?.length ? <i class="ind xout" title={`Another plan waits for this task:\n${r.ext_out.join("\n")}\n(click: go to it)`} onClick={e => { e.stopPropagation(); import("./plans").then(m => m.linkMenu(e, r.uid)); }}>⇢</i> : null}</div>
                 <For each={grid().cols}>{(c, j) => (
-                  <div class="c" classList={{ r: right(c), nm: c.key === "name", wr: wrapKeys().has(c.key), ro: !c.edit, in: inRange(k, j()), at: cur().row === k && cur().col === j(), hit: findOn() && !!findText().trim() && (r.cells[j()] ?? "").toLowerCase().includes(findText().trim().toLowerCase()), fz: j() === frozen(), fx: !!formulaOf(c.key) }}
+                  <div class="c" classList={{ r: right(c), nm: c.key === "name", wr: wrapKeys().has(c.key), ro: !c.edit, in: inRange(k, j()), at: cur().row === k && cur().col === j(), hit: findOn() && !!findText().trim() && (r.cells[j()] ?? "").toLowerCase().includes(findText().trim().toLowerCase()), fz: j() === frozen(), fx: !!formulaOf(c.key), neg: !!appOpts().negRed && bad(c.key, r.cells[j()]), negc: appOpts().negRed === "cell" && bad(c.key, r.cells[j()]) }}
                     title={cut(r, c, j()) ? r.cells[j()] : c.kind === "Date" ? altTip(r.cells[j()]) : undefined}
-                    style={{ width: `${widths()[j()]}px`, ...sticky(j()), ...(r.style ? { ...F.css(r.style["*"]), ...F.css(r.style[c.key]) } : {}), ...(D.cfRules().length ? D.cfStyle(c.key, r.cells[j()] ?? "") : {}) }}>
+                    style={{ width: `${widths()[j()]}px`, ...sticky(j()), ...rowCss(r, c.key), ...(D.cfRules().length ? D.cfStyle(c.key, r.cells[j()] ?? "") : {}) }}>
                     {cell(r, c, j())}
                     {r.uid > 0 && c.edit && listCol(c.key) && <button class="lsb" title="Choose from the list (Alt+Down)" onMouseDown={e => { e.stopPropagation(); e.preventDefault(); }}
                       onClick={e => { e.stopPropagation(); if (!inRange(k, j())) setRanges([{ r0: k, c0: j(), r1: k, c1: j() }]); const b = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect(); pickList(k, j(), { x: b.left, y: b.bottom }); }}>▾</button>}

@@ -45,39 +45,87 @@ export const CurrencyPick = (p: { value: Currency; set: (c: Currency) => void })
   <span class="muted"> decimals </span><input type="number" min="0" max="4" value={p.value.decimals} style={{ width: "50px" }} onChange={e => p.set({ ...p.value, decimals: +e.currentTarget.value })} />
   <label class="chk"><input type="checkbox" checked={p.value.after} onChange={e => p.set({ ...p.value, after: e.currentTarget.checked })} />after amount</label>
 </>;
-/** Release notes: headings, bullets and bold, enough for the changelog. */
-const md = (s: string) => s.split("\n").map(l => {
-  const e = l.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
-  return l.startsWith("## ") ? `<h3>${e.slice(3)}</h3>` : l.startsWith("- ") ? `<li>${e.slice(2)}</li>` : e.trim() ? `<p>${e}</p>` : "";
-}).join("");
+/** Release notes: headings, bullets (nested by indent) and bold, enough for the changelog. */
+const md = (s: string) => {
+  let h = "", depth = 0;
+  const close = (to: number) => { while (depth > to) { h += "</ul>"; depth--; } };
+  for (const l of s.replace(/\r/g, "").split("\n")) {
+    const e = (t: string) => t.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
+    const li = /^(\s*)[-*] (.*)$/.exec(l), hd = /^#{2,4} (.*)$/.exec(l);
+    if (li) { const d = Math.floor(li[1].length / 2) + 1; while (depth < d) { h += "<ul>"; depth++; } close(d); h += `<li>${e(li[2])}</li>`; }
+    else { close(0); if (hd) h += `<h3>${e(hd[1])}</h3>`; else if (l.trim()) h += `<p>${e(l)}</p>`; }
+  }
+  close(0);
+  return h;
+};
 
-const Mini = (p: { t: Tpl }) => (
+const Mini = (p: { t: { bars: Tpl["bars"]; color: string } }) => (
   <svg viewBox="0 0 100 60" preserveAspectRatio="none">
     <For each={p.t.bars.slice(0, 14)}>{([k, a, b], i) => k === 2 ? <path d={`M${a * 92 + 4} ${i() * 4 + 3}l2 2l-2 2l-2 -2z`} fill="#F2B233" /> : <rect x={a * 92 + 4} y={i() * 4 + 2} width={Math.max(1.5, (b - a) * 92)} height={k ? 1.6 : 2.6} fill={k ? "#14325E" : p.t.color} />}</For>
   </svg>
 );
 
+type Card = { path: string; name: string; modified: string; title?: string; project?: string; master?: boolean; color?: string; finish?: string; pct?: number; tasks?: number; bars?: [number, number, number][] };
+/** Template groups for the filter chips. */
+const TGROUP: Record<string, string> = { engineering: "Engineering & EPC", epc: "Engineering & EPC", building: "Construction", software: "Software", research: "Research" };
+const GROUPS = ["All", "Engineering & EPC", "Construction", "Software", "Research"];
+const PCOL = ["#2F6FCF", "#1E7D46", "#B45309", "#6D3FC8", "#0E7490", "#C0392B"];
+const pcol = (r: Card) => r.color || PCOL[[...(r.project ?? "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PCOL.length];
+/** Recent plans in groups: each project (master and subplans) together, then the plans on their own. */
+const groupRecent = (rs: Card[]) => {
+  const g = new Map<string, Card[]>();
+  for (const r of rs) { const k = r.project ?? ""; g.set(k, [...(g.get(k) ?? []), r]); }
+  return [...g.entries()].sort((x, y) => (x[0] ? 0 : 1) - (y[0] ? 0 : 1)).map(([project, cards]) => ({ project, cards: cards.sort((x, y) => +!!y.master - +!!x.master) }));
+};
+const openAllOf = async (cards: Card[]) => {
+  const m = cards.find(c => c.master);
+  if (m) { if (await loadOut("open", { path: m.path })) (await import("./plans")).openAll(); return; }
+  for (const c of cards) await loadOut("open", { path: c.path });
+};
+const Section = (p: { t: string; extra?: JSX.Element; children: JSX.Element }) => <section class="hsec"><div class="hhead"><h2>{p.t}</h2>{p.extra}</div>{p.children}</section>;
+
 const Home = () => {
   const [tpls] = createResource(() => call<Tpl[]>("templates"));
-  const [recent] = createResource(() => call<{ path: string; name: string; modified: string }[]>("recent"));
+  const [recent] = createResource(() => call<Card[]>("recent"));
+  const [grp, setGrp] = createSignal("All");
   const neu = (template: string | null) => loadOut("new_plan", { template }).then(o => { if (o && !o.project.setup_done) setSetupOpen(true); });
+  const shown = () => (tpls() ?? []).filter(t => grp() === "All" || TGROUP[t.id] === grp());
   return (
     <div class="home">
       <div>
         <h1>Good {new Date().getHours() < 12 ? "morning" : new Date().getHours() < 18 ? "afternoon" : "evening"}</h1>
-        <div class="tiles">
-          <button class="tile" onClick={() => neu(null)}><div class="pic"><svg class="ic"><use href="#i-new" /></svg></div><b>Blank Project</b><span>Start with the Project Setup panel.</span></button>
-          <For each={tpls() ?? []}>{t => <button class="tile" onClick={() => neu(t.id)}><div class="pic"><Mini t={t} /><small>{t.tasks} tasks · {t.days} days</small></div><b>{t.name}</b><span>{t.desc}</span></button>}</For>
-          <button class="tile" onClick={() => import("./tour").then(m => m.tutorial())}><div class="pic"><svg class="ic"><use href="#i-help" /></svg><small>Every view · notes on each</small></div><b>Tutorial (guided example)</b><span>An office fit-out in progress that uses every part of Datum Plan, with a note on each view saying how it was filled in.</span></button>
-          <button class="tile" onClick={() => import("./plans").then(m => m.example())}><div class="pic"><svg class="ic"><use href="#i-link" /></svg><small>4 plans · 13 links</small></div><b>Linked plans (example)</b><span>A compressor station: a main schedule and engineering, procurement and construction plans linked to each other, opened in tabs.</span></button>
-          <button class="tile" onClick={() => C.importFile()}><div class="pic"><svg class="ic"><use href="#i-import" /></svg></div><b>Import</b><span>XML and XER project files, workbooks (.xlsx), CSV or JSON.</span></button>
-          <button class="tile" onClick={() => D.guide()}><div class="pic"><svg class="ic"><use href="#i-pdf" /></svg></div><b>Guide</b><span>The step-by-step guide (PDF), in English or 中文.</span></button>
-          <button class="tile" onClick={() => setBackstage("roadmap")}><div class="pic"><svg class="ic"><use href="#i-list" /></svg></div><b>Roadmap</b><span>Everything Datum Plan will do, and when.</span></button>
-        </div>
-        <h2>Recent</h2>
-        <table class="recent"><tbody>
-          <For each={recent() ?? []} fallback={<tr><td class="muted">Plans you open or save appear here.</td></tr>}>{r => <tr class="f" onClick={() => loadOut("open", { path: r.path })}><td><b>{r.name}</b><div class="p">{r.path}</div></td><td class="p">{r.modified}</td></tr>}</For>
-        </tbody></table>
+        <Section t="New">
+          <div class="tiles big">
+            <button class="tile" onClick={() => neu(null)}><div class="pic"><svg class="ic"><use href="#i-new" /></svg></div><b>Blank project</b><span>Start with the Project Setup panel: name, client, dates and calendar.</span></button>
+            <button class="tile" onClick={() => C.importFile()}><div class="pic"><svg class="ic"><use href="#i-import" /></svg><small>.xml · .xer · .xlsx · .csv</small></div><b>Import from a file</b><span>XML and XER project files, workbooks (.xlsx), CSV or JSON.</span></button>
+          </div>
+        </Section>
+        <Section t="Templates" extra={<div class="chips"><For each={GROUPS}>{g => <button classList={{ on: grp() === g }} onClick={() => setGrp(g)}>{g}</button>}</For></div>}>
+          <div class="tiles">
+            <For each={shown()}>{t => <button class="tile" onClick={() => neu(t.id)}><div class="pic"><Mini t={t} /></div><b>{t.name}</b><span>{t.desc}</span><em>{TGROUP[t.id]} · {t.tasks} tasks · {t.days} days</em></button>}</For>
+          </div>
+        </Section>
+        <Section t="Examples">
+          <div class="tiles big">
+            <button class="tile" onClick={() => import("./tour").then(m => m.tutorial())}><div class="pic"><svg class="ic"><use href="#i-help" /></svg></div><b>Tutorial (guided example)</b><span>An office fit-out in progress that uses every part of Datum Plan, with a note on each view saying how it was filled in.</span><em>Every view · a note on each</em></button>
+            <button class="tile" onClick={() => import("./plans").then(m => m.example())}><div class="pic"><svg class="ic"><use href="#i-link" /></svg></div><b>Linked plans (example)</b><span>A compressor station: a main schedule and engineering, procurement and construction plans linked to each other, opened in tabs.</span><em>4 plans · 13 links</em></button>
+          </div>
+        </Section>
+        <Section t="Recent">
+          <Show when={(recent() ?? []).length} fallback={<p class="muted">Plans you open or save appear here.</p>}>
+            <For each={groupRecent(recent() ?? [])}>{g => <div class="rgroup">
+              <div class="rhead"><Show when={g.project} fallback={<b>Plans</b>}><i style={{ background: pcol(g.cards[0]) }} /><b>{g.project}</b><span class="muted">project · {g.cards.length} {g.cards.length === 1 ? "plan" : "plans"}</span>
+                <button class="btn sm" title="Open the project's plans in tabs (the master's subplans too, when the master is here)" onClick={() => openAllOf(g.cards)}>Open all</button></Show></div>
+              <div class="rcards"><For each={g.cards}>{r => <button class="rcard" title={r.path} style={{ "--pc": g.project ? pcol(r) : "var(--blue)" }} onClick={() => loadOut("open", { path: r.path })}>
+                <div class="pic"><Show when={r.bars?.length} fallback={<svg class="ic"><use href="#i-open" /></svg>}><Mini t={{ bars: r.bars!, color: g.project ? pcol(r) : "#2F6FCF" }} /></Show></div>
+                <b>{r.name}{r.master ? <span class="tag">master</span> : null}</b>
+                <Show when={r.title && r.title !== r.name}><span class="muted">{r.title}</span></Show>
+                <Show when={r.finish}><div class="rmeta"><span>Finish <b>{r.finish}</b></span><span>{Math.round(r.pct ?? 0)}% complete</span></div><div class="rpct"><i style={{ width: `${Math.min(100, r.pct ?? 0)}%` }} /></div></Show>
+                <small class="muted">Saved {r.modified}{r.tasks ? ` · ${r.tasks} tasks` : ""}</small>
+              </button>}</For></div>
+            </div>}</For>
+          </Show>
+        </Section>
       </div>
       <UpdateCard />
     </div>
@@ -147,6 +195,10 @@ const OptionsPage = () => {
         <Opt l="Colour-blind safe colours" hint="Charts, statuses and the resource pool use colours told apart with every common kind of colour-blindness (blue, orange and vermillion instead of green and red). Statuses always carry a word too."><label class="chk"><input type="checkbox" checked={!!o().colourSafe} onChange={e => { put("colourSafe", e.currentTarget.checked); setColourSafe(e.currentTarget.checked); applyTheme(); }} /> Use them</label></Opt>
         <Opt l="Theme" hint="Auto follows the Windows light or dark setting."><Pick value={o().theme || "auto"} set={v => { put("theme", v); setThemeRaw(v); applyTheme(); }} options={[["auto", "Auto (follow Windows)"], ["light", "Light"], ["dark", "Dark"]]} /></Opt>
       </Sec>
+      <Sec t="Task sheet" about="How values look in the task sheet's cells.">
+        <Opt l="% Complete shows as" hint="Also Physical % Complete and % Work Complete."><Pick value={o().pctStyle || "bar"} set={v => put("pctStyle", v)} options={[["bar", "A thin bar under the value"], ["fill", "The cell filled up to the value"], ["num", "The number only"]]} /></Opt>
+        <Opt l="Unfavourable variances in red" hint="% Complete Variance, SV, CV and slack below zero; start, finish, duration, cost and work variances above zero (late or over); SPI and CPI under 1."><Pick value={o().negRed ?? ""} set={v => put("negRed", v)} options={[["", "Off"], ["text", "Red text"], ["cell", "Red text on a light red cell"]]} /></Opt>
+      </Sec>
       <Sec t="Start-up and saving" about="What happens when Datum Plan starts, and how your work is protected.">
         <Opt l="When Datum Plan starts" hint="Open the File page, or reopen the plan you used last."><Pick value={o().openLast ? "last" : "home"} set={v => put("openLast", v === "last")} options={[["home", "Show the File page"], ["last", "Reopen the last plan"]]} /></Opt>
         <Opt l="Open plans in" hint="The view shown when a plan is opened or created."><Pick value={o().startView || "gantt"} set={v => put("startView", v)} options={VIEWS} /></Opt>
@@ -181,11 +233,12 @@ export const Backstage = () => (
   <div class="bs">
     <aside>
       <button class="back" onClick={() => out() && setBackstage(null)} title="Back">←</button>
-      <For each={[["home", "home", "Home"], ["new", "new", "New"], ["open", "open", "Open"], ["import", "import", "Import"], ["save", "save", "Save"], ["saveas", "save", "Save As"], ["saveall", "saveall", "Save All"], ["export", "export", "Export"], ["print", "print", "Print"], ["close", "clear", "Close"], ["closeall", "clear", "Close All"], ["roadmap", "list", "Roadmap"]]}>{([k, i, l]) =>
+      <For each={[["home", "home", "Home"], ["new", "new", "New"], ["open", "open", "Open"], ["import", "import", "Import"], ["save", "save", "Save"], ["saveas", "save", "Save As"], ["saveall", "saveall", "Save All"], ["export", "export", "Export"], ["print", "print", "Print"], ["close", "clear", "Close"], ["closeall", "clear", "Close All"], ["roadmap", "list", "Roadmap"], ["guide", "pdf", "Guide"]]}>{([k, i, l]) =>
         <button classList={{ on: backstage() === k }} onClick={() => {
           if (k === "open") C.open(); else if (k === "import") C.importFile(); else if (k === "save") C.save(); else if (k === "saveas") C.save(true); else if (k === "saveall") C.saveAll();
           else if (k === "close") import("./plans").then(m => { setBackstage(null); m.closeTab(out()!.tab); });
           else if (k === "closeall") import("./plans").then(m => { setBackstage(null); m.closeAll(); });
+          else if (k === "guide") D.guide();
           else setBackstage(k === "new" ? "home" : k);
         }}><Icon n={i} size={22} />{l}</button>}</For>
       <span class="grow" />
