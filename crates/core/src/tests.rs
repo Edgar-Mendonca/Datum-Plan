@@ -1654,3 +1654,22 @@ fn cells_step_up_and_down() {
     assert!(c.step(0, "name", "Task", true).is_none());
     assert!(c.step(0, "start", "not a date", true).is_none());
 }
+
+/// 0.11.27: typing the finish of a task under way (after the status date) lands it on that day; the % stays.
+#[test]
+fn typed_finish_of_a_task_under_way_holds() {
+    let mut doc = Doc::new(plan(&[(10, "")]));
+    let u = doc.p.tasks[0].uid;
+    doc.p.status = Some(d(2026, 11, 6));
+    op(&mut doc, Op::Set { uid: u, field: "astart".into(), value: "2026-11-02".into() }).unwrap();
+    op(&mut doc, Op::Set { uid: u, field: "pct".into(), value: "50".into() }).unwrap();
+    for want in ["2026-11-19", "2026-11-23", "2026-11-12"] {
+        op(&mut doc, Op::Set { uid: u, field: "finish".into(), value: want.into() }).unwrap();
+        let c = Calc::new(&doc.p, "%Y-%m-%d", d(2026, 11, 6));
+        assert_eq!(date_of(c.s.ef[0] - 1).to_string(), want, "typed {want}");
+        assert_eq!(doc.p.tasks[0].pct, 50);
+    }
+    // Before the work left can resume: refused, with the day it resumes.
+    let e = op(&mut doc, Op::Set { uid: u, field: "finish".into(), value: "2026-11-04".into() }).unwrap_err();
+    assert!(e.contains("resumes on"), "{e}");
+}

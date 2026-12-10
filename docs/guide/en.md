@@ -148,6 +148,8 @@ A constraint date on a day off counts from the next working day: **Start No Earl
 
 **Expected Finish** (General tab, or the column of that name) is for a task under way whose crew tells you when it will really end: it finishes at the end of that day and its remaining work stretches or shrinks to fit, never ending before it resumes after the status date. The total work stays the same. It is ignored before the task starts and once it is finished, and XER files carry it both ways.
 
+**Typing the Finish of a task under way** (after the status date) ends its remaining work on that day: the work left runs from where it resumes after the status date to the day you type, the % complete stays, and the duration grows or shrinks to match. A finish before the work can resume is refused, and the message says the day it resumes. The typed finish replaces an Expected Finish.
+
 > **Tip.** Use constraints sparingly. A plan driven by links shows the real effect of a delay; a plan held by constraints hides it (negative float appears instead).
 
 ### Calendars

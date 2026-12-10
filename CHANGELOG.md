@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.27 — 2026-12-10
+
+- Fixed: **typing the Finish of a task under way did not hold.** With a status date, the work left on a started task runs from the status date, but a typed finish was measured from the task's start, so the task ended days earlier than typed (e.g. 18-Dec typed, 14-Dec shown). Now the work left ends on the day you type, the % complete stays and the duration follows. A finish before the work can resume is refused, with the day it resumes. The ▲▼ on the Finish cell follow the same rule.
+
 ## 0.11.26 — 2026-12-10
 
 - **▲▼ to step a value** one step at a time: the selected cell of a duration, date, percentage or number column shows small arrows at its right edge, and so do those boxes in the Details pane. A duration moves by one of its unit, a date to the next or previous working day of the task's calendar (a Friday goes to Monday), a percentage to the next multiple of 5, a number by 1. Ctrl+Up and Ctrl+Down do the same while editing. The value is saved on Enter or when you leave the cell, as one change and one Undo step.

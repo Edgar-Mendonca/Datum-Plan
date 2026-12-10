@@ -707,6 +707,18 @@ fn set_by(p: &mut Project, i: usize, field: &str, value: &str, fmt: &str, s: Opt
             }
             let s = sched::schedule(p)?;
             let c = &s.cals[s.ci[i]];
+            // The typed finish wins over an expected finish.
+            p.tasks[i].exp_finish = None;
+            let t = &p.tasks[i];
+            if t.act_start.is_some() && t.act_finish.is_none() && (1..100).contains(&t.pct) && s.rs[i] > s.es[i] {
+                // A task under way: its remaining work runs from where it resumes (after the status date) to
+                // the typed day; the % complete stays, so the duration grows or shrinks with the work left.
+                let rem = c.between(s.rs[i], c.end_of(d));
+                if rem <= 0 { return Err(format!("The work left on this task resumes on {}: type a finish on or after it, or mark the task complete.", crate::cal::date_of(s.rs[i]))) }
+                let pct = t.pct as i64;
+                p.tasks[i].dur = rem * 100 / (100 - pct);
+                return Ok(());
+            }
             p.tasks[i].dur = c.between(s.es[i], c.end_of(d)).max(0);
         }
         "preds" => {
