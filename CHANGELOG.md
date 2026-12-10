@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.25 — 2026-12-10
+
+- **The rest of the icons in two tones**, as 0.11.24 began: Home, pictures, Scroll to Task, % Complete, zoom, Merge, Wrap Text, Sheets, Fill, custom fields, manual and auto scheduling, Filter, Group, Sort, Insert, Split, Rename, Hide, Clear, Replace, notes, Lock and Unlock, calendars, Setup and the modules' buttons. Border, line and alignment buttons keep their plain drawings, which read best small.
+
 ## 0.11.24 — 2026-12-10
 
 - **New icons, in two tones** like the family's other apps: a dark outline with a coloured fill that means something (blue for plans and sheets, green for done and money, amber for milestones and warnings, red for critical and over-allocation).
