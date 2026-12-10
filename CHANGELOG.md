@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.22 — 2026-12-10
+
+- **A second calendar** (File › Options › Second calendar; asked for in issue #12): dates are also shown in Hijri (Umm al-Qura or tabular), Persian, Hebrew, Chinese, Buddhist, Japanese, Indian national, Ethiopian or Coptic, beside the Gregorian ones: in the Gantt timescale, the bars' tips, each day of the Calendar view, the tips of date cells and the status date. Display only: plans, dates and files stay Gregorian. Kept on this computer.
+- **Project XML that opens in other scheduling programs with the same dates.** Fixed:
+  - assignments had no dates, so other programs put every task with people on it at the project start; each assignment now carries its task's dates, and tasks with people are Fixed Duration (their durations no longer come out as 20.99 days);
+  - a task held by a link to another plan now has Start No Earlier Than its exact start (it was the day's start);
+  - level-of-effort tasks went out as one-day tasks; they are fixed bars from start to finish, without links;
+  - a started task's duration now runs from its actual start to its finish, so its finish stays; its own duration travels as a Plan Duration field and comes back when Datum Plan opens the file;
+  - the file gave a 5-day week and 20-day months whatever the calendar; it now follows the project calendar (a 7-day calendar: 3,360 minutes a week, 30-day months).
+
 ## 0.11.21 — 2026-12-09
 
 - **Health, Safety and Environment (HSE)**, written out on the module's page, in Project › Modules, the dashboard tile, the workbook and help.

@@ -1,4 +1,5 @@
 // Views other than the Gantt chart.
+import { alt } from "./altcal";
 import { CountryList, Flag, countryCode, countryName } from "./flags";
 import { For, Index, Show, createSignal, createResource, createMemo, createEffect, JSX } from "solid-js";
 import { Net, Row, Usage, Check, Resource, fmtDay, dayDate, dateDay, money, Limits, Health, CheckOut, iso, Risk, BranchStep } from "./api";
@@ -170,7 +171,7 @@ export const CalendarView = () => {
           const list = on(d);
           return (
             <div class="day" classList={{ out: d.getMonth() !== month().getMonth(), nw: d.getDay() % 6 === 0, today: dateDay(d) === td }}>
-              <span class="dn">{d.getDate()}</span>
+              <span class="dn">{d.getDate()}</span><Show when={opts().altCal}><span class="altd" title={alt(dateDay(d))}>{alt(dateDay(d), "day") === "1" ? alt(dateDay(d), "month") : d.getDate() === 1 ? `${alt(dateDay(d), "day")} ${alt(dateDay(d), "monthonly")}` : alt(dateDay(d), "day")}</span></Show>
               <For each={list.slice(0, 4)}>{r => <div class="chip" classList={{ ms: r.ms, crit: r.crit, sel: sel().includes(r.uid) }} title={r.name} onClick={() => selectUid(r.uid)} onDblClick={() => C.info()}>{r.name}</div>}</For>
               <Show when={list.length > 4}><div class="chip more">+{list.length - 4} more</div></Show>
             </div>

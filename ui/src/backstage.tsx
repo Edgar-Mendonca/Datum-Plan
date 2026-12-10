@@ -1,4 +1,5 @@
 // File (backstage): home with templates and recent plans, export, print, options, updates.
+import { ALT_CALS } from "./altcal";
 import { setColourSafe } from "./charts";
 import { For, Show, createSignal, createResource, onMount, JSX } from "solid-js";
 import { PAPERS, PrintPage } from "./print";
@@ -141,6 +142,7 @@ const OptionsPage = () => {
     <div class="options"><h1>Options</h1>
       <p class="muted">Settings for Datum Plan on this computer. Defaults for new plans apply when a plan is created; change an open plan in Project › Project Setup.</p>
       <Sec t="General" about="How dates and the window look.">
+        <Opt l="Second calendar" hint="Shown beside the Gregorian dates: in the Gantt timescale, the bars' tips, the Calendar view, date cells' tips and the status date. Display only: plans stay Gregorian."><Pick value={o().altCal ?? ""} set={v => put("altCal", v)} options={ALT_CALS} /></Opt>
         <Opt l="Date format" hint="Used in the task sheet, reports and printouts."><Pick value={o().dateFmt} set={v => put("dateFmt", v)} options={[["%d-%b-%y", "24-Oct-26"], ["%d/%m/%Y", "24/10/2026"], ["%m/%d/%Y", "10/24/2026"], ["%Y-%m-%d", "2026-10-24"], ["%d %b %Y", "24 Oct 2026"], ["%a %d-%b-%y", "Sat 24-Oct-26"]]} /></Opt>
         <Opt l="Colour-blind safe colours" hint="Charts, statuses and the resource pool use colours told apart with every common kind of colour-blindness (blue, orange and vermillion instead of green and red). Statuses always carry a word too."><label class="chk"><input type="checkbox" checked={!!o().colourSafe} onChange={e => { put("colourSafe", e.currentTarget.checked); setColourSafe(e.currentTarget.checked); applyTheme(); }} /> Use them</label></Opt>
         <Opt l="Theme" hint="Auto follows the Windows light or dark setting."><Pick value={o().theme || "auto"} set={v => { put("theme", v); setThemeRaw(v); applyTheme(); }} options={[["auto", "Auto (follow Windows)"], ["light", "Light"], ["dark", "Dark"]]} /></Opt>

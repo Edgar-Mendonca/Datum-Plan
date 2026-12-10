@@ -1,5 +1,7 @@
 // The Gantt chart and the timeline strip: canvas drawing, timescale, zoom, and dragging bars
 // to move, resize, change progress or link.
+import { alt, altName } from "./altcal";
+import { opts } from "./store";
 import { createSignal, createEffect, createMemo, onMount, onCleanup, Show } from "solid-js";
 import { Row, fmtDay, iso, dateDay } from "./api";
 import { grid, out, sel, setSel, cur, setCur, zoom, setZoom, set, act, openMenu, view, timeline, tick, baseline, call, query, themeTick, ghost, pane, moreBls, BL_COLOURS, showBase, setShowBase } from "./store";
@@ -158,6 +160,8 @@ export const Gantt = () => {
         ctx.fillStyle = K.line; ctx.fillRect(Math.round(x), y + 2, 1, 18);
         ctx.fillStyle = u === "day" && off(d) ? K.muted : K.text;
         let t = label(d, u, isTop, pd), tw = ctx.measureText(t).width;
+        // The second calendar beside the top tier's label, where it fits.
+        if (isTop && opts().altCal) { const a = `${t} · ${alt(d, u === "week" ? "full" : "month")}`, aw = ctx.measureText(a).width; if (aw < x2 - x - 4) { t = a; tw = aw; } }
         if (tw >= x2 - x - 4 && u === "week") { t = String(ymd(d)[2]); tw = ctx.measureText(t).width; }
         if (tw < x2 - x - 4) ctx.fillText(t, u === "day" ? x + (x2 - x - tw) / 2 : Math.max(x + 4, Math.min(4, x2 - tw - 4)), y + 11);
       }
@@ -327,7 +331,7 @@ export const Gantt = () => {
       if (!body.contains(e.target as Node)) return setTip(null);
       const h = hit(e), r = h.r;
       body.style.cursor = h.part === "size" ? "ew-resize" : h.part === "pct" ? "col-resize" : h.part ? "grab" : "default";
-      if (r && r.uid !== 0 && (h.part || r.kind === "summary" || (h.x >= (r.bar.s - d0()) * zoom() - 8 && h.x <= (r.bar.f - d0()) * zoom() + 8))) tipAt(e, `<b>${esc(r.name)}</b><br>${fmtDay(r.bar.s, "long")} → ${fmtDay(endDay(r), "long")}<br>${r.bar.pct}% complete${r.res ? "<br>" + esc(r.res) : ""}${r.bar.bs !== null ? `<br>Baseline ${fmtDay(r.bar.bs)} → ${fmtDay(r.bar.bf! - 0.01)}` : ""}`
+      if (r && r.uid !== 0 && (h.part || r.kind === "summary" || (h.x >= (r.bar.s - d0()) * zoom() - 8 && h.x <= (r.bar.f - d0()) * zoom() + 8))) tipAt(e, `<b>${esc(r.name)}</b><br>${fmtDay(r.bar.s, "long")} → ${fmtDay(endDay(r), "long")}<br>${opts().altCal ? `<span class="muted">${altName()}: ${alt(r.bar.s)} → ${alt(endDay(r))}</span><br>` : ""}${r.bar.pct}% complete${r.res ? "<br>" + esc(r.res) : ""}${r.bar.bs !== null ? `<br>Baseline ${fmtDay(r.bar.bs)} → ${fmtDay(r.bar.bf! - 0.01)}` : ""}`
         + (r.kind === "task" ? '<br><span class="muted">Drag to move · drag the end to resize · drag the progress · drag down to link</span>' : ""));
       else setTip(null);
       return;
@@ -388,7 +392,7 @@ export const Gantt = () => {
     ro.disconnect(); removeEventListener("mousemove", move); removeEventListener("mouseup", up); removeEventListener("keydown", esc0); document.removeEventListener("gantt-today", goToday);
     document.removeEventListener("gantt-fit", fitAll); document.removeEventListener("gantt-range", range); document.removeEventListener("gantt-scroll", scrollDay); document.removeEventListener("chart-scroll", syncY);
   });
-  createEffect(() => { themeTick(); out(); grid(); tops(); sel(); pathMap(); zoom(); size(); showCrit(); showBase(); showSlack(); showLate(); showLabels(); view(); baseline(); moreBls(); ghost(); draw(); });
+  createEffect(() => { themeTick(); out(); grid(); tops(); sel(); pathMap(); zoom(); size(); showCrit(); showBase(); showSlack(); showLate(); showLabels(); view(); baseline(); moreBls(); ghost(); opts().altCal; draw(); });
 
   return (
     <div class="chart">

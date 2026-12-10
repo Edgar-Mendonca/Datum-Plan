@@ -1654,3 +1654,4 @@ ol.chain { margin: 4px 0 0 18px; padding: 0; columns: 2; font-size: 12.5px; }
 .hseratio { fill: var(--muted); }
 .hselog tr.part td { color: var(--muted); }
 .hsepk td, .hsepk th { white-space: nowrap; }
+.calgrid .day .altd { float: right; font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }

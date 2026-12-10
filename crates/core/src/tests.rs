@@ -961,6 +961,47 @@ fn hse_pyramid_rates_and_time_since_the_last_lti() {
 }
 
 #[test]
+fn project_xml_opens_in_other_programs_with_the_same_dates() {
+    // T1 started, with work left after the status date; T2 has a crew; T3 waits for a task in another plan;
+    // T4 is a level of effort over T1 and T2.
+    let mut p = plan(&[(10, ""), (5, "1"), (4, ""), (1, "")]);
+    p.resources.push(Resource { uid: 1, name: "Fitter".into(), max: 2.0, ..Default::default() });
+    p.tasks[1].res = vec![Assign { res: 1, units: 1.0, table: 0, ..Default::default() }];
+    (p.tasks[0].act_start, p.tasks[0].pct, p.status) = (Some(d(2026, 11, 2)), 20, Some(d(2026, 11, 9)));
+    p.tasks[2].ext = vec![ExtLink { file: "Other.dplan".into(), uid: 9, kind: LinkType::FS, lag: 0, elapsed: false, plan: "Other".into(), code: "X1".into(), name: "Other task".into(), start: at(d(2026, 11, 10)), finish: at(d(2026, 11, 12)) + 9 * 60 }];
+    let (u1, u2) = (p.tasks[0].uid, p.tasks[1].uid);
+    p.tasks[3].act_type = ActType::Loe;
+    p.tasks[3].preds = vec![Link { pred: u1, kind: LinkType::SS, lag: 0, elapsed: false, pct: false }, Link { pred: u2, kind: LinkType::FF, lag: 0, elapsed: false, pct: false }];
+    let s = schedule(&p).unwrap();
+    let x = crate::io::mspdi::write(&p, &s, &vec![0.0; p.tasks.len()]);
+    let task = |n: &str| x.split("<Task>").find(|t| t.contains(&format!("<Name>{n}</Name>"))).unwrap().to_string();
+    let field = |t: &str, f: &str| t.split(&format!("<{f}>")).nth(1).and_then(|r| r.split(&format!("</{f}>")).next()).unwrap_or("").to_string();
+    // A five-day calendar: 2,400 minutes a week, 20-day months.
+    assert!(x.contains("<MinutesPerWeek>2400</MinutesPerWeek><DaysPerMonth>20</DaysPerMonth>"));
+    // The crew's assignment carries its task's dates, and the task keeps its duration (Fixed Duration).
+    let (t2, asg) = (task("T2"), x.split("<Assignment>").nth(1).unwrap().to_string());
+    assert_eq!((field(&asg, "Start"), field(&asg, "Finish"), field(&t2, "Type")), (field(&t2, "Start"), field(&t2, "Finish"), "1".to_string()));
+    // The started task's duration runs from its actual start to its finish; its own duration travels as Plan Duration.
+    let t1 = task("T1");
+    assert_eq!(field(&t1, "Start"), "2026-11-02T08:00:00");
+    assert!(field(&t1, "Duration") != "PT80H0M0S" && t1.contains("<Value>PT80H0M0S</Value>"), "{t1}");
+    // Held by another plan: Start No Earlier Than its exact start.
+    let t3 = task("T3");
+    assert_eq!((field(&t3, "ConstraintType"), field(&t3, "ConstraintDate")), ("4".to_string(), field(&t3, "Start")));
+    // The level of effort: a fixed bar from its start to its finish, with no links in or out.
+    let t4 = task("T4");
+    assert!(!t4.contains("<PredecessorLink>") && field(&t4, "ConstraintType") == "4" && field(&t4, "ConstraintDate") == field(&t4, "Start") && field(&t4, "Finish") == field(&t1, "Finish").max(field(&t2, "Finish")), "{t4}");
+    // Read back, the started task has its own duration again.
+    let back = crate::io::mspdi::read(&x).unwrap();
+    assert_eq!(back.tasks[0].dur, 10 * D);
+    // A seven-day calendar: 3,360 minutes a week and 30-day months.
+    let mon = p.calendars[0].week[0].clone();
+    for d in p.calendars[0].week.iter_mut() { *d = mon.clone() }
+    let s = schedule(&p).unwrap();
+    assert!(crate::io::mspdi::write(&p, &s, &vec![0.0; p.tasks.len()]).contains("<MinutesPerWeek>3360</MinutesPerWeek><DaysPerMonth>30</DaysPerMonth>"));
+}
+
+#[test]
 fn manhours_by_package_and_discipline_planned_against_earned() {
     // Two packages: A has Civil (1 person × 5 days) and Electrical (2 × 5 days); B has Civil (1 × 10 days).
     let pkg = |tasks: &[(i64, &str)], who: &[(u32, &str, f64)]| {

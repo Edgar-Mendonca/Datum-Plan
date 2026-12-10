@@ -196,6 +196,25 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.click(".bs aside button:has-text('Options')"); await p.waitForTimeout(200);
   const bad = await p.$$eval(".opt", os => os.filter(o => o.children[0].getBoundingClientRect().right > o.children[1].getBoundingClientRect().left + 1).length);
   check("Options labels sit left of their controls", bad === 0 && (await p.$$(".opt")).length > 8, String(bad));
+  // 0.11.22 (issue #12): a second calendar shown beside the Gregorian dates.
+  await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__TAURI__.core.invoke = async (c, a) => (c === "set_options" ? (await inv(c, a), inv("state")) : inv(c, a)); });
+  await p.selectOption(".opt:has-text('Second calendar') select", "islamic-umalqura"); await p.waitForTimeout(200);
+  await p.click(".osave .btn.pri"); await p.waitForTimeout(200);
+  await p.click(".bs aside .back"); await p.waitForTimeout(300);
+  { const tips = await p.$$eval(".gbody .row .c", cs => cs.map(c => c.getAttribute("title") ?? "").filter(t => t.startsWith("Hijri (Umm al-Qura): ")));
+    check("with a second calendar, date cells show it in their tips", tips.length > 0 && /^Hijri \(Umm al-Qura\): \d{1,2} [A-Za-z' -]+ 14\d\d$/.test(tips[0]), JSON.stringify(tips.slice(0, 2)));
+    const sd = await p.textContent(".status .sdate");
+    check("…the status date shows it too (when one is set)", !(await p.evaluate(() => !!window.__fx?.state?.project?.status)) || / · \d{1,2} [A-Za-z' -]+ 14\d\d/.test(sd), sd);
+    await p.click('.side button[title="Calendar"]'); await p.waitForTimeout(300);
+    const ad = await p.$$eval(".calgrid .day .altd", a => a.map(x => x.textContent));
+    check("…and each day of the Calendar view shows its day in it", ad.length === 42 && ad.every(x => /^(\d{1,2}( [A-Za-z' .-]+)?|[A-Za-z' .-]+ 14\d\d)$/.test(x)), JSON.stringify(ad.slice(0, 5)));
+    await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200);
+    await p.click(".tabs .file"); await p.waitForTimeout(150); await p.click(".bs aside button:has-text('Options')"); await p.waitForTimeout(200);
+    await p.selectOption(".opt:has-text('Second calendar') select", ""); await p.waitForTimeout(150);
+    await p.click(".osave .btn.pri"); await p.waitForTimeout(200);
+    await p.click(".bs aside .back"); await p.waitForTimeout(200);
+    check("…and None takes it away", !(await p.$$eval(".gbody .row .c", cs => cs.some(c => (c.getAttribute("title") ?? "").startsWith("Hijri")))));
+    await p.click(".tabs .file"); await p.waitForTimeout(150); await p.click(".bs aside button:has-text('Options')"); await p.waitForTimeout(200); }
   await p.click(".bs aside .back"); await p.waitForTimeout(200);
 
   // 5c. Text formatting: Ctrl+B on a cell sends a Style edit; the Font group is on the Task tab.

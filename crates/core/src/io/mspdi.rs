@@ -53,19 +53,28 @@ fn hours_xml(out: &mut String, h: &Hours) {
 
 /// Critical chain fields in Project XML: Duration1–3 and Text2–3, named so they are found again.
 const CCPM_ATTRS: [(u32, &str); 5] = [(188743783, "Safe Duration"), (188743784, "Focused Duration"), (188743785, "Buffer Size"), (188743734, "Buffer Type"), (188743737, "Buffer Chain")];
+/** A started task's own duration (Duration4): the file's duration runs to its finish for other programs. */
+const PLAN_DUR: (u32, &str) = (188743955, "Plan Duration");
+/** Whether a started task goes out with its duration running from its actual start to its finish. */
+fn spans(t: &Task) -> bool { t.act_start.is_some() && t.act_finish.is_none() && t.pct > 0 && t.pct < 100 }
 
 pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
     let mut o = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Project xmlns=\"http://schemas.microsoft.com/project\">\n");
     let cal_uid = |name: &str| p.calendars.iter().position(|c| c.name == name).map_or(1, |k| k + 1);
+    // The project calendar's working days a week (a 7-day calendar is 7 x the day, months of 30 days).
+    let week_days = p.calendars.iter().find(|c| c.name == p.calendar).map_or(5, |c| c.week.iter().filter(|d| !d.is_empty()).count()).max(1);
+    // Level-of-effort tasks have no equal in the format: they go out as fixed bars, and links into or out of them are left out.
+    let loe: std::collections::HashSet<u32> = p.tasks.iter().filter(|t| t.act_type == ActType::Loe).map(|t| t.uid).collect();
     let _ = write!(o, "<SaveVersion>14</SaveVersion><Name>{0}.xml</Name><Title>{0}</Title><ScheduleFromStart>1</ScheduleFromStart><StartDate>{1}</StartDate><FinishDate>{2}</FinishDate>\
-<CalendarUID>{3}</CalendarUID><MinutesPerDay>{4}</MinutesPerDay><MinutesPerWeek>{5}</MinutesPerWeek><DaysPerMonth>20</DaysPerMonth><NewTasksAreManual>{6}</NewTasksAreManual>",
-        esc(&p.name), dt(s.start), dt(s.finish), cal_uid(&p.calendar), p.day_min, p.day_min * 5, p.manual_default as u8);
+<CalendarUID>{3}</CalendarUID><MinutesPerDay>{4}</MinutesPerDay><MinutesPerWeek>{5}</MinutesPerWeek><DaysPerMonth>{7}</DaysPerMonth><NewTasksAreManual>{6}</NewTasksAreManual>",
+        esc(&p.name), dt(s.start), dt(s.finish), cal_uid(&p.calendar), p.day_min, p.day_min as usize * week_days, p.manual_default as u8, match week_days { 7.. => 30, 6 => 26, _ => 20 });
     if let Some(st) = p.status {
         let _ = write!(o, "<StatusDate>{}</StatusDate>", dt(at(st) + 17 * 60));
     }
-    // Critical chain fields as extended attributes, so the file comes back with its buffers.
-    if p.tasks.iter().any(|t| t.safe > 0 || t.focused > 0 || t.buffer.is_some()) {
+    // Critical chain fields (and started tasks' own durations) as extended attributes, so the file comes back with them.
+    if p.tasks.iter().any(|t| t.safe > 0 || t.focused > 0 || t.buffer.is_some() || spans(t)) {
         o.push_str("\n<ExtendedAttributes>");
+        let _ = write!(o, "<ExtendedAttribute><FieldID>{}</FieldID><FieldName>Duration4</FieldName><Alias>{}</Alias></ExtendedAttribute>", PLAN_DUR.0, PLAN_DUR.1);
         for (id, name) in CCPM_ATTRS {
             let _ = write!(o, "<ExtendedAttribute><FieldID>{id}</FieldID><FieldName>{}</FieldName><Alias>{name}</Alias></ExtendedAttribute>", if id > 188743780 { format!("Duration{}", id - 188743782) } else { format!("Text{}", (id - 188743731) / 3 + 1) });
         }
@@ -115,14 +124,26 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
         wbs[lv] += 1;
         let num = wbs.iter().map(u32::to_string).collect::<Vec<_>>().join(".");
         let (dn, cons, cdate) = super::held(p, s, i, held[i]);
-        let (sum, d) = (s.summary[i], if s.summary[i] { s.cals[s.ci[i]].between(s.es[i], s.ef[i]) } else { dn });
-        let _ = write!(o, "<Task><UID>{}</UID><ID>{}</ID><Name>{}</Name><Active>{}</Active><Manual>{}</Manual><Type>0</Type><IsNull>0</IsNull><WBS>{num}</WBS><OutlineNumber>{num}</OutlineNumber>\
+        let is_loe = loe.contains(&t.uid);
+        // A started task's duration runs from its actual start to its finish (the work left after the
+        // status date included): other programs keep a started task's duration, so its finish stays.
+        let started = spans(t) && !s.summary[i];
+        let (cons, cdate_at) = if is_loe && !s.summary[i] { (Constraint::SNET, Some(dt(s.es[i]))) }
+            else if held[i] && t.act_start.is_none() && !s.summary[i] && matches!(t.constraint, Constraint::ASAP | Constraint::SNET) {
+                // held by a link to another plan: its exact start (a milestone at a day's end: its finish)
+                (cons, Some(dt(if cons == Constraint::FNET { s.ef[i] } else { s.es[i] })))
+            } else { (cons, None) };
+        let (sum, d) = (s.summary[i], if s.summary[i] || ((is_loe || started) && !s.summary[i]) { s.cals[s.ci[i]].between(s.es[i], s.ef[i]) } else { dn });
+        let _ = write!(o, "<Task><UID>{}</UID><ID>{}</ID><Name>{}</Name><Active>{}</Active><Manual>{}</Manual><Type>{}</Type><IsNull>0</IsNull><WBS>{num}</WBS><OutlineNumber>{num}</OutlineNumber>\
 <OutlineLevel>{}</OutlineLevel><Start>{}</Start><Finish>{}</Finish><Duration>{}</Duration><DurationFormat>{}</DurationFormat><Milestone>{}</Milestone><Summary>{}</Summary>\
 <Critical>{}</Critical><PercentComplete>{}</PercentComplete><PhysicalPercentComplete>{}</PhysicalPercentComplete><EarnedValueMethod>{}</EarnedValueMethod>\
 <FixedCost>{}</FixedCost><FixedCostAccrual>{}</FixedCostAccrual><ConstraintType>{}</ConstraintType><CalendarUID>{}</CalendarUID><Cost>{:.2}</Cost>",
-            t.uid, i + 1, esc(&t.name), !t.inactive as u8, t.manual as u8, lv + 1, dt(s.es[i]), dt(s.ef[i]), dur(d), unit_code(t.unit) + t.elapsed as u8, (!sum && d == 0) as u8, sum as u8,
+            // with people on it, Fixed Duration: the duration stays and the work is spread over it
+            t.uid, i + 1, esc(&t.name), !t.inactive as u8, t.manual as u8, if t.res.is_empty() { 0 } else { 1 }, lv + 1, dt(s.es[i]), dt(s.ef[i]), dur(d), unit_code(t.unit) + t.elapsed as u8, (!sum && d == 0) as u8, sum as u8,
             (s.tf[i] <= 0) as u8, t.pct, t.phys, (t.pct_type == PctType::Physical) as u8, t.fixed_cost, match t.accrual { Accrual::Start => 1, Accrual::Prorated => 2, Accrual::End => 3 }, CONS.iter().position(|c| *c == cons).unwrap_or(0), t.cal.as_deref().map_or(-1, |c| cal_uid(c) as i64), cost[i]);
-        if let Some(c) = cdate {
+        if let Some(c) = cdate_at {
+            let _ = write!(o, "<ConstraintDate>{c}</ConstraintDate>");
+        } else if let Some(c) = cdate {
             // A finish constraint holds the end of the day, as the deadline does.
             let h = if matches!(cons, Constraint::MFO | Constraint::FNET | Constraint::FNLT) { 17 } else { 8 };
             let _ = write!(o, "<ConstraintDate>{c}T{h:02}:00:00</ConstraintDate>");
@@ -145,11 +166,12 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
         if !t.code.is_empty() {
             let _ = write!(o, "<Text1>{}</Text1>", esc(&t.code));
         }
-        for l in &t.preds {
+        for l in t.preds.iter().filter(|l| !is_loe && !loe.contains(&l.pred)) {
             let _ = write!(o, "<PredecessorLink><PredecessorUID>{}</PredecessorUID><Type>{}</Type><CrossProject>0</CrossProject><LinkLag>{}</LinkLag><LagFormat>{}</LagFormat></PredecessorLink>",
                 l.pred, LINKS.iter().position(|k| *k == l.kind).unwrap(), l.lag * 10, if l.pct { 19 } else if l.elapsed { 8 } else { 7 });
         }
         let attr = |o: &mut String, id: u32, v: &str| { let _ = write!(o, "<ExtendedAttribute><FieldID>{id}</FieldID><Value>{v}</Value></ExtendedAttribute>"); };
+        if started { attr(&mut o, PLAN_DUR.0, &dur(dn)) }
         if t.safe > 0 { attr(&mut o, CCPM_ATTRS[0].0, &dur(t.safe)) }
         if t.focused > 0 { attr(&mut o, CCPM_ATTRS[1].0, &dur(t.focused)) }
         if let Some(b) = &t.buffer {
@@ -171,12 +193,13 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
     }
     o.push_str("</Resources>\n<Assignments>");
     let mut n = 1;
-    for t in &p.tasks {
+    for (i, t) in p.tasks.iter().enumerate() {
         for a in &t.res {
             // A custom curve has no code of its own in the format: it goes out as flat.
             let wc = Contour::ALL[..8].iter().position(|c| *c == a.contour).unwrap_or(0);
-            let _ = write!(o, "<Assignment><UID>{n}</UID><TaskUID>{}</TaskUID><ResourceUID>{}</ResourceUID><Units>{}</Units><Work>{}</Work><WorkContour>{wc}</WorkContour></Assignment>",
-                t.uid, a.res, a.units, dur(if a.daily.is_empty() { (t.dur as f64 * a.units) as i64 } else { a.daily.iter().sum::<f64>().round() as i64 }));
+            // An assignment carries its task's dates: without them other programs put it, and its task, at the project start.
+            let _ = write!(o, "<Assignment><UID>{n}</UID><TaskUID>{}</TaskUID><ResourceUID>{}</ResourceUID>{}<Finish>{}</Finish><Start>{}</Start><Units>{}</Units><Work>{}</Work><WorkContour>{wc}</WorkContour></Assignment>",
+                t.uid, a.res, t.act_start.map_or(String::new(), |d| format!("<ActualStart>{}</ActualStart>", dt(at(d) + 8 * 60))), dt(s.ef[i]), dt(s.es[i]), a.units, dur(if a.daily.is_empty() { (t.dur as f64 * a.units) as i64 } else { a.daily.iter().sum::<f64>().round() as i64 }));
             n += 1;
         }
     }
@@ -273,6 +296,7 @@ pub fn read_notes(text: &str) -> Result<(Project, Vec<String>), String> {
     // Extended attributes this file names as critical chain fields.
     let ccpm_id = |name: &str| root.get("ExtendedAttributes").into_iter().flat_map(|x| x.all("ExtendedAttribute")).find(|a| a.val("Alias").eq_ignore_ascii_case(name)).map(|a| a.val("FieldID").to_string());
     let ids: Vec<Option<String>> = CCPM_ATTRS.iter().map(|(_, n)| ccpm_id(n)).collect();
+    let plan_dur = ccpm_id(PLAN_DUR.1);
     let mut chains: Vec<(u32, String)> = vec![];
     let unit = |c: &str| match c { "3" | "4" => Unit::M, "5" | "6" => Unit::H, "9" | "10" => Unit::W, "11" | "12" => Unit::Mo, _ => Unit::D };
     let mut tasks: Vec<(i64, Task)> = vec![];
@@ -301,6 +325,7 @@ pub fn read_notes(text: &str) -> Result<(Project, Vec<String>), String> {
         }
         let mut buf = (None, None, String::new());
         for a in t.all("ExtendedAttribute") {
+            if plan_dur.as_deref() == Some(a.val("FieldID")) { k.dur = read_dur(a.val("Value")); continue }
             let Some(w) = ids.iter().position(|x| x.as_deref() == Some(a.val("FieldID"))) else { continue };
             let v = a.val("Value");
             match w { 0 => k.safe = read_dur(v), 1 => k.focused = read_dur(v), 2 => buf.0 = Some(read_dur(v)), 3 => buf.1 = Some(v.to_string()), _ => buf.2 = v.to_string() }
