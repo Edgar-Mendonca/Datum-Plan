@@ -94,6 +94,9 @@ const srv = http.createServer((q, r) => {
   await shot("progress-tab", [["grp:Update", 1], ["grp:Period", 2], ["grp:Baselines", 3], ["grp:Progress Reports", 4], ["grp:Measure", 5]], TOP);
   await tab("Home");
   // 5. Views.
+  await side("Setup"); await p.click(".setup .steps li:nth-child(2)"); await wait(300);
+  await shot("setup", [[".setup .steps", 1, 0, "below"], [".setup .sbody > div.opt:nth-of-type(2)", 2, 0, "in"], [".setup footer .btn.pri", 3], ['.side button[title="Setup"]', 4, 0, "right"]], ".setuppage .setup");
+  await p.click(".setup .steps li:nth-child(1)"); await wait(150);
   await side("Tracking"); await shot("tracking", [[".chart", 1]]);
   await side("Network"); await shot("network");
   await side("Update"); await shot("update");

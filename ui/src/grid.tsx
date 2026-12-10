@@ -21,7 +21,7 @@ const { projectRow, rowCss } = F;
 /** Percent columns drawn as a bar or a filled cell (File › Options › Task sheet). */
 const PCTS = new Set(["pct", "phys", "workpct"]);
 /** Kinds of column with ▲▼ steps. */
-const STEPS = new Set(["Dur", "Date", "Fin", "Pct", "Num", "Int", "Cost"]);
+const STEPS = new Set(["Dur", "Pct", "Num", "Int", "Cost"]);
 /** Unfavourable values: behind or short below zero, late or over above zero, indices under 1. */
 const LOW = new Set(["pctvar", "tf", "ff", "project_finish_var", "sv", "cv", "vac"]), HIGH = new Set(["vstart", "vfinish", "vdur", "vcost", "vwork"]), IDX = new Set(["spi", "cpi"]);
 const num = (t: string) => { const v = parseFloat(t.replace(/[^\d.-]/g, "")); return t.trim().startsWith("(") ? -Math.abs(v) : v; };
@@ -629,7 +629,7 @@ export const Grid = (p: { width?: number }) => {
                 classList={{ sum: r.kind === "summary" || r.kind === "project" || r.kind === "subplan", subp: r.kind === "subplan", subc: !!r.sub && r.kind !== "subplan", grp: r.kind === "group", sel: selSet().has(r.uid), off: r.off, late: r.late, hl: r.hl, proj: r.kind === "project", [`tp${pathMap().get(r.uid) ?? 0}`]: pathMap().size > 0 && (pathMap().get(r.uid) ?? 0) > 1 }}>
                 <div class="c idc" style={{ width: `${IDW}px`, position: "sticky", left: "0", "z-index": 1 }} title={r.late ? "Late" : ""}>{r.uid > 0 ? r.id : ""}{r.late && <i class="ind late">!</i>}{r.manual && <i class="ind">✎</i>}{r.uid > 0 && r.ext?.length ? <i class="ind xin" classList={{ moved: r.ext_moved }} title={`Waits for a task in another plan:\n${r.ext.join("\n")}${r.ext_moved ? "\n\nThat plan has moved since: Project › Update Links." : ""}\n(click: go to it, edit or update)`} onClick={e => { e.stopPropagation(); import("./plans").then(m => m.linkMenu(e, r.uid)); }}>{r.ext_moved ? "⇠!" : "⇠"}</i> : null}{r.uid > 0 && r.ext_out?.length ? <i class="ind xout" title={`Another plan waits for this task:\n${r.ext_out.join("\n")}\n(click: go to it)`} onClick={e => { e.stopPropagation(); import("./plans").then(m => m.linkMenu(e, r.uid)); }}>⇢</i> : null}</div>
                 <For each={grid().cols}>{(c, j) => (
-                  <div class="c" classList={{ r: right(c), nm: c.key === "name", wr: wrapKeys().has(c.key), ro: !c.edit, in: inRange(k, j()), at: cur().row === k && cur().col === j(), hit: findOn() && !!findText().trim() && (r.cells[j()] ?? "").toLowerCase().includes(findText().trim().toLowerCase()), fz: j() === frozen(), fx: !!formulaOf(c.key), neg: !!appOpts().negRed && bad(c.key, r.cells[j()]), negc: appOpts().negRed === "cell" && bad(c.key, r.cells[j()]) }}
+                  <div class="c" classList={{ r: right(c), nm: c.key === "name", wr: wrapKeys().has(c.key), ro: !c.edit, in: inRange(k, j()), at: cur().row === k && cur().col === j(), hit: findOn() && !!findText().trim() && (r.cells[j()] ?? "").toLowerCase().includes(findText().trim().toLowerCase()), fz: j() === frozen(), fx: !!formulaOf(c.key), spun: !edit() && spinAt()?.row === k && spinAt()?.col === j(), neg: !!appOpts().negRed && bad(c.key, r.cells[j()]), negc: appOpts().negRed === "cell" && bad(c.key, r.cells[j()]) }}
                     title={cut(r, c, j()) ? r.cells[j()] : c.kind === "Date" ? altTip(r.cells[j()]) : undefined}
                     style={{ width: `${widths()[j()]}px`, ...sticky(j()), ...rowCss(r, c.key), ...(D.cfRules().length ? D.cfStyle(c.key, r.cells[j()] ?? "") : {}) }}>
                     {cell(r, c, j())}
@@ -653,7 +653,7 @@ export const Grid = (p: { width?: number }) => {
                 <DateBtn value={x().r.cells[cur().col] ?? ""} title="Pick a date (or type it)" set={v => act({ Cells: { cells: [[x().r.uid, x().c.key, v]] } })} />
               </div>)}</Show>
             <Show when={spinAt()}>{x => (
-              <div class="gspin" style={{ left: `${(x().col <= frozen() ? lefts()[x().col] + box.scrollLeft : lefts()[x().col]) + Math.max(widths()[x().col], edit() ? 96 : 0) - (!edit() && ["Date", "Fin"].includes(x().c.kind) ? 36 : 16)}px`, top: `${rowTop(x().row) + 1}px` }}
+              <div class="gspin" style={{ left: `${(x().col <= frozen() ? lefts()[x().col] + box.scrollLeft : lefts()[x().col]) + 3}px`, top: `${rowTop(x().row) + 1}px` }}
                 onMouseDown={m => { m.preventDefault(); m.stopPropagation(); }}>
                 <button title="Up one step (Ctrl+Up)" onClick={() => spin(true)}>▲</button><button title="Down one step (Ctrl+Down)" onClick={() => spin(false)}>▼</button>
               </div>)}</Show>
@@ -680,7 +680,7 @@ export const Grid = (p: { width?: number }) => {
                 ? <select class="edit" style={style} value={e().text} ref={el => setTimeout(() => el.focus())} onMouseDown={x => x.stopPropagation()} onChange={x => { setEdit({ ...e(), text: x.currentTarget.value }); commit(null); }} onKeyDown={keys} onBlur={() => setEdit(null)}>
                     <For each={opts}>{o => <option value={o}>{o}</option>}</For>
                   </select>
-                : <input class="edit" style={style} value={e().text} list={c?.key.startsWith("c:") && P().fields.find(f => f.key === c.key.slice(2))?.lookup.length ? "lookup" : c?.key === "res" ? "resnames" : undefined}
+                : <input class="edit" classList={{ spinroom: !!spinAt() }} style={style} value={e().text} list={c?.key.startsWith("c:") && P().fields.find(f => f.key === c.key.slice(2))?.lookup.length ? "lookup" : c?.key === "res" ? "resnames" : undefined}
                     ref={el => setTimeout(() => { el.focus(); if (e().text.length > 1) el.select(); else el.setSelectionRange(1, 1); })} onMouseDown={x => x.stopPropagation()}
                     onInput={x => setEdit({ ...e(), text: x.currentTarget.value })} onKeyDown={keys} onBlur={() => commit(null)} />;
             }}</Show>

@@ -319,6 +319,26 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.setViewportSize({ width: 1440, height: 900 });
   await p.click('.side button[title="Setup"]'); await p.waitForTimeout(200);
   check("Setup opens as a page from the sidebar", !!(await p.$(".setuppage .setup")));
+  // 0.11.28: Setup in eight steps, working days and hours set here, Finish setup at the end.
+  { check("Setup has eight steps, and a step's footer offers Skip for now and Next", (await p.$$(".setup .steps li")).length === 8 && (await p.textContent(".setup footer")).includes("Skip for now") && (await p.textContent(".setup footer")).includes("Next"));
+    await p.click(".setup .steps li:nth-child(2)"); await p.waitForTimeout(200);
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-setupcal.png") });
+    const days = await p.$$eval(".setup .days button", b => b.map(x => x.classList.contains("on")));
+    const n0 = await p.evaluate(() => window.__calls.length);
+    await p.click(".setup .days button:has-text('Sat')"); await p.waitForTimeout(250);
+    const cp = await p.evaluate(n => window.__calls.slice(n).filter(c => c[0] === "apply" && c[1].op.CalPut).pop()?.[1].op.CalPut, n0);
+    check("Calendar step: the working days show (Mon–Fri on) and a click makes Saturday a working day", days.join() === "true,true,true,true,true,false,false" && cp?.cal.week[5].length === 2 && cp.cal.week[6].length === 0, JSON.stringify({ days, w: cp?.cal.week }));
+    await p.selectOption(".setup .opt:has-text('Working hours') select", "30"); await p.waitForTimeout(300);
+    const hrs = await p.evaluate(n => { const a = window.__calls.slice(n).filter(c => c[0] === "apply"); return [a.filter(c => c[1].op.CalPut).pop()?.[1].op.CalPut.cal.week[0], a.filter(c => c[1].op.Project).pop()?.[1].op.Project.day_hours]; }, n0);
+    check("…and the hours: a 30 min break makes 08:00–12:00, 12:30–17:00 on working days, 8.5 h a day", JSON.stringify(hrs) === "[[[480,720],[750,1020]],8.5]", JSON.stringify(hrs));
+    await p.click(".setup .steps li:nth-child(3)"); await p.waitForTimeout(150);
+    check("Scheduling step: new tasks, task type, unstarted work, critical tasks, decimals", (await p.$$(".setup .opt")).length === 6);
+    await p.click(".setup .steps li:nth-child(8)"); await p.waitForTimeout(200);
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-setupfin.png") });
+    const ft = await p.textContent(".setup footer");
+    check("the last step has Finish setup (no Skip) and a summary", ft.includes("Finish setup") && !ft.includes("Skip") && (await p.$$(".setup .ssum > div")).length === 9, ft);
+    await p.click(".setup footer .btn.pri"); await p.waitForTimeout(250);
+    check("…which marks the plan as set up", await p.evaluate(() => window.__calls.some(c => c[0] === "apply" && c[1].op.ProjectSet?.field === "setup_done" && c[1].op.ProjectSet.value === true))); }
   await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(150);
 
   // 0.3.6: every view prints: exact pages for Gantt, Network, Calendar and tables; reports as a flowing document.
@@ -940,6 +960,25 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.click(".osave .btn.pri"); await p.waitForTimeout(200); await p.click(".bs aside .back"); await p.waitForTimeout(300);
     await p.click(".ctxgrp:not(.sheetctx) button"); await p.waitForTimeout(150);
     for (let i = 0; i < 2; i++) { await p.click(".ribbon label.chk:has-text('Project Summary Task') input"); await p.waitForTimeout(300); } await p.keyboard.press("Escape"); }
+  // 0.11.28: Clear Baseline on the ribbon; Align left sets left; ▲▼ only on number columns, inside the cell.
+  { await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(150);
+    await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(120);
+    await p.click(".ribbon button:has-text('Clear Baseline')"); await p.waitForTimeout(250);
+    const title = await p.textContent(".dlg header"), opts2 = await p.$$eval(".dlg .form select", s => [...s[1].options].map(o => o.textContent));
+    await p.selectOption(".dlg .form select >> nth=1", "-1"); await p.click(".dlg .btn.pri"); await p.waitForTimeout(300);
+    const op = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" || c[0] === "apply_group").pop()?.[1].op);
+    check("Progress › Clear Baseline opens the dialog set to clear, with All baselines (every baseline cleared in one step)", title.includes("Clear Baseline") && opts2[0] === "All baselines" && op?.Batch?.length === 11 && op.Batch.every(o => o.Baseline.clear), JSON.stringify({ title, o: opts2.slice(0, 2), op: JSON.stringify(op).slice(0, 120) }));
+    await p.keyboard.press("Escape");
+    const pos = async name => p.evaluate(n => { const h = [...document.querySelectorAll(".hc")].find(h => h.textContent.trim().startsWith(n))?.getBoundingClientRect(); const r = [...document.querySelectorAll(".gbody .row")].find(x => x.textContent.includes("Kickoff"))?.getBoundingClientRect(); return h && r && [h.x + h.width / 2, r.y + r.height / 2, h.x, h.width]; }, name);
+    const fin = await pos("Finish"); if (fin) { await p.mouse.click(fin[0], fin[1]); await p.waitForTimeout(250); }
+    const onDate = !!(await p.$(".gspin"));
+    const du = await pos("Duration"); if (du) { await p.mouse.click(du[0], du[1]); await p.waitForTimeout(250); }
+    const sp = await p.evaluate(() => document.querySelector(".gspin")?.getBoundingClientRect().x);
+    check("no ▲▼ on date cells; on a duration cell they sit inside it, at its left", !onDate && sp !== undefined && sp >= du[2] && sp < du[2] + du[3] / 2, JSON.stringify({ onDate, sp, du }));
+    await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(120);
+    await p.click(".ribbon button[title='Align left' i]"); await p.waitForTimeout(300);
+    const st = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Style).pop()?.[1].op.Style.cells);
+    check("Align left on a number column sets left (it was cleared back to the column's right alignment)", JSON.stringify(st ?? []).includes('"a:l"'), JSON.stringify(st)); await p.click(".ctxgrp:not(.sheetctx) button"); await p.waitForTimeout(150); }
   // 0.11.26: ▲▼ step a cell (one change on Enter); the Details pane's General tab lines up and steps too.
   { await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv5 = inv; window.__TAURI__.core.invoke = async (c, a) => {
       if (c === "step_cell") { window.__step = a; return a.up ? "2 days" : "0 days"; }

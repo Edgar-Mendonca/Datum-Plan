@@ -366,15 +366,29 @@ tr.link:hover td { background: var(--pale); }
 .setup { width: 320px; flex: none; border-left: 1px solid var(--line); background: var(--bg2); display: flex; flex-direction: column; box-shadow: -4px 0 14px rgba(20,50,94,.06); }
 .setup header { display: flex; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); color: var(--navy); font-size: 13.5px; }
 .setup header .x { margin-left: auto; }
-.steps { display: flex; flex-wrap: wrap; gap: 4px; padding: 10px 12px 0; margin: 0; list-style: none; counter-reset: s; }
-.steps li { counter-increment: s; font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--panel); color: var(--muted); cursor: pointer; }
-.steps li::before { content: counter(s) ". "; }
-.steps li.on { background: var(--blue); color: var(--bg2); }
-.steps li.done { background: var(--ok-bg); color: var(--ok-fg); }
-.sbody { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 9px; user-select: text; }
+.setup header .muted.small { margin-left: 10px; font: 500 10.5px var(--mono); letter-spacing: .06em; }
+.steps { display: flex; flex-wrap: wrap; gap: 0; padding: 0; margin: 0; list-style: none; counter-reset: s; border-bottom: 1px solid var(--line); background: var(--panel); }
+.steps li { counter-increment: s; font: 500 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 8px 12px; color: var(--muted); cursor: pointer; border-right: 1px solid var(--line2); box-shadow: inset 0 -2px transparent; }
+.steps li::before { content: counter(s) " "; color: var(--line3); }
+.steps li:hover { background: var(--pale); }
+.steps li.on { background: var(--bg2); color: var(--blue); box-shadow: inset 0 -2px var(--blue); }
+.steps li.done { color: var(--ok-fg); }
+.steps li.done::before { content: "✓ "; color: var(--ok-fg); }
+.sbody { flex: 1; overflow: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; user-select: text; }
+.sbody h3 { margin: 8px 0 0; font: 500 10.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--navy); }
+.sbody > p { margin: 0 0 4px; font-size: 12px; }
 .sbody label { display: flex; flex-direction: column; gap: 3px; color: var(--text2); }
 .sbody .inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .sbody .wbs { height: 200px; font-family: Consolas, monospace; }
+.setup .opt { grid-template-columns: 1fr; gap: 4px; }
+.setuppage .setup .opt { grid-template-columns: minmax(200px, 1fr) minmax(240px, 1.2fr); gap: 16px; }
+.setup .opt .ctl > input, .setup .opt .ctl > select { width: 100%; }
+.days { display: flex; }
+.days button { flex: 1; padding: 4px 0; border: 1px solid var(--line); margin-left: -1px; background: var(--bg2); font-size: 11.5px; color: var(--muted); }
+.days button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+.ssum { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); }
+.ssum > div { display: flex; flex-direction: column; padding: 6px 10px; border-bottom: 1px solid var(--line2); border-right: 1px solid var(--line2); }
+.ssum span { font: 500 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .setup footer { display: flex; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); }
 
 @media print {
@@ -1700,7 +1714,7 @@ ol.chain { margin: 4px 0 0 18px; padding: 0; columns: 2; font-size: 12.5px; }
 :root { --ic-b: #CFE0FA; --ic-g: #CFEBD8; --ic-o: #FBE0C4; --ic-r: #F3B9B4; --ic-y: #FFF6D6; --ic-p: #E4D9F7; }
 :root[data-theme="dark"] { --ic-b: #1D3A5E; --ic-g: #17402B; --ic-o: #4A2F17; --ic-r: #4A1E1E; --ic-y: #3D3416; --ic-p: #2F2550; }
 /* ▲▼ beside the selected or edited cell of a column that steps. */
-.gspin { position: absolute; z-index: 6; display: flex; flex-direction: column; width: 15px; height: 20px; }
+.gspin { position: absolute; z-index: 6; display: flex; flex-direction: column; width: 15px; height: 18px; }
 .gspin button { flex: 1; font-size: 7px; line-height: 1; padding: 0; color: var(--text2); background: var(--bg2); border: 1px solid var(--line3); }
 .gspin button + button { border-top: 0; }
 .gspin button:hover { background: var(--sel); color: var(--blue); }
@@ -1708,3 +1722,5 @@ ol.chain { margin: 4px 0 0 18px; padding: 0; columns: 2; font-size: 12.5px; }
 .dspin button { flex: 1; font-size: 7px; line-height: 1; padding: 0; color: var(--text2); background: var(--bg2); border: 1px solid var(--line3); }
 .dspin button + button { border-top: 0; }
 .dspin button:hover { background: var(--sel); color: var(--blue); }
+.edit.spinroom { padding-left: 20px; }
+.c.spun { padding-left: 21px; }

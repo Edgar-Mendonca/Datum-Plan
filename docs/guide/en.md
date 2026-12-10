@@ -62,9 +62,9 @@ When you start a new plan, **Project Setup** walks you through the basics. You c
 
 ![Project Setup.](img/setup.png)
 
-1. **The steps:** Project, Calendar, Currency, WBS, Resources, Logos and Done. Click a step to jump to it.
-2. **The fields** of the current step: here the project name, code, start date, client, manager, location and how Activity IDs are numbered (for example A1000, A1010…).
-3. **Next** goes to the next step; **Skip Setup** closes it and keeps what you entered.
+1. **The steps:** Project, Calendar, Scheduling, Currency, WBS, Resources, Logos and Finish. Click a step to jump to it; done steps are ticked.
+2. **The settings** of the current step, as in File › Options. **Project:** name, code, description, start and status dates, client, manager, location and how Activity IDs are numbered (for example A1000, A1010…). **Calendar** (shown): the project calendar, its **working days** (click a day to switch it on or off) and **working hours** with a break, set once for every working day; **Change Working Time…** for holidays and shutdowns; the reporting week and month and how progress is weighted. **Scheduling:** new tasks auto or manual, their task type, whether unstarted work keeps its dates when the status date passes, critical tasks (float limit or longest path), out-of-sequence progress and % decimals.
+3. **Next** goes to the next step; **Skip for now** closes Setup and keeps what you entered. The last step sums the project up and has **Finish setup**.
 4. **Setup** in the sidebar opens it again at any time.
 
 ## The window at a glance
@@ -99,7 +99,7 @@ Datum Plan schedules automatically: when you change a duration or a link, every 
 
 Columns with a list of values (**Task Mode**, **Type**, **Calendar**, **Resource Names**, activity codes and lookup fields) show a ▾ on the cell under the pointer: click it and click the value, two clicks. In **Resource Names** each click ticks a person on or off (units such as [50%] are kept); **Type names and units…** (or [[F2]]) opens the cell for typing. Double-click on the cell, or [[Alt+Down]], opens the list too. With several rows selected, the value goes into all of them.
 
-**Step a value with ▲▼.** The selected cell of a duration, date, percentage or number column shows small ▲▼ arrows at its right edge (in the Details pane, beside the box). Each click moves the value one step: a duration by one of its unit (1 day, or 1 hour when it is in hours), a date to the next or previous working day of the task's calendar (a Friday goes to Monday), a percentage to the next multiple of 5, a number by 1. [[Ctrl+Up]] and [[Ctrl+Down]] do the same while you edit. Click as often as you need: the value is saved when you press [[Enter]] or leave the cell, as one change (one Undo step).
+**Step a value with ▲▼.** The selected cell of a duration, percentage or number column shows small ▲▼ arrows inside it, at its left (in the Details pane, beside the box). Each click moves the value one step: a duration by one of its unit (1 day, or 1 hour when it is in hours), a percentage to the next multiple of 5, a number by 1. Dates have the calendar button instead. [[Ctrl+Up]] and [[Ctrl+Down]] do the same while you edit. Click as often as you need: the value is saved when you press [[Enter]] or leave the cell, as one change (one Undo step).
 
 ### Work faster in the task sheet
 
@@ -247,7 +247,7 @@ Costs come from the people's rates, from a task's **Fixed Cost** (and its accrua
 
 When the plan is agreed, click **Progress › Set Baseline**. In a master or one of its subplans, **Also the project's other open plans** sets the same baseline in the master and every open subplan in one go (each plan its own Undo step). A baseline is a copy of the plan's dates, durations, work and cost; Datum Plan compares the live plan with it. There are 11 baselines (Baseline 0 to 10), so you can keep re-baselined versions too.
 
-To change the baseline, save it again (**Set Baseline** overwrites it; **For: Selected tasks** changes only those), clear it (**Action: Clear baseline**), or type new dates. A baseline is **locked**: its Baseline Start and Baseline Finish cannot be typed in. **Progress › Unlock Baseline** unlocks it; then type the new dates in those columns (the baseline duration follows the task's calendar, and Undo takes a change back). **Lock Baseline** locks it again, and a plan always opens locked. To see where each task should be by the status date, insert the **Baseline % Complete** column, with **% Complete Variance** (actual minus baseline) beside it; the project summary row shows the whole plan's figures. **Gantt Chart Tools › Format › Percent** sets how many decimals every percentage shows (0 to 2, saved with the plan), so 0.01 % of progress is visible.
+To change the baseline, save it again (**Set Baseline** overwrites it; **For: Selected tasks** changes only those), clear it (**Progress › Clear Baseline**, which can also clear **All baselines** at once; or **Action: Clear baseline** in Set Baseline), or type new dates. A baseline is **locked**: its Baseline Start and Baseline Finish cannot be typed in. **Progress › Unlock Baseline** unlocks it; then type the new dates in those columns (the baseline duration follows the task's calendar, and Undo takes a change back). **Lock Baseline** locks it again, and a plan always opens locked. To see where each task should be by the status date, insert the **Baseline % Complete** column, with **% Complete Variance** (actual minus baseline) beside it; the project summary row shows the whole plan's figures. **Gantt Chart Tools › Format › Percent** sets how many decimals every percentage shows (0 to 2, saved with the plan), so 0.01 % of progress is visible.
 
 ![The Progress tab.](img/progress-tab.png)
 
@@ -932,7 +932,7 @@ Each change Claude makes shows at once, with a note at the bottom, and is one **
 | [[Insert]] | New task |
 | [[Delete]] | Delete tasks |
 | [[F2]] or [[Enter]] | Edit the cell |
-| [[Ctrl+Up]] / [[Ctrl+Down]] (while editing) | Step a duration, date, percentage or number up or down |
+| [[Ctrl+Up]] / [[Ctrl+Down]] (while editing) | Step a duration, percentage or number up or down |
 | [[Alt+Shift+→]] / [[Alt+Shift+←]] | Indent / outdent |
 | [[Ctrl+F2]] | Link the selected tasks |
 | [[Shift+F2]] | Task information |

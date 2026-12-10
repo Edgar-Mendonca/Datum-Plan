@@ -30,7 +30,7 @@ export const F = (p: { info: TaskInfo; k: string; label?: string; opts?: string[
     <label>{p.label ?? f()?.[1] ?? p.k}</label>
     {p.opts ? <select value={text()} onChange={e => set(p.info.task.uid, p.k, e.currentTarget.value)}><For each={p.opts}>{o => <option>{o}</option>}</For></select>
       : ["Date", "Fin"].includes(kind())
-        ? <span class="dfield"><input ref={box} value={text()} onKeyDown={keys} onBlur={e => put(e.currentTarget.value)} /><Spin /><DateBtn value={text()} set={v => set(p.info.task.uid, p.k, v)} /></span>
+        ? <span class="dfield"><input value={text()} onChange={e => set(p.info.task.uid, p.k, e.currentTarget.value)} /><DateBtn value={text()} set={v => set(p.info.task.uid, p.k, v)} /></span>
         : ["Dur", "Pct", "Num", "Int", "Cost"].includes(kind())
           ? <span class="dfield"><input ref={box} value={text()} class={p.wide ? "wide" : ""} onKeyDown={keys} onBlur={e => put(e.currentTarget.value)} /><Spin /></span>
           : <input value={text()} class={p.wide ? "wide" : ""} onChange={e => set(p.info.task.uid, p.k, e.currentTarget.value)} />}

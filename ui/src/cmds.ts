@@ -80,6 +80,7 @@ export const C = {
   level: (all = true) => D.levelPreview(all ? [] : uids()),
   clearLevel: () => act({ Level: { uids: [], clear: true } }),
   baseline: () => D.setBaseline(uids()),
+  clearBaseline: () => D.setBaseline(uids(), true),
   update: () => D.updateProject(),
   print: () => setBackstage("print"),
   pageSetup: () => setBackstage("print"),

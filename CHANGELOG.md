@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.28 — 2026-12-10
+
+- **Project Setup, reworked** in the look of File › Options, with more settings and a proper end:
+  - eight steps as square tabs (done steps ticked): Project, Calendar, **Scheduling** (new), Currency, WBS, Resources, Logos and **Finish**;
+  - **Calendar:** click the **working days** (Mon to Sun) and set the **working hours** and break here, once for every working day, instead of choosing a ready-made calendar; holidays through Change Working Time…;
+  - **Scheduling:** new tasks auto or manual, their task type, whether unstarted work keeps its dates when the status date passes, critical tasks (float limit or longest path), out-of-sequence progress, % decimals;
+  - **Project** adds the description and the status date;
+  - the last step sums the project up and has **Finish setup**; the other steps have **Skip for now** and **Next**.
+- **Progress › Clear Baseline:** a button of its own, next to Unlock Baseline. It can clear one baseline or **All baselines** at once, for the project, the selected tasks or every open plan of a project.
+- Fixed: **Align left** did nothing on number and date columns (they are right-aligned by default; the button cleared the alignment instead of setting left). Also in Sheets.
+- The ▲▼ arrows sit **inside the cell, at its left**, where a number column has room, and the value is never under them. **No arrows on dates:** the calendar button is enough.
+
 ## 0.11.27 — 2026-12-10
 
 - Fixed: **typing the Finish of a task under way did not hold.** With a status date, the work left on a started task runs from the status date, but a typed finish was measured from the task's start, so the task ended days earlier than typed (e.g. 18-Dec typed, 14-Dec shown). Now the work left ends on the day you type, the % complete stays and the duration follows. A finish before the work can resume is refused, with the day it resumes. The ▲▼ on the Finish cell follow the same rule.

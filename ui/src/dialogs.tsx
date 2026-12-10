@@ -214,26 +214,31 @@ export const scheduleOptions = () => openDialog(() => {
 });
 
 // ---------- Baselines, update, split, snapshot ----------
-export const setBaseline = (uids: number[]) => openDialog(() => {
+export const setBaseline = (uids: number[], clear0 = false) => openDialog(() => {
   // The baseline number and Entire project / Selected tasks are as you last chose them.
-  const [n, setN] = kept("dlg-bl-n", 0), [all, setAll0] = kept("dlg-bl-all", true), [clear, setClear] = createSignal(false);
+  const [n, setN] = kept("dlg-bl-n", 0), [all, setAll0] = kept("dlg-bl-all", true), [clear, setClear] = createSignal(clear0);
   const setAll = (v: boolean) => setAll0(uids.length ? v : true);
   // The project's other open plans (master and subplans) can take the same baseline in one go.
   const [gn] = createResource(() => call<number>("group_size")), [subs, setSubs] = kept("dlg-bl-subs", true);
   const many = () => all() && (gn() ?? 1) > 1 && subs();
+  // Clearing can take every baseline at once (n = -1).
   const ok = async () => {
-    const op = { Baseline: { uids: all() ? [] : uids, clear: clear(), n: n() } };
-    if (many()) { const names = await actGroup(op); if (names.length) toast(`${clear() ? "Baseline cleared" : "Baseline saved"} in ${names.length} plans: ${names.join(", ")}.`, true); return names.length > 0 || false; }
-    const r = await act(op); if (r) toast(clear() ? "Baseline cleared." : "Baseline saved.", true); return r;
+    const one = (k: number) => ({ Baseline: { uids: all() ? [] : uids, clear: clear(), n: k } });
+    const op = clear() && n() < 0 ? { Batch: Array.from({ length: 11 }, (_, k) => one(k)) } : one(Math.max(0, n()));
+    const what = clear() ? (n() < 0 ? "Every baseline cleared" : "Baseline cleared") : "Baseline saved";
+    if (many()) { const names = await actGroup(op); if (names.length) toast(`${what} in ${names.length} plans: ${names.join(", ")}.`, true); return names.length > 0 || false; }
+    const r = await act(op); if (r) toast(`${what}.`, true); return r;
   };
+  const NS = () => [...(clear() ? [["-1", "All baselines"] as [string, string]] : []), ...Array.from({ length: 11 }, (_, k) => [String(k), k ? `Baseline ${k}` : "Baseline"] as [string, string])];
   return (
-    <Dialog title="Set Baseline" help="baselines" ok={ok}>
+    <Dialog title={clear0 ? "Clear Baseline" : "Set Baseline"} help="baselines" ok={ok}>
       <div class="form">
-        <Row label="Action"><Pick value={clear() ? "c" : "s"} set={x => setClear(x === "c")} options={[["s", "Set baseline"], ["c", "Clear baseline"]]} /></Row>
-        <Row label="Baseline"><Pick value={String(n())} set={x => setN(+x)} options={Array.from({ length: 11 }, (_, k) => [String(k), k ? `Baseline ${k}` : "Baseline"] as [string, string])} /></Row>
+        <Row label="Action"><Pick value={clear() ? "c" : "s"} set={x => { setClear(x === "c"); if (x !== "c" && n() < 0) setN(0); }} options={[["s", "Set baseline"], ["c", "Clear baseline"]]} /></Row>
+        <Row label="Baseline"><Pick value={String(!clear() && n() < 0 ? 0 : n())} set={x => setN(+x)} options={NS()} /></Row>
         <Row label="For"><Pick value={all() ? "a" : "s"} set={x => setAll(x === "a")} options={[["a", "Entire project"], ["s", `Selected tasks (${uids.length})`]]} /></Row>
         <Show when={all() && (gn() ?? 1) > 1}><Row label=""><Check label={`Also the project's other open plans (${(gn() ?? 1) - 1} more: master and subplans)`} value={subs()} set={setSubs} /></Row></Show>
       </div>
+      <Show when={clear()}><p class="muted">Clearing removes the baseline's dates, durations, work and costs; Undo brings them back.</p></Show>
     </Dialog>
   );
 });
@@ -760,7 +765,7 @@ export const shortcuts = () => openDialog(() => (
   </Dialog>
 ));
 const SHORTCUTS: [string, [string, string][]][] = [
-  ["Task sheet", [["Insert", "New task"], ["Ctrl+Up / Ctrl+Down (editing)", "Step a duration, date, percentage or number (also ▲▼ on the cell)"], ["Ctrl++ / Ctrl+−", "Insert / delete task"], ["Delete", "Clear cells (whole rows: delete tasks)"], ["Alt+Shift+→ / ←", "Indent / outdent"], ["F2 or Enter", "Edit the cell"], ["Enter / Tab (editing)", "Save and move down / right"],
+  ["Task sheet", [["Insert", "New task"], ["Ctrl+Up / Ctrl+Down (editing)", "Step a duration, percentage or number (also ▲▼ on the cell)"], ["Ctrl++ / Ctrl+−", "Insert / delete task"], ["Delete", "Clear cells (whole rows: delete tasks)"], ["Alt+Shift+→ / ←", "Indent / outdent"], ["F2 or Enter", "Edit the cell"], ["Enter / Tab (editing)", "Save and move down / right"],
     ["Ctrl+Enter (editing)", "Put the value in every selected cell"], ["Esc", "Cancel the edit or selection"], ["Ctrl+D", "Fill down"], ["Alt+↓ or F4", "Open a cell's list"], ["Ctrl+F2", "Link selected tasks"], ["Shift+F2", "Task information"],
     ["Ctrl+F, F3", "Find in the task sheet, find next"], ["Ctrl+H", "Replace in the task sheet"], ["Ctrl+G", "Go to a task ID"], ["Drag a selected row's ID", "Move the task (with the tasks under it) to another place"], ["Ctrl+A", "Select all"], ["Ctrl+B / I / U", "Bold, italic, underline"], ["Ctrl+Alt+V", "Paste Special"]]],
   ["Gantt chart", [["Ctrl+wheel", "Zoom the timescale"], ["Ctrl++ / Ctrl+− / Ctrl+0", "Zoom in, out, entire project (click the chart first)"], ["Drag a bar", "Move it; drag its end to resize, its progress line to update"],
