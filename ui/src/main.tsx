@@ -47,15 +47,15 @@ import { HseView } from "./hse";
 import { BuffersView } from "./ccpm";
 
 const SIDE: ([View, string, string] | "-")[] = [
-  ["setup", "setup", "Setup"], "-", ["gantt", "gantt", "Gantt"], ["tracking", "base", "Tracking"], ["network", "net", "Network"], ["logic", "net", "Logic"], ["linear", "track", "Location"], ["calendar", "cal", "Calendar"], ["taskusage", "table", "Task Usage"], "-",
-  ["ressheet", "res", "Resources"], ["resusage", "load", "Res. Usage"], ["workload", "load", "Workload"], ["manpower", "team", "Manpower"], ["team", "team", "Team"], "-",
-  ["sheets", "table", "Sheets"], "-",
-  ["update", "update", "Update"], ["board", "board", "Board"], ["milestones", "ms", "Milestones"], ["lookahead", "cal", "Look-ahead"], ["dashboard", "dash", "Dashboard"], ["progress", "track", "Progress"], ["scurve", "ev", "S-Curves"], ["reports", "report", "Reports"], ["builder", "builder", "Builder"], ["checks", "check", "Checks"], ["delay", "track", "Delay"], ["risks", "risk", "Risks"], ["simrisk", "ev", "Sched. Risk"], ["ccpm", "risk", "Buffers"], ["portfolio", "folder", "Portfolio"],
+  ["setup", "v-setup", "Setup"], "-", ["gantt", "v-gantt", "Gantt"], ["tracking", "v-track", "Tracking"], ["network", "v-net", "Network"], ["logic", "v-logic", "Logic"], ["linear", "v-linear", "Location"], ["calendar", "v-cal", "Calendar"], ["taskusage", "v-tusage", "Task Usage"], "-",
+  ["ressheet", "v-res", "Resources"], ["resusage", "v-rusage", "Res. Usage"], ["workload", "v-wload", "Workload"], ["manpower", "v-mpower", "Manpower"], ["team", "v-team", "Team"], "-",
+  ["sheets", "v-sheets", "Sheets"], "-",
+  ["update", "v-update", "Update"], ["board", "v-board", "Board"], ["milestones", "v-ms", "Milestones"], ["lookahead", "v-look", "Look-ahead"], ["dashboard", "v-dash", "Dashboard"], ["progress", "v-prog", "Progress"], ["scurve", "v-scurve", "S-Curves"], ["reports", "v-reports", "Reports"], ["builder", "v-builder", "Builder"], ["checks", "v-checks", "Checks"], ["delay", "v-delay", "Delay"], ["risks", "v-risks", "Risks"], ["simrisk", "v-simrisk", "Sched. Risk"], ["ccpm", "v-buffers", "Buffers"], ["portfolio", "v-portfolio", "Portfolio"],
 ];
 
 /** The sidebar, with a module's view when the plan has the module switched on. */
 const side = () => {
-  const mods: [View, string, string][] = [...(hasModule("contract") ? [["contract", "money", "Contract"] as [View, string, string]] : []), ...(hasModule("documents") ? [["documents", "docs", "Documents"] as [View, string, string]] : []), ...(hasModule("procurement") ? [["procurement", "proc", "Procurement"] as [View, string, string]] : []), ...(hasModule("hse") ? [["hse", "hse", "HSE"] as [View, string, string]] : [])];
+  const mods: [View, string, string][] = [...(hasModule("contract") ? [["contract", "v-contract", "Contract"] as [View, string, string]] : []), ...(hasModule("documents") ? [["documents", "v-docs", "Documents"] as [View, string, string]] : []), ...(hasModule("procurement") ? [["procurement", "v-proc", "Procurement"] as [View, string, string]] : []), ...(hasModule("hse") ? [["hse", "v-hse", "HSE"] as [View, string, string]] : [])];
   return [...SIDE, ...(mods.length ? ["-" as const, ...mods] : [])];
 };
 

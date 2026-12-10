@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.24 — 2026-12-10
+
+- **New icons, in two tones** like the family's other apps: a dark outline with a coloured fill that means something (blue for plans and sheets, green for done and money, amber for milestones and warnings, red for critical and over-allocation).
+  - **Every view in the side bar has its own icon**: Logic, Location, Task Usage, Workload, Manpower, Look-ahead, Progress, S-Curves, Delay, Schedule Risk, Buffers and Portfolio no longer borrow another view's.
+  - **The ribbon's main buttons** (New, Open, Save, Copy, Paste, Information, New Task, Link, Print, Import, Export, Reports, Dashboard, Resources, Calendar, Baseline, Level and more) are redrawn the same way.
+  - In the dark theme the fills turn darker, so the outline still reads.
+
 ## 0.11.23 — 2026-12-10
 
 - **A new Home page** (File › Home), in sections like the family's other apps:

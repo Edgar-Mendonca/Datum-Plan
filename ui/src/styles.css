@@ -1696,3 +1696,6 @@ ol.chain { margin: 4px 0 0 18px; padding: 0; columns: 2; font-size: 12.5px; }
 .tstyles td { padding: 4px 8px; border-top: 1px solid var(--line2); }
 .tstyles input[type=color] { width: 34px; height: 22px; padding: 0; }
 .tsample { display: inline-block; padding: 1px 6px; border: 1px solid var(--line2); }
+/* Icon fills (pale tints under the dark outline), darker in the dark theme so the outline still reads. */
+:root { --ic-b: #CFE0FA; --ic-g: #CFEBD8; --ic-o: #FBE0C4; --ic-r: #F3B9B4; --ic-y: #FFF6D6; --ic-p: #E4D9F7; }
+:root[data-theme="dark"] { --ic-b: #1D3A5E; --ic-g: #17402B; --ic-o: #4A2F17; --ic-r: #4A1E1E; --ic-y: #3D3416; --ic-p: #2F2550; }
