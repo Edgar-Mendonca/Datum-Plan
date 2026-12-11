@@ -1634,8 +1634,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("Page Layout view shows the pages as they print, without header and footer when unticked", (await p.$$(".slayout .ppage")).length >= 1 && (await p.$$(".slayout .ppage .phead")).length === 0);
   await p.click(".ribbon button:has-text('Normal')"); await p.waitForTimeout(200);
   // Title rows above the print area print at the top of every page.
-  await p.evaluate(() => { const g = document.querySelector(".gscroll.sheetgrid"); if (g) { g.scrollTop = 0; g.scrollLeft = 0; } }); await p.waitForTimeout(200);
-  { const q = await scell(0, 0); await p.mouse.click(q.x, q.y); await p.waitForTimeout(100); }
+  { const q = await scell(0, 0); await p.mouse.click(q.x, q.y); await p.waitForTimeout(100); await p.keyboard.press("Control+Home"); await p.waitForTimeout(150); }
   await p.click(".ctxgrp.sheetctx button"); await p.waitForTimeout(150);
   await p.click(".ribbon button:has-text('Titles')"); await p.waitForTimeout(150);
   await p.click(".menu button:has-text('Repeat the Selected Rows')"); await p.waitForTimeout(300);
