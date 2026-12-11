@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.29 — 2026-12-11
+
+- **The File page's side bar:** its icons are white again on the blue (the two-tone colours looked faded there), and every button (Home to Updates) fits the window's height, on a large screen or a small laptop, without scrolling: the buttons, icons and labels scale with the window.
+
 ## 0.11.28 — 2026-12-10
 
 - **Project Setup, reworked** in the look of File › Options, with more settings and a proper end:

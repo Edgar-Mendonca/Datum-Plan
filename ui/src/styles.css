@@ -1724,3 +1724,13 @@ ol.chain { margin: 4px 0 0 18px; padding: 0; columns: 2; font-size: 12.5px; }
 .dspin button:hover { background: var(--sel); color: var(--blue); }
 .edit.spinroom { padding-left: 20px; }
 .c.spun { padding-left: 21px; }
+/* File page bar: icons in white on the blue (the two-tone fills and accents washed out there), and every
+   button fits the window's height, large or small, without scrolling. */
+.bs aside { --ic-b: rgba(255,255,255,.28); --ic-g: rgba(255,255,255,.28); --ic-o: rgba(255,255,255,.28); --ic-r: rgba(255,255,255,.28); --ic-y: rgba(255,255,255,.28); --ic-p: rgba(255,255,255,.28); padding-bottom: 0.6vh; }
+
+
+.bs aside button { flex: 1 1 auto; justify-content: center; min-height: 0; gap: 0.35vh; padding: clamp(2px, 0.9vh, 12px) 0; font-size: clamp(10px, 1.45vh, 13px); color: #fff; }
+.bs aside button svg { width: clamp(15px, 2.7vh, 24px) !important; height: clamp(15px, 2.7vh, 24px) !important; flex: none; }
+.bs aside .back { flex: 0 0 auto; font-size: clamp(16px, 2.6vh, 22px); padding: clamp(4px, 1vh, 10px) 0; }
+.bs aside .grow { flex: 0.5 1 0; }
+.bs aside { --ia: #fff; --iw: transparent; }
