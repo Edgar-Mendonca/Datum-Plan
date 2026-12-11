@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.30 — 2026-12-11
+
+- **Tidier ▲▼ arrows:** on duration and number cells they now sit flush inside the cell's right edge, full height, like the ▾ of list cells (Task Mode, Resource Names), and show on the selected or pointed cell, which makes room for them. **None on % Complete cells** any more; the Details pane keeps them.
+- **Mark on Track clears an Expected Finish** on the tasks it marks: on track means ending when planned, so an old expected date no longer pulls the finish away.
+- **% Complete to 2 decimals.** Type 8.32 and it stays 8.32. **Mark on Track claims exactly the planned %** at the status date (8.32 %, not 8 %), so tasks on track no longer show a small negative variance that adds up on the summary rows. What you see follows the % decimals (Format › Percent). Older plans open as before; Project XML, which only takes whole numbers, gets the nearest whole % (never 100 % before the task is complete).
+
 ## 0.11.29 — 2026-12-11
 
 - **The File page's side bar:** its icons are white again on the blue (the two-tone colours looked faded there), and every button (Home to Updates) fits the window's height, on a large screen or a small laptop, without scrolling: the buttons, icons and labels scale with the window.

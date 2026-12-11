@@ -185,7 +185,7 @@ fn pmxml_percent_complete_is_a_fraction() {
     let mut p = Project::new("P", d(2026, 11, 2));
     let t = p.new_task("Half", 0, 2400);
     p.tasks.push(t);
-    p.tasks[0].pct = 50;
+    p.tasks[0].pct = 50.0;
     p.tasks[0].act_start = Some(d(2026, 11, 2));
     let (_, text) = out(&p, "pmxml");
     assert!(text.contains("<PhysicalPercentComplete>0.5</PhysicalPercentComplete>"), "{}", text.lines().find(|l| l.contains("PhysicalPercentComplete")).unwrap_or(""));
@@ -341,7 +341,7 @@ fn xlsx_import_reads_percent_cells() {
     wb.save(&f).unwrap();
     let Imported::Table(t) = import(&f).unwrap() else { panic!() };
     let (q, _) = io::table::to_project(&t, &t.guess, "X", d(2026, 11, 2), FMT).unwrap();
-    assert_eq!(q.tasks[0].pct, 50);
+    assert_eq!(q.tasks[0].pct, 50.0);
 }
 
 /// The task sheet's "WBS" column (key wbs) shows the outline number ("1.2"), and its "Activity ID"

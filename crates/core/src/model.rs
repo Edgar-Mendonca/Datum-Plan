@@ -181,8 +181,9 @@ pub struct Task {
     /// Predecessors in other plans (links between plans), with their last known dates.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ext: Vec<ExtLink>,
-    #[serde(skip_serializing_if = "is_zero_u8")]
-    pub pct: u8,
+    /// % complete, kept to 2 decimals (8.32); whole numbers in older files read the same.
+    #[serde(skip_serializing_if = "is_zero_f64", deserialize_with = "pct2")]
+    pub pct: f64,
     #[serde(skip_serializing_if = "is_asap")]
     pub constraint: Constraint,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -586,7 +587,7 @@ pub struct FragTask { pub name: String, pub dur: i64, pub after: Vec<u32>, pub b
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct SnapRow { pub uid: u32, pub start: i64, pub finish: i64, pub pct: u8, pub cost: f64,
+pub struct SnapRow { pub uid: u32, pub start: i64, pub finish: i64, pub pct: f64, pub cost: f64,
     /// Critical when the snapshot was taken, and the total float in minutes (for windows analysis; not in older snapshots).
     #[serde(skip_serializing_if = "std::ops::Not::not")] pub crit: bool,
     #[serde(skip_serializing_if = "is_zero_i64")] pub tf: i64 }
@@ -1616,7 +1617,7 @@ impl Project {
             t.level = (t.level as i32).min(prev + 1).max(0) as u8;
             prev = t.level as i32;
             t.dur = span(t.dur).max(0);
-            t.pct = t.pct.min(100);
+            t.pct = t.pct.min(100.0);
             t.phys = t.phys.min(100);
             t.level_delay = span(t.level_delay).max(0);
             (t.dmin, t.dmax) = (span(t.dmin).max(0), span(t.dmax).max(0));
@@ -1699,3 +1700,9 @@ impl Project {
         }
     }
 }
+
+/// A % complete as stored: 0 to 100, to 2 decimals.
+pub fn round_pct(v: f64) -> f64 { (v.clamp(0.0, 100.0) * 100.0).round() / 100.0 }
+fn pct2<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> { Ok(round_pct(<f64 as serde::Deserialize>::deserialize(d)?)) }
+/// A % complete as a whole number for formats that take one: above 0 stays started, only 100 is complete.
+pub fn pct_whole(v: f64) -> u8 { if v <= 0.0 { 0 } else if v >= 100.0 { 100 } else { v.round().clamp(1.0, 99.0) as u8 } }

@@ -136,7 +136,7 @@ pub struct Calc<'a> {
 
 /// The share of a task earned (0–1): its physical % (exact from installed quantities) or its % complete.
 pub fn earned_share(t: &Task) -> f64 {
-    if t.pct_type != PctType::Physical { return t.pct as f64 / 100.0 }
+    if t.pct_type != PctType::Physical { return t.pct / 100.0 }
     let q = (t.qty_done / t.qty).clamp(0.0, 1.0);
     if t.qty > 0.0 && (q * 100.0).round() as u8 == t.phys { q } else { t.phys as f64 / 100.0 }
 }
@@ -194,13 +194,14 @@ impl<'a> Calc<'a> {
         }).collect();
         let pctf: Vec<f64> = (0..n).map(|i| {
             if !s.summary[i] {
-                return p.tasks[i].pct as f64;
+                return p.tasks[i].pct;
             }
             let kids: Vec<&Task> = p.subtree(i).skip(1).filter(|&j| !s.summary[j] && !s.off[j]).map(|j| &p.tasks[j]).collect();
             let w: i64 = kids.iter().map(|k| k.dur).sum();
-            if w > 0 { kids.iter().map(|k| k.pct as f64 * k.dur as f64).sum::<f64>() / w as f64 } else { kids.iter().map(|k| k.pct as f64).sum::<f64>() / kids.len().max(1) as f64 }
+            if w > 0 { kids.iter().map(|k| k.pct * k.dur as f64).sum::<f64>() / w as f64 } else { kids.iter().map(|k| k.pct).sum::<f64>() / kids.len().max(1) as f64 }
         }).collect();
-        let pct: Vec<u8> = pctf.iter().map(|x| x.round() as u8).collect();
+        // Whole numbers for the yes/no tests (started, complete): above 0 is started, only 100 is complete.
+        let pct: Vec<u8> = pctf.iter().map(|&x| pct_whole(x)).collect();
         let defs = p.fields.iter().map(|d| (d.key.clone(), (d.clone(), formula::parse(&d.formula).ok().filter(|_| !d.formula.trim().is_empty())))).collect();
         let mut names: HashMap<String, String> = task_fields().iter().map(|f| (f.name.to_lowercase(), f.key.clone())).collect();
         for (k, a) in [("planned % complete", "plannedpct"), ("percent complete", "pct"), ("total slack", "tf"), ("free slack", "ff"), ("total float", "tf"), ("free float", "ff"), ("name", "name"), ("resource names", "res")] {
@@ -469,12 +470,12 @@ impl<'a> Calc<'a> {
             "project_finish_var" => F::Num(self.dur_between(i, s.ef[i], s.finish) as f64),
             "pct" => F::Num(self.pctf[i]),
             "phys" => F::Num(t.phys as f64),
-            "workpct" => F::Num(if l.work[i] > 0.0 { (l.awork[i] / l.work[i] * 100.0).round() } else { self.pct[i] as f64 }),
+            "workpct" => F::Num(if l.work[i] > 0.0 { (l.awork[i] / l.work[i] * 100.0).round() } else { self.pctf[i] }),
             "assumed" => F::Bool(t.assumed),
             "astart" => opt(t.act_start),
             "afinish" => optf(t.act_finish),
-            "adur" => F::Num((dur * self.pct[i] as i64 / 100) as f64),
-            "rem" => F::Num((dur * (100 - self.pct[i] as i64) / 100) as f64),
+            "adur" => F::Num((dur as f64 * self.pctf[i] / 100.0).round()),
+            "rem" => F::Num((dur as f64 * (100.0 - self.pctf[i]) / 100.0).round()),
             "status" => txt(if self.pct[i] == 100 { "Complete" } else if s.es[i] >= self.status_at() { "Future Task" } else if self.val(i, "late").truth() { "Late" } else { "On Schedule" }),
             "steps" => F::Num(t.steps.len() as f64),
             "qty" => if t.qty > 0.0 { F::Num(t.qty) } else { F::Null },

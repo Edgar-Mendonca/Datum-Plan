@@ -64,7 +64,7 @@ fn update_project_does_not_count_a_pause_as_work_done() {
     let uid = x.p.tasks[0].uid;
     op(&mut x, Op::Split { uid, after: 480, gap: 480 });
     op(&mut x, Op::UpdateProject { through: "2026-11-03".into(), reschedule: false });
-    assert_eq!(x.p.tasks[0].pct, 50);
+    assert_eq!(x.p.tasks[0].pct, 50.0);
 }
 
 // ---------------------------------------------------------------- level of effort

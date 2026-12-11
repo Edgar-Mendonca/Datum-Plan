@@ -312,7 +312,7 @@ pub(crate) fn history(c: &Calc) -> Vec<Vec<(i64, f64)>> {
     for sn in snaps {
         let t = crate::cal::at(sn.date.unwrap_or_default()) + DAY;
         for r in &sn.rows {
-            if let Some(i) = p.idx(r.uid) { h[i].push((t, r.pct as f64 / 100.0)) }
+            if let Some(i) = p.idx(r.uid) { h[i].push((t, r.pct / 100.0)) }
         }
     }
     h

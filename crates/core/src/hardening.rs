@@ -530,9 +530,9 @@ fn editable_fields_take_values() {
     let i = (0..doc.p.tasks.len()).find(|&i| !doc.p.is_summary(i) && doc.p.tasks[i].dur >= 960).unwrap();
     let uid = doc.p.tasks[i].uid;
     doc.apply(Op::Set { uid, field: "adur".into(), value: format!("{}m", doc.p.tasks[i].dur / 2) }, "%d-%b-%y").unwrap();
-    assert_eq!(doc.p.tasks[i].pct, 50);
+    assert_eq!(doc.p.tasks[i].pct, 50.0);
     assert!(doc.apply(Op::Set { uid, field: "pct".into(), value: "150".into() }, "%d-%b-%y").is_err());
-    assert_eq!(doc.p.tasks[i].pct, 50);
+    assert_eq!(doc.p.tasks[i].pct, 50.0);
 }
 
 // Update Project and Mark on Track take one schedule, not one per task; levelling settles every
@@ -562,8 +562,8 @@ fn progress_and_levelling_scale() {
     e.p.status = NaiveDate::from_ymd_opt(2026, 11, 2);
     e.apply(Op::MarkOnTrack { uids: e.p.tasks.iter().map(|t| t.uid).collect() }, "%Y-%m-%d").unwrap();
     let update = t.elapsed();
-    assert_eq!(d.p.tasks.iter().filter(|t| t.pct == 100).count(), 1000);
-    assert_eq!(e.p.tasks.iter().filter(|t| t.pct == 50 && t.act_start == e.p.status).count(), 1000, "{:?}", (e.p.tasks[0].pct, e.p.tasks[0].act_start));
+    assert_eq!(d.p.tasks.iter().filter(|t| t.pct == 100.0).count(), 1000);
+    assert_eq!(e.p.tasks.iter().filter(|t| t.pct == 50.0 && t.act_start == e.p.status).count(), 1000, "{:?}", (e.p.tasks[0].pct, e.p.tasks[0].act_start));
     assert!(level.as_secs_f64() < 3.0 && update.as_secs_f64() < 1.0, "level {level:?}, update {update:?}");
 }
 
@@ -576,8 +576,8 @@ fn mark_on_track_marks_unstarted_work() {
     p.status = NaiveDate::from_ymd_opt(2026, 11, 3);
     let mut d = Doc::new(p);
     d.apply(Op::MarkOnTrack { uids: vec![d.p.tasks[0].uid] }, "%Y-%m-%d").unwrap();
-    assert_eq!((d.p.tasks[0].pct, d.p.tasks[0].act_start), (50, Some(start())));
-    assert_eq!(d.p.tasks[1].pct, 0);
+    assert_eq!((d.p.tasks[0].pct, d.p.tasks[0].act_start), (50.0, Some(start())));
+    assert_eq!(d.p.tasks[1].pct, 0.0);
 }
 
 // Filling % complete or task mode down a long range takes one schedule, not one per cell.
@@ -595,7 +595,7 @@ fn filling_progress_down_a_range_is_fast() {
     d.apply(Op::Cells { cells: uids.iter().map(|&u| (u, "pct".into(), "100".into())).collect() }, "%Y-%m-%d").unwrap();
     d.apply(Op::Cells { cells: uids.iter().skip(1000).map(|&u| (u, "mode".into(), "Manual".into())).collect() }, "%Y-%m-%d").unwrap();
     let s = schedule(&d.p).unwrap();
-    assert!(d.p.tasks[..1500].iter().enumerate().all(|(i, t)| t.pct == 100 && t.act_start == Some(cal::date_of(s.es[i])) && t.act_finish == Some(cal::date_of(s.ef[i] - 1))));
+    assert!(d.p.tasks[..1500].iter().enumerate().all(|(i, t)| t.pct == 100.0 && t.act_start == Some(cal::date_of(s.es[i])) && t.act_finish == Some(cal::date_of(s.ef[i] - 1))));
     assert!(t.elapsed().as_secs_f64() < 3.0, "{:?}", t.elapsed());
 }
 
@@ -605,7 +605,7 @@ fn dates_at_the_end_of_the_calendar_stay_in_order() {
     let mut p = Project::new("E", NaiveDate::from_ymd_opt(2600, 12, 31).unwrap());
     for i in 0..3 { let t = p.new_task(&format!("T{i}"), 0, 5 * 480); p.tasks.push(t); }
     p.tasks[1].act_start = Some(cal::hi());
-    p.tasks[1].pct = 50;
+    p.tasks[1].pct = 50.0;
     p.tasks[2].preds = vec![Link { pred: p.tasks[0].uid, kind: LinkType::FS, lag: 2400, pct: false, elapsed: false }];
     let s = schedule(&p).unwrap();
     assert!((0..3).all(|i| s.es[i] <= s.ef[i] && s.ls[i] <= s.lf[i]), "{:?}", (&s.es, &s.ef));
@@ -635,7 +635,7 @@ fn remaining_duration_of_an_elapsed_task() {
     let i = (0..d.p.tasks.len()).find(|&i| !d.p.is_summary(i)).unwrap();
     let uid = d.p.tasks[i].uid;
     d.apply(Op::Set { uid, field: "dur".into(), value: "3ed".into() }, "%d-%b-%y").unwrap();
-    for (f, v, pct) in [("rem", "1d", 67), ("rem", "1 edays", 67), ("adur", "2ed", 67), ("adur", "1.5d", 50)] {
+    for (f, v, pct) in [("rem", "1d", 66.67), ("rem", "1 edays", 66.67), ("adur", "2ed", 66.67), ("adur", "1.5d", 50.0)] {
         d.apply(Op::Set { uid, field: f.into(), value: v.into() }, "%d-%b-%y").unwrap();
         assert_eq!(d.p.tasks[i].pct, pct, "{f} = {v}");
     }

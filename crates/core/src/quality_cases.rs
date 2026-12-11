@@ -76,7 +76,7 @@ fn change_log_lists_logic_changes() {
     new.tasks[3].preds = parse::preds("1SS", &new.tasks.iter().map(|t| t.uid).collect::<Vec<_>>(), D).unwrap();
     new.tasks[2].constraint = Constraint::SNET;
     new.tasks[2].cdate = Some(d(2026, 11, 30));
-    new.tasks[0].pct = 50;
+    new.tasks[0].pct = 50.0;
     let gone = new.tasks.remove(3).uid;
     let added = new.new_task("Extra", 0, D);
     let added_uid = added.uid;

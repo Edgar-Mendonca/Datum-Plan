@@ -148,7 +148,7 @@ fn weather_loses_a_short_day() {
 fn weather_days_lost_start_at_the_status_date() {
     let mut p = Project::new("W", d(2026, 11, 2));
     let mut t = p.new_task("Earthworks", 0, 10 * 480);
-    (t.act_start, t.pct) = (Some(d(2026, 11, 2)), 50);
+    (t.act_start, t.pct) = (Some(d(2026, 11, 2)), 50.0);
     p.tasks.push(t);
     p.status = Some(d(2026, 11, 6));
     let k = p.calendars.iter().position(|c| c.name == p.calendar).unwrap();

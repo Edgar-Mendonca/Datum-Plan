@@ -62,8 +62,8 @@ fn spread(c: &crate::cal::WorkCal, es: i64, ef: i64, gaps: &[(i64, i64)], mut f:
 /// Spreads a task's amounts like `spread`, split at the status date when work is under way (`cut`
 /// = the status date and where the remaining work starts): the share `pct` over the actual start
 /// up to the status date, the rest from the resume point to the finish. `sp` = (splits, duration).
-fn phased(c: &crate::cal::WorkCal, es: i64, ef: i64, cut: Option<(i64, i64)>, pct: u8, sp: (&[(i64, i64)], i64), mut f: impl FnMut(i64, f64)) {
-    let (done, dw) = (pct as f64 / 100.0, sp.1 * pct.min(100) as i64 / 100);
+fn phased(c: &crate::cal::WorkCal, es: i64, ef: i64, cut: Option<(i64, i64)>, pct: f64, sp: (&[(i64, i64)], i64), mut f: impl FnMut(i64, f64)) {
+    let (done, dw) = (pct / 100.0, (sp.1 as f64 * pct.min(100.0) / 100.0).round() as i64);
     let Some((dd, rs)) = cut else { return spread(c, es, ef, &pauses(c, es, sp.0, sp.1, 0), f) };
     if done > 0.0 {
         // Started after the status date: the work done takes its own days from the start (as the schedule puts it).
@@ -123,9 +123,9 @@ fn spread_curve(c: &crate::cal::WorkCal, es: i64, ef: i64, gaps: &[(i64, i64)], 
 
 /// `phased` for an assignment with a work contour `w` (None: flat). The work done (`pct`) is the
 /// contour's effort up to the matching position; the rest follows the contour from there.
-fn phased_w(c: &crate::cal::WorkCal, es: i64, ef: i64, (cut, pct): (Option<(i64, i64)>, u8), sp: (&[(i64, i64)], i64), w: Option<&[f64]>, mut f: impl FnMut(i64, f64)) {
+fn phased_w(c: &crate::cal::WorkCal, es: i64, ef: i64, (cut, pct): (Option<(i64, i64)>, f64), sp: (&[(i64, i64)], i64), w: Option<&[f64]>, mut f: impl FnMut(i64, f64)) {
     let Some(w) = w else { return phased(c, es, ef, cut, pct, sp, f) };
-    let (done, dw) = (pct.min(100) as f64 / 100.0, sp.1 * pct.min(100) as i64 / 100);
+    let (done, dw) = (pct.min(100.0) / 100.0, (sp.1 as f64 * pct.min(100.0) / 100.0).round() as i64);
     let Some((dd, rs)) = cut else { return spread_curve(c, es, ef, &pauses(c, es, sp.0, sp.1, 0), w, (0.0, 1.0), f) };
     let t = at_share(w, done);
     if done > 0.0 {
@@ -142,17 +142,17 @@ pub fn compute(p: &Project, s: &Sched) -> Loads {
     let rolled = |i: usize| {
         let kids: Vec<_> = p.subtree(i).skip(1).filter(|&j| !s.summary[j] && !s.off[j]).map(|j| &p.tasks[j]).collect();
         let w: i64 = kids.iter().map(|k| k.dur).sum();
-        (if w > 0 { kids.iter().map(|k| k.pct as f64 * k.dur as f64).sum::<f64>() / w as f64 } else { kids.iter().map(|k| k.pct as f64).sum::<f64>() / kids.len().max(1) as f64 }).round() as u8
+        if w > 0 { kids.iter().map(|k| k.pct * k.dur as f64).sum::<f64>() / w as f64 } else { kids.iter().map(|k| k.pct).sum::<f64>() / kids.len().max(1) as f64 }
     };
     // Leaves, and summaries for their own fixed cost and expenses.
     for (i, t) in p.tasks.iter().enumerate().filter(|&(i, _)| !s.off[i]) {
         let (c, es, ef) = (&s.cals[s.ci[i]], s.es[i], s.ef[i]);
         let pct = if s.summary[i] { rolled(i) } else { t.pct };
-        let done = pct as f64 / 100.0;
+        let done = pct / 100.0;
         let first = date_of(es);
         // Under way at the status date: work done before it, the rest after it.
         let dd = p.status.map(|d| crate::cal::at(d) + DAY);
-        let cut = dd.filter(|_| t.act_start.is_some() && t.act_finish.is_none() && t.pct < 100).map(|dd| (dd, s.rs[i]));
+        let cut = dd.filter(|_| t.act_start.is_some() && t.act_finish.is_none() && t.pct < 100.0).map(|dd| (dd, s.rs[i]));
         // Level of effort and mirrored tasks last as long as their span; their work follows it.
         let span = s.loe[i] || s.mirror[i];
         let (dur, sp) = if span { (c.between(es, ef), (&[][..], 0)) } else { (t.dur, (&t.splits[..], t.dur)) };
@@ -202,7 +202,7 @@ pub fn compute(p: &Project, s: &Sched) -> Loads {
             l.cost[i] += total;
             l.awork[i] += w * done;
             // Cost per use is spent once the task starts.
-            l.acost[i] += wcost * done + if pct > 0 { per_use } else { 0.0 };
+            l.acost[i] += wcost * done + if pct > 0.0 { per_use } else { 0.0 };
             l.res_work[k] += w;
             l.res_cost[k] += total;
         }
@@ -219,7 +219,7 @@ pub fn compute(p: &Project, s: &Sched) -> Loads {
             l.cost[i] += amount;
             l.acost[i] += actual;
         };
-        let fixed_actual = match t.accrual { Accrual::Start if pct > 0 => t.fixed_cost, Accrual::End if pct == 100 => t.fixed_cost, Accrual::Prorated => t.fixed_cost * done, _ => 0.0 };
+        let fixed_actual = match t.accrual { Accrual::Start if pct > 0.0 => t.fixed_cost, Accrual::End if pct == 100.0 => t.fixed_cost, Accrual::Prorated => t.fixed_cost * done, _ => 0.0 };
         charge(t.fixed_cost, t.accrual, fixed_actual);
         for e in &t.expenses {
             charge(e.planned.max(e.actual), e.accrual, e.actual);

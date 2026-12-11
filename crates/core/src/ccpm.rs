@@ -227,7 +227,7 @@ pub fn turn_on(p: &mut Project, set: Ccpm, reset: bool) -> Result<(), String> {
     let n = p.tasks.len();
     for i in 0..n {
         let t = &mut p.tasks[i];
-        if s.summary[i] || s.loe[i] || t.pct >= 100 || (t.dur == 0 && t.safe == 0) || t.elapsed { continue }
+        if s.summary[i] || s.loe[i] || t.pct >= 100.0 || (t.dur == 0 && t.safe == 0) || t.elapsed { continue }
         if t.safe == 0 { t.safe = t.dur }
         if reset || t.focused == 0 || t.focused > t.safe {
             let f = (t.safe as f64 * c.share / 60.0).round() as i64 * 60;
@@ -342,7 +342,7 @@ pub fn turn_on(p: &mut Project, set: Ccpm, reset: bool) -> Result<(), String> {
     let s0 = schedule(p)?;
     late.sort();
     late.dedup();
-    late.retain(|&i| { let t = &p.tasks[i]; t.constraint == Constraint::ASAP && !t.manual && t.act_start.is_none() && t.pct == 0 });
+    late.retain(|&i| { let t = &p.tasks[i]; t.constraint == Constraint::ASAP && !t.manual && t.act_start.is_none() && t.pct == 0.0 });
     let who: Vec<HashSet<usize>> = (0..p.tasks.len()).map(|i| people(p, i)).collect();
     let clash = |s: &Sched, i: usize, j: usize| s.es[i] < s.ef[j] && s.es[j] < s.ef[i];
     for &i in &late { p.tasks[i].constraint = Constraint::ALAP }
@@ -400,7 +400,7 @@ pub fn turn_off(p: &mut Project) {
     let (on, leveled, alap) = p.ccpm.as_ref().map_or((false, false, vec![]), |c| (c.on, c.leveled, c.alap.clone()));
     free_late(p, &alap);
     for t in p.tasks.iter_mut().filter(|t| t.safe > 0) {
-        if on && t.pct < 100 { t.focused = t.dur }
+        if on && t.pct < 100.0 { t.focused = t.dur }
         t.dur = t.safe;
     }
     if leveled { crate::level::clear(p, &[]) }
@@ -422,7 +422,7 @@ pub fn status(p: &mut Project, date: NaiveDate) -> Result<usize, String> {
         let used = if end > b.planned { cal.between(b.planned, end) } else { 0 };
         let (mut done, mut all) = (0.0, 0.0);
         for u in &b.chain {
-            if let Some(k) = p.idx(*u) { let d = p.tasks[k].dur.max(1) as f64; all += d; done += d * p.tasks[k].pct as f64 / 100.0 }
+            if let Some(k) = p.idx(*u) { let d = p.tasks[k].dur.max(1) as f64; all += d; done += d * p.tasks[k].pct / 100.0 }
         }
         let complete = if all > 0.0 { done / all } else { 0.0 };
         let share = if b.size > 0 { used as f64 / b.size as f64 } else { 0.0 };

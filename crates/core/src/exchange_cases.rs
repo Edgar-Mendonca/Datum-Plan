@@ -233,11 +233,11 @@ fn xer_keeps_inactive_and_baseline() {
 fn xer_keeps_physical_percent() {
     let mut p = plan(&[(4, ""), (4, "")]);
     for t in &mut p.tasks { t.act_start = Some(d(2026, 11, 2)) }
-    (p.tasks[0].pct_type, p.tasks[0].phys, p.tasks[0].pct) = (PctType::Physical, 40, 25);
-    p.tasks[1].pct = 50;
+    (p.tasks[0].pct_type, p.tasks[0].phys, p.tasks[0].pct) = (PctType::Physical, 40, 25.0);
+    p.tasks[1].pct = 50.0;
     let q = round_trip(&p, "xer");
-    assert_eq!((q.tasks[0].pct_type, q.tasks[0].phys, q.tasks[0].pct), (PctType::Physical, 40, 25), "physical % written as the duration %");
-    assert_eq!((q.tasks[1].pct_type, q.tasks[1].pct), (PctType::Duration, 50));
+    assert_eq!((q.tasks[0].pct_type, q.tasks[0].phys, q.tasks[0].pct), (PctType::Physical, 40, 25.0), "physical % written as the duration %");
+    assert_eq!((q.tasks[1].pct_type, q.tasks[1].pct), (PctType::Duration, 50.0));
 }
 
 // PMXML, like XER: a link to a summary holds every activity under it; a percent lag is hours.

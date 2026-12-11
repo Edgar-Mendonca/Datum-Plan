@@ -56,7 +56,7 @@ const CCPM_ATTRS: [(u32, &str); 5] = [(188743783, "Safe Duration"), (188743784, 
 /** A started task's own duration (Duration4): the file's duration runs to its finish for other programs. */
 const PLAN_DUR: (u32, &str) = (188743955, "Plan Duration");
 /** Whether a started task goes out with its duration running from its actual start to its finish. */
-fn spans(t: &Task) -> bool { t.act_start.is_some() && t.act_finish.is_none() && t.pct > 0 && t.pct < 100 }
+fn spans(t: &Task) -> bool { t.act_start.is_some() && t.act_finish.is_none() && t.pct > 0.0 && t.pct < 100.0 }
 
 pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
     let mut o = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Project xmlns=\"http://schemas.microsoft.com/project\">\n");
@@ -140,7 +140,7 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
 <FixedCost>{}</FixedCost><FixedCostAccrual>{}</FixedCostAccrual><ConstraintType>{}</ConstraintType><CalendarUID>{}</CalendarUID><Cost>{:.2}</Cost>",
             // with people on it, Fixed Duration: the duration stays and the work is spread over it
             t.uid, i + 1, esc(&t.name), !t.inactive as u8, t.manual as u8, if t.res.is_empty() { 0 } else { 1 }, lv + 1, dt(s.es[i]), dt(s.ef[i]), dur(d), unit_code(t.unit) + t.elapsed as u8, (!sum && d == 0) as u8, sum as u8,
-            (s.tf[i] <= 0) as u8, t.pct, t.phys, (t.pct_type == PctType::Physical) as u8, t.fixed_cost, match t.accrual { Accrual::Start => 1, Accrual::Prorated => 2, Accrual::End => 3 }, CONS.iter().position(|c| *c == cons).unwrap_or(0), t.cal.as_deref().map_or(-1, |c| cal_uid(c) as i64), cost[i]);
+            (s.tf[i] <= 0) as u8, pct_whole(t.pct), t.phys, (t.pct_type == PctType::Physical) as u8, t.fixed_cost, match t.accrual { Accrual::Start => 1, Accrual::Prorated => 2, Accrual::End => 3 }, CONS.iter().position(|c| *c == cons).unwrap_or(0), t.cal.as_deref().map_or(-1, |c| cal_uid(c) as i64), cost[i]);
         if let Some(c) = cdate_at {
             let _ = write!(o, "<ConstraintDate>{c}</ConstraintDate>");
         } else if let Some(c) = cdate {
@@ -311,7 +311,7 @@ pub fn read_notes(text: &str) -> Result<(Project, Vec<String>), String> {
             dur: read_dur(t.val("Duration")), unit: unit(t.val("DurationFormat")), elapsed: matches!(t.val("DurationFormat"), "4" | "6" | "8" | "10" | "12"),
             phys: t.val("PhysicalPercentComplete").parse().unwrap_or(0), pct_type: if t.val("EarnedValueMethod") == "1" { PctType::Physical } else { PctType::Duration },
             fixed_cost: t.val("FixedCost").parse().unwrap_or(0.0), accrual: match t.val("FixedCostAccrual") { "1" => Accrual::Start, "3" => Accrual::End, _ => Accrual::Prorated },
-            pct: t.val("PercentComplete").parse().unwrap_or(0),
+            pct: t.val("PercentComplete").parse().unwrap_or(0.0),
             constraint: t.val("ConstraintType").parse::<usize>().ok().and_then(|i| CONS.get(i).copied()).unwrap_or_default(),
             cdate: date(t.val("ConstraintDate")), deadline: date(t.val("Deadline")),
             manual: t.val("Manual") == "1", inactive: t.val("Active") == "0",

@@ -2393,7 +2393,7 @@ mod tests {
         run(&mut doc, "level_resources", json!({})).unwrap();
         run(&mut doc, "clear_levelling", json!({})).unwrap();
         run(&mut doc, "update_project", json!({ "through": "2026-11-20" })).unwrap();
-        let long = { let c = Calc::new(&doc.p, "%d-%b-%y", d(2026, 11, 13)); (0..doc.p.tasks.len()).find(|&i| !c.s.summary[i] && doc.p.tasks[i].pct == 0 && doc.p.tasks[i].dur >= 3 * doc.p.day_min).unwrap() };
+        let long = { let c = Calc::new(&doc.p, "%d-%b-%y", d(2026, 11, 13)); (0..doc.p.tasks.len()).find(|&i| !c.s.summary[i] && doc.p.tasks[i].pct == 0.0 && doc.p.tasks[i].dur >= 3 * doc.p.day_min).unwrap() };
         let lu = doc.p.tasks[long].uid;
         run(&mut doc, "split_task", json!({ "uid": lu, "after": "1d", "gap": "2d" })).unwrap();
         assert_eq!(doc.p.tasks[long].splits.len(), 1);

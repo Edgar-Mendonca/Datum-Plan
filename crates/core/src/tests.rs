@@ -109,10 +109,10 @@ fn progress_against_the_status_date() {
     let mut p = plan(&[(4, ""), (4, "1"), (2, "")]);
     p.status = Some(d(2026, 11, 4));
     p.tasks[0].act_start = Some(d(2026, 11, 2));
-    p.tasks[0].pct = 50;
+    p.tasks[0].pct = 50.0;
     p.tasks[2].act_start = Some(d(2026, 11, 2));
     p.tasks[2].act_finish = Some(d(2026, 11, 3));
-    p.tasks[2].pct = 100;
+    p.tasks[2].pct = 100.0;
     let s = schedule(&p).unwrap();
     assert_eq!(when(s.ef[0]), "06 17:00"); // 2 days remain after the status date
     assert_eq!(when(s.ef[2]), "03 17:00");
@@ -124,7 +124,7 @@ fn progress_against_the_status_date() {
     assert!(doc.p.tasks[1].act_start.is_none());
     let u0 = doc.p.tasks[0].uid;
     op(&mut doc, Op::MarkOnTrack { uids: vec![u0, uid] }).unwrap();
-    assert_eq!(doc.p.tasks[1].pct, 0);
+    assert_eq!(doc.p.tasks[1].pct, 0.0);
 }
 
 #[test]
@@ -260,7 +260,7 @@ fn rich() -> Project {
     p.tasks[16].cal = Some("24 Hours".into());
     p.tasks[2].constraint = Constraint::SNET;
     p.tasks[2].cdate = Some(d(2026, 11, 5));
-    p.tasks[1].pct = 100;
+    p.tasks[1].pct = 100.0;
     p.tasks[1].act_start = Some(d(2026, 11, 2));
     p.tasks[1].act_finish = Some(d(2026, 11, 3));
     let mut doc = Doc::new(p);
@@ -351,7 +351,7 @@ fn level_of_effort_progress_logic_and_longest_path() {
     let mut p = plan(&[(4, ""), (4, "1")]);
     p.status = Some(d(2026, 11, 3));
     p.tasks[1].act_start = Some(d(2026, 11, 2));
-    p.tasks[1].pct = 50;
+    p.tasks[1].pct = 50.0;
     assert_eq!(when(schedule(&p).unwrap().ef[1]), "11 17:00"); // retained logic waits for task 1 (which cannot start before the status date)
     p.opts.retained = false;
     assert_eq!(when(schedule(&p).unwrap().ef[1]), "05 17:00"); // progress override does not
@@ -757,7 +757,7 @@ fn network_by_wbs_bands_and_summaries() {
 fn progress_without_a_status_date() {
     // A plan in the future with finished work: progress is measured at the latest progress, not today (0 %).
     let mut p = plan(&[(5, ""), (5, "1")]);
-    p.tasks[0].pct = 100;
+    p.tasks[0].pct = 100.0;
     let today = d(2026, 10, 1);
     let c = Calc::new(&p, "%d-%b-%y", today);
     assert_eq!(c.progress_date(), d(2026, 11, 6));
@@ -839,9 +839,9 @@ fn actual_progress_follows_the_stored_periods() {
     let mut doc = Doc::new(plan(&[(10, "")]));
     op(&mut doc, Op::Baseline { uids: vec![], clear: false, n: 0 }).unwrap();
     doc.p.tasks[0].act_start = Some(d(2026, 11, 2));
-    (doc.p.tasks[0].pct, doc.p.status) = (50, Some(d(2026, 11, 4)));
+    (doc.p.tasks[0].pct, doc.p.status) = (50.0, Some(d(2026, 11, 4)));
     op(&mut doc, Op::Snapshot { label: "Week 1".into(), comment: String::new() }).unwrap();
-    (doc.p.tasks[0].pct, doc.p.status) = (60, Some(d(2026, 11, 9)));
+    (doc.p.tasks[0].pct, doc.p.status) = (60.0, Some(d(2026, 11, 9)));
     let c = Calc::new(&doc.p, "%d-%b-%y", d(2026, 11, 9));
     let sc = report::scurve(&c, "day", "duration", None);
     let at = |day: u32| sc.days.iter().position(|&x| x == at(d(2026, 11, day)) / DAY).and_then(|k| sc.actual[k]).unwrap_or(-1.0);
@@ -860,7 +860,7 @@ fn earned_schedule_when_behind() {
     let mut doc = Doc::new(plan(&[(10, "")]));
     op(&mut doc, Op::Baseline { uids: vec![], clear: false, n: 0 }).unwrap();
     doc.p.tasks[0].act_start = Some(d(2026, 11, 2));
-    (doc.p.tasks[0].pct, doc.p.status) = (25, Some(d(2026, 11, 6)));
+    (doc.p.tasks[0].pct, doc.p.status) = (25.0, Some(d(2026, 11, 6)));
     let c = Calc::new(&doc.p, "%d-%b-%y", d(2026, 11, 6));
     let es = crate::progress::earned_schedule(&c).unwrap();
     assert_eq!((es.es, es.at, es.spi_t, es.sv_t, es.ieac), (2.5, 5.0, 0.5, -2.5, 20.0));
@@ -878,7 +878,7 @@ fn manpower_by_trade_planned_done_and_forecast() {
     let mut doc = Doc::new(p);
     op(&mut doc, Op::Baseline { uids: vec![], clear: false, n: 0 }).unwrap();
     doc.p.tasks[0].act_start = Some(d(2026, 11, 2));
-    (doc.p.tasks[0].pct, doc.p.status) = (40, Some(d(2026, 11, 3)));
+    (doc.p.tasks[0].pct, doc.p.status) = (40.0, Some(d(2026, 11, 3)));
     let c = Calc::new(&doc.p, "%d-%b-%y", d(2026, 11, 3));
     let m = crate::progress::manpower(&c, "week");
     let t = |n: &str| m.trades.iter().find(|t| t.name == n).unwrap_or_else(|| panic!("{n}"));
@@ -901,7 +901,7 @@ fn hse_pyramid_rates_and_time_since_the_last_lti() {
     op(&mut doc, Op::Baseline { uids: vec![], clear: false, n: 0 }).unwrap();
     op(&mut doc, Op::Modules { on: vec!["hse".into()] }).unwrap();
     doc.p.tasks[0].act_start = Some(d(2026, 11, 2));
-    (doc.p.tasks[0].pct, doc.p.status) = (50, Some(d(2026, 12, 15)));
+    (doc.p.tasks[0].pct, doc.p.status) = (50.0, Some(d(2026, 12, 15)));
     let m = |month: &str, hours: Option<f64>, counts: [u32; 6]| HseMonth { month: month.into(), hours, counts };
     // Months out of order and a bad one: cleaned and sorted.
     let h = Hse { months: vec![m("2026-11", None, [0, 1, 0, 1, 3, 15]), m("2026-10", Some(99_980.0), [0, 0, 1, 2, 5, 20]), m("bad", None, [1; 6])], ..Default::default() };
@@ -967,7 +967,7 @@ fn project_xml_opens_in_other_programs_with_the_same_dates() {
     let mut p = plan(&[(10, ""), (5, "1"), (4, ""), (1, "")]);
     p.resources.push(Resource { uid: 1, name: "Fitter".into(), max: 2.0, ..Default::default() });
     p.tasks[1].res = vec![Assign { res: 1, units: 1.0, table: 0, ..Default::default() }];
-    (p.tasks[0].act_start, p.tasks[0].pct, p.status) = (Some(d(2026, 11, 2)), 20, Some(d(2026, 11, 9)));
+    (p.tasks[0].act_start, p.tasks[0].pct, p.status) = (Some(d(2026, 11, 2)), 20.0, Some(d(2026, 11, 9)));
     p.tasks[2].ext = vec![ExtLink { file: "Other.dplan".into(), uid: 9, kind: LinkType::FS, lag: 0, elapsed: false, plan: "Other".into(), code: "X1".into(), name: "Other task".into(), start: at(d(2026, 11, 10)), finish: at(d(2026, 11, 12)) + 9 * 60 }];
     let (u1, u2) = (p.tasks[0].uid, p.tasks[1].uid);
     p.tasks[3].act_type = ActType::Loe;
@@ -1018,7 +1018,7 @@ fn manhours_by_package_and_discipline_planned_against_earned() {
     let mut a = pkg(&[(5, ""), (5, "")], &[(1, "Civil", 1.0), (2, "Electrical", 2.0)]);
     let b = pkg(&[(10, "")], &[(1, "Civil", 1.0)]);
     a.p.tasks[0].act_start = Some(d(2026, 11, 2));
-    a.p.tasks[0].pct = 50;
+    a.p.tasks[0].pct = 50.0;
     // Doubling the crew after the baseline leaves the planned hours as baselined.
     a.p.tasks[1].res[0].units = 4.0;
     let (ca, cb) = (Calc::new(&a.p, "%d-%b-%y", d(2026, 11, 3)), Calc::new(&b.p, "%d-%b-%y", d(2026, 11, 3)));
@@ -1081,7 +1081,7 @@ fn lookahead_and_constraint_log() {
     let mut doc = Doc::new(plan(&[(5, ""), (10, "1"), (5, "2"), (5, "3")]));
     doc.p.status = Some(d(2026, 11, 6));
     let t = &mut doc.p.tasks[0];
-    (t.act_start, t.act_finish, t.pct) = (Some(d(2026, 11, 2)), Some(d(2026, 11, 6)), 100);
+    (t.act_start, t.act_finish, t.pct) = (Some(d(2026, 11, 2)), Some(d(2026, 11, 6)), 100.0);
     let (b, c3) = (doc.p.tasks[1].uid, doc.p.tasks[2].uid);
     op(&mut doc, Op::Log { id: 0, item: Some(LogItem { uid: b, kind: "Material".into(), text: "Cable drums on site".into(), need: Some(d(2026, 11, 5)), ..Default::default() }) }).unwrap();
     op(&mut doc, Op::Log { id: 0, item: Some(LogItem { uid: c3, kind: "Permit".into(), text: "Hot work permit".into(), status: "Cleared".into(), ..Default::default() }) }).unwrap();
@@ -1506,13 +1506,13 @@ fn status_date_alone_records_no_progress_and_assumed_progress_is_marked() {
     let u: Vec<u32> = doc.p.tasks.iter().map(|t| t.uid).collect();
     op(&mut doc, Op::StatusDate { date: "2026-11-20".into() }).unwrap();
     assert_eq!(doc.p.status, Some(d(2026, 11, 20)));
-    assert!(doc.p.tasks.iter().all(|t| t.pct == 0 && t.act_start.is_none() && !t.assumed));
+    assert!(doc.p.tasks.iter().all(|t| t.pct == 0.0 && t.act_start.is_none() && !t.assumed));
     // what Update Project would do through 20 Nov: T1 done (start and finish), T2 half (a start)
     let pv = doc::update_preview(&doc.p, "2026-11-20", false, "%Y-%m-%d").unwrap();
     assert_eq!(pv, doc::UpdatePreview { progress: 2, starts: 2, finishes: 1, moved: 0 });
-    assert!(doc.p.tasks.iter().all(|t| t.pct == 0), "the preview changes nothing");
+    assert!(doc.p.tasks.iter().all(|t| t.pct == 0.0), "the preview changes nothing");
     op(&mut doc, Op::UpdateProject { through: "2026-11-20".into(), reschedule: false }).unwrap();
-    assert_eq!(doc.p.tasks.iter().map(|t| (t.pct, t.assumed)).collect::<Vec<_>>(), [(100, true), (50, true), (0, false)]);
+    assert_eq!(doc.p.tasks.iter().map(|t| (t.pct, t.assumed)).collect::<Vec<_>>(), [(100.0, true), (50.0, true), (0.0, false)]);
     let c = Calc::new(&doc.p, "%Y-%m-%d", d(2026, 11, 20));
     let ck = check::run(&c, &Default::default());
     let a = ck.iter().find(|x| x.key == "assumed").unwrap();
@@ -1523,7 +1523,7 @@ fn status_date_alone_records_no_progress_and_assumed_progress_is_marked() {
     assert!(!doc.p.tasks[1].assumed && doc.p.tasks[0].assumed);
     // Mark on Track marks too; clearing the status date with an empty one
     op(&mut doc, Op::MarkOnTrack { uids: vec![u[1]] }).unwrap();
-    assert!(doc.p.tasks[1].assumed && doc.p.tasks[1].pct == 50);
+    assert!(doc.p.tasks[1].assumed && doc.p.tasks[1].pct == 50.0);
     op(&mut doc, Op::StatusDate { date: "".into() }).unwrap();
     assert_eq!(doc.p.status, None);
     // rescheduling: the preview counts the unstarted tasks it would move
@@ -1562,14 +1562,14 @@ fn progress_from_a_spreadsheet_by_activity_id() {
     let ch: Vec<(String, String, String)> = pv.changes.iter().map(|c| (c.code.clone(), c.field.clone(), c.now.clone())).collect();
     assert!(ch.contains(&("P1.1".into(), "pct".into(), "100%".into())) && ch.contains(&("P1.2".into(), "pct".into(), "45%".into())), "{ch:?}");
     assert!(ch.iter().any(|c| c.0 == "P1.1" && c.1 == "afinish") && ch.iter().any(|c| c.0 == "P1.2" && c.1 == "astart"), "{ch:?}");
-    assert!(p.tasks.iter().all(|t| t.pct == 0), "the preview changes nothing");
+    assert!(p.tasks.iter().all(|t| t.pct == 0.0), "the preview changes nothing");
     // applied as one step: measured progress, the actual dates as given
     let mut doc = Doc::new(p);
     op(&mut doc, Op::Cells { cells: pv.cells.clone() }).unwrap();
     let t = |k: usize| (doc.p.tasks[k].pct, doc.p.tasks[k].act_start, doc.p.tasks[k].act_finish, doc.p.tasks[k].assumed);
-    assert_eq!(t(1), (100, Some(d(2026, 11, 3)), Some(d(2026, 11, 13)), false));
-    assert_eq!(t(2), (45, Some(d(2026, 11, 16)), None, false));
-    assert_eq!(doc.p.tasks[3].pct, 0);
+    assert_eq!(t(1), (100.0, Some(d(2026, 11, 3)), Some(d(2026, 11, 13)), false));
+    assert_eq!(t(2), (45.0, Some(d(2026, 11, 16)), None, false));
+    assert_eq!(doc.p.tasks[3].pct, 0.0);
     assert_eq!(doc.history_names(1).0, ["Edit 5 cells"]);
     // a value that is not a percentage is reported, the rest still read
     let mut bad = rows.clone();
@@ -1667,9 +1667,44 @@ fn typed_finish_of_a_task_under_way_holds() {
         op(&mut doc, Op::Set { uid: u, field: "finish".into(), value: want.into() }).unwrap();
         let c = Calc::new(&doc.p, "%Y-%m-%d", d(2026, 11, 6));
         assert_eq!(date_of(c.s.ef[0] - 1).to_string(), want, "typed {want}");
-        assert_eq!(doc.p.tasks[0].pct, 50);
+        assert_eq!(doc.p.tasks[0].pct, 50.0);
     }
     // Before the work left can resume: refused, with the day it resumes.
     let e = op(&mut doc, Op::Set { uid: u, field: "finish".into(), value: "2026-11-04".into() }).unwrap_err();
     assert!(e.contains("resumes on"), "{e}");
+}
+
+/// 0.11.30: Mark on Track keeps a task's planned finish: an old Expected Finish is cleared.
+#[test]
+fn mark_on_track_clears_an_expected_finish() {
+    let mut doc = Doc::new(plan(&[(20, "")]));
+    let u = doc.p.tasks[0].uid;
+    let planned = Calc::new(&doc.p, "%Y-%m-%d", d(2026, 11, 13)).s.ef[0];
+    doc.p.status = Some(d(2026, 11, 13));
+    doc.p.tasks[0].exp_finish = Some(d(2027, 1, 29));
+    op(&mut doc, Op::MarkOnTrack { uids: vec![u] }).unwrap();
+    let c = Calc::new(&doc.p, "%Y-%m-%d", d(2026, 11, 13));
+    assert!(doc.p.tasks[0].pct > 0.0 && doc.p.tasks[0].exp_finish.is_none());
+    assert_eq!(c.s.ef[0], planned, "pct {} planned {} got {}", doc.p.tasks[0].pct, date_of(planned), date_of(c.s.ef[0]));
+}
+
+/// 0.11.30: % Complete keeps 2 decimals: typed (8.32) and Mark on Track claim the exact planned share, so
+/// a task on track shows no variance; whole numbers in older files read as before.
+#[test]
+fn percent_complete_keeps_two_decimals() {
+    let mut doc = Doc::new(plan(&[(30, "")]));
+    let u = doc.p.tasks[0].uid;
+    op(&mut doc, Op::Set { uid: u, field: "pct".into(), value: "8.32".into() }).unwrap();
+    assert_eq!(doc.p.tasks[0].pct, 8.32);
+    op(&mut doc, Op::Set { uid: u, field: "pct".into(), value: "8.326%".into() }).unwrap();
+    assert_eq!(doc.p.tasks[0].pct, 8.33);
+    op(&mut doc, Op::Set { uid: u, field: "pct".into(), value: "0".into() }).unwrap();
+    // 7 of 30 working days by the status date: 23.33 %, not 23 %.
+    doc.p.status = Some(d(2026, 11, 10));
+    op(&mut doc, Op::MarkOnTrack { uids: vec![u] }).unwrap();
+    assert_eq!(doc.p.tasks[0].pct, 23.33);
+    let t: Task = serde_json::from_str(r#"{"uid":9,"name":"Old","dur":480,"pct":45}"#).unwrap();
+    assert_eq!(t.pct, 45.0);
+    assert_eq!(crate::model::pct_whole(99.6), 99);
+    assert_eq!(crate::model::pct_whole(0.2), 1);
 }

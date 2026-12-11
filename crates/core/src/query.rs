@@ -230,8 +230,8 @@ impl Calc<'_> {
         // As the status bar and PercentComplete: the tasks (not summaries) weighted by duration.
         let leaves: Vec<usize> = (0..p.tasks.len()).filter(|&i| !s.summary[i] && !s.off[i]).collect();
         let dur: f64 = leaves.iter().map(|&i| p.tasks[i].dur as f64).sum();
-        let pct = if dur > 0.0 { leaves.iter().map(|&i| p.tasks[i].pct as f64 * p.tasks[i].dur as f64).sum::<f64>() / dur }
-            else if leaves.is_empty() { 0.0 } else { leaves.iter().map(|&i| p.tasks[i].pct as f64).sum::<f64>() / leaves.len() as f64 };
+        let pct = if dur > 0.0 { leaves.iter().map(|&i| p.tasks[i].pct * p.tasks[i].dur as f64).sum::<f64>() / dur }
+            else if leaves.is_empty() { 0.0 } else { leaves.iter().map(|&i| p.tasks[i].pct).sum::<f64>() / leaves.len() as f64 };
         let bls: Vec<&Baseline> = top.iter().filter_map(|&i| p.tasks[i].bls.get(&0)).collect();
         let cells = cols.iter().map(|k| {
             let v = match k.as_str() {
@@ -463,14 +463,14 @@ impl Calc<'_> {
             measured_at: if p.status.is_some() { String::new() } else { self.progress_date().format(&self.fmt).to_string() },
             dur: crate::parse::fmt_dur(s.cals[pc].between(s.start, s.finish), Unit::D, p.day_min),
             // Weighted by duration; a plan of milestones only takes the plain average (as summary rows do).
-            pct: if dur > 0.0 { leaves.iter().map(|&i| p.tasks[i].pct as f64 * p.tasks[i].dur as f64).sum::<f64>() / dur }
-                else if leaves.is_empty() { 0.0 } else { leaves.iter().map(|&i| p.tasks[i].pct as f64).sum::<f64>() / leaves.len() as f64 },
+            pct: if dur > 0.0 { leaves.iter().map(|&i| p.tasks[i].pct * p.tasks[i].dur as f64).sum::<f64>() / dur }
+                else if leaves.is_empty() { 0.0 } else { leaves.iter().map(|&i| p.tasks[i].pct).sum::<f64>() / leaves.len() as f64 },
             work: format!("{} hrs", (tot(&self.l.work) / 60.0).round() + 0.0), cost: fields::money(tot(&self.l.cost), cur),
             bl_finish: bl_end.map(|b| df(b - 1)).unwrap_or_default(),
             var_finish: bl_end.map(|b| crate::parse::fmt_dur(between(b, s.finish), Unit::D, p.day_min)).unwrap_or_default(),
             pv: fields::money(pv, cur), ev: fields::money(ev, cur), ac: fields::money(ac, cur),
             spi: (pv > 0.0).then(|| ev / pv), cpi: (ac > 0.0).then(|| ev / ac),
-            tasks: leaves.len(), done: leaves.iter().filter(|&&i| p.tasks[i].pct == 100).count(),
+            tasks: leaves.len(), done: leaves.iter().filter(|&&i| p.tasks[i].pct == 100.0).count(),
             late: leaves.iter().filter(|&&i| self.val(i, "late").truth()).count(),
             critical: leaves.iter().filter(|&&i| s.critical(p, i)).count(),
             milestones: leaves.iter().filter(|&&i| p.tasks[i].dur == 0).count(),

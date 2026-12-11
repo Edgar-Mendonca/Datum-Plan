@@ -971,10 +971,12 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.keyboard.press("Escape");
     const pos = async name => p.evaluate(n => { const h = [...document.querySelectorAll(".hc")].find(h => h.textContent.trim().startsWith(n))?.getBoundingClientRect(); const r = [...document.querySelectorAll(".gbody .row")].find(x => x.textContent.includes("Kickoff"))?.getBoundingClientRect(); return h && r && [h.x + h.width / 2, r.y + r.height / 2, h.x, h.width]; }, name);
     const fin = await pos("Finish"); if (fin) { await p.mouse.click(fin[0], fin[1]); await p.waitForTimeout(250); }
-    const onDate = !!(await p.$(".gspin"));
+    const onDate = !!(await p.$(".gbody .c.at .lspin"));
+    const pc = await pos("% Complete"); if (pc) { await p.mouse.click(pc[0], pc[1]); await p.waitForTimeout(200); }
+    const onPct = !!(await p.$(".gbody .c.at .lspin"));
     const du = await pos("Duration"); if (du) { await p.mouse.click(du[0], du[1]); await p.waitForTimeout(250); }
-    const sp = await p.evaluate(() => document.querySelector(".gspin")?.getBoundingClientRect().x);
-    check("no ▲▼ on date cells; on a duration cell they sit inside it, at its left", !onDate && sp !== undefined && sp >= du[2] && sp < du[2] + du[3] / 2, JSON.stringify({ onDate, sp, du }));
+    const sp = await p.evaluate(() => { const s = document.querySelector(".gbody .c.at .lspin")?.getBoundingClientRect(), c = document.querySelector(".gbody .c.at").getBoundingClientRect(); return s && [s.left - c.left, c.right - s.right, s.top - c.top, c.bottom - s.bottom, s.width]; });
+    check("no ▲▼ on date or % cells; on a duration cell they sit flush inside its right edge (like the ▾ of list cells)", !onDate && !onPct && !!sp && sp[1] >= 0 && sp[1] <= 2 && sp[2] >= 1 && sp[3] >= 1 && sp[0] > 0, JSON.stringify({ onDate, onPct, sp }));
     await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(120);
     await p.click(".ribbon button[title='Align left' i]"); await p.waitForTimeout(300);
     const st = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Style).pop()?.[1].op.Style.cells);
@@ -986,8 +988,9 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
       return inv(c, a); }; });
     const at = await p.evaluate(() => { const h = [...document.querySelectorAll(".hc")].find(h => h.textContent.trim().startsWith("Duration"))?.getBoundingClientRect(); const r = [...document.querySelectorAll(".gbody .row")].find(x => x.textContent.includes("Kickoff"))?.getBoundingClientRect(); return h && r && [h.x + 12, r.y + r.height / 2]; });
     if (at) { await p.mouse.click(at[0], at[1]); await p.waitForTimeout(300); }
-    const shown = !!(await p.$(".gspin"));
-    if (shown) { await p.click(".gspin button:first-child"); await p.waitForTimeout(300); }
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-spin.png"), clip: { x: 300, y: 250, width: 700, height: 220 } });
+    const shown = !!(await p.$(".gbody .c.at .lspin"));
+    if (shown) { await p.click(".gbody .c.at .lspin button:first-child"); await p.waitForTimeout(300); }
     const val = await p.$eval("input.edit", x => x.value).catch(() => "");
     await p.keyboard.press("Enter"); await p.waitForTimeout(300);
     const cells = await p.evaluate(() => JSON.stringify(window.__calls.filter(c => c[0] === "apply" && c[1].op.Cells).pop()?.[1].op.Cells.cells));

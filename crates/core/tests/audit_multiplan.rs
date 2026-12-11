@@ -335,7 +335,7 @@ fn card_finish_and_baseline_on_the_same_scale() {
 #[test]
 fn subplan_panel_percent_matches_the_subplans_own_figure() {
     let mut p = plan("Sub", d(2026, 11, 2), &[1, 5]); // A Mon 2 (1d), B Mon 2 - Fri 6 (5d)
-    p.tasks[1].pct = 100;
+    p.tasks[1].pct = 100.0;
     let c = fields::Calc::new(&p, F, d(2026, 11, 20));
     let own = c.summary().pct; // 5/6 = 83.3 %
     assert!((own - 500.0 / 6.0).abs() < 0.01, "own {own}");

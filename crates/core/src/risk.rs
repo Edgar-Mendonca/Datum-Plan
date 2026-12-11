@@ -179,8 +179,8 @@ pub fn simulate(p: &Project, o: &SimOpts) -> Result<SimResult, String> {
             let u = match group[k] { Some(g) => phi(rho.sqrt() * shared[g] + (1.0 - rho).sqrt() * normal(&mut rng)), None => rng.f() };
             let x = if uniform { a + (b - a) * u } else { tri(u, a, m, b) };
             // A risk's delay adds to the work left (as the schedule plans a task under way).
-            let left = 100 - i64::from(p.tasks[i].pct.min(99));
-            let grow = if add[i] >= 0 { (add[i] * 100 + left - 1) / left } else { -((-add[i] * 100 + left - 1) / left) };
+            let left = (100.0 - p.tasks[i].pct.min(99.99)).max(0.01);
+            let grow = if add[i] >= 0 { (add[i] as f64 * 100.0 / left).ceil() as i64 } else { -((-add[i] as f64 * 100.0 / left).ceil() as i64) };
             let d = ((x.round() as i64) + grow).max(0);
             q.tasks[i].dur = d;
             drawn.push(d as f64);

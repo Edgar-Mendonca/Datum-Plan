@@ -70,15 +70,15 @@ fn remaining_duration_longer_than_planned_extends_the_task() {
     op(&mut dc, Op::Set { uid, field: "rem".into(), value: "6d".into() });
     let t = &dc.p.tasks[0];
     assert_eq!((t.act_start, t.dur), (Some(d(2026, 11, 2)), 8 * 480), "2 days done + 6 remaining");
-    assert_eq!(t.pct, 25);
+    assert_eq!(t.pct, 25.0);
     // Less remaining than that still reads as progress, without undoing work done: 4d left of 8d.
     op(&mut dc, Op::Set { uid, field: "rem".into(), value: "4d".into() });
-    assert_eq!((dc.p.tasks[0].dur, dc.p.tasks[0].pct), (8 * 480, 50));
+    assert_eq!((dc.p.tasks[0].dur, dc.p.tasks[0].pct), (8 * 480, 50.0));
     // More remaining than its duration on a task not started is its new duration.
     let mut dc = doc(&["5d||"]);
     let uid = dc.p.tasks[0].uid;
     op(&mut dc, Op::Set { uid, field: "rem".into(), value: "7d".into() });
-    assert_eq!((dc.p.tasks[0].dur, dc.p.tasks[0].pct, dc.p.tasks[0].act_start), (7 * 480, 0, None));
+    assert_eq!((dc.p.tasks[0].dur, dc.p.tasks[0].pct, dc.p.tasks[0].act_start), (7 * 480, 0.0, None));
 }
 
 #[test]
@@ -220,7 +220,7 @@ fn a_task_list_with_progress_starts_each_task_after_its_predecessors() {
     assert_eq!(bad, 0);
     assert_eq!((p.tasks[0].act_start, p.tasks[0].act_finish), (Some(d(2026, 11, 2)), Some(d(2026, 11, 6))));
     // Pour began when Dig was done, not on the first day of the plan.
-    assert_eq!((p.tasks[1].act_start, p.tasks[1].pct), (Some(d(2026, 11, 9)), 40));
+    assert_eq!((p.tasks[1].act_start, p.tasks[1].pct), (Some(d(2026, 11, 9)), 40.0));
     assert_eq!(p.tasks[2].preds[0].lag, -480);
 }
 
@@ -286,7 +286,7 @@ fn update_project_then_baseline_variance_and_undo() {
     op(&mut dc, Op::Baseline { uids: vec![], clear: false, n: 0 });
     op(&mut dc, Op::UpdateProject { through: "04-Nov-26".into(), reschedule: false });
     let t = &dc.p.tasks[0];
-    assert_eq!((t.pct, t.act_start, dc.p.status), (60, Some(d(2026, 11, 2)), Some(d(2026, 11, 4))));
+    assert_eq!((t.pct, t.act_start, dc.p.status), (60.0, Some(d(2026, 11, 2)), Some(d(2026, 11, 4))));
     assert_eq!(dates(&dc.p), ["Nov02 08:00 Nov06 17:00 0", "Nov09 08:00 Nov13 17:00 0", "Nov13 17:00 Nov13 17:00 0"]);
     // The crew says 4 more days on A (it slips a day): B and the milestone slip a day against the baseline.
     let uid = dc.p.tasks[0].uid;
@@ -296,7 +296,7 @@ fn update_project_then_baseline_variance_and_undo() {
     dc.undo();
     assert_eq!(dc.p.tasks[0].dur, 5 * 480);
     dc.undo();
-    assert_eq!((dc.p.tasks[0].pct, dc.p.status), (0, None));
+    assert_eq!((dc.p.tasks[0].pct, dc.p.status), (0.0, None));
 }
 
 #[test]
@@ -333,7 +333,7 @@ fn an_xer_activity_measured_by_duration_takes_its_progress_from_the_remaining_du
     std::fs::write(&f, text.replace("\t50\tCP_Drtn\t", "\t0\tCP_Drtn\t")).unwrap();
     let crate::io::Imported::Plan(q, _) = crate::io::import(&f).unwrap() else { panic!() };
     std::fs::remove_dir_all(dir).ok();
-    assert_eq!((q.tasks[0].pct, q.tasks[0].pct_type), (50, PctType::Duration));
+    assert_eq!((q.tasks[0].pct, q.tasks[0].pct_type), (50.0, PctType::Duration));
     assert_eq!(dates(&q), dates(&p));
 }
 
@@ -397,6 +397,6 @@ fn an_actual_duration_longer_than_planned_is_how_long_the_task_took() {
     let uid = dc.p.tasks[0].uid;
     op(&mut dc, Op::Set { uid, field: "adur".into(), value: "7d".into() });
     let t = &dc.p.tasks[0];
-    assert_eq!((t.dur, t.pct, t.act_start, t.act_finish), (7 * 480, 100, Some(d(2026, 11, 2)), Some(d(2026, 11, 10))));
+    assert_eq!((t.dur, t.pct, t.act_start, t.act_finish), (7 * 480, 100.0, Some(d(2026, 11, 2)), Some(d(2026, 11, 10))));
     assert_eq!(&dates(&dc.p)[1][..11], "Nov11 08:00");
 }

@@ -14,7 +14,7 @@ fn small_plan() -> Doc {
     let mut doc = Doc::new(p);
     let uids = doc.p.tasks.iter().map(|t| t.uid).collect();
     doc.apply(Op::Baseline { uids, clear: false, n: 0 }, "%d/%m/%Y").unwrap();
-    doc.p.tasks[0].pct = 50;
+    doc.p.tasks[0].pct = 50.0;
     doc.p.status = Some(d(2026, 11, 6));
     doc
 }

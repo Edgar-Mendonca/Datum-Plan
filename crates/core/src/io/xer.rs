@@ -298,11 +298,11 @@ pub fn write_report(p: &Project, s: &Sched, today: NaiveDate, version: &str) -> 
         while !ids.insert(code.to_lowercase()) { n += 1; code = format!("{}-{n}", base.chars().take(MAX_ID - 3).collect::<String>()); }
         if n > 1 { twice += 1 }
         // A physical-% task carries its physical %; the duration % stays in the remaining duration.
-        let (pc, pt) = match t.pct_type { PctType::Physical => (t.phys, "CP_Phys"), PctType::Units => (t.pct, "CP_Units"), PctType::Duration => (t.pct, "CP_Drtn") };
+        let (pc, pt) = match t.pct_type { PctType::Physical => (t.phys as f64, "CP_Phys"), PctType::Units => (t.pct, "CP_Units"), PctType::Duration => (t.pct, "CP_Drtn") };
         // A deadline goes as a secondary "finish on or before" constraint.
         let (cd2, ct2) = t.deadline.map_or((String::new(), ""), |d| (format!("{d} 23:59"), "CS_MEOB"));
         let work: f64 = t.res.iter().filter(|a| p.res_idx(a.res).is_some_and(|k| p.resources[k].kind == ResKind::Work)).map(|a| dur as f64 / 60.0 * a.units).sum();
-        let left = (100 - t.pct.min(100) as i64) as f64 / 100.0;
+        let left = (100.0 - t.pct.min(100.0)) / 100.0;
         let done = t.act_finish.is_some();
         let (rs, re) = if done { (String::new(), String::new()) } else { (dt(s.rs[i].max(s.es[i])), dt(s.ef[i])) };
         [t.uid.to_string(), "1".into(), wbs_of[i].to_string(), (if t.elapsed { el } else { cal_id(t.cal.as_deref()) }).to_string(), pc.to_string(), pt.into(), kind.into(), "DT_FixedDUR2".into(), status.into(), code,
@@ -344,7 +344,7 @@ pub fn write_report(p: &Project, s: &Sched, today: NaiveDate, version: &str) -> 
         let ty = match kind { Some(ResKind::Material) => "RT_Mat", Some(ResKind::Cost) => "RT_Equip", _ => "RT_Labor" };
         if kind == Some(ResKind::Cost) { return format!("{n}\t{}\t1\t{}\t{ty}\t0\t0\t0\t0\t0\t{}\t{dates}", t.uid, a.res, a.units) }
         let q = if kind == Some(ResKind::Work) { t.dur as f64 / 60.0 * a.units } else { a.units };
-        let left = (100 - t.pct.min(100) as i64) as f64 / 100.0;
+        let left = (100.0 - t.pct.min(100.0)) / 100.0;
         format!("{n}\t{}\t1\t{}\t{ty}\t{q}\t{}\t{}\t{}\t{}\t\t{dates}", t.uid, a.res, q * left, q * (1.0 - left), a.units, a.units)
     }).collect());
     let mut tact = vec![];
@@ -528,15 +528,15 @@ pub fn read_notes(text: &str) -> Result<(Project, Vec<String>), String> {
         let dur = if ty.contains("Mile") { 0 } else { (g(t, "target_drtn_hr_cnt").parse::<f64>().unwrap_or(0.0) * 60.0).round() as i64 };
         let ct = cons(&g(t, "cstr_type"));
         let phys = g(t, "complete_pct_type") == "CP_Phys";
-        let pc = g(t, "phys_complete_pct").parse::<f64>().unwrap_or(0.0).clamp(0.0, 100.0).round() as u8;
+        let pc = round_pct(g(t, "phys_complete_pct").parse::<f64>().unwrap_or(0.0));
         // The duration % comes from the remaining duration when the file has one (the % column holds
         // the physical %, which an activity measured by duration leaves at 0).
         let (target, remain) = (g(t, "target_drtn_hr_cnt").parse::<f64>().unwrap_or(0.0), g(t, "remain_drtn_hr_cnt").parse::<f64>().ok());
-        let pct = match remain { Some(r) if target > 0.0 && r.is_finite() => ((1.0 - r / target) * 100.0).clamp(0.0, 100.0).round() as u8, _ => pc };
+        let pct = match remain { Some(r) if target > 0.0 && r.is_finite() => round_pct((1.0 - r / target) * 100.0), _ => pc };
         let act_type = match ty.as_str() { "TT_LOE" => ActType::Loe, "TT_WBS" => ActType::WbsSummary, "TT_Rsrc" => ActType::ResourceDep, "TT_Mile" => ActType::StartMs, "TT_FinMile" => ActType::FinishMs, _ => ActType::Task };
         Task {
             uid: g(t, "task_id").parse().unwrap_or(0), name: g(t, "task_name"), level, dur, code: g(t, "task_code"), act_type, ignore_rc: ty == "TT_Task",
-            pct, phys: if phys { pc } else { 0 }, pct_type: if phys { PctType::Physical } else { PctType::Duration },
+            pct, phys: if phys { pc.round() as u8 } else { 0 }, pct_type: if phys { PctType::Physical } else { PctType::Duration },
             // A finish constraint at 00:00 is the end of the day before.
             constraint: ct, cdate: if matches!(ct, Constraint::ASAP | Constraint::ALAP) { None } else { date(g(t, "cstr_date")).map(|d| if finish_type(ct) && g(t, "cstr_date").get(11..16) == Some("00:00") { d.pred_opt().unwrap_or(d) } else { d }) },
             cal: cal_names.get(&g(t, "clndr_id")).cloned(),

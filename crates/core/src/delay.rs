@@ -192,8 +192,8 @@ pub fn frag_name(e: &DelayEvent, f: &FragTask) -> String { format!("{}: {}", e.n
 /// Adds `m` working minutes to the work a task has left: under way, the duration grows so that the
 /// part still to do (duration × (1 − % complete), as the schedule plans it) grows by `m`.
 pub fn extend_left(t: &mut Task, m: i64) {
-    let left = 100 - i64::from(t.pct.min(99));
-    t.dur = (t.dur + (m * 100 + left - 1) / left).max(0);
+    let left = (100.0 - t.pct.min(99.99)).max(0.01);
+    t.dur = (t.dur + (m as f64 * 100.0 / left).ceil() as i64).max(0);
 }
 
 fn add(q: &mut Project, e: &DelayEvent) -> Vec<String> {
@@ -288,7 +288,7 @@ fn as_planned(p: &Project) -> Project {
     for t in &mut q.tasks {
         t.preds.retain(|l| keep.contains(&l.pred));
         if let Some(b) = t.bls.get(&0) { t.dur = b.dur }
-        (t.pct, t.phys, t.act_start, t.act_finish) = (0, 0, None, None);
+        (t.pct, t.phys, t.act_start, t.act_finish) = (0.0, 0, None, None);
         t.steps.iter_mut().for_each(|x| x.done = false);
     }
     q.status = None;
@@ -328,7 +328,7 @@ fn as_built(c: &Calc) -> Project {
         }
         if let Some(d) = hold.filter(|_| t.act_start.is_some()) { (t.constraint, t.cdate) = (Constraint::SNET, Some(d)) }
         else if t.preds.is_empty() && t.act_start.is_some() { (t.constraint, t.cdate) = (Constraint::SNET, Some(date_of(a))) }
-        (t.pct, t.phys, t.act_start, t.act_finish) = (0, 0, None, None);
+        (t.pct, t.phys, t.act_start, t.act_finish) = (0.0, 0, None, None);
     }
     q.status = None;
     q

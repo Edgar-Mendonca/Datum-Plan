@@ -108,7 +108,7 @@ pub fn schedule(p: &Project) -> Result<Sched, String> {
     // Splits add pauses inside the work.
     let span: Vec<i64> = p.tasks.iter().enumerate().map(|(i, t)| dur[i] + t.splits.iter().filter(|(a, _)| *a < dur[i]).map(|(_, g)| g.max(&0)).sum::<i64>()).collect();
     // Work still to do at `pct` % complete, with the pauses that come after the work done.
-    let rest = |i: usize, pct: u8| { let done = dur[i] * pct.min(100) as i64 / 100; dur[i] - done + p.tasks[i].splits.iter().filter(|(a, _)| *a > done && *a < dur[i]).map(|(_, g)| g.max(&0)).sum::<i64>() };
+    let rest = |i: usize, pct: f64| { let done = (dur[i] as f64 * pct.clamp(0.0, 100.0) / 100.0).round() as i64; dur[i] - done + p.tasks[i].splits.iter().filter(|(a, _)| *a > done && *a < dur[i]).map(|(_, g)| g.max(&0)).sum::<i64>() };
     let loe: Vec<bool> = p.tasks.iter().map(|t| matches!(t.act_type, ActType::Loe | ActType::WbsSummary)).collect();
     let leaf = |i: usize| !summary[i] && !off[i];
     // Each task's summary (the row above it at a lower outline level).
@@ -233,7 +233,7 @@ pub fn schedule(p: &Project) -> Result<Sched, String> {
                         (if c.is_work_day(f) { c.end_of(f) } else { at(f) + usual(f).1 }).max(es[i])
                     }
                 }
-                (None, Some(dd)) if t.pct < 100 => {
+                (None, Some(dd)) if t.pct < 100.0 => {
                     let rem = rest(i, t.pct);
                     // After the status date, or after the work done when it started later than that.
                     let mut from = if es[i] < dd { dd } else { c.add(es[i], sp - rem) };
@@ -249,7 +249,7 @@ pub fn schedule(p: &Project) -> Result<Sched, String> {
                     // An expected finish sets the end of the remaining work (never before it resumes).
                     match t.exp_finish.filter(|_| d > 0) { Some(x) => c.end_on_or_after(x).max(rs[i]), None => c.add(rs[i], rem) }
                 }
-                (None, None) if t.pct < 100 => match t.exp_finish.filter(|_| d > 0) { Some(x) => c.end_on_or_after(x).max(es[i]), None => c.add(es[i], sp) },
+                (None, None) if t.pct < 100.0 => match t.exp_finish.filter(|_| d > 0) { Some(x) => c.end_on_or_after(x).max(es[i]), None => c.add(es[i], sp) },
                 _ => c.add(es[i], sp),
             };
             continue;
@@ -257,7 +257,7 @@ pub fn schedule(p: &Project) -> Result<Sched, String> {
         // The earliest start on calendar `c`: finish links and constraints count back on it.
         let want = |c: &WorkCal| {
             // Unstarted work starts after the status date, unless the plan keeps it where planned.
-            let mut v = match data { Some(dd) if t.pct == 0 && !o.keep_unstarted => dd.max(start), _ => start };
+            let mut v = match data { Some(dd) if t.pct == 0.0 && !o.keep_unstarted => dd.max(start), _ => start };
             if !(t.manual && t.mstart.is_some()) {
                 for &e in inc[i].iter().filter(|&&e| !loe[edges[e].p]) {
                     let x = need(&edges[e], &es, &ef);
@@ -469,7 +469,7 @@ pub fn schedule(p: &Project) -> Result<Sched, String> {
 impl Sched {
     /// Is task `i` critical under the plan's options?
     pub fn critical(&self, p: &Project, i: usize) -> bool {
-        if self.off[i] || self.loe[i] || p.tasks[i].pct >= 100 && !self.summary[i] {
+        if self.off[i] || self.loe[i] || p.tasks[i].pct >= 100.0 && !self.summary[i] {
             return false;
         }
         if p.opts.longest_path { self.lp[i] } else { self.tf[i] <= p.opts.critical_float }

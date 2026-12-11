@@ -468,7 +468,7 @@ fn yes(v: &str) -> bool {
     matches!(v.trim().to_lowercase().as_str(), "yes" | "y" | "true" | "1" | "on")
 }
 
-fn set_pct(p: &mut Project, i: usize, n: u8) -> Result<(), String> { set_pct_by(p, i, n, None) }
+fn set_pct(p: &mut Project, i: usize, n: f64) -> Result<(), String> { set_pct_by(p, i, n, None) }
 
 /// Like `set_pct`, with the actual dates from schedule `s` (one schedule for many tasks, not one each).
 /// Task `i`'s % complete by time `dd` as scheduled in `s`: its work done by then (leaving out the
@@ -492,22 +492,23 @@ pub fn update_preview(p: &Project, through: &str, reschedule: bool, fmt: &str) -
 }
 
 /// 100 % until it is finished.
-fn planned_pct(p: &Project, s: &sched::Sched, i: usize, dd: i64) -> u8 {
+fn planned_pct(p: &Project, s: &sched::Sched, i: usize, dd: i64) -> f64 {
     let c = &s.cals[s.ci[i]];
     let gaps = load::pauses(c, s.es[i], &p.tasks[i].splits, p.tasks[i].dur, 0);
-    if dd <= s.es[i] { 0 } else if dd >= s.ef[i] { 100 } else { (load::worked(c, s.es[i], dd, &gaps) as f64 * 100.0 / load::worked(c, s.es[i], s.ef[i], &gaps).max(1) as f64).round().min(99.0) as u8 }
+    if dd <= s.es[i] { 0.0 } else if dd >= s.ef[i] { 100.0 } else { round_pct(load::worked(c, s.es[i], dd, &gaps) as f64 * 100.0 / load::worked(c, s.es[i], s.ef[i], &gaps).max(1) as f64).min(99.99) }
 }
 
-fn set_pct_by(p: &mut Project, i: usize, n: u8, s: Option<&sched::Sched>) -> Result<(), String> {
-    let needs = (n > 0 && p.tasks[i].act_start.is_none()) || (n == 100 && p.tasks[i].act_finish.is_none());
+fn set_pct_by(p: &mut Project, i: usize, n: f64, s: Option<&sched::Sched>) -> Result<(), String> {
+    let n = round_pct(n);
+    let needs = (n > 0.0 && p.tasks[i].act_start.is_none()) || (n >= 100.0 && p.tasks[i].act_finish.is_none());
     let (es, ef) = match (needs, s) { (false, _) => (0, 0), (true, Some(s)) => (s.es[i], s.ef[i]), (true, None) => { let s = sched::schedule(p)?; (s.es[i], s.ef[i]) } };
     let t = &mut p.tasks[i];
-    t.pct = n.min(100);
-    if n == 0 {
+    t.pct = n;
+    if n <= 0.0 {
         (t.act_start, t.act_finish) = (None, None);
     } else {
         t.act_start.get_or_insert(date_of(es));
-        t.act_finish = if n == 100 { Some(t.act_finish.unwrap_or(date_of((ef - 1).max(es)))) } else { None };
+        t.act_finish = if n >= 100.0 { Some(t.act_finish.unwrap_or(date_of((ef - 1).max(es)))) } else { None };
     }
     Ok(())
 }
@@ -654,13 +655,13 @@ fn set_by(p: &mut Project, i: usize, field: &str, value: &str, fmt: &str, s: Opt
             if field == "dmin" { p.tasks[i].dmin = m } else { p.tasks[i].dmax = m }
         }
         "style" => p.tasks[i].style = serde_json::from_str(value).unwrap_or(serde_json::Value::Null),
-        "pct" => set_pct_by(p, i, v.trim_end_matches('%').trim().parse().ok().filter(|n| *n <= 100).ok_or("Enter a number from 0 to 100.")?, s)?,
+        "pct" => set_pct_by(p, i, v.trim_end_matches('%').trim().parse::<f64>().ok().filter(|n| (0.0..=100.0).contains(n)).ok_or("Enter a number from 0 to 100 (up to 2 decimals, e.g. 8.32).")?, s)?,
         "adur" => {
             let m = parse::dur_for(v, day, p.tasks[i].elapsed)?;
             // More actual work than planned: the task took that long.
             if m > p.tasks[i].dur && p.tasks[i].dur > 0 { p.tasks[i].dur = m }
             let d = p.tasks[i].dur.max(1);
-            set_pct(p, i, if m >= d { 100 } else { ((m * 100 + d / 2) / d).min(99) as u8 })?;
+            set_pct(p, i, if m >= d { 100.0 } else { round_pct(m as f64 * 100.0 / d as f64).min(99.99) })?;
         }
         "rem" => {
             // Within the duration it sets the progress; more remaining work than that never undoes the
@@ -668,14 +669,14 @@ fn set_by(p: &mut Project, i: usize, field: &str, value: &str, fmt: &str, s: Opt
             let m = parse::dur_for(v, day, p.tasks[i].elapsed)?;
             let t = &p.tasks[i];
             let d = t.dur.max(1);
-            let pct = if m <= 0 { 100 } else { (100 - (m.min(d) * 100 + d / 2) / d).clamp(0, 99) as u8 };
+            let pct = if m <= 0 { 100.0 } else { round_pct(100.0 - m.min(d) as f64 * 100.0 / d as f64).min(99.99) };
             if m <= d && (pct >= t.pct || t.act_start.is_none()) {
                 return set_pct(p, i, pct);
             }
-            let done = if t.act_start.is_some() { t.dur * t.pct as i64 / 100 } else { 0 };
+            let done = if t.act_start.is_some() { (t.dur as f64 * t.pct / 100.0).round() as i64 } else { 0 };
             let t = &mut p.tasks[i];
             t.dur = done + m;
-            if t.act_start.is_some() { (t.pct, t.act_finish) = (((done * 100 + (done + m) / 2) / (done + m)).min(99) as u8, None) }
+            if t.act_start.is_some() { (t.pct, t.act_finish) = (round_pct(done as f64 * 100.0 / (done + m) as f64).min(99.99), None) }
         }
         "start" => {
             let d = date(v)?;
@@ -710,7 +711,7 @@ fn set_by(p: &mut Project, i: usize, field: &str, value: &str, fmt: &str, s: Opt
             // The typed finish wins over an expected finish.
             p.tasks[i].exp_finish = None;
             let t = &p.tasks[i];
-            if t.act_start.is_some() && t.act_finish.is_none() && (1..100).contains(&t.pct) && s.rs[i] > s.es[i] {
+            if t.act_start.is_some() && t.act_finish.is_none() && t.pct > 0.0 && t.pct < 100.0 && s.rs[i] > s.es[i] {
                 // A task under way: its remaining work runs from where it resumes (after the status date) to
                 // the typed day; the % complete stays, so the duration grows or shrinks with the work left.
                 let rem = c.between(s.rs[i], c.end_of(d));
@@ -803,18 +804,18 @@ fn set_by(p: &mut Project, i: usize, field: &str, value: &str, fmt: &str, s: Opt
             let t = &mut p.tasks[i];
             t.act_start = d;
             if d.is_none() {
-                (t.act_finish, t.pct) = (None, 0);
+                (t.act_finish, t.pct) = (None, 0.0);
             }
         }
         "afinish" => {
             let d = date(v)?;
             if d.is_some() {
                 if p.tasks[i].act_start.is_none() {
-                    set_pct(p, i, 1)?;
+                    set_pct(p, i, 1.0)?;
                 }
-                p.tasks[i].pct = 100;
-            } else if p.tasks[i].pct == 100 {
-                p.tasks[i].pct = 99;
+                p.tasks[i].pct = 100.0;
+            } else if p.tasks[i].pct == 100.0 {
+                p.tasks[i].pct = 99.0;
             }
             p.tasks[i].act_finish = d;
         }
@@ -1037,7 +1038,7 @@ fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             if let Some(x) = m.late { c.late = x }
             if let Some(x) = m.resource { c.resource = x }
             // Rebuilding: durations typed while it was on are the focused ones.
-            if p.ccpm.as_ref().is_some_and(|x| x.on) { for t in p.tasks.iter_mut().filter(|t| t.safe > 0 && t.buffer.is_none() && t.pct < 100) { t.focused = t.dur } }
+            if p.ccpm.as_ref().is_some_and(|x| x.on) { for t in p.tasks.iter_mut().filter(|t| t.safe > 0 && t.buffer.is_none() && t.pct < 100.0) { t.focused = t.dur } }
             crate::ccpm::turn_on(p, c, reset)?;
         }
         Op::BufferStatus { date } => {
@@ -1091,7 +1092,7 @@ fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             let dd = at(d) + DAY;
             for i in (0..p.tasks.len()).filter(|&i| !s.summary[i] && !s.off[i]) {
                 if reschedule {
-                    if p.tasks[i].act_start.is_none() && s.es[i] < dd && p.tasks[i].pct == 0 {
+                    if p.tasks[i].act_start.is_none() && s.es[i] < dd && p.tasks[i].pct == 0.0 {
                         (p.tasks[i].constraint, p.tasks[i].cdate) = (Constraint::SNET, Some(d.succ_opt().unwrap()));
                     }
                     continue;
@@ -1293,7 +1294,9 @@ fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             let s = sched::schedule(&Project { status: None, ..p.clone() })?;
             for i in idxs(p, &uids).into_iter().filter(|&i| !s.summary[i]) {
                 let n = planned_pct(p, &s, i, dd);
-                if n != p.tasks[i].pct { p.tasks[i].assumed = n > 0 }
+                if n != p.tasks[i].pct { p.tasks[i].assumed = n > 0.0 }
+                // On track: it ends when planned, so an expected finish no longer applies.
+                p.tasks[i].exp_finish = None;
                 set_pct_by(p, i, n, Some(&s))?;
             }
         }

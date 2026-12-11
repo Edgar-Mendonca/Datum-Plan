@@ -273,7 +273,7 @@ pub fn move_ops(p: &Project, kind: &str, id: u32, to: &str, date: &str, reason: 
                 match to {
                     "todo" => {
                         if t.act_finish.is_some() { ops.push(set("afinish", "")) }
-                        if t.act_start.is_some() || t.pct > 0 { ops.push(set("pct", "0")); ops.push(set("astart", "")) } }
+                        if t.act_start.is_some() || t.pct > 0.0 { ops.push(set("pct", "0")); ops.push(set("astart", "")) } }
                     "doing" => {
                         if t.act_finish.is_some() { ops.push(set("afinish", "")); ops.push(set("pct", "50")) }
                         if t.act_start.is_none() { ops.push(set("astart", &d)) }
