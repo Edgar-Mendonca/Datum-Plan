@@ -1634,14 +1634,13 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("Page Layout view shows the pages as they print, without header and footer when unticked", (await p.$$(".slayout .ppage")).length >= 1 && (await p.$$(".slayout .ppage .phead")).length === 0);
   await p.click(".ribbon button:has-text('Normal')"); await p.waitForTimeout(200);
   // Title rows above the print area print at the top of every page.
-  let diag = "";
-  { const q = await scell(0, 0); diag = await p.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return `at(${x | 0},${y | 0})=${e?.tagName}.${e?.className} in ${e?.closest("[class]")?.parentElement?.className}`; }, [q.x, q.y]);
-    await p.mouse.click(q.x, q.y); await p.waitForTimeout(100); await p.keyboard.press("Control+Home"); await p.waitForTimeout(150);
-    diag += ` focus=${await p.evaluate(() => document.activeElement?.className)} sel=${await p.evaluate(() => document.querySelector(".sheetgrid .c.cur, .sheetgrid .cur")?.textContent ?? "-")} toast=${await p.evaluate(() => document.querySelector(".toast")?.textContent ?? "-")} dlg=${await p.evaluate(() => document.querySelector(".dlg, dialog[open]")?.className ?? "-")}`; }
+  // The break drags above can leave the sheet scrolled sideways (A1 off screen): bring every scrolled box back first.
+  await p.evaluate(() => { for (let e = document.querySelector(".gscroll.sheetgrid"); e; e = e.parentElement) { e.scrollLeft = 0; e.scrollTop = 0; } window.scrollTo(0, 0); }); await p.waitForTimeout(250);
+  { const q = await scell(0, 0); await p.mouse.click(q.x, q.y); await p.waitForTimeout(100); await p.keyboard.press("Control+Home"); await p.waitForTimeout(150); }
   await p.click(".ctxgrp.sheetctx button"); await p.waitForTimeout(150);
   await p.click(".ribbon button:has-text('Titles')"); await p.waitForTimeout(150);
   await p.click(".menu button:has-text('Repeat the Selected Rows')"); await p.waitForTimeout(300);
-  { const pg = await lastPage(); check("title rows can sit above the print area", pg?.titles === "1:1" && /^A[2-9]/.test(pg?.area ?? ""), JSON.stringify(pg) + " " + diag); }
+  { const pg = await lastPage(); check("title rows can sit above the print area", pg?.titles === "1:1" && /^A[2-9]/.test(pg?.area ?? ""), JSON.stringify(pg)); }
   await p.keyboard.press("Control+p"); await p.waitForTimeout(600);
   check("title rows above the print area print at the top of the page", ((await p.textContent(".pprev .ppage")) ?? "").includes("Vendor"));
   await p.click(".bs aside .back"); await p.waitForTimeout(300);
