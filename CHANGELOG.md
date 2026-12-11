@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.31 — 2026-12-11
+
+- **The Indicators column** now shows each task's state as symbols, up to four per task, the most important first:
+  - **status:** complete, late, deadline missed, behind plan, on time;
+  - **constraints:** must start or finish on (red), no earlier than (blue), no later than (amber), as late as possible, an Expected Finish, a deadline it meets;
+  - **logic:** critical, negative float, out of sequence, open end, driven by another plan;
+  - **task and content:** manually scheduled, inactive, milestone, level of effort, split, notes, documents, steps, risks, a flag ticked, an over-allocated person.
+- **View › Indicators:** the legend (every symbol and its meaning), tick boxes to choose which ones the column shows (kept with the plan), and **Show** to see only the tasks that have one. It can add the column to the table.
+- The ▾ on the column's heading **filters by indicator** (by whole name: "Late" is not "As Late As Possible").
+- **Printing:** the symbols print in the column, and the legend at the foot of the page lists the ones used.
+
 ## 0.11.30 — 2026-12-11
 
 - **Tidier ▲▼ arrows:** on duration and number cells they now sit flush inside the cell's right edge, full height, like the ▾ of list cells (Task Mode, Resource Names), and show on the selected or pointed cell, which makes room for them. **None on % Complete cells** any more; the Details pane keeps them.

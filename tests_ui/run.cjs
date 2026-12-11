@@ -981,6 +981,29 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.click(".ribbon button[title='Align left' i]"); await p.waitForTimeout(300);
     const st = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Style).pop()?.[1].op.Style.cells);
     check("Align left on a number column sets left (it was cleared back to the column's right alignment)", JSON.stringify(st ?? []).includes('"a:l"'), JSON.stringify(st)); await p.click(".ctxgrp:not(.sheetctx) button"); await p.waitForTimeout(150); }
+  // 0.11.31: the Indicators column: symbols, the filter by whole name, and the legend.
+  { await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv6 = inv; window.__TAURI__.core.invoke = async (c, a) => { const r = await inv(c, a); if (c !== "query" || !r?.rows?.length) return r;
+      return { ...r, cols: [{ key: "indicators", name: "Indicators", kind: "Text", edit: false }, ...r.cols], rows: r.rows.map((x, k) => ({ ...x, cells: [k === 1 ? "Critical; Must Finish On; Notes" : k === 2 ? "Late" : "", ...x.cells] })) }; }; });
+    for (let i = 0; i < 2; i++) { await p.click(".ribbon label.chk:has-text('Project Summary Task') input"); await p.waitForTimeout(300); }
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    const icons = await p.$$eval(".gbody .row .inds", s => s.map(x => x.querySelectorAll("i svg").length));
+    check("the Indicators column draws a symbol per indicator", icons.includes(3) && icons.includes(1), JSON.stringify(icons.slice(0, 4)));
+    await p.click(".hc:has-text('Indicators') .dd"); await p.waitForTimeout(200);
+    const items = await p.$$eval(".menu button", b => b.map(x => x.textContent.trim()));
+    await p.click(".menu button:has-text('Must Finish On')"); await p.waitForTimeout(250);
+    const rule = await p.evaluate(() => window.__calls.filter(c => c[0] === "query").map(c => JSON.stringify(c[1]?.q?.filter?.rules ?? null)).filter(x => x.includes("indicators")).pop() ?? "");
+    check("its ▾ lists the indicators found and filters by one (whole name)", items.includes("Critical") && items.includes("Late") && !items.includes("Complete") && /"field":"indicators","test":"contains","value":"Must Finish On"/.test(rule), JSON.stringify({ items, rule }));
+    await p.click(".status button.mode"); await p.waitForTimeout(200);
+    await p.click(".tabs > button:text-is('View')"); await p.waitForTimeout(120); await p.click(".ribbon button:has-text('Indicators')"); await p.waitForTimeout(250);
+    const rows2 = await p.$$eval(".dlg .indrow", r => r.length);
+    check("View › Indicators: the legend lists every symbol with its meaning", rows2 >= 30, String(rows2));
+    await p.click(".dlg .indrow:has-text('Notes') input"); await p.waitForTimeout(250);
+    const hid = await p.evaluate(() => JSON.stringify(window.__calls.filter(c => c[0] === "apply" && c[1].op.Ui?.key === "indHidden").pop()?.[1].op.Ui.value));
+    check("…and unticking one leaves it out of the column (kept in the plan)", hid === '["Notes"]', hid);
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv6; });
+    await p.click(".ctxgrp:not(.sheetctx) button"); await p.waitForTimeout(150);
+    for (let i = 0; i < 2; i++) { await p.click(".ribbon label.chk:has-text('Project Summary Task') input"); await p.waitForTimeout(300); } await p.keyboard.press("Escape"); }
   // 0.11.26: ▲▼ step a cell (one change on Enter); the Details pane's General tab lines up and steps too.
   { await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv5 = inv; window.__TAURI__.core.invoke = async (c, a) => {
       if (c === "step_cell") { window.__step = a; return a.up ? "2 days" : "0 days"; }

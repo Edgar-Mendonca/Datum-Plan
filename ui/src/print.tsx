@@ -15,6 +15,7 @@ import { sheetRowH, fitBox } from "./sheetlayout";
 import type { SheetPage } from "./api";
 import { gstyle, floorU, nextU, label, off, Unit, barLabel } from "./gantt";
 import * as F from "./fmt";
+import { INDICATORS, shownInd } from "./indicators";
 import { Pick, Check, Seg } from "./ui";
 
 /** Paper sizes in millimetres (portrait). */
@@ -261,6 +262,8 @@ const Strip = (p: { a: number; b: number; dx: number; r0: number; rows: Row[]; y
             <For each={p.rows}>{(r, i) => {
               const rs = F.rowStyles(r), f = F.parse([rs["*"], rs[c.c.key]].filter(Boolean).join(";")), ind = c.c.key === "name" ? r.lvl * 10 : 0, t = r.cells[c.j] ?? "", n = p.r0 + i(), z = L.over[n] ? L.zs[n] : f.z ? f.z * 0.85 * L.zk : L.zs[n];
               const al = f.a || (RIGHT.includes(c.c.kind) ? "r" : ""), y = p.ys[i()], h = p.hs[i()], lines = L.lines[n]?.[L.colsP.findIndex(x => x.c.key === c.c.key)] ?? null, two = !!lines && lines.length > 1;
+              if (c.c.key === "indicators") return <g>{f.f && <rect x={0} y={y} width={c.w} height={h} fill={f.f} />}
+                <For each={shownInd(t)}>{(n, m) => <svg x={4 + m() * (z + 2)} y={y + (h - z) / 2} width={z} height={z} viewBox="0 0 16 16" innerHTML={INDICATORS.find(x => x[0] === n)?.[3] ?? ""} />}</For></g>;
               return <g>{f.f && <rect x={0} y={y} width={c.w} height={h} fill={f.f} />}
                 <text x={al === "r" ? c.w - 4 : al === "c" ? c.w / 2 : 4 + ind} y={y + (two ? 0 : h / 2 + z * 0.35)} font-size={String(z)} text-anchor={al === "r" ? "end" : al === "c" ? "middle" : "start"} fill={f.c || (r.kind === "subplan" ? "#4C2A99" : r.off || r.sub ? "#7A8594" : "#1B2733")}
                   style={{ ...(f.n ? { "font-family": `'${f.n}', sans-serif` } : {}), "font-weight": f.b || r.kind !== "task" ? 600 : 400, "font-style": f.i || (r.sub && r.kind !== "subplan") ? "italic" : "normal", "text-decoration": [f.u && "underline", f.s && "line-through"].filter(Boolean).join(" ") || "none" }}>
@@ -325,6 +328,10 @@ const GanttLegend = () => {
     ...(rows.some(r => r.bar.bs !== null && r.bar.bs !== undefined) ? [["Baseline", <rect x="0" y="5" width="26" height="4" fill="#AEB7C4" />] as It] : []),
     ...(rows.some(r => r.bar.dl !== null && r.bar.dl !== undefined) ? [["Deadline", <g fill="#2E9D57"><path d="M9 0h8l-4 6z" /><rect x="12.5" y="4" width="1" height="9" /></g>] as It] : []),
     ...(rows.some(r => r.bar.links?.length) ? [["Link (task to task)", <g stroke="#7A8BA6" fill="#7A8BA6" stroke-width=".8"><path d="M0 4h14v6h8" fill="none" /><path d="M26 10l-4.5-3v6z" stroke="none" /></g>] as It] : []),
+    // The indicators shown in the printed Indicators column, each once.
+    ...(() => { const k = (layout()?.colsP ?? []).findIndex(x => x.c.key === "indicators"); if (k < 0) return []; const j = layout()!.colsP[k].j;
+      const used = new Set(rows.flatMap(r => shownInd(r.cells[j] ?? "")));
+      return INDICATORS.filter(x => used.has(x[0])).map(x => [x[0], <svg x="6" y="0" width="13" height="13" viewBox="0 0 16 16" innerHTML={x[3]} />] as It); })(),
     ...(out()?.summary.status_day ? [["Status date", <line x1="13" x2="13" y1="0" y2="13" stroke="#2E9D57" stroke-dasharray="3 2" />] as It] : []),
   ];
   const per = Math.ceil(items.length / 2), W = 132;

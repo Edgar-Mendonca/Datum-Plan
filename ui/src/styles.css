@@ -1739,3 +1739,11 @@ ol.chain { margin: 4px 0 0 18px; padding: 0; columns: 2; font-size: 12.5px; }
 .bs aside .back { flex: 0 0 auto; font-size: clamp(16px, 2.6vh, 22px); padding: clamp(4px, 1vh, 10px) 0; }
 .bs aside .grow { flex: 0.5 1 0; }
 .bs aside { --ia: #fff; --iw: transparent; }
+/* The Indicators column and its legend. */
+.inds { display: inline-flex; gap: 2px; align-items: center; height: 100%; vertical-align: middle; }
+.inds i { display: inline-flex; width: 14px; height: 14px; }
+.indlegend { display: grid; gap: 2px; max-height: 62vh; overflow: auto; min-width: 560px; }
+.indlegend h4 { margin: 10px 0 2px; font: 500 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.indrow { display: grid; grid-template-columns: 18px 18px 170px 1fr auto; gap: 8px; align-items: center; padding: 3px 0; border-top: 1px solid var(--line2); }
+.indrow i { display: inline-flex; width: 16px; height: 16px; }
+.indrow span { font-size: 11.5px; }

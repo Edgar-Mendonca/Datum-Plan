@@ -171,6 +171,17 @@ Then turn it on: **Project › Schedule Options › Resource calendars**. From t
 
 > **Tip.** A task that must keep its own calendar whoever works on it (a cure time, a delivery) gets **Ignore Resource Calendar = Yes** in its details.
 
+### Indicators
+
+Add the **Indicators** column (**View › Indicators › Add the Indicators column**, or Insert Column) to see each task's state at a glance: up to four symbols, the most important first.
+
+- **Status:** complete, late, deadline missed, behind plan (less % complete than planned at the status date), on time.
+- **Constraints:** red calendar, must start or finish on a date; blue, start or finish no earlier than; amber, no later than; grey, as late as possible; a purple flag, an Expected Finish; a green arrow, a deadline it meets.
+- **Logic:** critical, negative float, out of sequence, open end, driven by another plan.
+- **Task and content:** manually scheduled, inactive, milestone, level of effort, split, notes, documents, steps, risks, a flag field ticked, an over-allocated person.
+
+**View › Indicators** lists every symbol with its meaning: untick one to leave it out of the column (kept with the plan), or click **Show** to see only the tasks that have it. The ▾ on the column's heading filters by indicator too. A printout with the column lists the symbols it uses in the legend at the foot of the page. Point at a symbol to read its name.
+
 ### Check the schedule
 
 **Schedule › Check Schedule** runs quality checks on the logic, float, durations and constraints (open ends, long lags, high float, negative float and more). Click a check to see the tasks behind it.

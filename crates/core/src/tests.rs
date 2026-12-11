@@ -1708,3 +1708,27 @@ fn percent_complete_keeps_two_decimals() {
     assert_eq!(crate::model::pct_whole(99.6), 99);
     assert_eq!(crate::model::pct_whole(0.2), 1);
 }
+
+/// 0.11.31: the Indicators column names each task's states, most important first, and a filter on it
+/// matches whole names.
+#[test]
+fn indicators_name_each_tasks_state() {
+    let mut p = plan(&[(5, ""), (5, "1"), (3, ""), (2, "")]);
+    p.status = Some(d(2026, 11, 13));
+    p.opts.keep_unstarted = true;
+    p.tasks[1].constraint = Constraint::MFO;
+    p.tasks[1].cdate = Some(d(2026, 11, 20));
+    p.tasks[2].constraint = Constraint::ALAP;
+    p.tasks[2].notes = "Ask the client".into();
+    p.tasks[0].act_start = Some(d(2026, 11, 2));
+    p.tasks[0].pct = 100.0;
+    p.tasks[0].act_finish = Some(d(2026, 11, 6));
+    let c = Calc::new(&p, "%Y-%m-%d", d(2026, 11, 13));
+    assert_eq!(c.indicators(0)[0], "Complete");
+    assert!(c.indicators(1).contains(&"Must Finish On") && c.indicators(1).contains(&"Critical"), "{:?}", c.indicators(1));
+    assert!(c.indicators(2).contains(&"As Late As Possible") && c.indicators(2).contains(&"Notes") && !c.indicators(2).contains(&"Late"), "{:?}", c.indicators(2));
+    assert_eq!(c.indicators(3)[0], "Late", "{:?}", c.indicators(3));
+    let late = crate::query::Filter { name: "Late".into(), rules: vec![crate::query::Rule { field: "indicators".into(), test: "contains".into(), value: "Late".into(), value2: String::new(), or: false }], summaries: false, highlight: false };
+    let hit: Vec<usize> = (0..4).filter(|&i| c.matches(i, &late)).collect();
+    assert_eq!(hit, vec![3], "As Late As Possible is not Late");
+}

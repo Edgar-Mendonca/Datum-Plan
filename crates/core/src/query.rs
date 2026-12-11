@@ -159,7 +159,11 @@ impl Calc<'_> {
         for r in &f.rules {
             let Some(k) = self.key_of(&r.field) else { continue };
             let v = self.val(i, &k);
-            let ok = fields::test(&v, self.kind(&k), &r.test, &r.value, &r.value2, self);
+            // Indicators match by whole name ("Late" is not "As Late As Possible").
+            let ok = if k == "indicators" && r.test.contains("contain") {
+                let has = self.indicators(i).contains(&r.value.as_str());
+                if r.test.contains("not") { !has } else { has }
+            } else { fields::test(&v, self.kind(&k), &r.test, &r.value, &r.value2, self) };
             acc = Some(match acc { None => ok, Some(a) if r.or => a || ok, Some(a) => a && ok });
         }
         acc.unwrap_or(true)

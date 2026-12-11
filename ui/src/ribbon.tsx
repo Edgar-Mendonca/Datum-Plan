@@ -378,7 +378,7 @@ export const Ribbon = () => (
       <G l="Resource Views" h="resviews"><S><B i="res" l="Resource Sheet" run={() => C.view("ressheet")} /><B i="load" l="Resource Usage" run={() => C.view("resusage")} /><B i="team" l="Team Planner" run={() => C.view("team")} /></S></G>
       <G l="Data" h="data">
         <S><B i="sort" l={`Sort${sort().length ? ": on" : ""}`} dd={e => openMenu(e, sortMenu())} /><B i="list" l="Outline" dd={e => openMenu(e, outlineMenu())} /><B i="table" l={`Tables: ${table()}`} dd={e => openMenu(e, tableMenu())} /></S>
-        <S><B i="cols" l="Columns…" run={() => D.columnsDialog()} /></S>
+        <S><B i="cols" l="Columns…" run={() => D.columnsDialog()} /><B i="info" l="Indicators" title="Indicators: what each symbol in the Indicators column means, which ones it shows, and a filter for each" run={() => import("./indicators").then(m => m.indicatorLegend())} /></S>
         <S><B i="filter" l={`Filter: ${filter().name || "Custom"}`} dd={e => openMenu(e, filterMenu())} on={filter().rules.length > 0} /><B i="filter" l="Highlight" dd={e => openMenu(e, filterMenu().map(x => x === "-" ? x : { ...x, run: () => { x.run?.(); setFilter({ ...filter(), highlight: true }); } }))} /><B i="group" l={`Group by: ${group().length ? group().join(", ") : "None"}`} dd={e => openMenu(e, groupMenu())} on={group().length > 0} /></S>
       </G>
       <G l="Zoom" h="zoom"><B big i="zin" l="Timescale" dd={e => openMenu(e, zoomMenu())} /><S><B i="zin" l="Zoom In" run={C.zoomIn} /><B i="zout" l="Zoom Out" run={C.zoomOut} /><B i="fit" l="Entire Project" run={C.fit} /></S><S><B i="cal" l="Today" title="Go to Today: scroll the chart to today" run={C.today} /></S></G>

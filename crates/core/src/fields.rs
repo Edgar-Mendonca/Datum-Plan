@@ -233,6 +233,49 @@ impl<'a> Calc<'a> {
     /// The status (data) instant: end of the status date, or now.
     /// Where the baseline (or, without one, the current plan) says task `i` should be at the status
     /// date, 0–100, unrounded (the project's figure and the S-curve sum these).
+    /// The task's indicators for the Indicators column, most important first (the window draws each name
+    /// as a symbol; the names are also what a filter on the column matches).
+    pub fn indicators(&self, i: usize) -> Vec<&'static str> {
+        let (p, s, t) = (self.p, &self.s, &self.p.tasks[i]);
+        let (leaf, done) = (!s.summary[i], self.pctf[i] >= 100.0);
+        let mut v: Vec<&'static str> = vec![];
+        let mut put = |on: bool, name: &'static str| if on { v.push(name) };
+        let late = self.val(i, "late").truth();
+        put(done, "Complete");
+        put(!done && late, "Late");
+        put(!done && t.deadline.is_some_and(|d| s.ef[i] > crate::cal::at(d) + crate::cal::DAY), "Deadline missed");
+        put(!done && !s.off[i] && s.critical(p, i), "Critical");
+        put(!done && !s.off[i] && s.tf[i] < 0, "Negative float");
+        let planned = if leaf && p.status.is_some() { self.planned_share(i) } else { 0.0 };
+        let started = self.pctf[i] > 0.0;
+        put(leaf && !done && !late && planned > 0.0 && self.pctf[i] + 0.005 < planned, "Behind plan");
+        put(leaf && !done && started && !late && self.pctf[i] + 0.005 >= planned, "On time");
+        put(!done && t.constraint == Constraint::MSO, "Must Start On");
+        put(!done && t.constraint == Constraint::MFO, "Must Finish On");
+        put(!done && t.constraint == Constraint::SNET, "Start No Earlier Than");
+        put(!done && t.constraint == Constraint::FNET, "Finish No Earlier Than");
+        put(!done && t.constraint == Constraint::SNLT, "Start No Later Than");
+        put(!done && t.constraint == Constraint::FNLT, "Finish No Later Than");
+        put(!done && t.constraint == Constraint::ALAP, "As Late As Possible");
+        put(!done && t.exp_finish.is_some(), "Expected Finish");
+        put(!done && t.deadline.is_some_and(|d| s.ef[i] <= crate::cal::at(d) + crate::cal::DAY), "Deadline");
+        put(leaf && started && s.edges.iter().any(|e| e.s == i && e.kind == LinkType::FS && self.pct[e.p] < 100), "Out of sequence");
+        put(leaf && !s.off[i] && (t.preds.is_empty() && t.ext.is_empty() || self.succs[i].is_empty()) && t.act_type != ActType::Loe, "Open end");
+        put(!t.ext.is_empty(), "Driven by another plan");
+        put(t.manual, "Manually scheduled");
+        put(t.inactive, "Inactive");
+        put(leaf && t.dur == 0, "Milestone");
+        put(t.act_type == ActType::Loe, "Level of effort");
+        put(!t.splits.is_empty(), "Split");
+        put(!t.notes.trim().is_empty() || !t.notebook.is_empty(), "Notes");
+        put(!t.docs.is_empty() || !t.hyperlink.is_empty(), "Documents");
+        put(!t.steps.is_empty(), "Steps");
+        put(p.risks.iter().any(|r| r.tasks.contains(&t.uid)), "Risks");
+        put(t.custom.iter().any(|(k, x)| k.starts_with("flag") && x.as_bool() == Some(true)), "Flag");
+        put(!done && t.res.iter().any(|a| p.res_idx(a.res).is_some_and(|k| self.l.over.get(k).copied().unwrap_or(false))), "Over-allocated resource");
+        v
+    }
+
     pub fn planned_share(&self, i: usize) -> f64 {
         let (t, s) = (&self.p.tasks[i], &self.s);
         if s.summary[i] {
@@ -427,7 +470,7 @@ impl<'a> Calc<'a> {
                 || (self.pct[i] == 0 && p.status.is_some_and(|d| s.es[i] < crate::cal::at(d) + crate::cal::DAY)))),
             "timeline" => F::Bool(t.timeline),
             "responsible" => txt(&t.responsible),
-            "indicators" => txt(""),
+            "indicators" => txt(&self.indicators(i).join("; ")),
             "dur" => F::Num(dur as f64),
             "start" | "es" => d(s.es[i]),
             "finish" | "ef" => d(s.ef[i]),

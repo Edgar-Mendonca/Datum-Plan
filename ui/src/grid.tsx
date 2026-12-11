@@ -2,6 +2,7 @@
 // up), frozen ID and name columns, range selection, fill handle, clipboard ranges, a formula bar,
 // AutoFilter buttons and inline header rename.
 import { altTip } from "./altcal";
+import { IndCell, INDICATORS, shownInd } from "./indicators";
 import { For, Show, createSignal, createMemo, createEffect, onMount, onCleanup, untrack, on, JSX } from "solid-js";
 import { Col, Row } from "./api";
 import { out, group, toggleSub, grid, cols, setCols, saveCols, hideCol, unhideCol, hiddenCols, sel, setSel, cur, setCur, act, openMenu, Item, fields, P, setSort, sort, setGroup, refresh, table, filter, setFilter, ALL, toast, call, opts as appOpts } from "./store";
@@ -514,6 +515,17 @@ export const Grid = (p: { width?: number }) => {
   /** AutoFilter: sort, and tick the values to show. */
   const autoFilter = (e: MouseEvent, k: number) => {
     const c = grid().cols[k];
+    if (c.key === "indicators") {
+      // One entry per indicator found in the plan: show the tasks that have any of the ticked ones.
+      const found = new Set(rows().flatMap(r => shownInd(r.cells[k] ?? "", 99)));
+      const on = filter().rules.filter(r => r.field === "indicators").map(r => r.value);
+      const apply = (keep: string[]) => setFilter(!keep.length ? ALL : { name: keep.length === 1 ? keep[0] : "Indicators", rules: keep.map(v => ({ field: "indicators", test: "contains", value: v, value2: "", or: true })), summaries: true, highlight: false });
+      return openMenu(e, [
+        { label: "(All tasks)", run: () => apply([]), on: !on.length },
+        ...INDICATORS.filter(x => found.has(x[0])).map(([n]) => ({ label: n, on: on.includes(n), run: () => apply(on.includes(n) ? on.filter(x => x !== n) : [...on, n]) })),
+        "-", { label: "Indicators legend…", icon: "info", run: () => import("./indicators").then(m => m.indicatorLegend()) },
+      ]);
+    }
     const vals = [...new Set(rows().filter(r => r.kind === "task" || r.kind === "summary").map(r => r.cells[k]))].sort().slice(0, 300);
     const on = filter().rules.filter(r => r.field === c.key && r.test === "equals").map(r => r.value);
     const apply = (keep: string[]) => setFilter(keep.length === vals.length || !keep.length ? ALL : { name: `${c.name} filter`, rules: keep.map(v => ({ field: c.key, test: "equals", value: v, value2: "", or: true })), summaries: true, highlight: false });
@@ -550,6 +562,7 @@ export const Grid = (p: { width?: number }) => {
       {r.kids ? <b class="tg" onMouseDown={e => { e.stopPropagation(); if (r.uid > 0) C.toggle(r.uid); else if (r.kind === "subplan") toggleSub(r.sub!); }}>{r.open ? "◢" : "▷"}</b> : <span class="tg" />}
       {r.kind === "subplan" && <i class="subico" title="A subplan of this project (read-only here; double-click to open it)">◇</i>}{wrapKeys().has("name") ? <span class="wt">{t}</span> : t}
     </>;
+    if (c.key === "indicators") return <IndCell text={t} />;
     if (icon) return <span class="ico" title={t}>{icon}</span>;
     if (PCTS.has(c.key) && r.kind !== "group" && appOpts().pctStyle !== "num" && t) return <span class="pctc" classList={{ pfill: appOpts().pctStyle === "fill" }}><i style={{ width: `${Math.min(100, parseFloat(t) || 0)}%` }} /><span>{t}</span></span>;
     if (t.startsWith("#")) return <span class="err" title="Formula error">{t}</span>;
