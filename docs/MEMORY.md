@@ -132,6 +132,8 @@ flowchart LR
 | `ui/src/cells.ts` | Shared by both grids: `parseTsv`/`toTsv`/`transpose`, `series` (spreadsheet fill rules), `clip` (last copy: values + styles for Paste Special). |
 | `ui/src/fmt.ts` | Text formatting: style strings `b;i;u;s;c:#hex;f:#hex;z:12;a:c`, `css()`, the focused grid registers a `Target` (get/set selected cells), toggle/setProp/clear, Format Painter. |
 | `ui/src/tools.tsx` | Update Progress page, Relationship Diagram (SVG), Report Builder (sections, `TEMPLATES`, saved in `ui.reports`). |
+| `ui/src/i18n.tsx`, `ui/src/i18n/*.json` | Languages (English, 简体中文, 日本語, Français, Español): `t`/`tj` (catalogue text), `tx` (runtime and engine text, also with `{0}` patterns), `term`/`meaning` (scheduling terms and column names: English unless "Terms too", the tip gives the meaning), `monName`/`dayName`/`locDate` (month names only when asked), `LangScope`/`inLang` (printed pages in their own language). One JSON file per language with three sections, `terms`, `ui`, `engine`; the key is the English text itself; a missing key falls back to English. `terms.txt` adds terms, `allow.txt` lists texts that are not words (fonts, keys). |
+| `scripts/i18n.cjs` | The catalogue tool and the Vite step (`ui/vite.config.ts`, plugin `datum-i18n`): at build time it wraps JSX text, text attributes (title, placeholder, label…), toasts and dialogs in `__t`/`__tj`, so components keep plain English. `node scripts/i18n.cjs` refreshes `en.json` from the code and the engine (Rust error texts, Check Schedule names, `// i18n` lines), sorts the language files, lists what is missing (`-v` names it); `--check` (in `npm run check:ui`) fails on a missing key, a stale `en.json` or a wrong `{0}`; `--loose` lists texts kept in lists. |
 | `tests_ui/run.cjs` | Playwright UI tests against the built UI with a mocked shell and `dump` fixture (alignment, ranges, menus, ribbon, sidebar, every view). Runs in CI. |
 | `gantt.tsx`, `details.tsx`, `views.tsx`, `reports.tsx`, `dialogs.tsx`, `ribbon.tsx`, `backstage.tsx`, `setup.tsx`, `main.tsx` | As in the diagram. `styles.css` holds the light theme and print styles. |
 
@@ -185,6 +187,9 @@ Releases so far: 0.1.0, 0.1.1, 0.2.0, 0.3.0 (ribbon layout + advanced scheduling
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| i18n | **Languages**: English is the default and stays unless the user chooses; File › Options › Language and View › Language switch at once (no restart) and are kept with the window options (`lang`, `langTerms`, `langDates`, `langAsked`); the first start asks once only when the system is in Chinese, Japanese, French or Spanish | The user's spec: never switch by itself. |
+| i18n | **Mixed by default**: the menus, dialogs, messages, help and Check Schedule explanations are translated; column and field names, scheduling codes (SNET, FS, SPI…) and the user's data stay English, with the meaning in the column heading's tip; "Translate scheduling terms and column names too" is off by default. Month and day names are a separate option (off); the date format never changes | Schedulers share English terms across teams and files. |
+| i18n | The catalogue key is the English text; engine texts reach the window in English and the window translates them (`tx`, patterns with `{0}`); the CLI and the AI Link stay English. Printed pages are English unless Print › Language of the pages says otherwise; Excel and CSV exports stay English. No translated guide | One source of truth, nothing to keep in step in the engine. |
 | 2026-10-24 | Name **Datum Plan**, file extension `.dplan` | The user chose it. |
 | 2026-10-24 | **Rust engine** in `crates/core`; the earlier web planner is only a reference | The user wants everything in Rust for a small, robust app. |
 | 2026-10-24 | UI in plain TypeScript with no framework, split into 7 script files joined by tsc | Small bundle; modules without a bundler. |
@@ -857,6 +862,12 @@ Multi-user, EPS/OBS server and user rights (Datum Plan stays local, private, one
 - Then (user): the README speaks of the AI Link, not Claude or Anthropic, with one line that it links to Claude Desktop through MCP for now; the website's app page shows the new pictures (site.json screenshots: gantt, dashboards, sheets, risk, scurve, tracking; the first four are shown).
 - Waiting on Datum Plot: Plot cannot read dates yet. The hub's `briefs/PLOT-DATES.md` asks Plot's chat for optional date columns (days since 1970-01-01, `Table.xFormat = "date"`). When a Plot release has it: change `io/dplot.rs` to write X as days since 1970 with `xFormat: "date"` and `xTitle: "Date"` (instead of days from the first date), and name the minimum Plot version in the guide.
 - Next (from the agreed list): all done. Then schedule quality (health trend, ghost bars, logic change log, milestone trend), a shared resource pool, a portfolio dashboard.
+
+### 2026-12-13: Languages (English, Chinese, Japanese, French, Spanish)
+- The window in five languages: catalogue in `ui/src/i18n/*.json` (about 4,600 window texts, 510 engine messages, 190 terms), wrapped at build time by `scripts/i18n.cjs`, so components keep plain English text. Options › Language, View › Language (with "Terms too" and "Month names"), the first-start question, print language, CJK fonts (Microsoft YaHei, Yu Gothic UI fallbacks), French and Spanish labels shortened where the ribbon did not fit at 1440 px. Screenshots of each language in `docs/i18n-shots/`.
+- How to add text: write English in the component as usual; run `node scripts/i18n.cjs -v` and add the listed keys to each language file (empty only for English plural fragments). Text built at run time goes through `tx()`; a label kept in a list is collected when it sits beside its key (`["key", "Label"]`) or is sentence-like, else mark it with `tl("…")`.
+- UI tests: switching from Options and the View tab, the first-start question (Chinese system), column names English with the meaning in the tip, "Terms too", month names, print language, no English left in the ribbon, tabs, sidebar and status bar in Chinese.
+- Needs a native speaker's review: all four translations (machine-made from the guide's Chinese terms and usual software wording).
 
 ## 5. Known limits and next steps
 
