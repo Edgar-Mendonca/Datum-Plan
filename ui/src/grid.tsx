@@ -1,6 +1,7 @@
 // The task sheet, built like a spreadsheet: one scroller with a sticky header (so columns always line
 // up), frozen ID and name columns, range selection, fill handle, clipboard ranges, a formula bar,
 // AutoFilter buttons and inline header rename.
+import { t, term, meaning, locDate } from "./i18n";
 import { altTip } from "./altcal";
 import { IndCell, INDICATORS, shownInd } from "./indicators";
 import { For, Show, createSignal, createMemo, createEffect, onMount, onCleanup, untrack, on, JSX } from "solid-js";
@@ -554,7 +555,7 @@ export const Grid = (p: { width?: number }) => {
   const sticky = (k: number): JSX.CSSProperties => (k <= frozen() ? { position: "sticky", left: `${lefts()[k]}px`, "z-index": 1 } : {});
 
   const cell = (r: Row, c: Col, k: number): JSX.Element => {
-    const t = r.cells[k] ?? "";
+    const t = c.kind === "Date" || c.kind === "Fin" ? locDate(r.cells[k] ?? "") : r.cells[k] ?? "";
     if (c.key === "mode") return <span class="mode" title={t}>{r.kind === "group" || r.kind === "project" ? "" : t.startsWith("Manual") ? <Icon n="manual" /> : <Icon n="auto" />}</span>;
     const icon = r.icons?.find(x => x[0] === k)?.[1];
     if (c.key === "name") return <>
@@ -621,11 +622,11 @@ export const Grid = (p: { width?: number }) => {
             <div class="hc idc" style={{ width: `${IDW}px`, position: "sticky", left: "0", "z-index": 2 }} title="Select all" onClick={() => setRanges([{ r0: 0, c0: 0, r1: rows().length - 1, c1: ncols() - 1 }])}>◢</div>
             <For each={grid().cols}>{(c, k) => (
               <div class="hc" classList={{ r: right(c), drop: drag() !== null && drag() !== k(), fx: !!formulaOf(c.key), on: ranges().some(g => k() >= Math.min(g.c0, g.c1) && k() <= Math.max(g.c0, g.c1)), filt: filter().rules.some(r => r.field === c.key) }}
-                style={{ width: `${widths()[k()]}px`, ...sticky(k()), ...(k() <= frozen() ? { "z-index": 2 } : {}) }} title={formulaOf(c.key) ? `${c.name} = ${formulaOf(c.key).replace(/^=/, "")}` : MEASURED.includes(c.key) ? `${c.name}: measured at the status date, ${out()?.summary.status || "not set (today)"}` : c.name}
+                style={{ width: `${widths()[k()]}px`, ...sticky(k()), ...(k() <= frozen() ? { "z-index": 2 } : {}) }} title={(formulaOf(c.key) ? `${term(c.name)} = ${formulaOf(c.key).replace(/^=/, "")}` : MEASURED.includes(c.key) ? t("{0}: measured at the status date, {1}", term(c.name), out()?.summary.status || t("not set (today)")) : term(c.name)) + (meaning(c.name) && `\n${meaning(c.name)}`)}
                 draggable={rename() !== k()} onDragStart={() => setDrag(k())} onDragEnd={() => setDrag(null)} onDragOver={e => e.preventDefault()}
                 onDrop={() => { const f = drag(); if (f === null || f === k()) return; const v = [...cols()]; const [m] = v.splice(f, 1); v.splice(k(), 0, m); saveCols(v); setDrag(null); }}
                 onClick={e => colSelect(e, k())} onContextMenu={e => { e.preventDefault(); headMenu(e, k()); }} onDblClick={() => setRename(k())}>
-                <Show when={rename() === k()} fallback={<span>{c.key === "mode" && widths()[k()] < 50 ? "" : c.name}</span>}>
+                <Show when={rename() === k()} fallback={<span>{c.key === "mode" && widths()[k()] < 50 ? "" : term(c.name)}</span>}>
                   <input class="hrename" value={c.name} ref={el => setTimeout(() => { el.focus(); el.select(); })}
                     onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setRename(null); }}
                     onBlur={e => { const v = e.currentTarget.value.trim(); setRename(null); if (v !== c.name) act({ Title: { key: c.key, title: v } }); }} />

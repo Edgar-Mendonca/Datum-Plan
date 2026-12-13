@@ -1,14 +1,15 @@
 // File (backstage): home with templates and recent plans, export, print, options, updates.
 import { ALT_CALS } from "./altcal";
 import { setColourSafe } from "./charts";
-import { For, Show, createSignal, createResource, onMount, JSX } from "solid-js";
+import { For, Show, createSignal, createResource, onMount, onCleanup, JSX } from "solid-js";
 import { PAPERS, PrintPage } from "./print";
 import { RoadmapPage } from "./roadmap";
 import { Currency, Options, Out } from "./api";
-import { backstage, setBackstage, call, loadOut, out, setOut, opts, setOpts, toast, setSetupOpen, act, setThemeRaw, applyTheme } from "./store";
+import { backstage, setBackstage, call, loadOut, out, setOut, opts, setOpts, toast, setSetupOpen, act, setThemeRaw, applyTheme, setLanguage, openDialog } from "./store";
+import { LANGS, systemLang, loadLang, inLang, t } from "./i18n";
 import { C } from "./cmds";
 import * as D from "./dialogs";
-import { Icon, Text, Pick, Check } from "./ui";
+import { Icon, Text, Pick, Check, Dialog, LangPick } from "./ui";
 import { listen, invoke } from "./api";
 
 type Tpl = { id: string; name: string; desc: string; color: string; tasks: number; days: number; bars: [number, number, number][] };
@@ -178,6 +179,22 @@ const copyPicture = async () => {
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((d, k) => [String(k), d] as [string, string]);
 const VIEWS: [string, string][] = [["gantt", "Gantt Chart"], ["tracking", "Tracking Gantt"], ["dashboard", "Dashboard"], ["sheets", "Sheets"], ["network", "Network Diagram"], ["calendar", "Calendar"]];
 /** One option: name and a one-line explanation on the left, the control on the right. */
+/** Once, on the first start: when Windows uses a language the window has, ask whether to use it. English stays
+ *  unless the user says yes; the question is not asked again either way. */
+export const askLanguage = async (o: Options) => {
+  const l = systemLang();
+  if (o.langAsked || !l || (o.lang && o.lang !== "en")) return;
+  await loadLang(l);
+  const name = LANGS.find(x => x[0] === l)![1];
+  let chose = false;
+  openDialog(() => {
+    onCleanup(() => { if (!chose) setLanguage({ langAsked: true }); });
+    return <Dialog title={`Language · ${inLang(l, () => t("Language"))}`} okText={`Use ${name}`} cancel="Keep English" ok={() => { chose = true; setLanguage({ lang: l, langAsked: true }); }}>
+      <div class="asklang"><p>{`Use ${name} for the menus, dialogs and messages?`}</p><p lang={l}>{inLang(l, () => t("Use {0} for the menus, dialogs and messages?", name))}</p>
+        <p class="muted">You can change it at any time in File › Options › Language, or on the View tab.</p></div>
+    </Dialog>;
+  });
+};
 const Opt = (p: { l: string; hint?: string; children: JSX.Element }) => <div class="opt"><div><b>{p.l}</b>{p.hint && <small>{p.hint}</small>}</div><div class="ctl">{p.children}</div></div>;
 const Sec = (p: { t: string; about: string; children: JSX.Element }) => <section class="osec"><h3>{p.t}</h3><p class="muted">{p.about}</p>{p.children}</section>;
 
@@ -189,6 +206,11 @@ const OptionsPage = () => {
   return (
     <div class="options"><h1>Options</h1>
       <p class="muted">Settings for Datum Plan on this computer. Defaults for new plans apply when a plan is created; change an open plan in Project › Project Setup.</p>
+      <Sec t="Language" about="The language of the menus, dialogs, messages and help. English is the default.">
+        <Opt l="Language" hint="Changes the window at once; plans and their text stay as they are."><LangPick value={o().lang || "en"} set={v => { put("lang", v); setLanguage({ lang: v }); }} /></Opt>
+        <Opt l="Scheduling terms" hint="Column and field names (Total Float, Baseline Start, % Complete…) and codes such as SNET, FS and SPI stay in English unless this is ticked; a column heading's tip gives the meaning."><Check label="Translate scheduling terms and column names too" value={!!o().langTerms} set={v => { put("langTerms", v); setLanguage({ langTerms: v }); }} /></Opt>
+        <Opt l="Month and day names" hint="Dec or 12月, Mon or 周一. The date format and its order stay as chosen below."><Check label="Show month and day names in this language" value={!!o().langDates} set={v => { put("langDates", v); setLanguage({ langDates: v }); }} /></Opt>
+      </Sec>
       <Sec t="General" about="How dates and the window look.">
         <Opt l="Second calendar" hint="Shown beside the Gregorian dates: in the Gantt timescale, the bars' tips, the Calendar view, date cells' tips and the status date. Display only: plans stay Gregorian."><Pick value={o().altCal ?? ""} set={v => put("altCal", v)} options={ALT_CALS} /></Opt>
         <Opt l="Date format" hint="Used in the task sheet, reports and printouts."><Pick value={o().dateFmt} set={v => put("dateFmt", v)} options={[["%d-%b-%y", "24-Oct-26"], ["%d/%m/%Y", "24/10/2026"], ["%m/%d/%Y", "10/24/2026"], ["%Y-%m-%d", "2026-10-24"], ["%d %b %Y", "24 Oct 2026"], ["%a %d-%b-%y", "Sat 24-Oct-26"]]} /></Opt>

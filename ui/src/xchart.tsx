@@ -2,6 +2,7 @@
 // combined series on a secondary axis, titles, axis bounds, steps and number formats, gridlines,
 // legend, data labels, colours, lines, markers, smooth lines and linear trend lines. Sharp on
 // screen, in print and in PDFs. The data comes from the engine (`sheet::chart_data`).
+import { monName } from "./i18n";
 import { JSX, Show, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { P } from "./store";
@@ -29,7 +30,6 @@ let mctx: CanvasRenderingContext2D | null | undefined;
 const tw = (t: string, px: number, bold = false) => { if (mctx === undefined) mctx = document.createElement("canvas").getContext("2d"); if (!mctx) return t.length * px * 0.55; mctx.font = `${bold ? 600 : 400} ${px}px ${FONT}`; return mctx.measureText(t).width; };
 
 // ---------- number formats (the common spreadsheet codes) ----------
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /** A spreadsheet date serial (days since 30-Dec-1899) as a date. */
 const serialDate = (v: number) => new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5);
@@ -43,7 +43,7 @@ export const fmtNum = (v: number, code = ""): string => {
   if (!f || f.toLowerCase() === "general") { const a = Math.abs(v); const d = a >= 1000 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 3; return (+v.toFixed(d)).toLocaleString("en-GB", { maximumFractionDigits: d }); }
   if (isDateFmt(f)) {
     const t = serialDate(v), y = t.getUTCFullYear(), m = t.getUTCMonth(), d = t.getUTCDate();
-    return f.replace(/"([^"]*)"|\\(.)|yyyy|yy|mmmm|mmm|mm|m|dd|d/gi, (x, q, e) => q ?? e ?? ({ yyyy: String(y), yy: String(y).slice(2), mmmm: MONTH[m], mmm: MON[m], mm: String(m + 1).padStart(2, "0"), m: String(m + 1), dd: String(d).padStart(2, "0"), d: String(d) } as Record<string, string>)[x.toLowerCase()] ?? x);
+    return f.replace(/"([^"]*)"|\\(.)|yyyy|yy|mmmm|mmm|mm|m|dd|d/gi, (x, q, e) => q ?? e ?? ({ yyyy: String(y), yy: String(y).slice(2), mmmm: MONTH[m], mmm: monName(m), mm: String(m + 1).padStart(2, "0"), m: String(m + 1), dd: String(d).padStart(2, "0"), d: String(d) } as Record<string, string>)[x.toLowerCase()] ?? x);
   }
   const lit = (s: string) => s.replace(/"([^"]*)"/g, "$1").replace(/\\(.)/g, "$1").replace(/[_*]./g, "");
   const i0 = f.search(/[0#?]/), i1 = Math.max(f.lastIndexOf("0"), f.lastIndexOf("#"), f.lastIndexOf("?"));

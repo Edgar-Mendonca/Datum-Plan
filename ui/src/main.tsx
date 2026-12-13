@@ -13,7 +13,7 @@ import "./styles.css";
 import { initAi, aiOn, aiLink } from "./ai";
 import { pathOn, setPathOn, PATH } from "./path";
 import { invoke, listen, Out, FieldList, Options } from "./api";
-import { out, setOut, view, backstage, setBackstage, setFields, setOpts, opts, details, timeline, setSetupOpen, gridW, setGridW, dialogs, call, grid, filter, setFilter, ALL, sort, setSort, zoom, setZoom, useTable, table, openDialog, closeDialog, P, View, toast, sel, act, loadOut, setThemeRaw, applyTheme } from "./store";
+import { applyLang, out, setOut, view, backstage, setBackstage, setFields, setOpts, opts, details, timeline, setSetupOpen, gridW, setGridW, dialogs, call, grid, filter, setFilter, ALL, sort, setSort, zoom, setZoom, useTable, table, openDialog, closeDialog, P, View, toast, sel, act, loadOut, setThemeRaw, applyTheme } from "./store";
 import { ChartFormat } from "./charts";
 import { C } from "./cmds";
 import { sheetZoom, setSheetZoom } from "./sheetlayout";
@@ -30,7 +30,7 @@ import { LinearView } from "./linear";
 import { WorkloadView } from "./workload";
 import { Sheets } from "./sheets";
 import { UpdateProgress, Relationships, ReportBuilder } from "./tools";
-import { Backstage, update, checkUpdate } from "./backstage";
+import { Backstage, update, checkUpdate, askLanguage } from "./backstage";
 import { Setup } from "./setup";
 import { Menu, Toast, Icon, Dialog } from "./ui";
 import * as D from "./dialogs";
@@ -141,7 +141,7 @@ const App = () => {
   onMount(async () => {
     try {
       setFields(await invoke<FieldList>("field_list"));
-      const o = await invoke<Options>("options"); setOpts(o); setThemeRaw(o.theme || "auto"); setColourSafe(!!o.colourSafe); applyTheme();
+      const o = await invoke<Options>("options"); setOpts(o); setThemeRaw(o.theme || "auto"); setColourSafe(!!o.colourSafe); applyTheme(); await applyLang(o);
       setOut(await invoke<Out>("state"));
       useTable("Entry");
       const start = await invoke<string | null>("startup_file");
@@ -153,6 +153,7 @@ const App = () => {
         </Dialog>
       ));
       checkUpdate(true);
+      askLanguage(o);
       // Once, on the first start: point new users to the guide.
       try { if (!localStorage.getItem("guide-hint")) { localStorage.setItem("guide-hint", "1"); setTimeout(() => toast("New to Datum Plan? Help › Guide has a step-by-step guide (PDF) in English and 中文."), 1500); } } catch { /* no storage: no hint */ }
       setInterval(() => { if (opts().autosave > 0) invoke("autosave").catch(() => {}); }, Math.max(1, opts().autosave) * 60000);

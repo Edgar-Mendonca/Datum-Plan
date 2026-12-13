@@ -2,6 +2,7 @@
 // worked. The engine works out every figure (crates/core/src/hse.rs): man-hours left empty are the plan's
 // earned man-hours, LTIFR and TRIR per 1,000,000 (or 200,000) hours and over twelve rolling months, days
 // and man-hours since the last lost time injury, the pyramid's ratios and, in a master, each plan's share.
+import { monName } from "./i18n";
 import { For, Show, createResource, createSignal } from "solid-js";
 import { Hse, HseMonth, HseOut } from "./api";
 import { act, call, P, tick, toast, setView } from "./store";
@@ -15,12 +16,11 @@ export const HSE_NAME = "Health, Safety and Environment (HSE)";
 export const HSE_COL = ["#7F1D1D", "#C0392B", "#E07B24", "#D4A017", "#2F6FCF", "#2E9D57"];
 export const openHse = () => (hasModule("hse") ? setView("hse") : (toast(`${HSE_NAME} is a module: tick it in Project › Modules.`), modules()));
 export const hseData = () => call<HseOut>("hse");
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2026-11" as "Nov 2026"; the month holding the status date says how far it goes. */
 export const monthName = (m: string, to?: string | null) => {
   const [y, mo] = m.split("-");
-  const t = to ? ` (to ${to.slice(8, 10)} ${MON[+to.slice(5, 7) - 1]})` : "";
-  return `${MON[+mo - 1] ?? mo} ${y}${t}`;
+  const t = to ? ` (to ${to.slice(8, 10)} ${monName(+to.slice(5, 7) - 1)})` : "";
+  return `${monName(+mo - 1) ?? mo} ${y}${t}`;
 };
 const ratio = (r: number | null | undefined) => (r === null || r === undefined ? "" : `1 : ${r % 1 ? r.toFixed(1) : r}`);
 

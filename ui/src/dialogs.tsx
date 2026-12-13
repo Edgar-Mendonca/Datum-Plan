@@ -1,4 +1,5 @@
 // Dialogs: information, settings and editors.
+import { monName } from "./i18n";
 import { For, Show, createSignal, createMemo, createEffect, createResource, Index, JSX } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { Calendar, CustomDef, Filter, Rule, Out, iso, dateDay, invoke, LevelPreview, fmtAt, Changes, Trend, fmtDay } from "./api";
@@ -179,7 +180,7 @@ export const calendars = (start?: string) => openDialog(() => {
       </div>
       <h4>Weather (Schedule Risk)</h4>
       <p class="muted">The share of working days lost to weather in each month. The plan's dates do not change; in each Schedule Risk run every working day on this calendar is lost with its month's chance.</p>
-      <table class="tbl weather"><thead><tr><For each={["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]}>{m => <th class="r">{m}</th>}</For></tr></thead><tbody><tr>
+      <table class="tbl weather"><thead><tr><For each={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}>{m => <th class="r">{monName(m)}</th>}</For></tr></thead><tbody><tr>
         <For each={Array.from({ length: 12 }, (_, k) => k)}>{k => <td><input type="number" min="0" max="100" step="5" style={{ width: "52px" }} placeholder="0" value={draft.weather?.[k] || ""}
           onChange={e => { const w = [...(draft.weather?.length === 12 ? draft.weather : Array(12).fill(0))]; w[k] = Math.min(100, Math.max(0, +e.currentTarget.value || 0)); setDraft("weather", w.some(x => x > 0) ? w : []); }} />%</td>}</For>
       </tr></tbody></table>

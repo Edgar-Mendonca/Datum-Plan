@@ -1,7 +1,9 @@
 // File › Print: print settings on the left, a live page preview on the right. Pages are laid out
 // here (table + vector Gantt per page, headers, footers, logos, legend, page numbers) and printed
 // with the WebView's print dialog, where "Save as PDF" makes a PDF.
-import { For, Show, Switch, Match, JSX, createMemo, createSignal, createResource, onCleanup, lazy } from "solid-js";
+import { t, tx, inLang, LangScope, loadLang } from "./i18n";
+import { LangPick } from "./ui";
+import { For, Show, Switch, Match, JSX, createMemo, createSignal, createResource, onCleanup, lazy, createEffect } from "solid-js";
 import { Portal } from "solid-js/web";
 import { createStore } from "solid-js/store";
 import { Row, Net, Usage, SheetOut, Grid, fmtDay, iso, dateDay, dayDate, invoke } from "./api";
@@ -36,13 +38,15 @@ export type PageSetup = {
   fPrinted: boolean; fTime: boolean; fPage: boolean; fStatus: boolean; fCompany: boolean; fRev: string; fText: string;
   /** A master's subplans: as on screen, all collapsed, all expanded, or left out. */
   subs: "shown" | "collapsed" | "expanded" | "none";
+  /** The language of the printed pages and exports (English unless chosen). */
+  lang: string;
 };
 export const CODES: [string, string][] = [["&[Page]", "Page number"], ["&[Pages]", "Total pages"], ["&[Date]", "Today's date"], ["&[Project]", "Project name"], ["&[Company]", "Company"], ["&[Client]", "Client"],
   ["&[Manager]", "Manager"], ["&[Status]", "Status date"], ["&[Start]", "Project start"], ["&[Finish]", "Project finish"], ["&[Logo]", "Company logo"], ["&[Client Logo]", "Client logo"]];
 const defaults = (): PageSetup => ({
   paper: opts().paper || "A4", landscape: opts().landscape !== false, margins: [12, 10, 12, 10], scale: 100, fit: 1, range: "all", from: "", to: "", pages: "", colKeys: null, repeat: true, unit: "auto", font: 10, rowH: 18, fitCols: false, wrap: false, notes: false, fitText: true, kindPx: {}, rowPx: {},
   header: OLD_HEAD, footer: OLD_FOOT, legend: "every", legendText: "&[Project]\nStart &[Start] · Finish &[Finish]\nStatus date: &[Status]", clientLogo: "", grid: true, idCol: true,
-  hf: "simple", pics: [[{ v: "@company", h: 40 }], [], []], titleOn: true, title: "", titleSize: 16, subtitle: "", fPrinted: true, fTime: false, fPage: true, fStatus: false, fCompany: false, fRev: "", fText: "", subs: "shown",
+  hf: "simple", pics: [[{ v: "@company", h: 40 }], [], []], titleOn: true, title: "", titleSize: 16, subtitle: "", fPrinted: true, fTime: false, fPage: true, fStatus: false, fCompany: false, fRev: "", fText: "", subs: "shown", lang: "en",
 });
 const OLD_HEAD: Slots = ["&[Logo]", "&[Project]", "&[Client Logo]"], OLD_FOOT: Slots = ["Printed &[Date]", "Page &[Page] of &[Pages]", "&[Company]"];
 const [ps, setPs] = createStore<PageSetup>(defaults());
@@ -84,9 +88,9 @@ const Slot = (p: { t: string; page: number; pages: number; h: number }) => (
 const pic = (v: string) => (v === "@company" ? out()?.project.logo : v === "@client" ? ps.clientLogo : v.startsWith("@pic:") ? (out()?.project.pictures ?? []).find(x => x.id === +v.slice(5))?.data : v) || "";
 const now = () => { const d = new Date(); return `${fmtDay(dateDay(d), "long")}${ps.fTime ? `, ${d.toTimeString().slice(0, 5)}` : ""}`; };
 const footParts = (page: number, pages: number, flow = false): Slots => [
-  [ps.fPrinted ? `Printed ${now()}` : "", ps.fRev.trim() ? `Revision ${ps.fRev.trim()}` : ""].filter(Boolean).join("  ·  "),
-  ps.fPage && !flow ? `Page ${page} of ${pages}` : "",
-  [ps.fStatus ? `Status date: ${out()!.summary.status || "not set"}` : "", ps.fCompany ? P().company : "", ps.fText.trim() ? codes(ps.fText.trim(), page, pages) : ""].filter(Boolean).join("  ·  "),
+  [ps.fPrinted ? t("Printed {0}", now()) : "", ps.fRev.trim() ? t("Revision {0}", ps.fRev.trim()) : ""].filter(Boolean).join("  ·  "),
+  ps.fPage && !flow ? t("Page {0} of {1}", page, pages) : "",
+  [ps.fStatus ? t("Status date: {0}", out()!.summary.status || t("not set")) : "", ps.fCompany ? P().company : "", ps.fText.trim() ? codes(ps.fText.trim(), page, pages) : ""].filter(Boolean).join("  ·  "),
 ];
 /** The title at the top: the plan's name unless another is typed. */
 const titleText = (n: number, pages: number) => (ps.titleOn ? codes(ps.title.trim() || "&[Project]", n, pages) : "");
@@ -337,7 +341,7 @@ const GanttLegend = () => {
   const per = Math.ceil(items.length / 2), W = 132;
   return (
     <svg width={per * W} height="44" viewBox={`0 0 ${per * W} 44`} font-size="9.5" fill="#1B2733" font-family="'IBM Plex Sans', 'Segoe UI', sans-serif">
-      <For each={items}>{([t, mark], k) => <g transform={`translate(${Math.floor(k() / 2) * W + 4},${(k() % 2) * 20 + 5})`}>{mark}<text x="32" y="10">{t}</text></g>}</For>
+      <For each={items}>{([t, mark], k) => <g transform={`translate(${Math.floor(k() / 2) * W + 4},${(k() % 2) * 20 + 5})`}>{mark}<text x="32" y="10">{tx(t)}</text></g>}</For>
     </svg>);
 };
 
@@ -652,7 +656,7 @@ const startJob = async () => {
   const G = pkind() === "gantt" ? layout() : geom(); if (!G) return null;
   setPrinting(true);
   const css = document.createElement("style"), flow = pkind() === "flow", m = ps.margins;
-  css.textContent = flow ? `@page { size: ${G.pw}mm ${G.ph}mm; margin: ${m[0]}mm ${m[1]}mm ${m[2]}mm ${m[3]}mm;${flowPageNo() ? ` @bottom-center { content: "Page " counter(page) " of " counter(pages); font: 9pt 'IBM Plex Sans', sans-serif; color: #55606E; }` : ""} }` : `@page { size: ${G.pw}mm ${G.ph}mm; margin: 0 }`;
+  css.textContent = flow ? `@page { size: ${G.pw}mm ${G.ph}mm; margin: ${m[0]}mm ${m[1]}mm ${m[2]}mm ${m[3]}mm;${flowPageNo() ? ` @bottom-center { content: ${inLang(ps.lang, () => t("Page {0} of {1}", "\u0001", "\u0002")).split(/\u0001|\u0002/).map((x, i) => JSON.stringify(x) + (i < 2 ? ` counter(${i ? "pages" : "page"})` : "")).join(" ")}; font: 9pt 'IBM Plex Sans', sans-serif; color: #55606E; }` : ""} }` : `@page { size: ${G.pw}mm ${G.ph}mm; margin: 0 }`;
   document.head.append(css);
   document.documentElement.classList.add("printing");
   const end = () => { document.documentElement.classList.remove("printing"); css.remove(); setPrinting(false); window.removeEventListener("afterprint", end); if (endJob === end) endJob = null; };
@@ -754,6 +758,7 @@ const HeaderFooter = (p: { pickClient: () => void }) => {
 /** File › Print: settings on the left, the pages on the right. */
 export const PrintPage = () => {
   load(); loadNotes();
+  createEffect(() => loadLang(ps.lang || "en"));
   const [tab, setTab] = createSignal("page"), [zoomP, setZoomP] = createSignal(0.55);
   const tableKeys = () => grid().cols.map(c => c.key).filter(k => k !== "mode");
   onCleanup(save);
@@ -771,6 +776,7 @@ export const PrintPage = () => {
           <div class="pbtns"><button class="btn pri big" onClick={savePdf}><svg class="ic"><use href="#i-pdf" /></svg> Save as PDF</button><button class="btn big" onClick={printNow}><svg class="ic"><use href="#i-print" /></svg> Print…</button></div>
           <p class="muted">{pkind() === "flow" ? "As many pages as needed" : `${pagesNow()} ${pagesNow() === 1 ? "page" : "pages"}`} · {ps.paper} {ps.landscape ? "landscape" : "portrait"}. <b>Save as PDF</b> writes exactly these pages to a file; <b>Print…</b> opens the print window to choose a printer.</p>
           <h4>Settings</h4>
+          <label class="pl">Language of the pages</label><LangPick value={ps.lang || "en"} title="Headings, legends, footers and report titles on the printed pages and in exports; English unless chosen" set={v => setPs("lang", v)} />
           <label class="pl">What to print</label><Pick value={ps.range} set={v => setPs("range", v as "all")} options={[["all", "Entire project"], ["dates", "Specific dates"]]} />
           <Show when={ps.range === "dates"}><div class="prow"><label>From<input type="date" value={ps.from || iso(out()!.summary.s)} onChange={e => setPs("from", e.currentTarget.value)} /></label><label>To<input type="date" value={ps.to || iso(out()!.summary.f)} onChange={e => setPs("to", e.currentTarget.value)} /></label></div></Show>
           <Show when={pkind() === "gantt" && P().subplans?.length}><label class="pl">Subplans of this master</label><Pick value={ps.subs} set={v => setPs("subs", v as "shown")} options={[["shown", "As shown on screen (expanded ones with their tasks)"], ["collapsed", "One row each"], ["expanded", "Every subplan with all its tasks"], ["none", "Leave them out"]]} /></Show>
@@ -834,18 +840,18 @@ export const PrintPage = () => {
       </div>
       <div class="pprev">
         <div class="pzoom"><span class="muted">Preview</span><input type="range" min="0.25" max="1.2" step="0.05" value={zoomP()} onInput={e => setZoomP(+e.currentTarget.value)} /><span class="muted">{Math.round(zoomP() * 100)}%</span></div>
-        <Switch>
+        <LangScope lang={ps.lang}><Switch>
           <Match when={pkind() === "gantt" && L()}><For each={chosen()}>{pg => <div class="pwrap" style={{ width: `${L()!.pw * MM * zoomP()}px`, height: `${L()!.ph * MM * zoomP()}px` }}><div style={{ transform: `scale(${zoomP()})`, "transform-origin": "0 0" }}><Sheet pg={pg} pages={allPages().length} /></div><small>Page {pg.n} of {allPages().length}</small></div>}</For></Match>
           <Match when={pkind() === "flow"}><div class="pwrap pflowprev" style={{ width: `${geom().pw * MM * zoomP()}px` }}><div style={{ zoom: zoomP(), padding: `${ps.margins[0] * MM}px ${ps.margins[1] * MM}px ${ps.margins[2] * MM}px ${ps.margins[3] * MM}px`, width: `${geom().pw * MM}px` }}><FlowDoc preview /></div></div></Match>
           <Match when={true}><Show when={vpages().length} fallback={<p class="pempty">{vdata.loading ? "Preparing pages…" : "Nothing to print in this view."}</p>}><For each={pick(vpages())}>{pg => <div class="pwrap" style={{ width: `${geom().pw * MM * zoomP()}px`, height: `${geom().ph * MM * zoomP()}px` }}><div style={{ transform: `scale(${zoomP()})`, "transform-origin": "0 0" }}><ViewPage pg={pg} pages={vpages().length} /></div><small>Page {pg.n} of {vpages().length}</small></div>}</For></Show></Match>
-        </Switch>
+        </Switch></LangScope>
       </div>
       <Show when={printing()}><Portal mount={document.body}><div id="printroot" classList={{ flow: pkind() === "flow" }}>
-        <Switch>
+        <LangScope lang={ps.lang}><Switch>
           <Match when={pkind() === "gantt"}><For each={chosen()}>{pg => <Sheet pg={pg} pages={allPages().length} />}</For></Match>
           <Match when={pkind() === "flow"}><FlowDoc /></Match>
           <Match when={true}><For each={pick(vpages())}>{pg => <ViewPage pg={pg} pages={vpages().length} />}</For></Match>
-        </Switch>
+        </Switch></LangScope>
       </div></Portal></Show>
     </div>
   );

@@ -1,4 +1,5 @@
 // Views other than the Gantt chart.
+import { dayName } from "./i18n";
 import { alt } from "./altcal";
 import { CountryList, Flag, countryCode, countryName } from "./flags";
 import { For, Index, Show, createSignal, createResource, createMemo, createEffect, JSX } from "solid-js";
@@ -166,7 +167,7 @@ export const CalendarView = () => {
   return (
     <Page title={month().toLocaleString("en-GB", { month: "long", year: "numeric" })} tools={<><button class="btn" onClick={() => shift(-1)}>‹</button><button class="btn" onClick={() => setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Today</button><button class="btn" onClick={() => shift(1)}>›</button></>}>
       <div class="calgrid">
-        <For each={["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]}>{d => <div class="dh">{d}</div>}</For>
+        <For each={[0, 1, 2, 3, 4, 5, 6]}>{d => <div class="dh">{dayName(d)}</div>}</For>
         <For each={days()}>{d => {
           const list = on(d);
           return (

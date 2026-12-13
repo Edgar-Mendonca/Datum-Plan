@@ -3,11 +3,14 @@
 import { For, Show } from "solid-js";
 import { openDialog } from "./store";
 import { Dialog } from "./ui";
+import { t, tx } from "./i18n";
 
 type Topic = { t: string; what: string; how?: string[]; tip?: string };
 export const HELP: Record<string, Topic> = {
   // Home tab (shared by the task sheet and the Sheets)
   hometasks: { t: "Tasks", what: "The everyday task commands, also on the Schedule tab: a new task (the arrow: summary, milestone, recurring, delete), outdent and indent, Information, link and unlink, and scroll to the task.", how: ["They act on the selected tasks of the Gantt. From another view, such as Sheets, a click opens the Gantt first."] },
+  language: { t: "Language", what: "The language of the menus, dialogs, messages and help: English, 简体中文, 日本語, Français or Español. Plans and their text stay as they are.",
+    how: ["Pick a language: the window changes at once.", "Column names and scheduling terms (Total Float, SNET, FS, SPI…) stay in English; a column heading's tip gives the meaning. Tick Terms too to translate them as well.", "Month names shows Dec as 12月 or déc.; the date format chosen in File › Options stays.", "Prints and exports have their own language in Page Setup."] },
   view: { t: "Views", what: "Switches what the window shows: the Gantt chart, the Tracking Gantt, the Network Diagram, the calendar, usage, resources, sheets and reports.",
     how: ["Click Gantt Chart for the task sheet and bars; the arrow under it lists every view.", "The sidebar on the left switches views too."] },
   clipboard: { t: "Clipboard", what: "Cut, copy and paste cells, rows or formats, also to and from other spreadsheets.",
@@ -212,15 +215,15 @@ export const HELP: Record<string, Topic> = {
 };
 
 /** The small "?" beside a tool. */
-export const Help = (p: { k: string }) => <button class="help" title={`What is ${HELP[p.k]?.t ?? "this"}?`} onClick={e => { e.stopPropagation(); helpCard(p.k); }}>?</button>;
+export const Help = (p: { k: string }) => <button class="help" title={HELP[p.k] ? t("What is {0}?", t(HELP[p.k].t)) : t("What is this?")} onClick={e => { e.stopPropagation(); helpCard(p.k); }}>?</button>;
 
 export const helpCard = (k: string) => openDialog(() => {
   const h = HELP[k];
   return (
-    <Dialog title={h?.t ?? "Help"}>
-      <div class="helpcard"><p>{h?.what}</p>
-        <Show when={h?.how}><h4>How to use it</h4><ul><For each={h!.how}>{x => <li>{x}</li>}</For></ul></Show>
-        <Show when={h?.tip}><p class="muted">{h!.tip}</p></Show></div>
+    <Dialog title={h ? t(h.t) : "Help"}>
+      <div class="helpcard"><p>{tx(h?.what)}</p>
+        <Show when={h?.how}><h4>How to use it</h4><ul><For each={h!.how}>{x => <li>{tx(x)}</li>}</For></ul></Show>
+        <Show when={h?.tip}><p class="muted">{tx(h!.tip)}</p></Show></div>
     </Dialog>
   );
 });
