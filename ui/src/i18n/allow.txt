@@ -16,3 +16,4 @@ Ctrl+K
 Ctrl+K or Alt+Q
 Esc
 Del
+KSh

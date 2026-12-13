@@ -147,7 +147,9 @@ function scan(file, src, opt = {}) {
     const seen = n => {
       if ((lit(n) || ts.isTemplateExpression(n)) && !covered.has(n)) {
         const s = lit(n) ? n.text : tpl(n);
-        if ((/[A-Za-z]{2,}\s+[A-Za-z]{2,}/.test(s) || /^[A-Z][a-z]{2,}[.…:?]?$/.test(s)) && isText(s) && !skip(n) && !/[{};]\s*$|^\s*[@.#]|:\s*\d|\b(px|rem|rgba?|solid|var)\b|<\/?[a-z]/.test(s)) { if (!(opt.allow && opt.allow.has(clean(s)))) { key(s, n); leaks.push(`${path.relative(ROOT, file)}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}  ${JSON.stringify(s).slice(0, 110)}`); } }
+        // A label beside its key in a list ([key, "Label"]) is text too: tabs, choices and the sidebar draw it through tx().
+        const pair = lit(n) && ts.isArrayLiteralExpression(n.parent) && n.parent.elements.indexOf(n) > 0 && lit(n.parent.elements[0]) && /^[A-Z][A-Za-z.&%' ]*[a-z.]$/.test(s) && s.length > 2;
+        if ((pair || /[A-Za-z]{2,}\s+[A-Za-z]{2,}/.test(s) || /^[A-Z][a-z]{2,}[.…:?]?$/.test(s)) && isText(s) && !skip(n) && !/[{};]\s*$|^\s*[@.#]|:\s*\d|\b(px|rem|rgba?|solid|var)\b|<\/?[a-z]/.test(s)) { if (!(opt.allow && opt.allow.has(clean(s)))) { key(s, n); leaks.push(`${path.relative(ROOT, file)}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}  ${JSON.stringify(s).slice(0, 110)}`); } }
       }
       ts.forEachChild(n, seen);
     };
