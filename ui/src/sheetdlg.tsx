@@ -1,12 +1,13 @@
 // Sheets dialogs: Insert Function (every worksheet function, by category, with what it does) and
 // Plan Data (a live list of tasks or resources: one formula that always shows the plan as it is now).
+import { tx } from "./i18n";
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import { Dialog, Row } from "./ui";
 import { openDialog } from "./store";
 import { Catalog, Fn, sigArgs } from "./formulas";
 
 const CATS: Record<string, string> = { MathTrig: "Math", Statistical: "Statistics", Lookup: "Lookup and reference", Text: "Text", DateTime: "Date and time", Logical: "Logical", Financial: "Financial", Information: "Information", Engineering: "Engineering", Database: "Database", Dynamic: "Dynamic arrays", Web: "Web", Cube: "Cube", Compatibility: "Compatibility" };
-const catName = (c: string) => CATS[c] ?? c;
+const catName = (c: string) => tx(CATS[c] ?? c);
 /** The functions people use most, shown first. */
 const COMMON = ["SUM", "AVERAGE", "COUNT", "COUNTA", "COUNTIF", "COUNTIFS", "SUMIF", "SUMIFS", "MIN", "MAX", "IF", "IFS", "IFERROR", "XLOOKUP", "VLOOKUP", "INDEX", "MATCH", "FILTER", "SORT", "UNIQUE", "TODAY", "NETWORKDAYS", "WORKDAY", "EOMONTH", "DATEDIF", "TEXT", "ROUND", "TEXTJOIN"];
 

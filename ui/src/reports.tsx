@@ -40,7 +40,7 @@ export const Brand = (p: { title: string; sub?: string }) => (
 );
 export const Kpi = (p: { v: JSX.Element; l: string; d?: number; unit?: string; bad?: boolean; good?: boolean }) => (
   <div class="kpi" classList={{ bad: p.bad, good: p.good }}>
-    <div class="v">{p.v}</div><div class="l">{p.l}</div>
+    <div class="v">{typeof p.v === "string" ? tx(p.v) : p.v}</div><div class="l">{tx(p.l)}</div>
     <Show when={p.d !== undefined && !isNaN(p.d!)}><div class="d" classList={{ up: p.d! > 0.005, down: p.d! < -0.005 }}>{p.d! > 0 ? "▲" : p.d! < 0 ? "▼" : "■"} {fix(Math.abs(p.d!), p.unit === "%" ? pdp() : 1)}{p.unit ?? ""} vs last period</div></Show>
   </div>
 );

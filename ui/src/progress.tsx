@@ -181,7 +181,7 @@ export const rulesOfCredit = async () => {
         return ok;
       }}>
         <div class="credit">
-          <div class="list"><For each={all()}>{r => <button classList={{ on: cur() === r.name }} onClick={() => setCur(r.name)}>{r.name}<span class="muted">{r.own ? "this plan" : "built in"}</span></button>}</For>
+          <div class="list"><For each={all()}>{r => <button classList={{ on: cur() === r.name }} onClick={() => setCur(r.name)}>{tx(r.name)}<span class="muted">{r.own ? "this plan" : "built in"}</span></button>}</For>
             <button class="btn" onClick={() => { setDraft({ name: "New rule", steps: [["First step", 50], ["Second step", 50]] }); setCur(""); }}>+ New rule</button></div>
           <Show when={draft()}>{d => <div>
             <label>Name <input value={d().name} onChange={e => setDraft({ ...d(), name: e.currentTarget.value })} /></label>

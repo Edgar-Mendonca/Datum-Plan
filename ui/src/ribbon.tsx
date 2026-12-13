@@ -136,7 +136,7 @@ const baselineMenu = (): Item[] => [
 /** Tell Me / command search (Ctrl+K, Alt+Q). */
 export const palette = () => openDialog(() => {
   const [q, setQ] = createSignal(""), [k, setK] = createSignal(0);
-  const list = createMemo(() => { const s = q().toLowerCase(); return ALL_CMDS.filter(c => c[0].toLowerCase().includes(s)).slice(0, 14); });
+  const list = createMemo(() => { const s = q().toLowerCase(); return ALL_CMDS.filter(c => (c[0] + " " + tx(c[0])).toLowerCase().includes(s)).slice(0, 14); });
   const go = (i: number) => { const c = list()[i]; if (c) { closeDialog(); setTimeout(() => c[1]()); } };
   let input!: HTMLInputElement;
   onMount(() => input.focus());
@@ -145,7 +145,7 @@ export const palette = () => openDialog(() => {
       <div class="pal">
         <input ref={input} placeholder="Tell me what you want to do" value={q()} onInput={e => { setQ(e.currentTarget.value); setK(0); }}
           onKeyDown={e => { if (e.key === "ArrowDown") { e.preventDefault(); setK(Math.min(list().length - 1, k() + 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setK(Math.max(0, k() - 1)); } else if (e.key === "Enter") { e.preventDefault(); go(k()); } else if (e.key === "Escape") closeDialog(); }} />
-        <div class="pl"><For each={list()}>{(c, i) => <button classList={{ on: i() === k() }} onMouseEnter={() => setK(i())} onClick={() => go(i())}><span>{c[0]}</span>{c[2] && <kbd>{c[2]}</kbd>}</button>}</For></div>
+        <div class="pl"><For each={list()}>{(c, i) => <button classList={{ on: i() === k() }} onMouseEnter={() => setK(i())} onClick={() => go(i())}><span>{tx(c[0])}</span>{c[2] && <kbd>{c[2]}</kbd>}</button>}</For></div>
       </div>
     </div>
   );
@@ -222,10 +222,10 @@ const styleGallery = (e: MouseEvent, apply: (st: string) => void) => {
     return (
       <div class="cpov" onMouseDown={ev => ev.target === ev.currentTarget && closeDialog()}>
         <div class="sgal" ref={el} style={{ left: `${b.left}px`, top: `${b.bottom + 2}px` }}>
-          <For each={STYLE_SECTIONS}>{([title, list]) => <section><small>{title}</small><div>
-            <For each={list}>{([l, st]) => <button class="cst" style={F.css(st)} title={l} onClick={() => { closeDialog(); apply(st); }}>{l}</button>}</For></div></section>}</For>
+          <For each={STYLE_SECTIONS}>{([title, list]) => <section><small>{tx(title)}</small><div>
+            <For each={list}>{([l, st]) => <button class="cst" style={F.css(st)} title={tx(l)} onClick={() => { closeDialog(); apply(st); }}>{tx(l)}</button>}</For></div></section>}</For>
           <section><small>Numbers</small><div>
-            <For each={[["Comma", "#,##0.00"], ["Whole", "#,##0"], ["Currency", "money"], ["Percent", '0"%"'], ["Date", "date"]]}>{([l, f]) => <button class="cst num" onClick={() => { closeDialog(); sheetApi()?.setFmt(f); }}>{l}</button>}</For></div></section>
+            <For each={[["Comma", "#,##0.00"], ["Whole", "#,##0"], ["Currency", "money"], ["Percent", '0"%"'], ["Date", "date"]]}>{([l, f]) => <button class="cst num" onClick={() => { closeDialog(); sheetApi()?.setFmt(f); }}>{tx(l)}</button>}</For></div></section>
         </div>
       </div>
     );

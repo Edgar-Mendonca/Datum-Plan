@@ -106,7 +106,11 @@ function scan(file, src, opt = {}) {
   const visit = n => {
     ts.forEachChild(n, visit);
     if (ts.isJsxElement(n) || ts.isJsxFragment(n)) children(n.children);
-    else if (ts.isJsxAttribute(n) && n.initializer) {
+    // A drop-down's choices come from lists: each is shown through tx() (a value that is not known text stays as it is).
+    if (ts.isJsxElement(n) && n.openingElement.tagName.getText(sf) === "option") {
+      for (const c of n.children) if (ts.isJsxExpression(c) && c.expression && (ts.isIdentifier(c.expression) || ts.isPropertyAccessExpression(c.expression) || ts.isElementAccessExpression(c.expression)) && !edits.some(x => x.s <= c.expression.getStart(sf) && x.e >= c.expression.end))
+        edit(c.expression.getStart(sf), c.expression.end, `__tx(${c.expression.getText(sf)})`);
+    } else if (ts.isJsxAttribute(n) && n.initializer) {
       const name = n.name.getText(sf), tag = n.parent.parent.tagName.getText(sf);
       if (!ATTRS.has(name) || (name === "l" || name === "t") && /^[a-z]/.test(tag)) return;
       const v = n.initializer;
@@ -160,7 +164,7 @@ function transform(file, src) {
   edits.sort((a, b) => b.s - a.s);
   let out = src;
   for (const x of edits) out = out.slice(0, x.s) + x.text + out.slice(x.e);
-  return `import { t as __t, tj as __tj } from "./i18n";\n` + out;
+  return `import { t as __t, tj as __tj, tx as __tx } from "./i18n";\n` + out;
 }
 
 /** Engine messages that reach the window: error texts and Check Schedule names, as keys with {0} for the values. */

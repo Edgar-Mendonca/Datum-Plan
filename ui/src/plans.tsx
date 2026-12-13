@@ -1,5 +1,6 @@
 // Several plans at once: a tab per open plan (above the ribbon), links from a task to tasks in
 // other plans, and the Linked Plans panel that shows them and brings their dates up to date.
+import { tx } from "./i18n";
 import { For, Show, createMemo, createResource, createSignal } from "solid-js";
 import { Out, Row as GRow, SubPlan, TabInfo, fmtAt } from "./api";
 import { act, call, out, P, setOut, kept, openMenu, openDialog, closeDialog, toast, useTable, table, tick, refresh, grid, setView, view, toggleSub, setShowSubs } from "./store";
@@ -169,7 +170,7 @@ export const shareSetup = () => {
         <p>Give the subplans this master's setup. Each keeps its own <b>name, code and description</b>, and its own logos.</p>
         <div class="sharesetup">
           <div><b>What to give</b>
-            <For each={SETUP_PARTS}>{([k, l, d]) => <label class="chk" title={d}><input type="checkbox" checked={parts().includes(k)} onChange={() => setParts(flip(parts(), k))} /><span>{l}<small class="muted">{d}</small></span></label>}</For></div>
+            <For each={SETUP_PARTS}>{([k, l, d]) => <label class="chk" title={tx(d)}><input type="checkbox" checked={parts().includes(k)} onChange={() => setParts(flip(parts(), k))} /><span>{tx(l)}<small class="muted">{tx(d)}</small></span></label>}</For></div>
           <div><b>To these subplans</b>
             <For each={subs()} fallback={<p class="muted">No subplan of this master is open.</p>}>{([k, t]) => <label class="chk"><input type="checkbox" checked={tabs().includes(k)} onChange={() => setTabs(flip(tabs(), k))} />{t.name}</label>}</For>
             <Show when={closed()}><p class="muted">{closed()} subplan{closed() > 1 ? "s are" : " is"} not open. <button class="btn" onClick={async () => { await openAll(); setTabs(subs().map(([k]) => k)); }}>Open All</button></p></Show></div>

@@ -1,6 +1,7 @@
 // Modules (Project › Modules) and the Contract Register: contract dates against
 // their forecast with delay damages, payment milestones and the cash-in curve. The engine works
 // every figure out (contract.rs); this page shows them and edits the contract.
+import { tx } from "./i18n";
 import { For, Show, createResource, createSignal } from "solid-js";
 import { Contract, ContractOut, money } from "./api";
 import { act, call, grid, out, P, sel as taskSel, tick, setView, openDialog, toast, kept, openMenu } from "./store";
@@ -40,7 +41,7 @@ export const modules = () => openDialog(() => {
   return (
     <Dialog title="Modules" help="modules" okText="Apply" ok={ok}>
       <p>Modules add registers to this plan. A plan shows only the ones ticked here; the rest of the app stays as it is.</p>
-      <For each={MODULES}>{([k, l, d]) => <label class="chk modrow"><input type="checkbox" checked={on().includes(k)} onChange={() => setOn(on().includes(k) ? on().filter(x => x !== k) : [...on(), k])} /><span><b>{l}</b><small class="muted">{d}</small></span></label>}</For>
+      <For each={MODULES}>{([k, l, d]) => <label class="chk modrow"><input type="checkbox" checked={on().includes(k)} onChange={() => setOn(on().includes(k) ? on().filter(x => x !== k) : [...on(), k])} /><span><b>{tx(l)}</b><small class="muted">{tx(d)}</small></span></label>}</For>
       <For each={off()}>{k => <div class="modoff"><b>{MODULES.find(m => m[0] === k)?.[1]} is being switched off.</b>
         <label class="chk"><input type="radio" checked={!drop().includes(k)} onChange={() => setDrop(drop().filter(x => x !== k))} /> Keep its data in the plan, hidden, for later</label>
         <label class="chk"><input type="radio" checked={drop().includes(k)} onChange={() => setDrop([...drop(), k])} /> Delete its data</label></div>}</For>

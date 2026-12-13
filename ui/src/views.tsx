@@ -450,7 +450,7 @@ export const Checks = () => {
     setView("gantt");
   };
   const fmt = (c: Check) => (c.key === "cpli" || c.key === "bei" ? c.value.toFixed(2) : c.key === "cpt" ? (c.pass ? "Pass" : "Fail") : `${c.value.toFixed(1)}%`);
-  const lim = (k: keyof Limits, label: string) => <label class="muted">{label} <input type="number" style={{ width: "60px" }} value={health().limits[k]} onChange={e => setLim(k, +e.currentTarget.value)} /></label>;
+  const lim = (k: keyof Limits, label: string) => <label class="muted">{tx(label)} <input type="number" style={{ width: "60px" }} value={health().limits[k]} onChange={e => setLim(k, +e.currentTarget.value)} /></label>;
   return (
     <Page title="Check Schedule" help="checks" tools={<>
       {lim("pct", "Limit %")}{lim("high_float", "High float (d)")}{lim("high_dur", "High duration (d)")}
