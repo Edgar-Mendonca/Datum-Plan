@@ -149,7 +149,8 @@ fn table(p: &Project, csv: bool) -> Result<String, String> {
     let cols = ["id", "code", "name", "dur", "start", "finish", "total_float", "pct", "critical"];
     let cell = |v: &Value| match v { Value::String(s) => s.clone(), Value::Null => String::new(), x => x.to_string() };
     if csv {
-        let q = |s: String| if s.contains([',', '"']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s };
+        // a field with a comma, quote or line break goes in quotes (RFC 4180), so a CSV reader gets one row per task
+        let q = |s: String| if s.contains([',', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s };
         return Ok(std::iter::once(cols.join(",")).chain(r.iter().map(|x| cols.iter().map(|k| q(cell(&x[k]))).collect::<Vec<_>>().join(","))).collect::<Vec<_>>().join("\n"));
     }
     let lines: Vec<String> = r.iter().map(|x| {
@@ -222,6 +223,13 @@ mod tests {
         let a = |v: &[&str]| run(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
         assert!(a(&["info", &f]).is_ok_and(|t| t.contains("\"critical_tasks\"")));
         assert!(a(&["schedule", &f, "--csv"]).is_ok_and(|t| t.starts_with("id,code,name")));
+        // text with a line break, a comma and quotes stays one field of one row
+        let ml = dir.join("ml.dplan").display().to_string();
+        assert!(a(&["apply", &f, "--op", r#"{"Set":{"uid":2,"field":"name","value":"Line A\nLine B, \"x\" 中文"}}"#, "--save", &ml]).is_ok());
+        let csv = a(&["schedule", &ml, "--csv"]).unwrap();
+        assert!(csv.contains("\"Line A\nLine B, \"\"x\"\" 中文\""), "{csv}");
+        let rows = csv.split('\n').filter(|l| !l.starts_with("Line B")).count() - 1;
+        assert_eq!(rows, a(&["schedule", &f, "--csv"]).unwrap().lines().count() - 1, "one row per task");
         let out = dir.join("u.dplan").display().to_string();
         assert!(a(&["apply", &f, "--op", r#"{"Set":{"uid":2,"field":"dur","value":"9d"}}"#, "--save", &out]).is_ok());
         assert!(a(&["apply", &f, "--op", "{bad"]).is_err());

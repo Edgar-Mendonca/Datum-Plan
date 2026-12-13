@@ -31,6 +31,11 @@ jobs:
           npx -y playwright@1.63.0 install --with-deps chromium
           cargo run -q -p datum-core --example dump > tests_ui/fixture.json
           NODE_PATH=$(npm root -g) node tests_ui/run.cjs
+      - name: Live UI tests (window against the real engine)
+        run: |
+          cargo build -q -p datum-core --example sheetbridge
+          NODE_PATH=$(npm root -g) node tests_ui/proc_live.cjs
+          NODE_PATH=$(npm root -g) node tests_ui/sheets_live.cjs
 
   # Licences, security advisories and crate sources (deny.toml).
   deny:

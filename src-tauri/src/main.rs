@@ -1811,7 +1811,7 @@ struct LinkChange { tab: usize, plan: String, uid: u32, k: usize, task: String, 
 /// What Update Links would do, without changing anything: every link whose dates would move, and
 /// every link it cannot follow (kept on its last dates, marked stale).
 #[tauri::command]
-fn links_preview(st: State<St>, all: bool) -> R<Vec<LinkChange>> { links_preview_in(&st.lock(), all) }
+fn links_preview(st: State<St>, all: bool) -> R<(Vec<LinkChange>, Vec<String>)> { let a = st.lock(); Ok((links_preview_in(&a, all)?, links::loops(&link_set(&a)))) }
 fn links_preview_in(a: &App, all: bool) -> R<Vec<LinkChange>> {
     let ds = docs(a);
     let mut set = link_set(a);
@@ -1877,6 +1877,8 @@ fn update_links_in(a: &mut App, all: bool) -> R<(Out, String)> {
         else if changed == 0 { format!("All {total} links are up to date.") }
         else { format!("Updated {changed} {} ({passes} {}).", if changed == 1 { "task's links" } else { "tasks' links" }, if passes == 1 { "pass" } else { "passes" }) };
     let msg = if missing.is_empty() { msg } else { format!("{msg} Not found: {}.", missing.join("; ")) };
+    let loops = links::loops(&set);
+    let msg = if loops.is_empty() { msg } else { format!("{msg} {}", loops.join(" ")) };
     Ok((out(a), msg))
 }
 

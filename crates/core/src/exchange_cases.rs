@@ -676,3 +676,35 @@ fn xer_with_two_projects_needs_a_choice() {
     assert!(notes[0].starts_with("Read 2 tasks") && notes.iter().any(|n| n.contains("1 relationships point")), "{notes:?}");
     let _ = std::fs::remove_file(&f);
 }
+
+/// Keep Dates through the exchange formats (the audit's case): a ten-day task started 2 Nov at 50 %
+/// and an unstarted three-day task, status date 18 Nov. Project XML written by Datum Plan comes back
+/// with each of the four switch settings and the same dates; XER comes back with Keep Dates off (as
+/// the program that writes XER schedules) and the export says how many tasks that moves.
+#[test]
+fn keep_dates_travel_through_xml_and_says_what_xer_changes() {
+    let mut p = plan(&[(10, ""), (3, "")]);
+    p.tasks[0].act_start = Some(d(2026, 11, 2));
+    p.tasks[0].pct = 50.0;
+    p.status = Some(d(2026, 11, 18));
+    let dates = |q: &Project| { let s = schedule(q).unwrap(); (0..q.tasks.len()).map(|i| (s.es[i], s.ef[i])).collect::<Vec<_>>() };
+    for (ks, ku) in [(true, true), (true, false), (false, true), (false, false)] {
+        (p.opts.keep_started, p.opts.keep_unstarted) = (ks, ku);
+        let x = round_trip(&p, "xml");
+        assert_eq!((x.opts.keep_started, x.opts.keep_unstarted, dates(&x)), (ks, ku, dates(&p)), "XML with {ks} {ku}");
+        let notes = crate::io::export_notes(&p, std::path::Path::new("plan.xer"));
+        let moved = crate::io::keep_impact(&p, false, false);
+        assert_eq!(notes.iter().any(|n| n.contains(&format!("{moved} tasks will show other dates"))), (ks || ku) && moved > 0, "XER note with {ks} {ku}: {notes:?}");
+        let y = round_trip(&p, "xer");
+        assert!(!y.opts.keep_started && !y.opts.keep_unstarted);
+    }
+    // with both kept, the started task ends 13 Nov and the unstarted one stays 2–4 Nov
+    (p.opts.keep_started, p.opts.keep_unstarted) = (true, true);
+    let s = schedule(&p).unwrap();
+    assert_eq!((crate::cal::date_of(s.ef[0] - 1), crate::cal::date_of(s.es[1])), (d(2026, 11, 13), d(2026, 11, 2)));
+    assert_eq!(crate::io::keep_impact(&p, false, false), 2);
+    // a Project XML file from another program (no Datum marker) opens with unfinished work kept
+    let foreign = crate::io::mspdi::write(&p, &s, &[0.0; 2]).replace("Datum Plan Keep Dates:", "Some field:");
+    let (q, notes) = crate::io::mspdi::read_notes(&foreign).unwrap();
+    assert!(q.opts.keep_started && q.opts.keep_unstarted && notes.iter().any(|n| n.starts_with("Keep Dates:")), "{notes:?}");
+}

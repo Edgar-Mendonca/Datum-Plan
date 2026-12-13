@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.36 — 2026-12-13
+
+- **Keep Dates travels through Project XML and XER.** A Project XML file written by Datum Plan carries the plan's two Keep Dates switches (and the receiving program's own setting for started work), so it reopens with the same dates. A Project XML file from another program opens with unfinished work kept on its planned dates, as that program schedules; an XER file with it moved after the data date, as that program does; the import report says which. When you export and the receiving program would schedule unfinished work the other way, the export report says how many tasks will show other dates there.
+- **Loops between plans are named.** Start-to-start links both ways between two plans settle on the same dates, so nothing seemed wrong; Update Links now finds every chain of links that comes back to where it started across plans, names its tasks in the preview and after the update, and asks you to take one link out.
+- **Command line CSV:** a task name with a line break, comma or quotes stays one field of one row (`datum-cli schedule FILE --csv`).
+- **Procurement register:** more tests for selecting orders by their row numbers (Shift-click both ways, Shift+Down, Ctrl-click), and the window's live tests against the real engine now run on every change.
+
 ## 0.11.35 — 2026-12-13
 
 - **XER files with several projects.** Import lists every project in the file (name, ID, activities, WBS nodes) and you choose the one to bring in. Nothing is dropped silently any more: the import report names the projects not imported and counts the relationships between them that were left out (and no longer counts the other projects' own links).

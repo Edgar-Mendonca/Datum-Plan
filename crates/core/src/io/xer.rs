@@ -500,6 +500,9 @@ pub fn read_project(text: &str, pick: Option<&str>) -> Result<(Project, Vec<Stri
     let mut p = Project::new(&name, start);
     if top.is_some_and(|t| !t.is_empty()) { p.code = g(proj, "proj_short_name") }
     p.status = date(g(proj, "last_recalc_date")).and_then(|d| d.pred_opt()).filter(|d| *d >= start);
+    // Keep Dates off: the program that writes XER moves unfinished work after the data date.
+    (p.opts.keep_started, p.opts.keep_unstarted) = (false, false);
+    if p.status.is_some() { notes.push("Keep Dates is off: unfinished work moves after the status date (the data date), as in the program that wrote the file (Progress › Keep Dates to change it).".into()) }
     let mut cal_names = HashMap::new();
     let cals: Vec<&HashMap<String, String>> = rows("CALENDAR").iter().collect();
     let pcal = g(proj, "clndr_id");

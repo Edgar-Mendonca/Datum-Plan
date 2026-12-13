@@ -339,3 +339,20 @@ fn links_never_guess_between_same_named_plans() {
     assert_eq!(crate::doc::Doc::open(&f).unwrap().p.id, id);
     let _ = std::fs::remove_file(&f);
 }
+
+/// Start-to-start links both ways between two plans settle on the same dates, so Update Links sees
+/// nothing moving; the loop is still found and named. One-way links between plans are no loop.
+#[test]
+fn loops_between_plans_are_named() {
+    let (mut a, mut b) = (one("Plan A", 2), one("Plan B", 3));
+    let (ua, ub) = (a.tasks[0].uid, b.tasks[0].uid);
+    let x = |file: &str, uid: u32, kind: LinkType| ExtLink { pid: String::new(), stale: false, file: file.into(), uid, kind, lag: 0, elapsed: false, plan: String::new(), code: String::new(), name: String::new(), start: 0, finish: 0 };
+    b.tasks[0].ext.push(x("A.dplan", ua, LinkType::SS));
+    let mut plans = vec![("D:/P/A.dplan".to_string(), a.clone()), ("D:/P/B.dplan".to_string(), b.clone())];
+    assert!(crate::links::loops(&plans).is_empty(), "one way is no loop");
+    a.tasks[0].ext.push(x("B.dplan", ub, LinkType::SS));
+    plans[0].1 = a;
+    assert!(crate::links::update_all(&mut plans).is_ok(), "the dates settle");
+    let l = crate::links::loops(&plans);
+    assert!(l.len() == 1 && l[0].contains("Plan A") && l[0].contains("Plan B") && l[0].contains("loop"), "{l:?}");
+}

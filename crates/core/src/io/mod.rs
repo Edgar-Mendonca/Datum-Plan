@@ -60,18 +60,43 @@ pub(crate) fn work_lag(p: &Project, l: &crate::model::Link, pdur: i64) -> i64 {
 /// Writes an XER for the given version (see `xer::VERSIONS`) and says what went in and what could not.
 pub fn export_xer(p: &Project, path: &Path, today: NaiveDate, version: &str) -> Result<Vec<String>, String> {
     let s = sched::schedule(p)?;
-    let (text, report) = xer::write_report(p, &s, today, version);
+    let (text, mut report) = xer::write_report(p, &s, today, version);
     crate::doc::write_atomic(path, text.as_bytes())?;
+    report.extend(keep_note(p, "xer"));
     Ok(report)
 }
 
 /// What a format cannot hold of the plan, said after an export.
 pub fn export_notes(p: &Project, path: &Path) -> Vec<String> {
     let n = p.tasks.iter().flat_map(|t| &t.preds).filter(|l| l.elapsed && l.lag != 0).count();
-    match ext(path).as_str() {
+    let mut v = match ext(path).as_str() {
         "xer" | "pmxml" if n > 0 => vec![format!("{n} elapsed lags were written as working time of the same share of a week (7 elapsed days are 5 working days on a five-day week): the format has no elapsed lags.")],
         _ => vec![],
+    };
+    v.extend(keep_note(p, &ext(path)));
+    v
+}
+
+/// How many tasks get other dates when unfinished work is kept on its planned dates (or moved after the
+/// status date) as `started` and `unstarted` say, instead of as the plan says.
+pub fn keep_impact(p: &Project, started: bool, unstarted: bool) -> usize {
+    let mut q = p.clone();
+    (q.opts.keep_started, q.opts.keep_unstarted) = (started, unstarted);
+    match (sched::schedule(p), sched::schedule(&q)) {
+        (Ok(a), Ok(b)) => (0..p.tasks.len()).filter(|&i| !a.summary[i] && (a.es[i], a.ef[i]) != (b.es[i], b.ef[i])).count(),
+        _ => 0,
     }
+}
+
+/// When the program reading the format schedules unfinished work at the status date otherwise than
+/// the plan's Keep Dates: what changes there. XER readers move it after the data date; Project XML
+/// readers keep it where planned (and Datum Plan reads its own setting back from the file).
+fn keep_note(p: &Project, ext: &str) -> Option<String> {
+    p.status?;
+    let (s, u, who) = match ext { "xer" => (false, false, "The program that reads XER moves unfinished work after the data date"), "xml" => (true, true, "The program that reads Project XML keeps unfinished work on its planned dates"), _ => return None };
+    let n = keep_impact(p, s, u);
+    (n > 0 && (p.opts.keep_started, p.opts.keep_unstarted) != (s, u)).then(|| format!("Keep Dates: {who}, unlike this plan: {n} tasks will show other dates there{}.",
+        if ext == "xer" { "; Datum Plan opens the file the same way (Keep Dates off)" } else { "; Datum Plan opens the file with this plan's setting" }))
 }
 
 fn ext(path: &Path) -> String {
