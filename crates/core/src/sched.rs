@@ -235,8 +235,9 @@ pub fn schedule(p: &Project) -> Result<Sched, String> {
                 }
                 (None, Some(dd)) if t.pct < 100.0 => {
                     let rem = rest(i, t.pct);
-                    // After the status date, or after the work done when it started later than that.
-                    let mut from = if es[i] < dd { dd } else { c.add(es[i], sp - rem) };
+                    // After the status date, or after the work done when it started later than that
+                    // (or when the plan keeps started work where planned).
+                    let mut from = if es[i] < dd && !o.keep_started { dd } else { c.add(es[i], sp - rem) };
                     // Retained logic: unfinished predecessors still hold back the remaining work.
                     if o.retained {
                         for &e in inc[i].iter().filter(|&&e| !fixed[edges[e].p] && !loe[edges[e].p]) {

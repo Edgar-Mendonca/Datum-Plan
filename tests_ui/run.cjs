@@ -2331,6 +2331,19 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     // 0.11.32: multiple critical paths, as the desktop scheduler calculates them.
     check("Schedule Options can calculate multiple critical paths, with a note on what it does", /ends its own critical path/.test(t) && o?.multi_critical === true); }
 
+  // 0.11.33: keep unfinished work (started too) on its planned dates: Schedule Options, the Progress tab and the status bar.
+  { const sb = (await p.textContent(".status .sdkeep").catch(() => "")) ?? "";
+    await p.click(".status .sdkeep"); await p.waitForTimeout(300);
+    if (await p.$(".dlg button:has-text('This plan only')")) { await p.click(".dlg button:has-text('This plan only')"); await p.waitForTimeout(250); }
+    const k = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.KeepDates).pop()?.[1].op.KeepDates);
+    await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(150);
+    const rb = !!(await p.$(".ribbon .rb:has(span:text-is('Keep Dates'))"));
+    await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(150);
+    await p.click(".ribbon .rb:has(span:text-is('Schedule Options'))"); await p.waitForTimeout(250);
+    const so = ((await p.textContent(".dlg")) ?? "").includes("Move the remaining work of started tasks after the status date");
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    check("Keep Dates: the status bar shows and switches it (both kinds of work), the Progress tab has it, Schedule Options has a box for started work", /Dates:\s*move on/.test(sb) && k?.keep === true && rb && so, JSON.stringify({ sb, k, rb, so })); }
+
   // 0.11.15: Save All and AutoSave in the quick access toolbar; Status Date and Set Baseline for the
   // whole project (master and open subplans) in one go.
   { await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv6 = inv; window.__TAURI__.core.invoke = async (c, a) => {

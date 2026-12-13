@@ -36,6 +36,8 @@ pub enum Op {
     UpdateProject { through: String, reschedule: bool },
     /// Moves the status date only (no progress, no actual dates); empty clears it.
     StatusDate { date: String },
+    /// When the status date passes unfinished work: keep it on its planned dates (true) or move it after the date.
+    KeepDates { keep: bool },
     /// Freezes the plan at the status date (period performance).
     Snapshot { label: String, comment: String },
     /// Check Schedule settings: limits and weights of the health score.
@@ -446,6 +448,7 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::Ccpm { on, .. } => if *on { "Critical chain".into() } else { "Critical chain off".into() },
         Op::BufferStatus { .. } => "Buffer status".into(),
         Op::StatusDate { .. } => "Status date".into(),
+        Op::KeepDates { keep } => if *keep { "Keep work on its planned dates".into() } else { "Move unfinished work after the status date".into() },
         Op::UpdateProject { reschedule, .. } => if *reschedule { "Reschedule uncompleted work".into() } else { "Update work as complete".into() },
         Op::Baseline { clear, .. } => if *clear { "Clear baseline".into() } else { "Set baseline".into() },
         Op::Sheet { .. } | Op::SheetCells { .. } => "Edit sheet".into(),
@@ -1085,6 +1088,7 @@ fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             }
         }
         Op::StatusDate { date } => p.status = if date.trim().is_empty() { None } else { Some(parse::date_in(&date, fmt)?) },
+        Op::KeepDates { keep } => (p.opts.keep_unstarted, p.opts.keep_started) = (keep, keep),
         Op::UpdateProject { through, reschedule } => {
             let d = parse::date_in(&through, fmt)?;
             // As planned: the dates without the status date, which holds unstarted work after it.

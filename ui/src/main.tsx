@@ -94,6 +94,8 @@ export const statusAge = (iso: string | null | undefined, today = new Date()) =>
   const [y, m, d] = iso.split("-").map(Number), t = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
   return Math.round((t - Date.UTC(y, m - 1, d)) / 864e5);
 };
+// Mirrors dialogs.keepMode (that module loads on demand).
+const keepMode = () => { const o = P()?.opts; return !o ? "move" : o.keep_started && o.keep_unstarted ? "keep" : o.keep_started || o.keep_unstarted ? "mixed" : "move"; };
 const StatusDate = () => {
   const age = () => statusAge(P()?.status);
   const old = () => (age() ?? 0) > 7;
@@ -102,6 +104,8 @@ const StatusDate = () => {
       <button class="mode sdate" classList={{ old: old(), unset: !P().status }} onClick={() => import("./dialogs").then(m => m.statusDate())}
         title={P().status ? `Progress, Baseline % Complete, variance and earned value are measured at the status date.${old() ? ` It is ${age()} days old: move it to the end of the last reporting period.` : ""} Click to change it.` : "No status date: progress is measured at today's date. Click to set one."}>
         Status date: <b>{P().status ? out()!.summary.status : "not set (today)"}</b>{P().status && opts().altCal ? <span class="muted">{altAfter(Date.parse(`${P().status}T00:00:00Z`) / 864e5)}</span> : ""}{old() ? ` · ${age()} days old` : ""}</button>
+      <Show when={view() !== "sheets"}><button class="mode sdkeep" title="When the status date passes unfinished work: kept on its planned dates (shown late), or moved after the status date (forecast). Click to switch." onClick={() => import("./dialogs").then(m => m.keepDates())}>
+        Dates: <b>{{ keep: "kept", move: "move on", mixed: "mixed" }[keepMode()]}</b></button></Show>
     </Show>
   );
 };

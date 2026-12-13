@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.33 — 2026-12-13
+
+- **Keep Dates:** when the status date passes unfinished work, you choose what happens:
+  - **kept on its planned dates** (new for started tasks): nothing moves when you change the status date. A task behind plan keeps its dates and shows as **late** (red indicator, Check Schedule › Invalid dates); dates change when you enter % complete, actual dates or an Expected Finish;
+  - **moved after the status date**, as before: the finish dates forecast when the work left can end.
+- **Switch it any time:** **Progress › Keep Dates**, or click **Dates:** in the status bar. In a master or one of its subplans it offers the project's other open plans at once.
+- **Setup** asks it when the project starts (*Unfinished work and the status date*), and **Schedule Options** has a box for started and one for unstarted work, for those who want them set apart.
+
 ## 0.11.32 — 2026-12-13
 
 - **Checked against a desktop scheduler** on a real plan of over 800 tasks: start, finish, total float, late dates and critical now match on every task, to the minute.

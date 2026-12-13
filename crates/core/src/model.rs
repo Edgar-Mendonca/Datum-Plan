@@ -471,6 +471,10 @@ pub struct SchedOpts {
     /// its early finish), so each chain that ends in the plan has its own critical path.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub multi_critical: bool,
+    /// Keep the remaining work of started tasks where it was planned when the status date passes it
+    /// (the task shows late); off: it moves to resume after the status date.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub keep_started: bool,
 }
 
 impl Default for SchedOpts {
@@ -478,7 +482,7 @@ impl Default for SchedOpts {
         Self {
             retained: true, critical_float: 0, longest_path: false, lag_cal: LagCal::Successor, float_paths: 0, open_ends_critical: false,
             level_within_slack: false, level_split: false, level_order: LevelOrder::Standard, effort_default: false,
-            task_type_default: TaskType::FixedDuration, from_finish: false, finish_date: None, res_cals: false, keep_unstarted: false, multi_critical: false,
+            task_type_default: TaskType::FixedDuration, from_finish: false, finish_date: None, res_cals: false, keep_unstarted: false, multi_critical: false, keep_started: false,
         }
     }
 }

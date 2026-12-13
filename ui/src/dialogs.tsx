@@ -194,7 +194,8 @@ export const scheduleOptions = () => openDialog(() => {
     <Dialog title="Schedule Options" help="change" ok={() => act({ ProjectSet: { field: "opts", value: { ...o, critical_float: Math.round(+o.critical_float) } } })}>
       <div class="form">
         <Row label="Status date"><Check label="Move unstarted work after the status date" value={!o.keep_unstarted} set={x => setO("keep_unstarted", !x)} /></Row>
-        <Show when={o.keep_unstarted}><Row label=""><span class="muted">Unstarted work stays on its planned dates when the status date passes it, marked late and listed in Check Schedule (Invalid dates). The dates change only when you enter actuals or edit the plan.</span></Row></Show>
+        <Row label=""><Check label="Move the remaining work of started tasks after the status date" value={!o.keep_started} set={x => setO("keep_started", !x)} /></Row>
+        <Show when={o.keep_unstarted || o.keep_started}><Row label=""><span class="muted">Work left unmoved stays on its planned dates when the status date passes it, marked late and listed in Check Schedule (Invalid dates). The dates change only when you enter progress or actuals, or edit the plan.</span></Row></Show>
         <Row label="Out-of-sequence progress"><Pick value={o.retained ? "r" : "p"} set={x => setO("retained", x === "r")} options={[["r", "Retained logic"], ["p", "Progress override"]]} /></Row>
         <Row label="Critical tasks"><Pick value={o.longest_path ? "lp" : "tf"} set={x => setO("longest_path", x === "lp")} options={[["tf", "Total float ≤ limit"], ["lp", "Longest path"]]} /></Row>
         <Row label="Critical when float ≤ (days)"><Text type="number" value={o.critical_float / P().day_min} set={x => setO("critical_float", +x * P().day_min)} /></Row>
@@ -282,6 +283,21 @@ const setStatusDate = async (date: string, all: boolean): Promise<boolean> => {
   const names = await actGroup({ StatusDate: { date } });
   if (names.length) toast(`Status date ${date ? `set to ${date}` : "cleared"} in ${names.length} plans: ${names.join(", ")}.`, true);
   return names.length > 0;
+};
+/** Is unfinished work kept on its planned dates when the status date passes it: "keep", "move" or "mixed". */
+export const keepMode = () => { const o = P()?.opts; return !o ? "move" : o.keep_started && o.keep_unstarted ? "keep" : o.keep_started || o.keep_unstarted ? "mixed" : "move"; };
+const KEEP_TEXT = { true: "Unfinished work stays on its planned dates when the status date passes it, shown as late; dates change when you enter progress or actual dates.", false: "Unfinished work moves after the status date: the finish dates forecast when the work left can end." };
+/** Switches both kinds of unfinished work (started and not) between kept and moved; in a project, in the plan shown or in every open plan. */
+export const keepDates = async (keep = keepMode() !== "keep") => {
+  const op = { KeepDates: { keep } }, n = (await call<number>("group_size")) ?? 1;
+  const done = (k: number) => toast(`${KEEP_TEXT[`${keep}`]}${k > 1 ? ` Set in ${k} plans.` : ""}`, true);
+  if (n <= 1) { if (await act(op)) done(1); return; }
+  openDialog(() => (
+    <Dialog title={keep ? "Keep Work on Its Planned Dates" : "Move Unfinished Work After the Status Date"} okText={`All ${n} open plans`}
+      ok={async () => { const names = await actGroup(op); if (!names.length) return false; done(names.length); }}
+      extra={<button class="btn" onClick={async () => { closeDialog(); if (await act(op)) done(1); }}>This plan only</button>}>
+      <p>{KEEP_TEXT[`${keep}`]}</p><p class="muted">Set it in this plan only, or in the project's {n} open plans (the master and its subplans)?</p>
+    </Dialog>));
 };
 export const statusDate = () => openDialog(() => {
   const [d, setD] = createSignal(P().status ?? iso(dateDay(new Date())));

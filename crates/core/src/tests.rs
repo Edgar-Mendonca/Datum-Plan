@@ -1776,3 +1776,35 @@ fn constraint_before_the_project_start_holds() {
     p.tasks[1].cdate = Some(d(2026, 11, 10));
     assert_eq!(date_of(schedule(&p).unwrap().es[1]), d(2026, 11, 10));
 }
+
+/// Keep started work where planned: a task 13 % done whose status date moves a week on keeps its
+/// finish (it shows late and the checks list it) instead of moving its remaining work after the date;
+/// one edit switches both kinds of unfinished work.
+#[test]
+fn started_work_can_stay_where_planned() {
+    // T1 2–13 Nov (10 days), started 2 Nov, 10 % done (1 day); status date moved to 6 Nov
+    let mut p = plan(&[(10, ""), (5, "1")]);
+    p.tasks[0].act_start = Some(d(2026, 11, 2));
+    p.tasks[0].pct = 10.0;
+    p.status = Some(d(2026, 11, 6));
+    let s = schedule(&p).unwrap();
+    assert!(date_of(s.ef[0] - 1) > d(2026, 11, 13), "by default the 9 days left resume after the status date");
+    let mut doc = Doc::new(p);
+    op(&mut doc, Op::KeepDates { keep: true }).unwrap();
+    assert!(doc.p.opts.keep_started && doc.p.opts.keep_unstarted);
+    let p = &doc.p;
+    let s = schedule(p).unwrap();
+    assert_eq!((date_of(s.ef[0] - 1), date_of(s.es[1])), (d(2026, 11, 13), d(2026, 11, 16)), "kept where planned, successor too");
+    let c = Calc::new(p, "%Y-%m-%d", d(2026, 11, 6));
+    assert_eq!((c.text(0, "late"), c.text(1, "late")), ("Yes".into(), "No".into()));
+    let ck = check::run(&c, &Default::default());
+    assert_eq!(ck.iter().find(|x| x.key == "dates").unwrap().uids, vec![p.tasks[0].uid]);
+    // progress caught up: not late any more
+    let mut q = p.clone();
+    q.tasks[0].pct = 50.0;
+    assert_eq!(Calc::new(&q, "%Y-%m-%d", d(2026, 11, 6)).text(0, "late"), "No");
+    // and back
+    op(&mut doc, Op::KeepDates { keep: false }).unwrap();
+    assert!(!doc.p.opts.keep_started && !doc.p.opts.keep_unstarted);
+    assert!(serde_json::to_string(&SchedOpts::default()).unwrap().find("keep_started").is_none());
+}

@@ -467,7 +467,9 @@ impl<'a> Calc<'a> {
             "critical" => F::Bool(s.critical(p, i)),
             // Late: due by the status date and not finished, or (unstarted work kept in place) due to start before it.
             "late" => F::Bool(leaf && !s.off[i] && self.pct[i] < 100 && (date_of((s.ef[i] - 1).max(s.es[i])) <= p.status.unwrap_or(self.today.pred_opt().unwrap())
-                || (self.pct[i] == 0 && p.status.is_some_and(|d| s.es[i] < crate::cal::at(d) + crate::cal::DAY)))),
+                || (self.pct[i] == 0 && p.status.is_some_and(|d| s.es[i] < crate::cal::at(d) + crate::cal::DAY))
+                // started work kept where planned: what was due by the status date is not done
+                || (p.opts.keep_started && t.act_start.is_some() && p.status.is_some_and(|d| s.rs[i] < crate::cal::at(d) + crate::cal::DAY)))),
             "timeline" => F::Bool(t.timeline),
             "responsible" => txt(&t.responsible),
             "indicators" => txt(&self.indicators(i).join("; ")),
