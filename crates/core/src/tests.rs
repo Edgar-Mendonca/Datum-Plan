@@ -820,7 +820,9 @@ fn import_report_lists_changes_and_compares_dates() {
         let _ = std::fs::write(&f, text);
         match crate::io::import(&f) { Ok(crate::io::Imported::Plan(_, n)) => n, _ => panic!("{name} did not import as a plan") }
     };
-    assert_eq!(notes("a.xml", &src("network.xml")), ["All 9 tasks get the same start and finish as in the file."]);
+    let n = notes("a.xml", &src("network.xml"));
+    assert!(n[0].starts_with("Read 9 tasks (0 summaries)"), "{n:?}");
+    assert_eq!(n[1..], ["All 9 tasks get the same start and finish as in the file."]);
     // A relationship to an activity that is not there, a secondary constraint, and one date moved in the file.
     let xer = src("network.xer").replace("%E", "").replace("cstr_type\n", "cstr_type\tcstr_type2\n")
         .replace("2026-11-17 08:00\t2026-11-17 17:00\t", "2026-11-18 08:00\t2026-11-18 17:00\t\tCS_MSO")

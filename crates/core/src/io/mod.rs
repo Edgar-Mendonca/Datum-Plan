@@ -78,15 +78,29 @@ fn ext(path: &Path) -> String {
     path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase()
 }
 
-pub fn import(path: &Path) -> Result<Imported, String> {
+pub fn import(path: &Path) -> Result<Imported, String> { import_project(path, None) }
+
+/// The projects of an XER file (empty for other files), to choose one before importing.
+pub fn xer_projects(path: &Path) -> Result<Vec<xer::XerProject>, String> {
+    if ext(path) != "xer" { return Ok(vec![]) }
+    Ok(xer::projects(&crate::doc::read_limited(path)?))
+}
+
+/// `import`, choosing the project of an XER file that holds several (`project`: its ID or short name).
+pub fn import_project(path: &Path, project: Option<&str>) -> Result<Imported, String> {
     let read = || crate::doc::read_limited(path);
     match ext(path).as_str() {
         "xml" | "xer" => {
             let text = read()?;
             let xml = ext(path) == "xml";
-            let (p, mut notes) = if xml { mspdi::read_notes(&text)? } else { xer::read_notes(&text)? };
-            notes.extend(compare_dates(&p, &stated_dates(&text, xml)));
-            Ok(Imported::Plan(Box::new(p), notes))
+            let (p, notes) = if xml { mspdi::read_notes(&text)? } else { xer::read_project(&text, project)? };
+            // The report starts with what was read, then what changed on the way in, then the dates.
+            let links: usize = p.tasks.iter().map(|t| t.preds.len()).sum();
+            let sums = (0..p.tasks.len()).filter(|&i| p.is_summary(i)).count();
+            let mut all = vec![format!("Read {} tasks ({} summaries), {links} links, {} resources and {} calendars.", p.tasks.len(), sums, p.resources.len(), p.calendars.len())];
+            all.extend(notes);
+            all.extend(compare_dates(&p, &stated_dates(&text, xml)));
+            Ok(Imported::Plan(Box::new(p), all))
         }
         "json" | "dplan" => Project::from_json(&read()?).map(|p| Imported::Plan(Box::new(p), vec![])),
         "csv" | "txt" | "xlsx" | "xlsm" | "xls" | "ods" => {
