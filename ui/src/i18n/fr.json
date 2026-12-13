@@ -4631,6 +4631,7 @@
   "set to {0}": "fixée au {0}",
   "set up a custom field": "a configuré un champ personnalisé",
   "showed another plan": "a affiché un autre planning",
+  "stale": "périmés",
   "subplan": "sous-planning",
   "subplans": "sous-plannings",
   "successor": "successeur",
@@ -4819,7 +4820,10 @@
   "▾ lists: Settings › Lists": "▾ listes : Réglages › Listes",
   "● Unsaved": "● Non enregistré",
   "✦ AI Link on": "✦ Lien IA activé",
-  "stale": "périmés"
+  "Activities": "Activités",
+  "Choose the Project": "Choisir le projet",
+  "This XER file holds {0} projects. Datum Plan imports one at a time; the report names the others and any links between them.": "Ce fichier XER contient {0} projets. Datum Plan en importe un à la fois ; le rapport nomme les autres et les liens entre eux.",
+  "WBS nodes": "Nœuds WBS"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "« {0} » n'est pas un type de contrainte. Essayez As Soon As Possible ou SNET.",
@@ -5330,6 +5334,9 @@
   "“{0}” is a master plan itself; a project has one master.": "« {0} » est lui-même un planning maître ; un projet a un seul maître.",
   "“{0}” is a subplan: show its master to add subplans.": "« {0} » est un sous-planning : affichez son maître pour ajouter des sous-plannings.",
   "“{0}” is already a subplan of {1}; remove it from that project first.": "« {0} » est déjà un sous-planning de {1} ; retirez-le d'abord de ce projet.",
-  "“{0}” was not found, where it was or next to this plan.": "« {0} » est introuvable, à son ancien emplacement comme à côté de ce planning."
+  "“{0}” was not found, where it was or next to this plan.": "« {0} » est introuvable, à son ancien emplacement comme à côté de ce planning.",
+  "Read {0} tasks ({1} summaries), {2} links, {3} resources and {4} calendars.": "{0} tâches lues ({1} récapitulatives), {2} liens, {3} ressources et {4} calendriers.",
+  "This XER file has no project “{0}”. Its projects: {1}.": "Ce fichier XER n'a pas de projet « {0} ». Ses projets : {1}.",
+  "This XER file holds {0} projects: {1}. Choose the one to import (in the window, or with --project ID on the command line).": "Ce fichier XER contient {0} projets : {1}. Choisissez celui à importer (dans la fenêtre, ou avec --project ID en ligne de commande)."
  }
 }

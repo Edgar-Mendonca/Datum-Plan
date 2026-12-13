@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.35 — 2026-12-13
+
+- **XER files with several projects.** Import lists every project in the file (name, ID, activities, WBS nodes) and you choose the one to bring in. Nothing is dropped silently any more: the import report names the projects not imported and counts the relationships between them that were left out (and no longer counts the other projects' own links).
+- **A fuller import report** for XML and XER: what was read (tasks, summaries, links, resources, calendars), then what was changed or left out, then whether the dates match the file.
+- **Command line:** `datum-cli projects FILE` lists an XER file's projects; `--project ID` (or short name) chooses one for any command; without it, a file with several projects is refused with their names instead of reading the first. `datum-cli report FILE` prints the import report as JSON, and `--strict` fails when the dates differ from the file.
+
 ## 0.11.34 — 2026-12-13
 
 - **Safe links between plans.** A link no longer takes the first open file with the right name. It finds its plan in a fixed order: the file at its place next to the linking plan (a copied or moved project folder keeps working), the path it was saved with, then the plan's own identity wherever it is. When two files could be it (for example two revisions of a package open at once) or none is found, it **never guesses**: the link keeps its last accepted dates, marked **stale**, until you choose. The order of the tabs never changes the result.

@@ -9,6 +9,9 @@ const HELP: &str = "datum-cli: Datum Plan on the command line
 
   datum-cli info FILE                     plan facts: dates, tasks, cost, critical tasks
   datum-cli schedule FILE [--csv]         every task with its dates and float
+  datum-cli report FILE [--strict]        the import report of an XML or XER file: what was read, changed or
+                                          left out, and whether the dates match the file (--strict: fail if not)
+  datum-cli projects FILE                 the projects of an XER file (ID, name, activities)
   datum-cli ops                           the named operations, with an example of each
   datum-cli apply FILE --op JSON [--op JSON…] [--save OUT.dplan]
                                           change a plan, e.g. --op '{\"Set\":{\"uid\":2,\"field\":\"dur\",\"value\":\"4d\"}}'
@@ -20,7 +23,8 @@ const HELP: &str = "datum-cli: Datum Plan on the command line
   datum-cli mcp [FILE]                    serve every plan tool to an AI assistant (Model Context Protocol, stdio),
                                           e.g. claude mcp add datum-plan -- datum-cli mcp plan.dplan
 
-FILE is a .dplan, Project XML or XER file. Nothing is saved unless you say --save or export.";
+FILE is a .dplan, Project XML or XER file. An XER file with several projects needs --project ID
+(see `datum-cli projects FILE`). Nothing is saved unless you say --save or export.";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -34,8 +38,9 @@ fn main() {
 fn today() -> chrono::NaiveDate { chrono::Local::now().date_naive() }
 const FMT: &str = "%Y-%m-%d";
 
-fn load(path: &str) -> Result<Project, String> {
-    match io::import(Path::new(path))? {
+/// Reads a plan; `--project ID` chooses the project of an XER file that holds several.
+fn load(path: &str, args: &[String]) -> Result<Project, String> {
+    match io::import_project(Path::new(path), flag(args, "--project"))? {
         io::Imported::Plan(p, _) => Ok(*p),
         io::Imported::Table(_) => Err("Spreadsheets need their columns mapped: import them in the app.".into()),
     }
@@ -50,12 +55,22 @@ fn run(args: &[String]) -> Result<String, String> {
     match args.first().map(String::as_str) {
         None | Some("help" | "-h" | "--help") => Ok(HELP.into()),
         Some("--version" | "version") => Ok(format!("datum-cli {}", env!("CARGO_PKG_VERSION"))),
-        Some("info") => Ok(info(&load(file()?)?)?.to_string()),
-        Some("schedule") => table(&load(file()?)?, args.iter().any(|a| a == "--csv")),
+        Some("info") => Ok(info(&load(file()?, args)?)?.to_string()),
+        Some("schedule") => table(&load(file()?, args)?, args.iter().any(|a| a == "--csv")),
+        Some("projects") => Ok(serde_json::to_string_pretty(&io::xer_projects(Path::new(file()?))?).unwrap_or_default()),
+        Some("report") => {
+            // The import report: what was read, changed or left out, and how the dates compare with the file.
+            let path = file()?;
+            let notes = match io::import_project(Path::new(path), flag(args, "--project"))? { io::Imported::Plan(_, n) => n, io::Imported::Table(_) => return Err("Spreadsheets need their columns mapped: import them in the app.".into()) };
+            let differ = notes.iter().any(|n| n.contains(" tasks get different dates"));
+            let out = serde_json::to_string_pretty(&json!({ "file": path, "projects": io::xer_projects(Path::new(path))?, "notes": notes, "dates_match": !differ })).unwrap_or_default();
+            if differ && args.iter().any(|a| a == "--strict") { return Err(format!("dates differ from the file (--strict)\n{out}")) }
+            Ok(out)
+        }
         Some("ops") => Ok(ops::catalog().iter().map(|o| format!("{}\n  {}\n  {}\n", o.name, o.about, o.example)).collect::<Vec<_>>().join("\n")),
         Some("templates") => Ok(templates::TEMPLATES.iter().map(|t| format!("{:<14} {}", t.id, t.name)).collect::<Vec<_>>().join("\n")),
         Some("apply") => {
-            let mut d = Doc::new(load(file()?)?);
+            let mut d = Doc::new(load(file()?, args)?);
             let list: Vec<&String> = args.windows(2).filter(|w| w[0] == "--op").map(|w| &w[1]).collect();
             if list.is_empty() { return Err("Give at least one --op JSON (see `datum-cli ops`).".into()) }
             for (k, j) in list.iter().enumerate() {
@@ -67,16 +82,16 @@ fn run(args: &[String]) -> Result<String, String> {
         }
         Some("export") => {
             let out = args.get(2).ok_or("Give the file to write.")?;
-            let mut d = Doc::new(load(file()?)?);
+            let mut d = Doc::new(load(file()?, args)?);
             save(&mut d, out)?;
             Ok(format!("Saved {out}"))
         }
         Some("risk") => {
             let runs = flag(args, "--runs").and_then(|n| n.parse().ok()).unwrap_or(1000);
-            Ok(sim(&load(file()?)?, runs)?.to_string())
+            Ok(sim(&load(file()?, args)?, runs)?.to_string())
         }
         Some("lookahead") => {
-            let p = load(file()?)?;
+            let p = load(file()?, args)?;
             let weeks = flag(args, "--weeks").and_then(|n| n.parse().ok()).unwrap_or(3);
             Ok(serde_json::to_string_pretty(&progress::lookahead(&Calc::new(&p, FMT, today()), weeks)).unwrap_or_default())
         }
@@ -215,6 +230,27 @@ mod tests {
         assert!(a(&["risk", &f, "--runs", "50"]).is_ok_and(|t| t.contains("p80")));
         assert!(a(&["ops"]).is_ok_and(|t| t.contains("ApplyCredit")));
         assert!(a(&["nonsense"]).is_err());
+        // the import report of a file Datum Plan wrote: everything read, the dates the same
+        assert!(a(&["report", &dir.join("u.xer").display().to_string(), "--strict"]).is_ok_and(|t| t.contains("\"dates_match\": true") && t.contains("Read ")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An XER file with two projects: listed, refused without a choice (naming both), imported by
+    /// --project; never one of them silently.
+    #[test]
+    fn the_command_line_asks_which_xer_project() {
+        let dir = std::env::temp_dir().join(format!("datum-cli3-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let two = format!("{}\n%T\tPROJECT\n%F\tproj_id\tproj_short_name\tplan_start_date\tclndr_id\n%R\t2\tSecond\t2026-11-02 00:00\t\n%T\tPROJWBS\n%F\twbs_id\tproj_id\tparent_wbs_id\twbs_short_name\twbs_name\tseq_num\tproj_node_flag\n%R\t20\t2\t\tSP\tSecond project\t0\tY\n%T\tTASK\n%F\ttask_id\tproj_id\twbs_id\ttask_code\ttask_name\ttask_type\ttarget_drtn_hr_cnt\n%R\t900\t2\t20\tS10\tWeld skid\tTT_Task\t16\n",
+            include_str!("../../core/tests/parity/network.xer"));
+        let f = dir.join("two.xer");
+        std::fs::write(&f, two).unwrap();
+        let f = f.display().to_string();
+        let a = |v: &[&str]| run(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert!(a(&["projects", &f]).is_ok_and(|t| t.contains("Second project") && t.contains("\"activities\": 9")));
+        assert!(a(&["info", &f]).is_err_and(|e| e.contains("holds 2 projects") && e.contains("--project")));
+        assert!(a(&["info", &f, "--project", "Second"]).is_ok_and(|t| t.contains("\"tasks\":1")), "{:?}", a(&["info", &f, "--project", "Second"]));
+        assert!(a(&["report", &f, "--project", "2"]).is_ok_and(|t| t.contains("not imported")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

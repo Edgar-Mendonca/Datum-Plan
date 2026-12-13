@@ -1751,3 +1751,4 @@ ol.chain { margin: 4px 0 0 18px; padding: 0; columns: 2; font-size: 12.5px; }
 .indrow { display: grid; grid-template-columns: 18px 18px 170px 1fr auto; gap: 8px; align-items: center; padding: 3px 0; border-top: 1px solid var(--line2); }
 .indrow i { display: inline-flex; width: 16px; height: 16px; }
 .indrow span { font-size: 11.5px; }
+.xerpick tbody tr { cursor: pointer; } .xerpick tr.on td { background: var(--pale); }

@@ -533,27 +533,43 @@ struct Imported {
     notes: Vec<String>,
     table: Option<io::table::Table>,
     fields: Vec<(&'static str, &'static str)>,
+    /// An XER file with several projects: they come back to choose one (then `import_xer`).
+    projects: Vec<io::xer::XerProject>,
+    path: String,
 }
 
-/// Opens an exchange file. Plans load straight away; spreadsheets come back for column mapping.
+/// Opens an exchange file. Plans load straight away; spreadsheets come back for column mapping;
+/// an XER file with several projects comes back with them listed, to choose one.
 #[tauri::command]
 async fn import(app: AppHandle, st: State<'_, St>) -> R<Option<Imported>> {
     let Some(path) = pick(&app, "Project files", &["xml", "xer", "xlsx", "xls", "csv", "json", "mpp"]) else { return Ok(None) };
+    let projects = io::xer_projects(&path)?;
+    if projects.len() > 1 {
+        return Ok(Some(Imported { plan: None, notes: vec![], table: None, fields: vec![], projects, path: path.display().to_string() }));
+    }
+    import_in(&mut st.lock(), &path, None).map(Some)
+}
+
+/// Imports the project chosen (its ID) from an XER file that holds several.
+#[tauri::command]
+fn import_xer(st: State<St>, path: String, project: String) -> R<Imported> { import_in(&mut st.lock(), Path::new(&path), Some(&project)) }
+
+fn import_in(a: &mut App, path: &Path, project: Option<&str>) -> R<Imported> {
     let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let fields = io::table::FIELDS.iter().map(|f| (f.0, f.1)).collect();
-    let mut a = st.lock();
-    match guard(|| io::import(&path))? {
+    let a = &mut *a;
+    match guard(|| io::import_project(path, project))? {
         io::Imported::Plan(p, notes) => {
-            let p = fresh(&a, *p);
+            let p = fresh(a, *p);
             let mut d = Doc::new(p);
             d.dirty = true;
-            add_tab(&mut a, d);
-            Ok(Some(Imported { plan: Some(out(&a)), notes, table: None, fields }))
+            add_tab(a, d);
+            Ok(Imported { plan: Some(out(a)), notes, table: None, fields, projects: vec![], path: String::new() })
         }
         io::Imported::Table(t) => {
             let shown = io::table::Table { headers: t.headers.clone(), rows: t.rows.iter().take(8).cloned().collect(), guess: t.guess.clone() };
             a.table = Some((t, name));
-            Ok(Some(Imported { plan: None, notes: vec![], table: Some(shown), fields }))
+            Ok(Imported { plan: None, notes: vec![], table: Some(shown), fields, projects: vec![], path: String::new() })
         }
     }
 }
@@ -2308,7 +2324,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
-            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, export_changes, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, apply_group, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
+            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, export_changes, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, apply_group, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
             options, set_options, step_cell, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
         .run(tauri::generate_context!())

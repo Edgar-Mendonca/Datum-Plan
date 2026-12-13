@@ -496,6 +496,20 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.click(".bs aside button:has-text('Import')"); await p.waitForTimeout(300);
   check("an imported plan shows its import report", (await p.textContent(".dlg header")).includes("Import report") && (await p.$$(".dlg .notes li")).length === 2);
   await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+  // 0.11.35: an XER file with two projects asks which one to import.
+  await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__invX = inv; window.__TAURI__.core.invoke = async (c, a) => {
+    if (c === "import") return { plan: null, notes: [], table: null, fields: [], path: "C:/Plans/two.xer", projects: [{ id: "1", code: "PN", name: "Parity network", activities: 9, wbs: 1 }, { id: "2", code: "SP", name: "Second project", activities: 1, wbs: 2 }] };
+    if (c === "import_xer") { window.__calls.push([c, a]); return { plan: await inv("state"), notes: ["Read 2 tasks (1 summaries), 0 links, 0 resources and 1 calendars.", "This file holds 2 projects. Imported “Second project” (1 activities); not imported: “Parity network” (ID PN, 9 activities)."], table: null, fields: [] }; }
+    return inv(c, a); }; });
+  await p.click(".tabs .file"); await p.waitForTimeout(150);
+  await p.click(".bs aside button:has-text('Import')"); await p.waitForTimeout(300);
+  { const t = (await p.textContent(".dlg")) ?? "";
+    await p.click(".dlg .xerpick tr:has-text('Second project')"); await p.click(".dlg footer .btn.pri"); await p.waitForTimeout(300);
+    const x = await p.evaluate(() => window.__calls.filter(c => c[0] === "import_xer").pop()?.[1]);
+    check("an XER file with two projects lists them to choose one, imports that one and reports the other", /holds 2 projects/.test(t) && t.includes("Parity network") && t.includes("Second project") && x?.project === "2" && x.path === "C:/Plans/two.xer"
+      && ((await p.textContent("body")) ?? "").includes("not imported"), JSON.stringify(x) + " | " + t.slice(0, 160) + " | " + ((await p.textContent(".dlg").catch(() => "")) ?? "").slice(0, 200)); }
+  await p.evaluate(() => { window.__TAURI__.core.invoke = window.__invX; });
+  await p.keyboard.press("Escape"); await p.waitForTimeout(100);
   await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200);
 
   // 0.4.1: look-ahead and constraint log, manpower by trade, rules of credit, earned schedule.

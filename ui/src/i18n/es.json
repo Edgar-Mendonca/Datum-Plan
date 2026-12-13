@@ -4631,6 +4631,7 @@
   "set to {0}": "fijada en {0}",
   "set up a custom field": "configuró un campo personalizado",
   "showed another plan": "mostró otro plan",
+  "stale": "obsoletos",
   "subplan": "subplan",
   "subplans": "subplanes",
   "successor": "sucesora",
@@ -4819,7 +4820,10 @@
   "▾ lists: Settings › Lists": "▾ listas: Configuración › Listas",
   "● Unsaved": "● Sin guardar",
   "✦ AI Link on": "✦ Vínculo IA activado",
-  "stale": "obsoletos"
+  "Activities": "Actividades",
+  "Choose the Project": "Elegir el proyecto",
+  "This XER file holds {0} projects. Datum Plan imports one at a time; the report names the others and any links between them.": "Este archivo XER contiene {0} proyectos. Datum Plan importa uno cada vez; el informe nombra los demás y los vínculos entre ellos.",
+  "WBS nodes": "Nodos WBS"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "«{0}» no es un tipo de restricción. Pruebe As Soon As Possible o SNET.",
@@ -5330,6 +5334,9 @@
   "“{0}” is a master plan itself; a project has one master.": "«{0}» es él mismo un plan maestro; un proyecto tiene un solo maestro.",
   "“{0}” is a subplan: show its master to add subplans.": "«{0}» es un subplan: muestre su maestro para agregar subplanes.",
   "“{0}” is already a subplan of {1}; remove it from that project first.": "«{0}» ya es un subplan de {1}; quítelo antes de ese proyecto.",
-  "“{0}” was not found, where it was or next to this plan.": "No se encontró «{0}», ni donde estaba ni junto a este plan."
+  "“{0}” was not found, where it was or next to this plan.": "No se encontró «{0}», ni donde estaba ni junto a este plan.",
+  "Read {0} tasks ({1} summaries), {2} links, {3} resources and {4} calendars.": "Se leyeron {0} tareas ({1} resúmenes), {2} vínculos, {3} recursos y {4} calendarios.",
+  "This XER file has no project “{0}”. Its projects: {1}.": "Este archivo XER no tiene el proyecto «{0}». Sus proyectos: {1}.",
+  "This XER file holds {0} projects: {1}. Choose the one to import (in the window, or with --project ID on the command line).": "Este archivo XER contiene {0} proyectos: {1}. Elija el que desea importar (en la ventana, o con --project ID en la línea de comandos)."
  }
 }

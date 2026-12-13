@@ -643,3 +643,36 @@ fn xer_wbs_codes_relative_and_long_text_cut() {
     assert!(report.iter().any(|l| l.starts_with("1 texts were longer")), "{report:?}");
     assert!(x.contains(&format!("\t{}\t", "x".repeat(120))) && !x.contains(&"x".repeat(121)));
 }
+
+/// An XER file with two projects is never imported as if it held one: without a choice it is refused
+/// with both projects named; each can be chosen (by ID or short name) and comes in alone under its WBS,
+/// with the other project and the links between them named in the report.
+#[test]
+fn xer_with_two_projects_needs_a_choice() {
+    let base = include_str!("../tests/parity/network.xer");
+    let two = format!("{base}\n%T\tPROJECT\n%F\tproj_id\tproj_short_name\tplan_start_date\tclndr_id\n%R\t2\tSecond\t2026-11-02 00:00\t\n\
+%T\tPROJWBS\n%F\twbs_id\tproj_id\tparent_wbs_id\twbs_short_name\twbs_name\tseq_num\tproj_node_flag\n%R\t20\t2\t\tSP\tSecond project\t0\tY\n%R\t21\t2\t20\tFAB\tFabrication\t1\tN\n\
+%T\tTASK\n%F\ttask_id\tproj_id\twbs_id\ttask_code\ttask_name\ttask_type\ttarget_drtn_hr_cnt\tearly_start_date\tearly_end_date\tcstr_type\n%R\t900\t2\t21\tS10\tWeld skid\tTT_Task\t16\t2026-11-02 08:00\t2026-11-03 17:00\t\n\
+%T\tTASKPRED\n%F\ttask_pred_id\ttask_id\tpred_task_id\tproj_id\tpred_proj_id\tpred_type\tlag_hr_cnt\n%R\t99\t2\t900\t1\t2\tPR_FS\t0\n");
+    let ps = io::xer::projects(&two);
+    assert_eq!(ps.iter().map(|x| (x.code.as_str(), x.name.as_str(), x.activities)).collect::<Vec<_>>(), [("Parity network", "Parity network", 9), ("Second", "Second project", 1)]);
+    let e = io::xer::read_notes(&two).unwrap_err();
+    assert!(e.contains("holds 2 projects") && e.contains("Second project") && e.contains("--project"), "{e}");
+    let (p, notes) = io::xer::read_project(&two, Some("Second")).unwrap();
+    let leaves: Vec<&str> = (0..p.tasks.len()).filter(|&i| !p.is_summary(i)).map(|i| p.tasks[i].name.as_str()).collect();
+    assert_eq!(leaves, ["Weld skid"]);
+    assert!(p.tasks.iter().any(|t| t.name == "Fabrication" && t.level < p.tasks.iter().find(|x| x.name == "Weld skid").unwrap().level), "under its WBS");
+    assert!(notes.iter().any(|n| n.contains("not imported: “Parity network”")), "{notes:?}");
+    let (p, notes) = io::xer::read_project(&two, Some("1")).unwrap();
+    assert_eq!((0..p.tasks.len()).filter(|&i| !p.is_summary(i)).count(), 9);
+    assert!(notes.iter().any(|n| n.contains("not imported: “Second project”")) && notes.iter().any(|n| n.contains("1 relationships point to activities that are not in this project")), "{notes:?}");
+    assert!(io::xer::read_project(&two, Some("Nope")).unwrap_err().contains("no project “Nope”"));
+    // one project: as before, no choice needed, and the report starts with what was read
+    assert!(io::xer::read_notes(base).is_ok());
+    let f = std::env::temp_dir().join(format!("datum-two-{}.xer", std::process::id()));
+    std::fs::write(&f, &two).unwrap();
+    assert_eq!(io::xer_projects(&f).unwrap().len(), 2);
+    let Ok(io::Imported::Plan(_, notes)) = io::import_project(&f, Some("2")) else { panic!() };
+    assert!(notes[0].starts_with("Read 2 tasks") && notes.iter().any(|n| n.contains("1 relationships point")), "{notes:?}");
+    let _ = std::fs::remove_file(&f);
+}

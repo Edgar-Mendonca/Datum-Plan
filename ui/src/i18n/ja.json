@@ -4631,6 +4631,7 @@
   "set to {0}": "{0} に設定",
   "set up a custom field": "ユーザー設定フィールドを設定しました",
   "showed another plan": "別の計画を表示しました",
+  "stale": "古い",
   "subplan": "件のサブ計画",
   "subplans": "件のサブ計画",
   "successor": "後続タスク",
@@ -4819,7 +4820,10 @@
   "▾ lists: Settings › Lists": "▾ リスト: 設定 › リスト",
   "● Unsaved": "● 未保存",
   "✦ AI Link on": "✦ AI リンク オン",
-  "stale": "古い"
+  "Activities": "アクティビティ",
+  "Choose the Project": "プロジェクトを選択",
+  "This XER file holds {0} projects. Datum Plan imports one at a time; the report names the others and any links between them.": "この XER ファイルには {0} 個のプロジェクトがあります。Datum Plan は一度に 1 つずつインポートします。レポートには他のプロジェクトとその間のリンクが記載されます。",
+  "WBS nodes": "WBS ノード"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "「{0}」は制約の種類ではありません。As Soon As Possible や SNET を使ってください。",
@@ -5330,6 +5334,9 @@
   "“{0}” is a master plan itself; a project has one master.": "「{0}」自体がマスター計画です。プロジェクトのマスターは 1 つです。",
   "“{0}” is a subplan: show its master to add subplans.": "「{0}」はサブ計画です: サブ計画を追加するにはマスターを表示してください。",
   "“{0}” is already a subplan of {1}; remove it from that project first.": "「{0}」は既に {1} のサブ計画です。先にそのプロジェクトから外してください。",
-  "“{0}” was not found, where it was or next to this plan.": "「{0}」は元の場所にも、この計画の横にも見つかりませんでした。"
+  "“{0}” was not found, where it was or next to this plan.": "「{0}」は元の場所にも、この計画の横にも見つかりませんでした。",
+  "Read {0} tasks ({1} summaries), {2} links, {3} resources and {4} calendars.": "{0} 個のタスク ({1} 個のサマリー)、{2} 個のリンク、{3} 個のリソース、{4} 個のカレンダーを読み込みました。",
+  "This XER file has no project “{0}”. Its projects: {1}.": "この XER ファイルにはプロジェクト「{0}」がありません。含まれるプロジェクト: {1}。",
+  "This XER file holds {0} projects: {1}. Choose the one to import (in the window, or with --project ID on the command line).": "この XER ファイルには {0} 個のプロジェクトがあります: {1}。インポートするものを選んでください (ウィンドウで、またはコマンドラインで --project ID)。"
  }
 }

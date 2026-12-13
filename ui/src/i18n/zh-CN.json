@@ -4631,6 +4631,7 @@
   "set to {0}": "设为 {0}",
   "set up a custom field": "设置了一个自定义字段",
   "showed another plan": "显示了另一个计划",
+  "stale": "过期",
   "subplan": "个子计划",
   "subplans": "个子计划",
   "successor": "后续任务",
@@ -4819,7 +4820,10 @@
   "▾ lists: Settings › Lists": "▾ 列表：设置 › 列表",
   "● Unsaved": "● 未保存",
   "✦ AI Link on": "✦ AI 链接已开启",
-  "stale": "过期"
+  "Activities": "作业",
+  "Choose the Project": "选择项目",
+  "This XER file holds {0} projects. Datum Plan imports one at a time; the report names the others and any links between them.": "此 XER 文件包含 {0} 个项目。Datum Plan 每次导入一个；报告会列出其他项目及它们之间的链接。",
+  "WBS nodes": "WBS 节点"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "“{0}”不是约束类型。请尝试 As Soon As Possible 或 SNET。",
@@ -5330,6 +5334,9 @@
   "“{0}” is a master plan itself; a project has one master.": "“{0}”本身就是主计划；一个项目只有一个主计划。",
   "“{0}” is a subplan: show its master to add subplans.": "“{0}”是子计划：请显示其主计划以添加子计划。",
   "“{0}” is already a subplan of {1}; remove it from that project first.": "“{0}”已是 {1} 的子计划；请先将其从该项目中移除。",
-  "“{0}” was not found, where it was or next to this plan.": "在原位置或此计划旁边都未找到“{0}”。"
+  "“{0}” was not found, where it was or next to this plan.": "在原位置或此计划旁边都未找到“{0}”。",
+  "Read {0} tasks ({1} summaries), {2} links, {3} resources and {4} calendars.": "已读取 {0} 个任务（{1} 个摘要）、{2} 个链接、{3} 个资源和 {4} 个日历。",
+  "This XER file has no project “{0}”. Its projects: {1}.": "此 XER 文件中没有项目“{0}”。其项目：{1}。",
+  "This XER file holds {0} projects: {1}. Choose the one to import (in the window, or with --project ID on the command line).": "此 XER 文件包含 {0} 个项目：{1}。请选择要导入的项目（在窗口中，或在命令行中使用 --project ID）。"
  }
 }

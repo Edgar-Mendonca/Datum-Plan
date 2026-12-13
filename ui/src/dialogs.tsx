@@ -1,6 +1,6 @@
 // Dialogs: information, settings and editors.
 import { monName, term, tx } from "./i18n";
-import { For, Show, createSignal, createMemo, createEffect, createResource, Index, JSX } from "solid-js";
+import { For, Show, createSignal, createMemo, createEffect, createResource, Index, JSX, onCleanup } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { Calendar, CustomDef, Filter, Rule, Out, iso, dateDay, invoke, LevelPreview, fmtAt, Changes, Trend, fmtDay } from "./api";
 import { actGroup, kept, allCols, saveAll, deleteCol, act, call, closeDialog, cols, fields, filter, group, openDialog, out, P, saveCols, setFilter, setGroup, setSort, sort, toast, setOut, useTable, tables, table, opts, setBackstage, grid, query, ghost, setGhost } from "./store";
@@ -300,6 +300,7 @@ export const keepDates = async (keep = keepMode() !== "keep") => {
       <p>{KEEP_TEXT[`${keep}`]}</p><p class="muted">Set it in this plan only, or in the project's {n} open plans (the master and its subplans)?</p>
     </Dialog>));
 };
+type XerProject = { id: string; code: string; name: string; activities: number; wbs: number };
 export const statusDate = () => openDialog(() => {
   const [d, setD] = createSignal(P().status ?? iso(dateDay(new Date())));
   const [gn] = createResource(() => call<number>("group_size")), [subs, setSubs] = kept("dlg-sd-subs", true);
@@ -534,8 +535,26 @@ export const sortEditor = () => openDialog(() => {
 
 // ---------- files ----------
 export const importFile = async () => {
-  const r = await call<{ plan: Out | null; notes: string[]; table: { headers: string[]; rows: string[][]; guess: string[] } | null; fields: [string, string][] } | null>("import");
+  type Imp = { plan: Out | null; notes: string[]; table: { headers: string[]; rows: string[][]; guess: string[] } | null; fields: [string, string][]; projects?: XerProject[]; path?: string };
+  let r = await call<Imp | null>("import");
   if (!r) return;
+  // An XER file with several projects: choose the one to import (the others are named in the report).
+  if (r.projects?.length) {
+    const ps = r.projects, path = r.path;
+    r = await new Promise<Imp | null>(done => openDialog(() => {
+      const [pick, setPick] = createSignal(ps[0].id);
+      onCleanup(() => done(null));
+      return (
+        <Dialog title="Choose the Project" wide okText="Import" ok={async () => { const x = (await call<Imp>("import_xer", { path, project: pick() })) ?? null; if (!x) return false; done(x); closeDialog(); return false; }}>
+          <p>This XER file holds {ps.length} projects. Datum Plan imports one at a time; the report names the others and any links between them.</p>
+          <table class="tbl xerpick"><thead><tr><th /><th>Project</th><th>ID</th><th>Activities</th><th>WBS nodes</th></tr></thead><tbody>
+            <For each={ps}>{x => <tr classList={{ on: pick() === x.id }} onClick={() => setPick(x.id)}><td><input type="radio" name="xerp" checked={pick() === x.id} onChange={() => setPick(x.id)} /></td><td>{x.name}</td><td>{x.code}</td><td>{x.activities}</td><td>{x.wbs}</td></tr>}</For>
+          </tbody></table>
+        </Dialog>
+      );
+    }));
+    if (!r) return;
+  }
   if (r.plan) {
     setOut(r.plan); setBackstage(null);
     if (!r.notes.length) { toast("Imported. Save it as a .dplan file to keep it.", true); return; }

@@ -424,10 +424,11 @@ pub fn write_report(p: &Project, s: &Sched, today: NaiveDate, version: &str) -> 
 
 pub fn read(text: &str) -> Result<Project, String> { read_notes(text).map(|x| x.0) }
 
-/// Reads an XER file and notes what was changed or left out on the way in.
-pub fn read_notes(text: &str) -> Result<(Project, Vec<String>), String> {
-    let mut notes = vec![];
-    let mut tables: HashMap<String, Vec<HashMap<String, String>>> = HashMap::new();
+type Tables = HashMap<String, Vec<HashMap<String, String>>>;
+
+/// The tables of an XER file: rows of field → value.
+fn tables(text: &str) -> Tables {
+    let mut tables: Tables = HashMap::new();
     let (mut cur, mut fields): (String, Vec<String>) = (String::new(), vec![]);
     for line in text.lines() {
         let mut parts = line.split('\t');
@@ -441,8 +442,53 @@ pub fn read_notes(text: &str) -> Result<(Project, Vec<String>), String> {
             _ => {}
         }
     }
+    tables
+}
+
+/// A project in an XER file, as listed before importing: its ID, short name, name (its top WBS
+/// node's) and how many activities and WBS nodes it has.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct XerProject { pub id: String, pub code: String, pub name: String, pub activities: usize, pub wbs: usize }
+
+fn list(t: &Tables) -> Vec<XerProject> {
+    let rows = |n: &str| t.get(n).map(Vec::as_slice).unwrap_or(&[]);
+    let g = |r: &HashMap<String, String>, k: &str| r.get(k).map(|s| s.trim().to_string()).unwrap_or_default();
+    rows("PROJECT").iter().map(|p| {
+        let id = g(p, "proj_id");
+        let of = |n: &str| rows(n).iter().filter(|r| g(r, "proj_id") == id).count();
+        let name = rows("PROJWBS").iter().find(|w| g(w, "proj_node_flag") == "Y" && g(w, "proj_id") == id).map(|w| g(w, "wbs_name")).filter(|s| !s.is_empty()).unwrap_or_else(|| g(p, "proj_short_name"));
+        XerProject { code: g(p, "proj_short_name"), name, activities: of("TASK"), wbs: of("PROJWBS"), id }
+    }).collect()
+}
+
+/// Every project in an XER file, to choose one before importing.
+pub fn projects(text: &str) -> Vec<XerProject> { list(&tables(text)) }
+
+/// The projects of a file as one line each: "“Main” (ID P1, 9 activities)".
+fn named(v: &[&XerProject]) -> String { v.iter().map(|x| format!("“{}” (ID {}, {} activities)", x.name, x.code, x.activities)).collect::<Vec<_>>().join(", ") }
+
+/// Reads an XER file and notes what was changed or left out on the way in. A file with several
+/// projects needs one chosen (`read_project`); none is ever imported in place of another silently.
+pub fn read_notes(text: &str) -> Result<(Project, Vec<String>), String> { read_project(text, None) }
+
+/// Reads one project of an XER file, chosen by its ID or short name (`pick`; may be empty when the
+/// file holds a single project), and notes what was changed or left out, the other projects included.
+pub fn read_project(text: &str, pick: Option<&str>) -> Result<(Project, Vec<String>), String> {
+    let mut notes = vec![];
+    let tables = tables(text);
+    let all = list(&tables);
     let rows = |t: &str| tables.get(t).map(Vec::as_slice).unwrap_or(&[]);
-    let proj = rows("PROJECT").first().ok_or("This XER file has no project.")?;
+    let chosen = match (pick.map(str::trim).filter(|s| !s.is_empty()), all.len()) {
+        (_, 0) => return Err("This XER file has no project.".into()),
+        (None, 1) => &all[0],
+        (None, n) => return Err(format!("This XER file holds {n} projects: {}. Choose the one to import (in the window, or with --project ID on the command line).", named(&all.iter().collect::<Vec<_>>()))),
+        (Some(k), _) => all.iter().find(|x| x.id == k || x.code.eq_ignore_ascii_case(k)).ok_or_else(|| format!("This XER file has no project “{k}”. Its projects: {}.", named(&all.iter().collect::<Vec<_>>())))?,
+    };
+    if all.len() > 1 {
+        let others: Vec<&XerProject> = all.iter().filter(|x| x.id != chosen.id).collect();
+        notes.push(format!("This file holds {} projects. Imported “{}” ({} activities); not imported: {}. Import the file again to bring in another.", all.len(), chosen.name, chosen.activities, named(&others)));
+    }
+    let proj = rows("PROJECT").iter().find(|r| r.get("proj_id").is_some_and(|x| x.trim() == chosen.id)).ok_or("This XER file has no project.")?;
     let pid = proj.get("proj_id").cloned().unwrap_or_default();
     let mine = |r: &&HashMap<String, String>| r.get("proj_id").is_none_or(|x| *x == pid);
     let g = |r: &HashMap<String, String>, k: &str| r.get(k).map(|s| s.trim().to_string()).unwrap_or_default();
@@ -577,7 +623,9 @@ pub fn read_notes(text: &str) -> Result<(Project, Vec<String>), String> {
         let lag = (g(l, "lag_hr_cnt").parse::<f64>().unwrap_or(0.0) * 60.0).round() as i64;
         match idx.get(&q).and(idx.get(&s)) {
             Some(&i) => p.tasks[i].preds.push(Link { pred: q, kind, lag, pct: false, elapsed: false }),
-            None => dropped += 1,
+            // a link with one end here and the other in another project (or deleted); links of other projects are theirs
+            None if idx.contains_key(&s) || idx.contains_key(&q) => dropped += 1,
+            None => {}
         }
     }
     if dropped > 0 { notes.push(format!("{dropped} relationships point to activities that are not in this project (another project or a deleted activity); they were left out.")) }
