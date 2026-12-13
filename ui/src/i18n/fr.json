@@ -3359,7 +3359,7 @@
   "Scope: Whole plan, or one sheet. A sheet's own name holds on that sheet only and wins there over a plan-wide name spelt the same (VAT on a Prices sheet, another VAT for the rest); renaming the sheet keeps its names, deleting it deletes them.": "Étendue : tout le planning, ou une feuille. Le nom propre d'une feuille vaut sur cette feuille seulement et y l'emporte sur un nom du planning écrit pareil (VAT sur une feuille Prices, un autre VAT ailleurs) ; renommer la feuille garde ses noms, la supprimer les supprime.",
   "Score": "Score",
   "Scotland": "Écosse",
-  "Scroll to Task": "Faire défiler jusqu'à la tâche",
+  "Scroll to Task": "Aller à la tâche",
   "Search": "Rechercher",
   "Search all fields…": "Rechercher dans tous les champs…",
   "Search cards…": "Rechercher des cartes…",
@@ -4788,7 +4788,9 @@
   "▏ deadline or contract date": "▏ échéance ou date contractuelle",
   "▾ lists: Settings › Lists": "▾ listes : Réglages › Listes",
   "● Unsaved": "● Non enregistré",
-  "✦ AI Link on": "✦ Lien IA activé"
+  "✦ AI Link on": "✦ Lien IA activé",
+  "light": "clair",
+  "dark": "sombre"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "« {0} » n'est pas un type de contrainte. Essayez As Soon As Possible ou SNET.",

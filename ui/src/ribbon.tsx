@@ -21,7 +21,7 @@ import type { Out } from "./api";
 import { PAPERS, sheetPage } from "./print";
 import type { SheetPage } from "./api";
 import { askText } from "./ui";
-import { tx } from "./i18n";
+import { tx, tl } from "./i18n";
 import { LangPick } from "./ui";
 import { colorPalette } from "./colors";
 import { chartCtl } from "./sheetcharts";
@@ -181,7 +181,7 @@ export const TitleBar = (p: { update: string | null }) => (void createEffect(fol
       <div class="title">{out() ? `${out()!.project.name}${out()!.dirty ? " •" : ""} — Datum Plan` : "Datum Plan"}</div>
       <button class="search" onClick={palette} title="Tell me what you want to do (Alt+Q)"><Icon n="search" /><span>Tell me what you want to do</span><kbd>Ctrl+K</kbd></button>
       <Show when={p.update}><button class="upd" onClick={() => setBackstage("about")}>Update {p.update} available</button></Show>
-      <button class="theme" title="Theme: Auto follows Windows" onClick={() => setTheme(theme() === "auto" ? "light" : theme() === "light" ? "dark" : "auto")}>Theme · {theme()}</button>
+      <button class="theme" title="Theme: Auto follows Windows" onClick={() => setTheme(theme() === "auto" ? "light" : theme() === "light" ? "dark" : "auto")}>Theme · {tx({ auto: tl("auto"), light: tl("light"), dark: tl("dark") }[theme()])}</button>
     </div>
     <nav class="tabs" onClick={e => { if (ribbonMin() && tabBtn(e)) setPeek(true); }} onDblClick={e => { if (tabBtn(e)) toggleRibbon(); }}>
       <button class="file" onClick={() => setBackstage("home")}>File</button>

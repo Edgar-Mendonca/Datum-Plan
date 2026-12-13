@@ -44,13 +44,13 @@ export const setLang = async (l: string) => {
   document.documentElement.lang = l;
 };
 
-/** Prints and exports can use their own language (Page Setup › Language): the pages inside take it. */
-const Scope = createContext<string>();
-export const LangScope = (p: { lang?: string; children: JSX.Element }) => <Scope.Provider value={p.lang || "en"}>{p.children}</Scope.Provider>;
+/** Printed pages can use their own language (Page Setup › Language): the pages inside take it, and follow when it changes. */
+const Scope = createContext<() => string>();
+export const LangScope = (p: { lang?: string; children: JSX.Element }) => <Scope.Provider value={() => p.lang || "en"}>{p.children}</Scope.Provider>;
 let over: string | undefined;
 /** Runs `f` with another language for every t() it calls (a print or an export written in one go). */
 export const inLang = <T,>(l: string | undefined, f: () => T): T => { const o = over; over = l || "en"; try { return f(); } finally { over = o; } };
-const cur = () => over ?? useContext(Scope) ?? lang();
+const cur = () => over ?? useContext(Scope)?.() ?? lang();
 const fill = (s: string, a: unknown[]) => (a.length ? s.replace(/\{(\d+)\}/g, (m, i) => (+i < a.length ? String(a[+i]) : m)) : s);
 
 /** The text in the chosen language: `t("Found {0} tasks", n)`. */

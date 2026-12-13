@@ -3359,7 +3359,7 @@
   "Scope: Whole plan, or one sheet. A sheet's own name holds on that sheet only and wins there over a plan-wide name spelt the same (VAT on a Prices sheet, another VAT for the rest); renaming the sheet keeps its names, deleting it deletes them.": "範囲: 計画全体、または 1 つのシート。シート固有の名前はそのシートでのみ有効で、そこでは同じ綴りの計画全体の名前より優先されます (Prices シートの VAT と、それ以外の VAT)。シート名を変えても名前は残り、シートを削除すると名前も消えます。",
   "Score": "スコア",
   "Scotland": "スコットランド",
-  "Scroll to Task": "タスクまでスクロール",
+  "Scroll to Task": "タスクへスクロール",
   "Search": "検索",
   "Search all fields…": "すべてのフィールドを検索…",
   "Search cards…": "カードを検索…",
@@ -4788,7 +4788,9 @@
   "▏ deadline or contract date": "▏ 期限または契約日",
   "▾ lists: Settings › Lists": "▾ リスト: 設定 › リスト",
   "● Unsaved": "● 未保存",
-  "✦ AI Link on": "✦ AI リンク オン"
+  "✦ AI Link on": "✦ AI リンク オン",
+  "light": "ライト",
+  "dark": "ダーク"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "「{0}」は制約の種類ではありません。As Soon As Possible や SNET を使ってください。",

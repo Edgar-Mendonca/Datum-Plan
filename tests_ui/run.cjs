@@ -2390,6 +2390,78 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("every view opens without errors on an empty plan", errs2.length === 0, errs2.join(" | "));
   await e2.close();
 
+  // Languages: English by default; File › Options and View › Language switch at once and remember it; the first start asks only
+  // when Windows is in a known language; column names stay English (the tip gives the meaning) unless "Terms too"; month names
+  // follow only when asked; printed pages are English unless the print page chooses a language.
+  {
+    const cat = l => { const j = JSON.parse(fs.readFileSync(path.join(__dirname, `../ui/src/i18n/${l}.json`))); return { ...j.terms, ...j.ui, ...j.engine }; };
+    const ja = cat("ja"), zh = cat("zh-CN"), fr = cat("fr");
+    const langWrap = o => { const inv = window.__TAURI__.core.invoke; window.__TAURI__.core.invoke = async (c, a) => { if (c === "options") return window.__opts ??= { ...(await inv(c, a)), ...o }; if (c === "set_options") { window.__opts = a.opts; return inv("state"); } return inv(c, a); }; };
+    const open = async (locale, o) => { const c = await b.newContext({ viewport: { width: 1440, height: 900 }, locale }), q = await c.newPage(), errs = []; q.on("pageerror", e => errs.push(e.message));
+      await q.addInitScript(bridge, fix); await q.addInitScript(langWrap, o); await q.goto(url); await q.waitForTimeout(800); return { c, q, errs }; };
+    const tabs = q => q.$$eval(".tabs > button", bs => bs.map(x => x.textContent.trim()));
+    const clean = s => (s ?? "").replace(/⁠/g, "").trim();
+    const { c: c1, q } = await open("en-US", {});
+    check("Languages: the window starts in English and does not ask on an English system", (await tabs(q)).includes("Home") && !(await q.$(".asklang")));
+    await q.click(".bs aside >> text=Options"); await q.waitForTimeout(300);
+    await q.selectOption(".options .langpick", "fr"); await q.waitForTimeout(400);
+    const o1 = await q.evaluate(() => window.__opts);
+    check("…File › Options › Language switches the window at once and remembers it", (await q.textContent(".options h1")) === fr["Options"] && clean(await q.textContent(".options .osec h3")) === fr["Language"] && o1?.lang === "fr", JSON.stringify(o1?.lang));
+    await q.click(".bs aside .back"); await q.waitForTimeout(300);
+    check("…the ribbon follows without a restart", (await tabs(q)).includes(fr["Home"]) && (await tabs(q)).includes(fr["View"]), (await tabs(q)).join("|"));
+    await q.evaluate(t => [...document.querySelectorAll(".tabs > button")].find(x => x.textContent.trim() === t)?.click(), fr["View"]); await q.waitForTimeout(200);
+    await q.evaluate(() => { const g = document.querySelector(".ribbon .langpick"); if (g && !g.offsetParent) g.closest(".grp")?.querySelector(".gfold")?.click(); }); await q.waitForTimeout(150);
+    await q.selectOption(".ribbon .langpick", "ja"); await q.waitForTimeout(400);
+    check("…View › Language switches it too", (await tabs(q)).includes(ja["Home"]) && (await q.evaluate(() => window.__opts.lang)) === "ja" && (await q.evaluate(() => document.documentElement.lang)) === "ja");
+    const head = async name => q.evaluate(n => { const h = [...document.querySelectorAll(".ghead .hc")].find(x => x.title.replace(/⁠/g, "").startsWith(n) || x.textContent.replace(/⁠/g, "").trim() === n); return h ? [h.textContent.replace(/⁠/g, "").trim(), h.title.replace(/⁠/g, "")] : null; }, name);
+    const d1 = await head("Duration");
+    check("…column names stay English by default, the heading's tip gives the meaning in the chosen language", d1?.[0] === "Duration" && d1[1].includes(ja["Duration"]), JSON.stringify(d1));
+    await q.evaluate(() => { const g = document.querySelector(".ribbon .langpick"); if (g && !g.offsetParent) g.closest(".grp")?.querySelector(".gfold")?.click(); }); await q.waitForTimeout(150);
+    await q.evaluate(() => [...document.querySelectorAll(".ribbon label.chk")].find(x => x.querySelector("input") && x.closest(".grp")?.querySelector(".langpick"))?.querySelector("input").click()); await q.waitForTimeout(300);
+    const d2 = await q.evaluate(n => [...document.querySelectorAll(".ghead .hc")].map(x => x.textContent.trim()).includes(n), ja["Duration"]);
+    check("…“Terms too” translates the column names as well, and is remembered", d2 && (await q.evaluate(() => window.__opts.langTerms)) === true);
+    const cells = () => q.$$eval(".gsheet .c", cs => cs.map(x => x.textContent).join(" "));
+    const m0 = await cells();
+    check("…month names stay English unless asked", /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/.test(m0) && !/\d月/.test(m0), m0.slice(0, 120));
+    await q.evaluate(() => [...document.querySelectorAll(".ribbon label.chk")].filter(x => x.closest(".grp")?.querySelector(".langpick")).at(-1)?.querySelector("input").click()); await q.waitForTimeout(300);
+    const m1 = await cells();
+    check("…“Month names” shows them in the chosen language (the date format stays)", /\d月/.test(m1) && !/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/.test(m1) && (await q.evaluate(() => window.__opts.langDates)) === true, m1.slice(0, 120));
+    await q.keyboard.press("Control+p"); await q.waitForTimeout(600);
+    const pv = async () => (await q.textContent(".pprev").catch(() => "")) ?? "";
+    const pr0 = await pv();
+    check("…printed pages are English unless the print page chooses a language", pr0.includes("Printed ") && !pr0.includes(ja["Printed {0}"].replace("{0}", "").trim()), pr0.slice(0, 160));
+    await q.selectOption(".print .langpick, .pset .langpick, select.langpick >> nth=0", "ja").catch(() => {});
+    await q.evaluate(() => { const s = [...document.querySelectorAll("select.langpick")].find(x => !x.closest(".ribbon")); if (s) { s.value = "ja"; s.dispatchEvent(new Event("change", { bubbles: true })); } }); await q.waitForTimeout(600);
+    const pr1 = await pv();
+    check("…and the print page's language puts the pages in it", pr1.includes(ja["Printed {0}"].replace("{0}", "").trim()) && !pr1.includes("Printed "), pr1.slice(0, 160));
+    await q.keyboard.press("Escape"); await q.waitForTimeout(200);
+    // No English left in the ribbon, tabs, sidebar and status bar where a translation exists.
+    await q.selectOption(".ribbon .langpick", "zh-CN").catch(async () => { await q.evaluate(() => { const s = document.querySelector(".ribbon .langpick"); s.value = "zh-CN"; s.dispatchEvent(new Event("change", { bubbles: true })); }); });
+    await q.waitForTimeout(500);
+    const left = [];
+    for (const t of await q.$$(".tabs > button")) { if (!(await t.isVisible())) continue; await t.click().catch(() => {}); await q.waitForTimeout(150);
+      left.push(...await q.evaluate(zh => { const out = []; for (const el of document.querySelectorAll(".ribbon *, .tabs *, .side *, .status *")) { if (!el.offsetParent) continue; for (const n of el.childNodes) if (n.nodeType === 3) { const s = n.textContent.trim(); if (s.length > 1 && zh[s] && zh[s] !== s) out.push(s); } for (const a of ["title", "placeholder"]) { const s = (el.getAttribute(a) ?? "").trim(); if (s && zh[s] && zh[s] !== s) out.push(`${a}: ${s}`); } } return out; }, zh)); }
+    if (await q.$(".bs")) await q.click(".bs aside .back").catch(() => {});
+    check("…no English is left in the ribbon, tabs, sidebar or status bar in Chinese", left.length === 0, [...new Set(left)].slice(0, 12).join(" | "));
+    await c1.close();
+    // First start on a Chinese system: one question; Keep English stays English, Use 简体中文 switches; never asked again.
+    const { c: c2, q: q2 } = await open("zh-CN", {});
+    const ask = await q2.textContent(".dlg").catch(() => "");
+    check("First start on a Chinese system asks once, in both languages", ask.includes("Use 简体中文") && ask.includes(zh["Use {0} for the menus, dialogs and messages?"].replace("{0}", "简体中文")), ask.slice(0, 160));
+    await q2.click(".dlg button:has-text('Use 简体中文')"); await q2.waitForTimeout(400);
+    const o2 = await q2.evaluate(() => window.__opts);
+    check("…Use 简体中文 switches the window and remembers the answer", (await tabs(q2)).includes(zh["Home"]) && o2.lang === "zh-CN" && o2.langAsked === true, JSON.stringify([o2.lang, o2.langAsked]));
+    await c2.close();
+    const { c: c3, q: q3 } = await open("zh-CN", {});
+    await q3.click(".dlg button:has-text('Keep English')"); await q3.waitForTimeout(400);
+    const o3 = await q3.evaluate(() => window.__opts);
+    check("…Keep English stays English and is not asked again", (await tabs(q3)).includes("Home") && (o3.lang ?? "en") === "en" && o3.langAsked === true);
+    await c3.close();
+    const { c: c4, q: q4 } = await open("zh-CN", { langAsked: true });
+    check("…once answered, the window stays English and does not ask again", !(await q4.$(".asklang")) && (await tabs(q4)).includes("Home"));
+    await c4.close();
+  }
+
   await b.close();
   srv.close();
   console.log(failed ? `${failed} UI test(s) failed` : "All UI tests passed");

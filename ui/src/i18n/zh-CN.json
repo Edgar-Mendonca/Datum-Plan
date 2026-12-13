@@ -4788,7 +4788,9 @@
   "▏ deadline or contract date": "▏ 期限或合同日期",
   "▾ lists: Settings › Lists": "▾ 列表：设置 › 列表",
   "● Unsaved": "● 未保存",
-  "✦ AI Link on": "✦ AI 链接已开启"
+  "✦ AI Link on": "✦ AI 链接已开启",
+  "light": "浅色",
+  "dark": "深色"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "“{0}”不是约束类型。请尝试 As Soon As Possible 或 SNET。",
