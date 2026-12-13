@@ -160,3 +160,60 @@ pub fn update_all(plans: &mut [(String, Project)]) -> Result<(usize, Vec<String>
     }
     Err("The dates keep moving: some links between the plans form a loop. Check the links in the Linked Plans panel.".into())
 }
+
+/// Loops of links between plans: chains of links (inside the plans and between them) that come back
+/// to where they started across two plans or more. Start-to-start links both ways can settle on the
+/// same dates, so Update Links finds no moving dates; such a loop is still a logic error. One line per
+/// loop, naming its tasks ("Main › A10 Kick-off ⇄ Package › P1 Design …").
+pub fn loops(plans: &[(String, Project)]) -> Vec<String> {
+    let scheds: Vec<Option<crate::sched::Sched>> = plans.iter().map(|(_, p)| crate::sched::schedule(p).ok()).collect();
+    let base: Vec<usize> = plans.iter().scan(0, |n, (_, p)| { let b = *n; *n += p.tasks.len(); Some(b) }).collect();
+    let total = plans.iter().map(|(_, p)| p.tasks.len()).sum::<usize>();
+    let leaves = |k: usize, i: usize| -> Vec<usize> {
+        let p = &plans[k].1;
+        if p.is_summary(i) { p.subtree(i).filter(|&j| !p.is_summary(j)).collect() } else { vec![i] }
+    };
+    let mut out_edges: Vec<Vec<usize>> = vec![vec![]; total];
+    for (k, s) in scheds.iter().enumerate() {
+        if let Some(s) = s { for e in &s.edges { out_edges[base[k] + e.p].push(base[k] + e.s) } }
+    }
+    let cands: Vec<(&str, &str)> = plans.iter().map(|(f, p)| (f.as_str(), p.id.as_str())).collect();
+    for (k, (here, p)) in plans.iter().enumerate() {
+        for (i, t) in p.tasks.iter().enumerate() {
+            for x in &t.ext {
+                let Ok(j) = resolve(x, here, &cands) else { continue };
+                let Some(u) = plans[j].1.idx(x.uid) else { continue };
+                for a in leaves(j, u) { for b in leaves(k, i) { out_edges[base[j] + a].push(base[k] + b) } }
+            }
+        }
+    }
+    // Strongly connected parts (Tarjan, without recursion); a part spanning two plans is a loop between them.
+    let (mut index, mut low, mut on, mut stack, mut next) = (vec![usize::MAX; total], vec![0; total], vec![false; total], vec![], 0);
+    let mut found = vec![];
+    for root in 0..total {
+        if index[root] != usize::MAX { continue }
+        let mut work = vec![(root, 0usize)];
+        while let Some(&mut (v, ref mut e)) = work.last_mut() {
+            if *e == 0 && index[v] == usize::MAX { index[v] = next; low[v] = next; next += 1; stack.push(v); on[v] = true; }
+            if let Some(&w) = out_edges[v].get(*e) {
+                *e += 1;
+                if index[w] == usize::MAX { work.push((w, 0)) } else if on[w] { low[v] = low[v].min(index[w]) }
+                continue;
+            }
+            work.pop();
+            if let Some(&(u, _)) = work.last() { low[u] = low[u].min(low[v]) }
+            if low[v] == index[v] {
+                let mut part = vec![];
+                while let Some(w) = stack.pop() { on[w] = false; part.push(w); if w == v { break } }
+                if part.len() > 1 { found.push(part) }
+            }
+        }
+    }
+    let plan_of = |n: usize| base.iter().rposition(|&b| b <= n).unwrap_or(0);
+    found.into_iter().filter(|part| part.iter().any(|&n| plan_of(n) != plan_of(part[0]))).map(|mut part| {
+        part.sort_unstable();
+        let name = |n: usize| { let k = plan_of(n); let t = &plans[k].1.tasks[n - base[k]]; format!("{} › {}{}", plans[k].1.name, if t.code.is_empty() { String::new() } else { format!("{} ", t.code) }, t.name) };
+        let more = if part.len() > 4 { format!(" and {} more", part.len() - 4) } else { String::new() };
+        format!("Links between plans form a loop: {}{more}. Each waits, through the others, for itself; take one of the links out.", part.iter().take(4).map(|&n| name(n)).collect::<Vec<_>>().join(" ⇄ "))
+    }).collect()
+}

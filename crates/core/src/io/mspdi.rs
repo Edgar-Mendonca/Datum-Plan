@@ -55,6 +55,9 @@ fn hours_xml(out: &mut String, h: &Hours) {
 const CCPM_ATTRS: [(u32, &str); 5] = [(188743783, "Safe Duration"), (188743784, "Focused Duration"), (188743785, "Buffer Size"), (188743734, "Buffer Type"), (188743737, "Buffer Chain")];
 /** A started task's own duration (Duration4): the file's duration runs to its finish for other programs. */
 const PLAN_DUR: (u32, &str) = (188743955, "Plan Duration");
+/// Keep Dates travels in the alias of an otherwise unused text field: "Datum Plan Keep Dates: started on, unstarted off".
+const KEEP: &str = "Datum Plan Keep Dates:";
+const KEEP_FIELD: u32 = 188743740;
 /** Whether a started task goes out with its duration running from its actual start to its finish. */
 fn spans(t: &Task) -> bool { t.act_start.is_some() && t.act_finish.is_none() && t.pct > 0.0 && t.pct < 100.0 }
 
@@ -71,15 +74,19 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
     if let Some(st) = p.status {
         let _ = write!(o, "<StatusDate>{}</StatusDate>", dt(at(st) + 17 * 60));
     }
+    // Keep Dates: the other program's own setting for started work, and the plan's two switches for the way back.
+    let _ = write!(o, "<MoveRemainingStartsForward>{}</MoveRemainingStartsForward>", !p.opts.keep_started as u8);
+    o.push_str("\n<ExtendedAttributes>");
+    let on = |b: bool| if b { "on" } else { "off" };
+    let _ = write!(o, "<ExtendedAttribute><FieldID>{}</FieldID><FieldName>Text4</FieldName><Alias>{KEEP} started {}, unstarted {}</Alias></ExtendedAttribute>", KEEP_FIELD, on(p.opts.keep_started), on(p.opts.keep_unstarted));
     // Critical chain fields (and started tasks' own durations) as extended attributes, so the file comes back with them.
     if p.tasks.iter().any(|t| t.safe > 0 || t.focused > 0 || t.buffer.is_some() || spans(t)) {
-        o.push_str("\n<ExtendedAttributes>");
         let _ = write!(o, "<ExtendedAttribute><FieldID>{}</FieldID><FieldName>Duration4</FieldName><Alias>{}</Alias></ExtendedAttribute>", PLAN_DUR.0, PLAN_DUR.1);
         for (id, name) in CCPM_ATTRS {
             let _ = write!(o, "<ExtendedAttribute><FieldID>{id}</FieldID><FieldName>{}</FieldName><Alias>{name}</Alias></ExtendedAttribute>", if id > 188743780 { format!("Duration{}", id - 188743782) } else { format!("Text{}", (id - 188743731) / 3 + 1) });
         }
-        o.push_str("</ExtendedAttributes>");
     }
+    o.push_str("</ExtendedAttributes>");
     o.push_str("\n<Calendars>");
     for (k, c) in p.calendars.iter().enumerate() {
         let _ = write!(o, "<Calendar><UID>{}</UID><Name>{}</Name><IsBaseCalendar>1</IsBaseCalendar><BaseCalendarUID>-1</BaseCalendarUID><WeekDays>", k + 1, esc(&c.name));
@@ -229,6 +236,13 @@ pub fn read_notes(text: &str) -> Result<(Project, Vec<String>), String> {
     let name = [root.val("Title"), root.val("Name").trim_end_matches(".xml")].into_iter().find(|s| !s.is_empty()).unwrap_or("Imported project");
     let mut p = Project::new(name, start);
     p.status = date(root.val("StatusDate"));
+    // Keep Dates: as the plan was written by Datum Plan; else as the program that writes Project XML
+    // schedules (unfinished work stays where planned; started work moves only with its own setting on).
+    let keep = root.get("ExtendedAttributes").into_iter().flat_map(|x| x.all("ExtendedAttribute")).map(|a| a.val("Alias")).find(|a| a.starts_with(KEEP)).map(|a| (a.contains(" started on"), a.contains("unstarted on")));
+    (p.opts.keep_started, p.opts.keep_unstarted) = keep.unwrap_or((root.val("MoveRemainingStartsForward") != "1", true));
+    if p.status.is_some() && keep.is_none() {
+        notes.push(format!("Keep Dates: unfinished work stays on its planned dates when the status date passes it{}, as in the program that wrote the file (Progress › Keep Dates to change it).", if p.opts.keep_started { "" } else { " (started work moves after it)" }));
+    }
     p.day_min = root.val("MinutesPerDay").parse().unwrap_or(480);
     p.manual_default = root.val("NewTasksAreManual") == "1";
     let mut cal_names: HashMap<String, String> = HashMap::new();

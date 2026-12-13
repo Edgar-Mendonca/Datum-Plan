@@ -73,6 +73,20 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     const r = await R(), fc = await p.textContent(cell(0, await colOf("Forecast")));
     check("planned PO and delivery dates typed in any style; the forecast (grey) follows the planned delivery", r.items[0].planned[1] === "2026-11-16" && r.items[0].planned[4] === "2027-01-29" && fc.includes("29 Jan 27"), JSON.stringify([r.items[0].planned, fc]));
   });
+  await T("selecting orders by their row numbers", async () => {
+    // 0.11.36: the count on the toolbar follows every way of selecting rows (an outside audit saw a Shift-click select one row).
+    const count = async () => ((await p.textContent(".rgbar")) ?? "").match(/Note \((\d+)\)/)?.[1] ?? "1";
+    await p.click(".rg td.rh >> nth=0"); await p.click(".rg td.rh >> nth=2", { modifiers: ["Shift"] }); await W(150);
+    const shift = await count();
+    await p.click(".rg td.rh >> nth=0"); await p.keyboard.press("Shift+ArrowDown"); await p.keyboard.press("Shift+ArrowDown"); await W(150);
+    const keys = await count();
+    await p.click(".rg td.rh >> nth=0"); await p.click(".rg td.rh >> nth=3", { modifiers: ["Control"] }); await W(150);
+    const ctrl = await count();
+    await p.click(".rg td.rh >> nth=2"); await p.click(".rg td.rh >> nth=0", { modifiers: ["Shift"] }); await W(150);
+    const up = await count();
+    await p.click(".rg td.rh >> nth=0"); await W(150);
+    check("row numbers select: Shift-click a run (3), Shift+Down twice (3), Ctrl-click one more (2), Shift-click upwards (3), a plain click one again", shift === "3" && keys === "3" && ctrl === "2" && up === "3" && (await count()) === "1", JSON.stringify({ shift, keys, ctrl, up }));
+  });
   await T("record a milestone for many", async () => {
     await p.click(".rg td.rh >> nth=0"); await p.keyboard.down("Shift"); await p.click(".rg td.rh >> nth=1"); await p.keyboard.up("Shift"); await W(150);
     await p.click(".rgbar button:has-text('Record milestone')"); await W(300);

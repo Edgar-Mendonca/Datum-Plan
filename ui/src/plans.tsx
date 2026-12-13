@@ -403,16 +403,18 @@ type LinkChange = { tab: number; plan: string; uid: number; k: number; task: str
  * follow and the files that could be them), then Update. Nothing is guessed: a link with two candidate
  * files waits for the planner's choice and keeps its last dates meanwhile. */
 export const updateLinks = async (all: boolean) => {
-  const first = await call<LinkChange[]>("links_preview", { all });
+  const first = await call<[LinkChange[], string[]]>("links_preview", { all });
   if (!first) return;
-  if (!first.length) return applyLinks(all);
+  if (!first[0].length && !first[1].length) return applyLinks(all);
   return new Promise<unknown>(done => openDialog(() => {
-    const [rows, { refetch }] = createResource(() => call<LinkChange[]>("links_preview", { all }), { initialValue: first });
+    const [got, { refetch }] = createResource(() => call<[LinkChange[], string[]]>("links_preview", { all }), { initialValue: first });
+    const rows = () => got()?.[0] ?? [], loops = () => got()?.[1] ?? [];
     const fin = (t: number) => (t ? fmtAt(t - 1) : "—");
     const use = async (c: LinkChange, path: string) => { const o = await call<Out>("relink", { tab: c.tab, uid: c.uid, k: c.k, path }); if (o) { setOut(o); refetch(); } };
     const moving = () => (rows() ?? []).filter(c => !c.stale), stuck = () => (rows() ?? []).filter(c => c.stale);
     return (
       <Dialog title="Update Links" wide help="linkedplans" okText="Update" ok={async () => { done(await applyLinks(all)); }}>
+        <Show when={loops().length}><div class="warn loops"><For each={loops()}>{l => <p>⟲ {l}</p>}</For></div></Show>
         <Show when={moving().length}><p class="muted">These links follow their plans and their dates move:</p>
           <table class="tbl linkstates"><thead><tr><th>Plan › task</th><th>Waits for</th><th>Finish now</th><th>After update</th><th>From file</th></tr></thead><tbody>
             <For each={moving()}>{c => <tr><td>{c.plan} › {c.task}</td><td>{c.label}</td><td>{fin(c.from[1])}</td><td><b>{fin(c.to[1])}</b></td><td class="muted small">{c.source}</td></tr>}</For>
