@@ -1,5 +1,5 @@
 // Datum Plan window: layout, sidebar, status bar, keyboard shortcuts, startup and recovery.
-import { tx } from "./i18n";
+import { tx, tl } from "./i18n";
 import { altAfter } from "./altcal";
 import { render } from "solid-js/web";
 import { For, Show, Switch, Match, createSignal, createEffect, onMount } from "solid-js";
@@ -106,7 +106,7 @@ const StatusDate = () => {
         title={P().status ? `Progress, Baseline % Complete, variance and earned value are measured at the status date.${old() ? ` It is ${age()} days old: move it to the end of the last reporting period.` : ""} Click to change it.` : "No status date: progress is measured at today's date. Click to set one."}>
         Status date: <b>{P().status ? out()!.summary.status : "not set (today)"}</b>{P().status && opts().altCal ? <span class="muted">{altAfter(Date.parse(`${P().status}T00:00:00Z`) / 864e5)}</span> : ""}{old() ? ` · ${age()} days old` : ""}</button>
       <Show when={view() !== "sheets"}><button class="mode sdkeep" title="When the status date passes unfinished work: kept on its planned dates (shown late), or moved after the status date (forecast). Click to switch." onClick={() => import("./dialogs").then(m => m.keepDates())}>
-        Dates: <b>{{ keep: "kept", move: "move on", mixed: "mixed" }[keepMode()]}</b></button></Show>
+        Dates: <b>{tx({ keep: tl("kept"), move: tl("move on"), mixed: tl("mixed") }[keepMode()])}</b></button></Show>
     </Show>
   );
 };

@@ -119,7 +119,7 @@ function scan(file, src, opt = {}) {
       else if (ts.isJsxExpression(v) && v.expression) wrap(v.expression, true, true);
     } else if (ts.isCallExpression(n)) {
       const f = n.expression.getText(sf).split(".").pop();
-      for (const i of (Object.hasOwn(SINKS, f) ? SINKS[f] : [])) if (n.arguments[i]) wrap(n.arguments[i], f !== "t" && f !== "tx" && f !== "tl");
+      for (const i of (Object.hasOwn(SINKS, f) ? SINKS[f] : [])) if (n.arguments[i]) wrap(n.arguments[i], f !== "t" && f !== "tx" && f !== "tl", true);
     } else if (ts.isPropertyAssignment(n) && PROPS.has(n.name.getText(sf).replace(/["']/g, ""))) {
       const v = n.initializer;
       if (ts.isArrayLiteralExpression(v)) v.elements.forEach(x => wrap(x, false)); else wrap(v, false);
