@@ -1,4 +1,5 @@
 // Update Progress (status a period), the Relationship Diagram, and the Report Builder.
+import { tx } from "./i18n";
 import { For, Show, createSignal, createResource, JSX } from "solid-js";
 import { askText, askYes } from "./ui";
 import { Grid, TaskInfo, SCurve, PeriodReport, Curve, Usage, fmtDay, iso, dateDay } from "./api";
@@ -174,7 +175,7 @@ export const ReportBuilder = () => {
         <span class="grow" /><button class="btn" onClick={() => C.print()}>Print / PDF</button><button class="btn" onClick={() => import("./reports").then(m => m.saveHtml(cur()?.name ?? "Report"))}>Save as HTML</button>
       </div>
       <Show when={cur()} fallback={<div class="panel"><p class="empty">Build your own report from sections: key figures, charts, tables with the columns and filter you choose, period notes and text. Start from a template:</p>
-        <div class="tiles"><For each={TEMPLATES}>{t => <button class="tile" onClick={() => save([...reports(), JSON.parse(JSON.stringify(t))]).then(() => setK(reports().length - 1))}><div class="pic"><svg class="ic"><use href="#i-builder" /></svg></div><b>{t.name}</b><span>{t.sections.map(x => x.title).join(" · ")}</span></button>}</For></div></div>}>
+        <div class="tiles"><For each={TEMPLATES}>{t => <button class="tile" onClick={() => save([...reports(), JSON.parse(JSON.stringify(t))]).then(() => setK(reports().length - 1))}><div class="pic"><svg class="ic"><use href="#i-builder" /></svg></div><b>{tx(t.name)}</b><span>{t.sections.map(x => tx(x.title)).join(" · ")}</span></button>}</For></div></div>}>
         <Brand title={cur().name} sub={rep() ? `${fmtDay(rep()!.from, "long")} – ${fmtDay(rep()!.to, "long")}` : undefined} />
         <For each={cur().sections}>{(s, i) => (
           <div class="rsec">

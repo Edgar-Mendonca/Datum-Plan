@@ -1,7 +1,7 @@
 // The task sheet, built like a spreadsheet: one scroller with a sticky header (so columns always line
 // up), frozen ID and name columns, range selection, fill handle, clipboard ranges, a formula bar,
 // AutoFilter buttons and inline header rename.
-import { t, term, meaning, locDate } from "./i18n";
+import { locDate, meaning, t, term, tx } from "./i18n";
 import { altTip } from "./altcal";
 import { IndCell, INDICATORS, shownInd } from "./indicators";
 import { For, Show, createSignal, createMemo, createEffect, onMount, onCleanup, untrack, on, JSX } from "solid-js";
@@ -556,7 +556,7 @@ export const Grid = (p: { width?: number }) => {
 
   const cell = (r: Row, c: Col, k: number): JSX.Element => {
     const t = c.kind === "Date" || c.kind === "Fin" ? locDate(r.cells[k] ?? "") : r.cells[k] ?? "";
-    if (c.key === "mode") return <span class="mode" title={t}>{r.kind === "group" || r.kind === "project" ? "" : t.startsWith("Manual") ? <Icon n="manual" /> : <Icon n="auto" />}</span>;
+    if (c.key === "mode") return <span class="mode" title={tx(t)}>{r.kind === "group" || r.kind === "project" ? "" : t.startsWith("Manual") ? <Icon n="manual" /> : <Icon n="auto" />}</span>;
     const icon = r.icons?.find(x => x[0] === k)?.[1];
     if (c.key === "name") return <>
       <span style={{ width: `${r.lvl * 16}px`, display: "inline-block" }} />

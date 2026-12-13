@@ -1,5 +1,5 @@
 // Views other than the Gantt chart.
-import { dayName } from "./i18n";
+import { dayName, tx } from "./i18n";
 import { alt } from "./altcal";
 import { CountryList, Flag, countryCode, countryName } from "./flags";
 import { For, Index, Show, createSignal, createResource, createMemo, createEffect, JSX } from "solid-js";
@@ -438,7 +438,7 @@ const weightsDialog = (list: Check[]) => openDialog(() => {
     act({ Health: { h: { ...health(), weights: own } } });
   }} extra={<button class="btn" onClick={() => setW(Object.fromEntries(list.map(c => [c.key, WEIGHTS[c.key] ?? 1])))}>Defaults</button>}>
     <p class="muted">How much each check counts in the score, from 0 (left out) to 10. The score is the weighted share of the checks passed; a failed check keeps part of its weight by how near its limit it is.</p>
-    <div class="fieldlist"><table class="tbl"><tbody><For each={list}>{c => <tr><td>{c.name}</td><td class="r"><input type="number" min="0" max="10" step="0.5" style={{ width: "64px" }} value={w()[c.key]} onChange={e => setW({ ...w(), [c.key]: Math.max(0, Math.min(10, +e.currentTarget.value || 0)) })} /></td></tr>}</For></tbody></table></div>
+    <div class="fieldlist"><table class="tbl"><tbody><For each={list}>{c => <tr><td>{tx(c.name)}</td><td class="r"><input type="number" min="0" max="10" step="0.5" style={{ width: "64px" }} value={w()[c.key]} onChange={e => setW({ ...w(), [c.key]: Math.max(0, Math.min(10, +e.currentTarget.value || 0)) })} /></td></tr>}</For></tbody></table></div>
   </Dialog>;
 });
 export const Checks = () => {
@@ -470,7 +470,7 @@ export const Checks = () => {
           <div class="panel" style={{ "margin-top": "14px" }}><table class="tbl">
             <thead><tr><th>Check</th><th>What it looks for</th><th class="r">Tasks</th><th class="r">Of</th><th class="r">Result</th><th>Limit</th><th /><th class="r" title="Weight in the health score, and the share of it earned">Weight</th></tr></thead>
             <tbody><For each={l()}>{c => <tr class="link" onClick={() => show(c)}>
-              <td><b>{c.name}</b></td><td class="muted">{c.about}</td><td class="r">{c.count}</td><td class="r">{c.total}</td><td class="r">{fmt(c)}</td><td>{c.limit}</td>
+              <td><b>{tx(c.name)}</b></td><td class="muted">{tx(c.about)}</td><td class="r">{c.count}</td><td class="r">{c.total}</td><td class="r">{fmt(c)}</td><td>{c.limit}</td>
               <td><span class="pill" classList={{ ok: c.pass, err: !c.pass }}>{c.pass ? "Pass" : "Fail"}</span></td>
               <td class="r muted">{part(c.key)?.counted ? `${part(c.key)!.weight} · ${Math.round(part(c.key)!.earned * 100)}%` : "—"}</td>
             </tr>}</For></tbody>

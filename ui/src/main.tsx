@@ -1,4 +1,5 @@
 // Datum Plan window: layout, sidebar, status bar, keyboard shortcuts, startup and recovery.
+import { tx } from "./i18n";
 import { altAfter } from "./altcal";
 import { render } from "solid-js/web";
 import { For, Show, Switch, Match, createSignal, createEffect, onMount } from "solid-js";
@@ -190,7 +191,7 @@ const App = () => {
       <Ribbon />
       <Show when={out()}><PlanTabs /></Show>
       <main class="work">
-        <nav class="side"><For each={side()}>{x => x === "-" ? <hr /> : <button classList={{ on: view() === x[0] }} onClick={() => C.view(x[0])} title={x[2]}><Icon n={x[1]} /><span>{x[2]}</span></button>}</For></nav>
+        <nav class="side"><For each={side()}>{x => x === "-" ? <hr /> : <button classList={{ on: view() === x[0] }} onClick={() => C.view(x[0])} title={tx(x[2])}><Icon n={x[1]} /><span>{tx(x[2])}</span></button>}</For></nav>
         <div class="content">
           <Show when={out()}>
             <Switch fallback={<GanttView />}>

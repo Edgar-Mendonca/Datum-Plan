@@ -26,7 +26,8 @@ const book = (c: Cat): Book => {
   for (const [k, v] of Object.entries(c.ui ?? {})) text.set(k, v);
   for (const [k, v] of Object.entries(c.engine ?? {})) if (!text.has(k)) text.set(k, v);
   for (const [k, v] of Object.entries(c.terms ?? {})) terms.set(k, v);
-  for (const [m, term] of [[text, false], [terms, true]] as const) for (const [k, v] of m) if (/\{\d+\}/.test(k)) pats.push([pat(k), v, term]);
+  // A pattern needs words of its own ("{0} days"), so that "{0} {1}" never rewrites a user's text.
+  for (const [m, term] of [[text, false], [terms, true]] as const) for (const [k, v] of m) if (/\{\d+\}/.test(k) && (k.replace(/\{\d+\}/g, "").match(/[A-Za-z]/g)?.length ?? 0) >= 3) pats.push([pat(k), v, term]);
   return { text, terms, pats, memo: new Map() };
 };
 /** Loads a language (English needs nothing). */
@@ -116,7 +117,7 @@ export const meaning = (s: string): string => {
   if (l === "en" || termsOn()) return "";
   const b = books()[l];
   if (!b) return "";
-  const v = b.terms.get(s);
+  const v = b.terms.get(s) ?? b.text.get(s);
   if (v !== undefined) return v !== s ? v : "";
   for (const [re, tr, isTerm] of b.pats) { const m = isTerm ? re.exec(s) : null; if (m) return fill(tr, m.slice(1)); }
   return "";

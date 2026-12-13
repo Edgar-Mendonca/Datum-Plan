@@ -131,7 +131,8 @@ function scan(file, src, opt = {}) {
       for (let p = n.parent; p; p = p.parent) {
         if (ts.isImportDeclaration(p) || ts.isExportDeclaration(p)) return true;
         if (ts.isCallExpression(p) && /(^|\.)(t|tx|tl|tj|invoke|call|act|localStorage\.\w+|setItem|getItem|querySelector(All)?|closest|kept|pane|keepView|addEventListener|removeEventListener|console\.\w+|matchMedia|RegExp|split|join|replace|includes|startsWith|endsWith|indexOf|setProperty|getPropertyValue|createElement|setAttribute|getAttribute|toggle|open|listen|Error)$/.test(p.expression.getText(sf))) return true;
-        if (ts.isJsxAttribute(p)) return true;
+        if (ts.isJsxAttribute(p) && /^(class|classList|style|type|href|src|id|ref|value|name|for|d|viewBox|fill|stroke|transform|k|h|i|n|icon|key|mode|kind|accept|list|lang|dir|role|tabindex|min|max|step)$|^(data|aria)-/.test(p.name.getText(sf))) return true;
+        if (ts.isJsxAttribute(p) && !/^on[A-Z]/.test(p.name.getText(sf))) break;
         if (ts.isCaseClause(p) || ts.isElementAccessExpression(p) || ts.isTypeNode(p)) return true;
         if (ts.isBinaryExpression(p) && [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken].includes(p.operatorToken.kind)) return true;
         if (ts.isPropertyAssignment(p) && p.name === n) return true;

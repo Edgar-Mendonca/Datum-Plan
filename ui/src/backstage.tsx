@@ -6,7 +6,7 @@ import { PAPERS, PrintPage } from "./print";
 import { RoadmapPage } from "./roadmap";
 import { Currency, Options, Out } from "./api";
 import { backstage, setBackstage, call, loadOut, out, setOut, opts, setOpts, toast, setSetupOpen, act, setThemeRaw, applyTheme, setLanguage, openDialog } from "./store";
-import { LANGS, systemLang, loadLang, inLang, t } from "./i18n";
+import { LANGS, systemLang, loadLang, inLang, t, tx } from "./i18n";
 import { C } from "./cmds";
 import * as D from "./dialogs";
 import { Icon, Text, Pick, Check, Dialog, LangPick } from "./ui";
@@ -27,7 +27,7 @@ const GH = "https://github.com/Edgar-Mendonca/Datum-Plan";
 export const GitHubLinks = () => (
   <div class="ghlinks">
     <For each={[["", "GitHub", "The project and its code"], ["/releases", "Releases", "Every version and its change log"], ["/issues/new", "Report an issue", "Tell us about a bug or an idea"]]}>{([path, l, t]) =>
-      <button class="btn" title={t} onClick={() => call("open_url", { url: GH + path })}><svg class="ic"><use href={path === "/issues/new" ? "#i-bug" : path ? "#i-tag" : "#i-github"} /></svg>{l}</button>}</For>
+      <button class="btn" title={tx(t)} onClick={() => call("open_url", { url: GH + path })}><svg class="ic"><use href={path === "/issues/new" ? "#i-bug" : path ? "#i-tag" : "#i-github"} /></svg>{tx(l)}</button>}</For>
   </div>
 );
 
@@ -101,9 +101,9 @@ const Home = () => {
             <button class="tile" onClick={() => C.importFile()}><div class="pic"><svg class="ic"><use href="#i-import" /></svg><small>.xml · .xer · .xlsx · .csv</small></div><b>Import from a file</b><span>XML and XER project files, workbooks (.xlsx), CSV or JSON.</span></button>
           </div>
         </Section>
-        <Section t="Templates" extra={<div class="chips"><For each={GROUPS}>{g => <button classList={{ on: grp() === g }} onClick={() => setGrp(g)}>{g}</button>}</For></div>}>
+        <Section t="Templates" extra={<div class="chips"><For each={GROUPS}>{g => <button classList={{ on: grp() === g }} onClick={() => setGrp(g)}>{tx(g)}</button>}</For></div>}>
           <div class="tiles">
-            <For each={shown()}>{t => <button class="tile" onClick={() => neu(t.id)}><div class="pic"><Mini t={t} /></div><b>{t.name}</b><span>{t.desc}</span><em>{TGROUP[t.id]} · {t.tasks} tasks · {t.days} days</em></button>}</For>
+            <For each={shown()}>{t => <button class="tile" onClick={() => neu(t.id)}><div class="pic"><Mini t={t} /></div><b>{t.name}</b><span>{t.desc}</span><em>{tx(TGROUP[t.id])} · {t.tasks} tasks · {t.days} days</em></button>}</For>
           </div>
         </Section>
         <Section t="Examples">
@@ -262,7 +262,7 @@ export const Backstage = () => (
           else if (k === "closeall") import("./plans").then(m => { setBackstage(null); m.closeAll(); });
           else if (k === "guide") D.guide();
           else setBackstage(k === "new" ? "home" : k);
-        }}><Icon n={i} size={22} />{l}</button>}</For>
+        }}><Icon n={i} size={22} />{tx(l)}</button>}</For>
       <span class="grow" />
       <button classList={{ on: backstage() === "options" }} onClick={() => setBackstage("options")}><Icon n="opts" size={22} />Options</button>
       <button classList={{ on: backstage() === "about" }} onClick={() => setBackstage("about")}><Icon n="upd" size={22} />Updates</button>

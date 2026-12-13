@@ -1,6 +1,6 @@
 // Project Setup: a step-by-step page (sidebar › Setup), shown first for new plans. Each step holds the
 // settings of one part of the plan, laid out like File › Options; the last step finishes the setup.
-import { dayName } from "./i18n";
+import { dayName, tx } from "./i18n";
 import { For, Show, createSignal, JSX } from "solid-js";
 import { act, call, grid, P, refresh, setSetupOpen, toast, opts } from "./store";
 import { Calendar } from "./api";
@@ -66,7 +66,7 @@ export const Setup = () => {
   return (
     <aside class="setup">
       <header><b>Project Setup</b><Help k="setup" /><span class="muted small">Step {step() + 1} of {STEPS.length}</span><button class="x" title="Close (reopen it from the Setup icon in the sidebar)" onClick={() => setSetupOpen(false)}>×</button></header>
-      <ol class="steps"><For each={STEPS}>{(s, k) => <li classList={{ on: k() === step(), done: k() < step() }} onClick={() => setStep(k())}>{s}</li>}</For></ol>
+      <ol class="steps"><For each={STEPS}>{(s, k) => <li classList={{ on: k() === step(), done: k() < step() }} onClick={() => setStep(k())}>{tx(s)}</li>}</For></ol>
       <div class="sbody">
         <Show when={step() === 0}>
           <h3>Project</h3><p class="muted">What the project is. Everything can be changed later in Project › Project Information.</p>

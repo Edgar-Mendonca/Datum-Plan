@@ -1,6 +1,7 @@
 // Progress history views: Manpower (people planned against work done, by trade), the Look-ahead
 // with its constraint log, and the Rules of Credit dialog. The engine works out every value
 // (crates/core/src/progress.rs); these pages only show them.
+import { tx } from "./i18n";
 import { For, Index, Show, createSignal, createResource, createMemo, createEffect } from "solid-js";
 import { Manpower as MP, ManHours as MH, MhRow, Lookahead as LA, LogItem, CreditRule, fmtDay } from "./api";
 import { call, P, act, tick, selRows, curRow, openDialog, toast, setView, grid } from "./store";
@@ -26,7 +27,7 @@ const ByTrade = () => {
   return (
     <Page title="Manpower" help="manpower" tools={<>
       {modeSeg()}
-      <select onChange={e => setTrade(e.currentTarget.value)}><For each={m()?.trades ?? []}>{x => <option selected={x.name === trade()}>{x.name}</option>}</For></select>
+      <select onChange={e => setTrade(e.currentTarget.value)}><For each={m()?.trades ?? []}>{x => <option value={x.name} selected={x.name === trade()}>{tx(x.name)}</option>}</For></select>
       <Seg options={[["week", "Weeks"], ["month", "Months"]]} value={unit()} set={setUnit} />
     </>}>
       <Show when={t() && (m()?.trades.length ?? 0) > 1} fallback={<p class="empty">Assign work resources to tasks to see the people each trade needs. A resource's Group is its trade.</p>}>
