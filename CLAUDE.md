@@ -13,6 +13,7 @@ User preferences:
 - A light theme with blue accents (since 0.1.1), a ribbon layout with the task sheet and Gantt chart side by side, advanced scheduling features (activity codes, steps, longest path, earned value, risk), and an icon sidebar for the views.
 - Keep code compact and match the surrounding style. Engine logic belongs in `crates/core` (pure Rust, unit-tested), not in the UI.
 - The UI is SolidJS + Vite in `ui/src/*.tsx` (built to `ui/dist`). State lives in `ui/src/store.ts`; the engine computes all values, the window only shows them.
+- Private work: anything the user calls private (their own projects, files, schedules, company work) never goes to GitHub: no files, names, notes, memory lines, commit messages, changelogs, tests or fixtures. Keep it only in a private folder in the session (`/home/user/private/`), send it to the user as files, and refer to it in public text only as "a private project", if at all. Before every commit, check the staged changes and the message for it and stop if anything matches.
 
 Checks before pushing:
 - `cargo clippy --workspace --all-targets -- -D warnings`, and with the newest Rust too (`rustup toolchain install stable -c clippy`, then `cargo +stable clippy ...`): CI uses the latest stable, whose new lints can fail a push that passes locally
