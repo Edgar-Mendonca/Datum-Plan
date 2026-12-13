@@ -184,7 +184,9 @@ Add the **Indicators** column (**View › Indicators › Add the Indicators colu
 
 ### Check the schedule
 
-**Schedule › Check Schedule** runs quality checks on the logic, float, durations and constraints (open ends, long lags, high float, negative float and more). Click a check to see the tasks behind it.
+**Schedule › Check Schedule** runs quality checks on the logic, float, durations and constraints (open ends, long lags, high float, negative float and more). Click a check to see the tasks behind it. *Before the project start* lists tasks held before the project's start by a start or finish no earlier than date: the task stays on that date, as other schedulers keep it, but it is usually a mistyped year.
+
+**Critical paths.** By default float counts to the project finish, so a chain that ends early has float. **Project › Schedule Options › Calculate multiple critical paths** makes each chain that ends in the plan end its own critical path: a task with no successor has no float, even when it finishes before the project does (a link on its summary counts as a successor). A Project XML file whose open ends all show no float opens with this on, and the import report says so. Project XML files saved from Datum Plan carry each task's float, late dates and critical flag.
 
 The **health score** (0 to 100: Good, Fair or Poor) is the weighted share of the checks passed; a failed check keeps part of its weight by how near its limit it is. **Weights…** sets how much each check counts (0 leaves it out); the limits and weights are saved with the plan. Each snapshot keeps the score of its day, and the chart shows the trend.
 

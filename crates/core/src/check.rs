@@ -115,6 +115,9 @@ pub fn run(c: &Calc, lim: &Limits) -> Vec<Check> {
     ratio(&mut out, p, "sf", "Start-to-finish links", "SF links are rarely right.", &open, dedup(links.iter().filter(|e| e.kind == LinkType::SF).map(|e| e.s).collect()), 0.0);
     ratio(&mut out, p, "soft", "Soft constraints", "Start/Finish No Earlier Than and As Late As Possible.", &open,
         open.iter().copied().filter(|&i| matches!(p.tasks[i].constraint, Constraint::SNET | Constraint::FNET | Constraint::ALAP)).collect(), lim.pct);
+    // A start or finish constraint dated before the project start holds the task there: usually a mistyped year.
+    ratio(&mut out, p, "early", "Before the project start", "Tasks held before the project start by their constraint date (often a mistyped year).", &all,
+        all.iter().copied().filter(|&i| s.es[i] < s.start && p.tasks[i].act_start.is_none()).collect(), 0.0);
     ratio(&mut out, p, "manual", "Manually scheduled", "Tasks that the scheduler does not move.", &open, open.iter().copied().filter(|&i| p.tasks[i].manual).collect(), 0.0);
     ratio(&mut out, p, "sumlinks", "Summary links", "Links on summary tasks hide the real logic.", &all,
         (0..n).filter(|&i| s.summary[i] && !p.tasks[i].preds.is_empty()).collect(), 0.0);

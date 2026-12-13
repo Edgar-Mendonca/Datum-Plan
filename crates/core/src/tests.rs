@@ -1732,3 +1732,47 @@ fn indicators_name_each_tasks_state() {
     let hit: Vec<usize> = (0..4).filter(|&i| c.matches(i, &late)).collect();
     assert_eq!(hit, vec![3], "As Late As Possible is not Late");
 }
+
+/// Multiple critical paths: a chain that ends before the project finish ends its own path, so it
+/// shows no float and is critical; the option is read back from a Project XML file whose open ends
+/// show no float, and float and late dates are written to the file.
+#[test]
+fn multiple_critical_paths() {
+    // T1 → T2 (5 days, then nothing), T3 10 days alone: the project ends with T3
+    let mut p = plan(&[(3, ""), (2, "1"), (10, "")]);
+    let s = schedule(&p).unwrap();
+    assert_eq!((s.tf[0] / D, s.tf[1] / D, s.tf[2] / D), (5, 5, 0), "standard: float up to the project finish");
+    p.opts.multi_critical = true;
+    let s = schedule(&p).unwrap();
+    assert_eq!((s.tf[0], s.tf[1], s.tf[2]), (0, 0, 0), "each open end finishes its own path");
+    assert!((0..3).all(|i| s.critical(&p, i)) && s.ff[1] == 0);
+    // written with its float, read back with the option on
+    let xml = io::mspdi::write(&p, &s, &[0.0; 3]);
+    assert!(xml.contains("<TotalSlack>0</TotalSlack>") && xml.contains("<LateFinish>"));
+    let (q, notes) = io::mspdi::read_notes(&xml).unwrap();
+    assert!(q.opts.multi_critical && notes.iter().any(|n| n.contains("Multiple critical paths")), "{notes:?}");
+    // a standard plan stays standard, and its float is in the file (5 days of 480 min, in tenths of a minute)
+    p.opts.multi_critical = false;
+    let s = schedule(&p).unwrap();
+    let xml = io::mspdi::write(&p, &s, &[0.0; 3]);
+    assert!(xml.contains("<TotalSlack>24000</TotalSlack>"));
+    assert!(!io::mspdi::read(&xml).unwrap().opts.multi_critical);
+    assert!(serde_json::to_string(&SchedOpts::default()).unwrap().find("multi_critical").is_none());
+}
+
+/// A start no earlier than a date before the project start holds the task on that date (as other
+/// schedulers do), and Check Schedule lists it, since it is usually a mistyped year.
+#[test]
+fn constraint_before_the_project_start_holds() {
+    let mut p = plan(&[(2, ""), (2, "")]);
+    p.tasks[1].constraint = Constraint::SNET;
+    p.tasks[1].cdate = Some(d(2025, 11, 3));
+    let s = schedule(&p).unwrap();
+    assert_eq!((date_of(s.es[0]), date_of(s.es[1])), (d(2026, 11, 2), d(2025, 11, 3)));
+    let c = Calc::new(&p, "%Y-%m-%d", d(2026, 11, 2));
+    let ck = check::run(&c, &Default::default());
+    assert_eq!(ck.iter().find(|x| x.key == "early").unwrap().uids, vec![p.tasks[1].uid]);
+    // a date after the project start works as before
+    p.tasks[1].cdate = Some(d(2026, 11, 10));
+    assert_eq!(date_of(schedule(&p).unwrap().es[1]), d(2026, 11, 10));
+}

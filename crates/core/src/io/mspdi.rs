@@ -136,11 +136,12 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
         let (sum, d) = (s.summary[i], if s.summary[i] || ((is_loe || started) && !s.summary[i]) { s.cals[s.ci[i]].between(s.es[i], s.ef[i]) } else { dn });
         let _ = write!(o, "<Task><UID>{}</UID><ID>{}</ID><Name>{}</Name><Active>{}</Active><Manual>{}</Manual><Type>{}</Type><IsNull>0</IsNull><WBS>{num}</WBS><OutlineNumber>{num}</OutlineNumber>\
 <OutlineLevel>{}</OutlineLevel><Start>{}</Start><Finish>{}</Finish><Duration>{}</Duration><DurationFormat>{}</DurationFormat><Milestone>{}</Milestone><Summary>{}</Summary>\
-<Critical>{}</Critical><PercentComplete>{}</PercentComplete><PhysicalPercentComplete>{}</PhysicalPercentComplete><EarnedValueMethod>{}</EarnedValueMethod>\
+<Critical>{}</Critical><EarlyStart>{}</EarlyStart><EarlyFinish>{}</EarlyFinish><LateStart>{}</LateStart><LateFinish>{}</LateFinish><FreeSlack>{}</FreeSlack><TotalSlack>{}</TotalSlack><PercentComplete>{}</PercentComplete><PhysicalPercentComplete>{}</PhysicalPercentComplete><EarnedValueMethod>{}</EarnedValueMethod>\
 <FixedCost>{}</FixedCost><FixedCostAccrual>{}</FixedCostAccrual><ConstraintType>{}</ConstraintType><CalendarUID>{}</CalendarUID><Cost>{:.2}</Cost>",
             // with people on it, Fixed Duration: the duration stays and the work is spread over it
             t.uid, i + 1, esc(&t.name), !t.inactive as u8, t.manual as u8, if t.res.is_empty() { 0 } else { 1 }, lv + 1, dt(s.es[i]), dt(s.ef[i]), dur(d), unit_code(t.unit) + t.elapsed as u8, (!sum && d == 0) as u8, sum as u8,
-            (s.tf[i] <= 0) as u8, pct_whole(t.pct), t.phys, (t.pct_type == PctType::Physical) as u8, t.fixed_cost, match t.accrual { Accrual::Start => 1, Accrual::Prorated => 2, Accrual::End => 3 }, CONS.iter().position(|c| *c == cons).unwrap_or(0), t.cal.as_deref().map_or(-1, |c| cal_uid(c) as i64), cost[i]);
+            // float in tenths of a minute, as the format counts it
+            s.critical(p, i) as u8, dt(s.es[i]), dt(s.ef[i]), dt(s.ls[i]), dt(s.lf[i]), s.ff[i] * 10, s.tf[i] * 10, pct_whole(t.pct), t.phys, (t.pct_type == PctType::Physical) as u8, t.fixed_cost, match t.accrual { Accrual::Start => 1, Accrual::Prorated => 2, Accrual::End => 3 }, CONS.iter().position(|c| *c == cons).unwrap_or(0), t.cal.as_deref().map_or(-1, |c| cal_uid(c) as i64), cost[i]);
         if let Some(c) = cdate_at {
             let _ = write!(o, "<ConstraintDate>{c}</ConstraintDate>");
         } else if let Some(c) = cdate {
@@ -382,6 +383,23 @@ pub fn read_notes(text: &str) -> Result<(Project, Vec<String>), String> {
     // Project XML files always schedule on resource calendars: keep that when people have their own.
     if p.resources.iter().any(|r| r.cal.is_some() || !r.exceptions.is_empty()) {
         p.opts.res_cals = true;
+    }
+    // Multiple critical paths (a setting the file does not carry): every task with no successor that
+    // ends before the project's finish shows no float in the file. Then each chain ends its own path.
+    {
+        let all: Vec<&Node> = root.get("Tasks").into_iter().flat_map(|t| t.all("Task")).collect();
+        let preds: std::collections::HashSet<&str> = all.iter().flat_map(|t| t.all("PredecessorLink")).map(|l| l.val("PredecessorUID")).collect();
+        // A task has a successor when it, or a summary above it, has one.
+        let linked: std::collections::HashSet<&str> = all.iter().filter(|t| preds.contains(t.val("UID"))).map(|t| t.val("OutlineNumber")).collect();
+        let has_succ = |t: &Node| { let n = t.val("OutlineNumber"); linked.contains(n) || n.match_indices('.').any(|(k, _)| linked.contains(&n[..k])) };
+        let tasks: Vec<&Node> = all.iter().copied().filter(|t| t.val("Summary") != "1" && t.val("Finish").len() >= 10).collect();
+        let last = tasks.iter().map(|t| &t.val("Finish")[..10]).max().unwrap_or("");
+        let ends: Vec<&&Node> = tasks.iter().filter(|t| !has_succ(t) && !t.val("TotalSlack").is_empty()).collect();
+        let early = ends.iter().filter(|t| &t.val("Finish")[..10] < last).count();
+        if early >= 1 && ends.iter().all(|t| t.val("TotalSlack").parse::<f64>().is_ok_and(|x| x <= 0.0)) {
+            p.opts.multi_critical = true;
+            notes.push(format!("Multiple critical paths is on: the file shows no float on {early} task(s) with no successor that end before the project finish, so each of them ends its own critical path (Schedule Options)."));
+        }
     }
     let idx: std::collections::HashMap<u32, usize> = p.tasks.iter().enumerate().rev().map(|(i, t)| (t.uid, i)).collect();
     for a in root.get("Assignments").into_iter().flat_map(|x| x.all("Assignment")) {

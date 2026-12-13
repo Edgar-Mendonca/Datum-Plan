@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.32 — 2026-12-13
+
+- **Checked against a desktop scheduler** on a real plan of over 800 tasks: start, finish, total float, late dates and critical now match on every task, to the minute.
+- **Calculate multiple critical paths** (Project › Schedule Options, and Setup › Critical paths): each chain that ends in the plan ends its own critical path, so a task with no successor has no float even when it finishes before the project does. A Project XML file whose open ends all show no float opens with it on, and the import report says so.
+- **A start or finish no earlier than a date before the project start** now holds the task on that date, as other schedulers do. Check Schedule lists such tasks under **Before the project start**, since it is usually a mistyped year.
+- **Project XML export** now writes each task's float, free float, early and late dates, and the critical flag as your options define it.
+
 ## 0.11.31 — 2026-12-11
 
 - **The Indicators column** now shows each task's state as symbols, up to four per task, the most important first:

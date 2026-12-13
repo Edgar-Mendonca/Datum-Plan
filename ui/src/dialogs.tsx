@@ -205,6 +205,8 @@ export const scheduleOptions = () => openDialog(() => {
         <Row label="Resource calendars"><Check label="People's own calendars and leave drive their tasks' dates" value={!!o.res_cals} set={x => setO("res_cals", x)} /></Row>
         <Row label=""><Check label="Schedule from the project finish date" value={o.from_finish} set={x => setO("from_finish", x)} /></Row>
         <Row label="Finish date"><Text type="date" value={o.finish_date} disabled={!o.from_finish} set={x => setO("finish_date", x || null)} /></Row>
+        <Row label=""><Check label="Calculate multiple critical paths" value={!!o.multi_critical} set={x => setO("multi_critical", x)} /></Row>
+        <Show when={o.multi_critical}><Row label=""><span class="muted">Each chain of tasks that ends in the plan ends its own critical path: a task with no successor has no float, even when it finishes before the project does.</span></Row></Show>
         <Row label=""><Check label="Show open-ended tasks as critical" value={o.open_ends_critical} set={x => setO("open_ends_critical", x)} /></Row>
         <Row label="Leveling order"><Pick value={o.level_order} set={x => setO("level_order", x)} options={[["Standard", "Standard"], ["Priority", "Priority, Standard"], ["IdOnly", "ID only"]]} /></Row>
         <Row label=""><Check label="Level only within available slack" value={o.level_within_slack} set={x => setO("level_within_slack", x)} /></Row>

@@ -332,7 +332,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     const hrs = await p.evaluate(n => { const a = window.__calls.slice(n).filter(c => c[0] === "apply"); return [a.filter(c => c[1].op.CalPut).pop()?.[1].op.CalPut.cal.week[0], a.filter(c => c[1].op.Project).pop()?.[1].op.Project.day_hours]; }, n0);
     check("…and the hours: a 30 min break makes 08:00–12:00, 12:30–17:00 on working days, 8.5 h a day", JSON.stringify(hrs) === "[[[480,720],[750,1020]],8.5]", JSON.stringify(hrs));
     await p.click(".setup .steps li:nth-child(3)"); await p.waitForTimeout(150);
-    check("Scheduling step: new tasks, task type, unstarted work, critical tasks, decimals", (await p.$$(".setup .opt")).length === 6);
+    check("Scheduling step: new tasks, task type, unstarted work, critical tasks, critical paths, decimals", (await p.$$(".setup .opt")).length === 7 && (await p.textContent(".setup")).includes("Multiple (each open end)"));
     await p.click(".setup .steps li:nth-child(8)"); await p.waitForTimeout(200);
     if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-setupfin.png") });
     const ft = await p.textContent(".setup footer");
@@ -2320,13 +2320,16 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   { await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(150);
     await p.click(".ribbon .rb:has(span:text-is('Schedule Options'))"); await p.waitForTimeout(250);
     await p.click(".dlg label:has-text('Move unstarted work after the status date')"); await p.waitForTimeout(150);
+    await p.click(".dlg label:has-text('Calculate multiple critical paths')"); await p.waitForTimeout(150);
     const t = await p.textContent(".dlg");
     // every label stays beside its own control (the note must not push the grid out of step)
     const pairs = await p.evaluate(() => [...document.querySelectorAll(".dlg .form > *")].map(e => [e.getBoundingClientRect(), e.textContent.trim()]).reduce((a, [r], k, all) => k % 2 && all[k - 1][1] ? a.concat(Math.abs(r.top - all[k - 1][0].top) < 12) : a, []));
     if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-schedopts.png") });
     await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
     const o = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.ProjectSet?.field === "opts").pop()?.[1].op.ProjectSet.value);
-    check("Schedule Options can keep unstarted work on its planned dates, with each label beside its control", /stays on its planned dates/.test(t) && o?.keep_unstarted === true && pairs.length > 8 && pairs.every(Boolean), JSON.stringify({ o, pairs })); }
+    check("Schedule Options can keep unstarted work on its planned dates, with each label beside its control", /stays on its planned dates/.test(t) && o?.keep_unstarted === true && pairs.length > 8 && pairs.every(Boolean), JSON.stringify({ o, pairs }));
+    // 0.11.32: multiple critical paths, as the desktop scheduler calculates them.
+    check("Schedule Options can calculate multiple critical paths, with a note on what it does", /ends its own critical path/.test(t) && o?.multi_critical === true); }
 
   // 0.11.15: Save All and AutoSave in the quick access toolbar; Status Date and Set Baseline for the
   // whole project (master and open subplans) in one go.

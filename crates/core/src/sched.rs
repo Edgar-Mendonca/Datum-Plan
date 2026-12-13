@@ -257,7 +257,9 @@ pub fn schedule(p: &Project) -> Result<Sched, String> {
         // The earliest start on calendar `c`: finish links and constraints count back on it.
         let want = |c: &WorkCal| {
             // Unstarted work starts after the status date, unless the plan keeps it where planned.
-            let mut v = match data { Some(dd) if t.pct == 0.0 && !o.keep_unstarted => dd.max(start), _ => start };
+            // A start or finish no earlier than a date before the project start holds the task on that date.
+            let floor = match (t.constraint, t.cdate) { (C::SNET, Some(cd)) => at(cd).min(start), (C::FNET, Some(cd)) => c.sub(c.end_on_or_after(cd), sp).min(start), _ => start };
+            let mut v = match data { Some(dd) if t.pct == 0.0 && !o.keep_unstarted => dd.max(floor), _ => floor };
             if !(t.manual && t.mstart.is_some()) {
                 for &e in inc[i].iter().filter(|&&e| !loe[edges[e].p]) {
                     let x = need(&edges[e], &es, &ef);
@@ -324,8 +326,10 @@ pub fn schedule(p: &Project) -> Result<Sched, String> {
     let (mut ls, mut lf, mut ff) = (es.clone(), ef.clone(), vec![0i64; n]);
     for &i in order.iter().rev() {
         let (t, c, sp) = (&p.tasks[i], &cals[ci[i].get()], span[i]);
-        let mut v = back_from;
-        let mut free = c.between(ef[i], back_from);
+        // With multiple critical paths, a task with no successor ends its own path.
+        let end = if o.multi_critical && out[i].is_empty() { ef[i].min(back_from) } else { back_from };
+        let mut v = end;
+        let mut free = c.between(ef[i], end);
         for &e in &out[i] {
             let Edge { s, kind, lag, .. } = edges[e];
             // Finished work, and (with progress override) work already under way, no longer waits for this task.
