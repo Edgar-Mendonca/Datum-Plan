@@ -226,7 +226,11 @@ export const RegGrid = <R,>(p: {
   document.addEventListener("copy", onCopy); document.addEventListener("paste", onPaste);
   onCleanup(() => { document.removeEventListener("copy", onCopy); document.removeEventListener("paste", onPaste); });
   // ---- mouse ----
-  let drag = false;
+  // A drag selects only once the mouse has really moved since the button went down: a click that changes
+  // the toolbar can move the rows under a still pointer, which the browser reports as entering another row.
+  let drag = false, from = [0, 0], moved = false;
+  const track = (e: MouseEvent) => { if (drag && !moved && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 3) moved = true; };
+  document.addEventListener("mousemove", track); onCleanup(() => document.removeEventListener("mousemove", track));
   const down = (e: MouseEvent, r: number, c: number) => {
     if (e.button === 2 && inRect(r, c)) return;
     if (edit() !== null) commit(0, 0);
@@ -234,12 +238,12 @@ export const RegGrid = <R,>(p: {
       // The row number: whole rows; Shift for a run of rows, Ctrl for one more row.
       if (e.ctrlKey || e.metaKey) { const x = row(r); if (x) { const s = new Set(extra()); const id = p.rowId(x); s.has(id) ? s.delete(id) : s.add(id); setExtra(s); } return; }
       if (e.shiftKey) { setCur([r, C()]); setAnc([anc()[0], 1]); } else { setAnc([r, 1]); setCur([r, C()]); setExtra(new Set<number>()); }
-      drag = true; focus(); e.preventDefault(); return;
+      drag = true; moved = false; from = [e.clientX, e.clientY]; focus(); e.preventDefault(); return;
     }
     if (e.shiftKey) setCur([r, c]); else go(r, c);
-    drag = true; focus(); e.preventDefault();
+    drag = true; moved = false; from = [e.clientX, e.clientY]; focus(); e.preventDefault();
   };
-  const over = (r: number, c: number) => { if (drag) setCur([r, c === 0 ? C() : c]); };
+  const over = (r: number, c: number) => { if (drag && moved) setCur([r, c === 0 ? C() : c]); };
   const up = () => { drag = false; };
   document.addEventListener("mouseup", up); onCleanup(() => document.removeEventListener("mouseup", up));
   const dbl = (r: number, c: number) => { const x = row(r); if (c === 0 || col(c)?.kind === "calc") { if (x) p.open?.(x); return; } begin(); };

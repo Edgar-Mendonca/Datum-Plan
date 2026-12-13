@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.37 — 2026-12-13
+
+- **Selecting rows in the registers** (procurement, documents and the other register sheets): a Shift-click on a row number could select one row too few, and a Ctrl-click one too many. Selecting rows adds buttons to the register's toolbar; in a narrower window, or with wider fonts, the toolbar then wrapped onto a second line and moved the rows under the mouse while the button was still down, which counted as dragging into the next row. A drag now starts only once the mouse really moves.
+
 ## 0.11.36 — 2026-12-13
 
 - **Keep Dates travels through Project XML and XER.** A Project XML file written by Datum Plan carries the plan's two Keep Dates switches (and the receiving program's own setting for started work), so it reopens with the same dates. A Project XML file from another program opens with unfinished work kept on its planned dates, as that program schedules; an XER file with it moved after the data date, as that program does; the import report says which. When you export and the receiving program would schedule unfinished work the other way, the export report says how many tasks will show other dates there.

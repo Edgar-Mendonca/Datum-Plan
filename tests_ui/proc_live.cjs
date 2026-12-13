@@ -20,7 +20,9 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await call("apply", { op: { Modules: { on: ["procurement"] } } });
   await new Promise(ok => srv.listen(0, ok));
   const b = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
-  const p = await (await b.newContext({ viewport: { width: 1500, height: 950 } })).newPage();
+  const p = await (await b.newContext({ viewport: { width: +(process.env.VIEW_W ?? 1500), height: 950 } })).newPage();
+  // CPU_SLOW=6 runs the page as on a slow machine (where an outside audit and CI saw selection go wrong).
+  if (process.env.CPU_SLOW) await (await p.context().newCDPSession(p)).send("Emulation.setCPUThrottlingRate", { rate: +process.env.CPU_SLOW });
   const errors = [];
   p.on("pageerror", e => errors.push(e.message));
   const start = await call("state");
@@ -76,6 +78,8 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await T("selecting orders by their row numbers", async () => {
     // 0.11.36: the count on the toolbar follows every way of selecting rows (an outside audit saw a Shift-click select one row).
     const count = async () => ((await p.textContent(".rgbar")) ?? "").match(/Note \((\d+)\)/)?.[1] ?? "1";
+    // at 1000 px the toolbar wraps when rows are selected and moves the rows under the pointer mid-click
+    const size = p.viewportSize(); await p.setViewportSize({ width: 1000, height: size.height }); await W(200);
     await p.click(".rg td.rh >> nth=0"); await p.click(".rg td.rh >> nth=2", { modifiers: ["Shift"] }); await W(150);
     const shift = await count();
     await p.click(".rg td.rh >> nth=0"); await p.keyboard.press("Shift+ArrowDown"); await p.keyboard.press("Shift+ArrowDown"); await W(150);
@@ -85,6 +89,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.click(".rg td.rh >> nth=2"); await p.click(".rg td.rh >> nth=0", { modifiers: ["Shift"] }); await W(150);
     const up = await count();
     await p.click(".rg td.rh >> nth=0"); await W(150);
+    await p.setViewportSize(size); await W(200);
     check("row numbers select: Shift-click a run (3), Shift+Down twice (3), Ctrl-click one more (2), Shift-click upwards (3), a plain click one again", shift === "3" && keys === "3" && ctrl === "2" && up === "3" && (await count()) === "1", JSON.stringify({ shift, keys, ctrl, up }));
   });
   await T("record a milestone for many", async () => {

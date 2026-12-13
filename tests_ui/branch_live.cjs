@@ -57,7 +57,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     const rows = p.locator(".ov table tbody tr").filter({ has: p.locator("input") });
     check("two activities to fill in", (await rows.count()) >= 2, String(await rows.count()));
     await p.locator(".ov select").first().selectOption(String(globalThis.T1.uid)); await W(150);
-    await p.click('button:has-text("Save")'); await W(900);
+    await p.click('.dlg button:text-is("Save")'); await W(900);
     const r = (await S()).risks.find(x => x.id === 1);
     check("the branch is saved with the risk", r.branch?.length === 2 && r.after === globalThis.T1.uid && (r.before ?? 0) === 0, JSON.stringify(r));
     check("the button counts the activities", (await p.textContent('.riskreg')).includes("Branch: 2"));
@@ -65,7 +65,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await T("without a task to follow it is refused", async () => {
     await p.click('.riskreg button:has-text("Branch")'); await W(700);
     await p.locator(".ov select").first().selectOption("0"); await W(150);
-    await p.click('button:has-text("Save")'); await W(700);
+    await p.click('.dlg button:text-is("Save")'); await W(700);
     const r = (await S()).risks.find(x => x.id === 1);
     check("the saved branch is unchanged", r.after === globalThis.T1.uid && r.branch.length === 2);
     await p.keyboard.press("Escape"); await W(300);
