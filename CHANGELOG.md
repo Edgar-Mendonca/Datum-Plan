@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.34 — 2026-12-13
+
+- **Safe links between plans.** A link no longer takes the first open file with the right name. It finds its plan in a fixed order: the file at its place next to the linking plan (a copied or moved project folder keeps working), the path it was saved with, then the plan's own identity wherever it is. When two files could be it (for example two revisions of a package open at once) or none is found, it **never guesses**: the link keeps its last accepted dates, marked **stale**, until you choose. The order of the tabs never changes the result.
+- **Every plan has a permanent identity**, given when it is first saved and kept when the file is moved, renamed or copied as a new revision; links learn it the first time they are updated.
+- **Update Links shows what would change first:** each date that moves and the file it comes from, and each link it cannot follow with the files that could be it (**Use** to choose). Nothing changes until you click **Update**.
+- **Stale link** indicator on tasks whose link is waiting for a choice; Linked Plans marks those links. Going to a linked task opens that very file.
+
 ## 0.11.33 — 2026-12-13
 
 - **Keep Dates:** when the status date passes unfinished work, you choose what happens:

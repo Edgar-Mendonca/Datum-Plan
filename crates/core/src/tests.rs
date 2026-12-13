@@ -670,7 +670,7 @@ fn plans_linked_to_each_other_move_together() {
     // A loop between plans is refused.
     let uid = plans[1].1.tasks[1].uid;
     let back = plans[0].1.tasks[1].ext.len();
-    plans[0].1.tasks[1].ext.push(crate::model::ExtLink { file: "Engineering.dplan".into(), uid, kind: LinkType::FS, lag: 0, elapsed: false, plan: String::new(), code: String::new(), name: String::new(), start: 0, finish: 0 });
+    plans[0].1.tasks[1].ext.push(crate::model::ExtLink { pid: String::new(), stale: false, file: "Engineering.dplan".into(), uid, kind: LinkType::FS, lag: 0, elapsed: false, plan: String::new(), code: String::new(), name: String::new(), start: 0, finish: 0 });
     assert!(crate::links::update_all(&mut plans).is_err(), "contract award ← engineering kick-off ← contract award");
     plans[0].1.tasks[1].ext.truncate(back);
     // The links survive saving and opening a plan.
@@ -968,7 +968,7 @@ fn project_xml_opens_in_other_programs_with_the_same_dates() {
     p.resources.push(Resource { uid: 1, name: "Fitter".into(), max: 2.0, ..Default::default() });
     p.tasks[1].res = vec![Assign { res: 1, units: 1.0, table: 0, ..Default::default() }];
     (p.tasks[0].act_start, p.tasks[0].pct, p.status) = (Some(d(2026, 11, 2)), 20.0, Some(d(2026, 11, 9)));
-    p.tasks[2].ext = vec![ExtLink { file: "Other.dplan".into(), uid: 9, kind: LinkType::FS, lag: 0, elapsed: false, plan: "Other".into(), code: "X1".into(), name: "Other task".into(), start: at(d(2026, 11, 10)), finish: at(d(2026, 11, 12)) + 9 * 60 }];
+    p.tasks[2].ext = vec![ExtLink { pid: String::new(), stale: false, file: "Other.dplan".into(), uid: 9, kind: LinkType::FS, lag: 0, elapsed: false, plan: "Other".into(), code: "X1".into(), name: "Other task".into(), start: at(d(2026, 11, 10)), finish: at(d(2026, 11, 12)) + 9 * 60 }];
     let (u1, u2) = (p.tasks[0].uid, p.tasks[1].uid);
     p.tasks[3].act_type = ActType::Loe;
     p.tasks[3].preds = vec![Link { pred: u1, kind: LinkType::SS, lag: 0, elapsed: false, pct: false }, Link { pred: u2, kind: LinkType::FF, lag: 0, elapsed: false, pct: false }];
@@ -1161,7 +1161,7 @@ fn a_long_hand_back_chain_between_two_plans_settles() {
         let t = a.new_task(&format!("a{k}"), 0, 480); a.tasks.push(t);
         let t = b.new_task(&format!("b{k}"), 0, 480); b.tasks.push(t);
     }
-    let x = |file: &str, uid: u32| crate::model::ExtLink { file: file.into(), uid, kind: LinkType::FS, lag: 0, elapsed: false, plan: String::new(), code: String::new(), name: String::new(), start: 0, finish: 0 };
+    let x = |file: &str, uid: u32| crate::model::ExtLink { pid: String::new(), stale: false, file: file.into(), uid, kind: LinkType::FS, lag: 0, elapsed: false, plan: String::new(), code: String::new(), name: String::new(), start: 0, finish: 0 };
     for k in 0..8 {
         let (ua, ub) = (a.tasks[k].uid, b.tasks[k].uid);
         b.tasks[k].ext.push(x("A.dplan", ua));
@@ -1807,4 +1807,13 @@ fn started_work_can_stay_where_planned() {
     op(&mut doc, Op::KeepDates { keep: false }).unwrap();
     assert!(!doc.p.opts.keep_started && !doc.p.opts.keep_unstarted);
     assert!(serde_json::to_string(&SchedOpts::default()).unwrap().find("keep_started").is_none());
+}
+
+/// A link the last update could not follow shows on its task (Indicators › Stale link).
+#[test]
+fn a_stale_link_shows_on_its_task() {
+    let mut p = plan(&[(2, "")]);
+    p.tasks[0].ext.push(ExtLink { pid: String::new(), stale: true, file: "Other.dplan".into(), uid: 1, kind: LinkType::FS, lag: 0, elapsed: false, plan: "Other".into(), code: String::new(), name: "X".into(), start: 0, finish: 0 });
+    let c = Calc::new(&p, "%Y-%m-%d", d(2026, 11, 2));
+    assert!(c.indicators(0).contains(&"Stale link") && c.indicators(0).contains(&"Driven by another plan"));
 }

@@ -5,7 +5,7 @@ use crate::model::{ExtLink, Project};
 use serde::Serialize;
 
 /// What `find` reports for a task in another plan.
-pub struct Found { pub plan: String, pub code: String, pub name: String, pub start: i64, pub finish: i64 }
+pub struct Found { pub plan: String, pub code: String, pub name: String, pub start: i64, pub finish: i64, /** The plan's identity and where it was found. */ pub id: String, pub path: String }
 
 /// One link as the Linked Plans panel shows it.
 #[derive(Serialize)]
@@ -45,12 +45,18 @@ pub fn refresh(p: &mut Project, find: &mut impl FnMut(&ExtLink) -> Result<Found,
         for x in &mut t.ext {
             match find(x) {
                 Ok(f) => {
-                    if (f.start, f.finish) != (x.start, x.finish) || f.name != x.name || f.code != x.code || f.plan != x.plan {
+                    if (f.start, f.finish) != (x.start, x.finish) || f.name != x.name || f.code != x.code || f.plan != x.plan || x.stale {
                         changed += 1;
                     }
-                    (x.plan, x.code, x.name, x.start, x.finish) = (f.plan, f.code, f.name, f.start, f.finish);
+                    (x.plan, x.code, x.name, x.start, x.finish, x.stale) = (f.plan, f.code, f.name, f.start, f.finish, false);
+                    // the link learns which plan it is (an older link, or a plan given its identity since)
+                    if !f.id.is_empty() { x.pid = f.id }
                 }
-                Err(e) => missing.push(format!("{}: {e}", t.name)),
+                Err(e) => {
+                    // the last accepted dates stay, marked stale
+                    x.stale = true;
+                    missing.push(format!("{}: {e}", t.name));
+                }
             }
         }
     }
@@ -73,29 +79,80 @@ pub fn file_name(file: &str) -> &str {
 /// A task as seen from another plan: uid, ID, name, start and finish.
 type Seen = (u32, String, String, i64, i64);
 
-/// Brings the links of several plans (file path, plan) up to date from each other, pass after
+/// A path as compared: forward slashes, lower case.
+pub fn key(f: &str) -> String { f.replace('\\', "/").to_lowercase() }
+
+/// Which of the plans at hand (`cands`: full path and identity) a link of the plan at `here` points
+/// to. In order: the file at the link's place next to this plan (a project's folder copied or moved
+/// keeps it), the saved path itself, then the plan's identity anywhere, then (older links, which
+/// have none) the file name. Two candidates are never chosen between: the link is ambiguous and the
+/// planner picks. The order of `cands` never changes the answer.
+pub fn resolve(x: &ExtLink, here: &str, cands: &[(&str, &str)]) -> Result<usize, Vec<usize>> {
+    let ok = |i: &usize| x.pid.is_empty() || cands[*i].1.is_empty() || cands[*i].1 == x.pid;
+    let at = |f: &str| -> Vec<usize> { (0..cands.len()).filter(|&i| key(cands[i].0) == f).filter(ok).collect() };
+    let one = |v: Vec<usize>| -> Option<Result<usize, Vec<usize>>> { match v.len() { 0 => None, 1 => Some(Ok(v[0])), _ => Some(Err(v)) } };
+    // Next to this plan: the saved path's last folders under this plan's folder, the longest first.
+    let dir = key(here).rsplit_once('/').map(|(d, _)| d.to_string());
+    let parts: Vec<String> = key(&x.file).split('/').filter(|s| !s.is_empty() && !s.ends_with(':') && !matches!(*s, "." | "..")).map(String::from).collect();
+    if let Some(d) = &dir {
+        for k in 0..parts.len() {
+            if let Some(r) = one(at(&format!("{d}/{}", parts[k..].join("/")))) { return r }
+        }
+    }
+    if let Some(r) = one(at(&key(&x.file))) { return r }
+    if !x.pid.is_empty() {
+        if let Some(r) = one((0..cands.len()).filter(|&i| cands[i].1 == x.pid).collect()) { return r }
+    }
+    // By file name: for links that do not know their plan yet, or a plan that is not the one remembered.
+    let name = file_name(&x.file).to_lowercase();
+    let named: Vec<usize> = (0..cands.len()).filter(|&i| file_name(cands[i].0).to_lowercase() == name).collect();
+    match (named.len(), x.pid.is_empty()) {
+        (0, _) => Err(vec![]),
+        (1, true) => Ok(named[0]),
+        // a file of that name that is another plan (or several): the planner decides
+        _ => Err(named),
+    }
+}
+
+/// The plans at hand, scheduled once: path, identity, name and their tasks as seen from outside.
+struct Book { plans: Vec<(String, String, String, Option<Vec<Seen>>)> }
+impl Book {
+    fn new(plans: &[(String, Project)]) -> Self {
+        Self { plans: plans.iter().map(|(f, p)| {
+            let s = crate::sched::schedule(p).ok();
+            (f.clone(), p.id.clone(), p.name.clone(), s.map(|s| p.tasks.iter().enumerate().map(|(i, t)| (t.uid, t.code.clone(), t.name.clone(), s.es[i], s.ef[i])).collect()))
+        }).collect() }
+    }
+    fn find(&self, x: &ExtLink, here: &str) -> Result<Found, String> {
+        let cands: Vec<(&str, &str)> = self.plans.iter().map(|(f, id, _, _)| (f.as_str(), id.as_str())).collect();
+        let k = resolve(x, here, &cands).map_err(|v| if v.is_empty() { "the plan was not found".to_string() }
+            else { format!("{} files could be it ({}): choose one in Linked Plans", v.len(), v.iter().map(|&i| self.plans[i].0.as_str()).collect::<Vec<_>>().join("; ")) })?;
+        let (path, id, plan, tasks) = &self.plans[k];
+        let (_, code, name, s, f) = tasks.as_ref().ok_or("that plan cannot be scheduled")?.iter().find(|t| t.0 == x.uid).ok_or("the task is no longer in that plan")?;
+        Ok(Found { plan: plan.clone(), code: code.clone(), name: name.clone(), start: *s, finish: *f, id: id.clone(), path: path.clone() })
+    }
+}
+
+/// Every link of the plan at `here` with its state, read from the plans at hand, without changing anything.
+pub fn states_in(p: &Project, here: &str, plans: &[(String, Project)]) -> Vec<LinkState> {
+    let book = Book::new(plans);
+    states(p, &mut |x| book.find(x, here))
+}
+
+/// Brings the links of several plans (full path, plan) up to date from each other, pass after
 /// pass until no date moves. Plans may link both ways (main → subplan → main); returns the passes
-/// needed and the links that could not be followed, or an error when the dates never settle
-/// (links that loop through the plans). A link finds its plan by path, else by file name.
+/// needed and the links that could not be followed (they keep their last dates, marked stale), or
+/// an error when the dates never settle (links that loop through the plans).
 pub fn update_all(plans: &mut [(String, Project)]) -> Result<(usize, Vec<String>), String> {
-    let key = |f: &str| f.replace('\\', "/").to_lowercase();
     // A pass moves a date across one link between plans; a chain without a loop crosses each link
     // at most once, so more passes than links means the dates loop.
     let links: usize = plans.iter().map(|(_, p)| p.tasks.iter().map(|t| t.ext.len()).sum::<usize>()).sum();
     for pass in 1..=links + 2 {
         // A plan that cannot be scheduled gives no dates: its links keep their last ones and are reported.
-        let found: Vec<(String, String, Option<Vec<Seen>>)> = plans.iter().map(|(f, p)| {
-            let s = crate::sched::schedule(p).ok();
-            (key(f), p.name.clone(), s.map(|s| p.tasks.iter().enumerate().map(|(i, t)| (t.uid, t.code.clone(), t.name.clone(), s.es[i], s.ef[i])).collect()))
-        }).collect();
+        let book = Book::new(plans);
         let (mut moved, mut missing) = (0, vec![]);
-        for (_, p) in plans.iter_mut() {
-            let (m, miss) = refresh(p, &mut |x| {
-                let (_, plan, tasks) = found.iter().find(|(f, _, _)| *f == key(&x.file))
-                    .or_else(|| found.iter().find(|(f, _, _)| file_name(f) == file_name(&x.file).to_lowercase())).ok_or("the plan is not open")?;
-                let (_, code, name, s, f) = tasks.as_ref().ok_or("that plan cannot be scheduled")?.iter().find(|t| t.0 == x.uid).ok_or("the task is no longer in that plan")?;
-                Ok(Found { plan: plan.clone(), code: code.clone(), name: name.clone(), start: *s, finish: *f })
-            });
+        for (f, p) in plans.iter_mut() {
+            let (m, miss) = refresh(p, &mut |x| book.find(x, f));
             moved += m;
             missing.extend(miss);
         }

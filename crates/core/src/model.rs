@@ -91,6 +91,13 @@ pub struct ExtLink {
     pub start: i64,
     #[serde(default)]
     pub finish: i64,
+    /// The other plan's identity (`Project::id`), learnt when the link is first followed: two files of
+    /// the same name are then never taken for each other.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub pid: String,
+    /// The last update could not tell which plan it is (or found none): the dates are the last accepted ones.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub stale: bool,
 }
 
 /// A link from a task in this plan.
@@ -841,6 +848,10 @@ pub struct Snapshot { pub date: Option<NaiveDate>, pub label: String, pub commen
 #[serde(default)]
 pub struct Project {
     pub format: u32,
+    /// A permanent identity, given when the plan is first saved; kept when the file is
+    /// moved, renamed or copied as a new revision. Links to this plan remember it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub name: String,
     pub start: NaiveDate,
     /// Status (data) date: progress is reported up to the end of this day.
@@ -1422,6 +1433,7 @@ fn is_prorated(v: &Accrual) -> bool { *v == Accrual::Prorated }
 impl Project {
     pub fn new(name: &str, start: NaiveDate) -> Self {
         Self {
+            id: String::new(),
             format: 3, name: name.into(), start, status: None, day_min: 480, manual_default: false,
             calendar: "Standard".into(), calendars: vec![Calendar::standard("Standard")], tasks: vec![], resources: vec![],
             next_uid: 1, columns: DEFAULT_COLUMNS.iter().map(|(f, w)| (f.to_string(), *w)).collect(),
@@ -1527,7 +1539,7 @@ impl Project {
     #[allow(clippy::clone_on_copy)]
     pub fn head(&self) -> Project {
         let snapshots = self.snapshots.iter().map(|s| Snapshot { rows: vec![], ..Snapshot { date: s.date, label: s.label.clone(), comment: s.comment.clone(), finish: s.finish, pct: s.pct, cost: s.cost, rows: vec![], health: s.health } }).collect();
-        Project { tasks: vec![], snapshots, format: self.format.clone(), name: self.name.clone(), start: self.start.clone(), status: self.status.clone(), day_min: self.day_min.clone(), manual_default: self.manual_default.clone(), calendar: self.calendar.clone(), calendars: self.calendars.clone(), resources: self.resources.clone(), next_uid: self.next_uid.clone(), columns: self.columns.clone(), code: self.code.clone(), description: self.description.clone(), client: self.client.clone(), manager: self.manager.clone(), location: self.location.clone(), company: self.company.clone(), logo: self.logo.clone(), currency: self.currency.clone(), setup_done: self.setup_done.clone(), id_prefix: self.id_prefix.clone(), id_start: self.id_start.clone(), id_step: self.id_step.clone(), opts: self.opts.clone(), health: self.health.clone(), delays: self.delays.clone(), fields: self.fields.clone(), codes: self.codes.clone(), risks: self.risks.clone(), credit: self.credit.clone(), log: self.log.clone(), titles: self.titles.clone(), sheets: self.sheets.clone(), names: self.names.clone(), pictures: self.pictures.clone(), periods: self.periods.clone(), notes: self.notes.clone(), ui: self.ui.clone(), subplans: self.subplans.clone(), master: self.master.clone(), scenario_of: self.scenario_of.clone(), scenario_mark: self.scenario_mark, modules: self.modules.clone(), baseline_unlocked: self.baseline_unlocked, pct_decimals: self.pct_decimals, ccpm: self.ccpm.clone(), contract: self.contract.clone(), documents: self.documents.clone(), procurement: self.procurement.clone(), hse: self.hse.clone(), board: self.board.clone() }
+        Project { tasks: vec![], snapshots, id: self.id.clone(), format: self.format.clone(), name: self.name.clone(), start: self.start.clone(), status: self.status.clone(), day_min: self.day_min.clone(), manual_default: self.manual_default.clone(), calendar: self.calendar.clone(), calendars: self.calendars.clone(), resources: self.resources.clone(), next_uid: self.next_uid.clone(), columns: self.columns.clone(), code: self.code.clone(), description: self.description.clone(), client: self.client.clone(), manager: self.manager.clone(), location: self.location.clone(), company: self.company.clone(), logo: self.logo.clone(), currency: self.currency.clone(), setup_done: self.setup_done.clone(), id_prefix: self.id_prefix.clone(), id_start: self.id_start.clone(), id_step: self.id_step.clone(), opts: self.opts.clone(), health: self.health.clone(), delays: self.delays.clone(), fields: self.fields.clone(), codes: self.codes.clone(), risks: self.risks.clone(), credit: self.credit.clone(), log: self.log.clone(), titles: self.titles.clone(), sheets: self.sheets.clone(), names: self.names.clone(), pictures: self.pictures.clone(), periods: self.periods.clone(), notes: self.notes.clone(), ui: self.ui.clone(), subplans: self.subplans.clone(), master: self.master.clone(), scenario_of: self.scenario_of.clone(), scenario_mark: self.scenario_mark, modules: self.modules.clone(), baseline_unlocked: self.baseline_unlocked, pct_decimals: self.pct_decimals, ccpm: self.ccpm.clone(), contract: self.contract.clone(), documents: self.documents.clone(), procurement: self.procurement.clone(), hse: self.hse.clone(), board: self.board.clone() }
     }
 
     pub fn cal(&self, name: Option<&str>) -> &Calendar {
@@ -1714,3 +1726,10 @@ pub fn round_pct(v: f64) -> f64 { (v.clamp(0.0, 100.0) * 100.0).round() / 100.0 
 fn pct2<'de, D: serde::Deserializer<'de>>(d: D) -> Result<f64, D::Error> { Ok(round_pct(<f64 as serde::Deserialize>::deserialize(d)?)) }
 /// A % complete as a whole number for formats that take one: above 0 stays started, only 100 is complete.
 pub fn pct_whole(v: f64) -> u8 { if v <= 0.0 { 0 } else if v >= 100.0 { 100 } else { v.round().clamp(1.0, 99.0) as u8 } }
+
+/// A new plan identity: 32 hex digits from the system's random hashing keys and the clock.
+pub fn new_id() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let part = || { let mut h = std::collections::hash_map::RandomState::new().build_hasher(); h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())); h.finish() };
+    format!("{:016x}{:016x}", part(), part())
+}

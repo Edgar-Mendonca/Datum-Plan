@@ -86,7 +86,7 @@ fn many(app: &AppHandle, ap: &mut App, name: &str, a: &Value) -> Result<Value, S
                 if pct { return Err("A link to another plan takes a lag in time (2d, 7ed), not a percent.".into()) }
                 if x["elapsed"].as_bool() == Some(true) && !el { lag = lag * 1440 / ap.doc.p.day_min.max(1); el = true }
                 list.retain(|y: &datum_core::ExtLink| !(y.uid == other && y.file.eq_ignore_ascii_case(&file)));
-                list.push(datum_core::ExtLink { file, uid: other, kind, lag, elapsed: el, plan: p.name.clone(), code: p.tasks[k].code.clone(), name: p.tasks[k].name.clone(), start: 0, finish: 0 });
+                list.push(datum_core::ExtLink { pid: String::new(), stale: false, file, uid: other, kind, lag, elapsed: el, plan: p.name.clone(), code: p.tasks[k].code.clone(), name: p.tasks[k].name.clone(), start: 0, finish: 0 });
             }
             let fmt = ap.opts.date_fmt.clone();
             ap.doc.apply(datum_core::doc::Op::ExtSet { uid, links: list.clone() }, &fmt)?;

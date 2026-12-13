@@ -261,6 +261,7 @@ impl<'a> Calc<'a> {
         put(!done && t.deadline.is_some_and(|d| s.ef[i] <= crate::cal::at(d) + crate::cal::DAY), "Deadline");
         put(leaf && started && s.edges.iter().any(|e| e.s == i && e.kind == LinkType::FS && self.pct[e.p] < 100), "Out of sequence");
         put(leaf && !s.off[i] && (t.preds.is_empty() && t.ext.is_empty() || self.succs[i].is_empty()) && t.act_type != ActType::Loe, "Open end");
+        put(t.ext.iter().any(|x| x.stale), "Stale link");
         put(!t.ext.is_empty(), "Driven by another plan");
         put(t.manual, "Manually scheduled");
         put(t.inactive, "Inactive");

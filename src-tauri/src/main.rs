@@ -195,15 +195,14 @@ fn regroup(a: &mut App) {
 /// moved since the link last saw it (they need Update Links). Only open plans are scheduled.
 fn link_status(a: &App) -> Vec<std::collections::HashSet<u32>> {
     let ds = docs(a);
-    let key = |d: &Doc| d.path.as_ref().and_then(|p| p.file_name()).map(|f| f.to_string_lossy().to_lowercase());
-    let keys: Vec<Option<String>> = ds.iter().map(|d| key(d)).collect();
+    let paths = open_paths(&ds);
+    let cands: Vec<(&str, &str)> = paths.iter().zip(&ds).map(|(f, d)| (f.as_str(), d.p.id.as_str())).collect();
     let mut now: HashMap<usize, HashMap<u32, (i64, i64)>> = HashMap::new();
     let mut out = vec![std::collections::HashSet::new(); ds.len()];
     for (k, d) in ds.iter().enumerate() {
         for t in &d.p.tasks {
             for x in &t.ext {
-                let f = links::file_name(&x.file).to_lowercase();
-                let Some(j) = keys.iter().position(|k2| k2.as_deref() == Some(f.as_str())) else { continue };
+                let Ok(j) = links::resolve(x, &paths[k], &cands) else { continue };
                 let dates = now.entry(j).or_insert_with(|| datum_core::sched::schedule(&ds[j].p).map(|s| ds[j].p.tasks.iter().enumerate().map(|(i, t)| (t.uid, (s.es[i], s.ef[i]))).collect()).unwrap_or_default());
                 if dates.get(&x.uid).is_some_and(|&d2| d2 != (x.start, x.finish)) { out[k].insert(t.uid); }
             }
@@ -211,6 +210,9 @@ fn link_status(a: &App) -> Vec<std::collections::HashSet<u32>> {
     }
     out
 }
+
+/// The open plans' full paths ("" for a plan never saved), as links are resolved against them.
+fn open_paths(ds: &[&Doc]) -> Vec<String> { ds.iter().map(|d| d.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default()).collect() }
 
 /// Shows a plan in a new tab, or in place of an empty untouched one.
 fn add_tab(a: &mut App, d: Doc) {
@@ -786,10 +788,12 @@ fn read_cached(a: &mut App, path: &Path) -> Option<Project> {
 /// tab, "Main schedule › A1040 Engineering complete (FS)").
 fn waited_on(a: &App) -> HashMap<u32, Vec<(usize, String, u32)>> {
     let mut by: HashMap<u32, Vec<(usize, String, u32)>> = HashMap::new();
-    let Some(me) = a.doc.path.as_ref().and_then(|p| p.file_name()).map(|f| f.to_string_lossy().to_lowercase()) else { return by };
-    for (k, d) in docs(a).into_iter().enumerate().filter(|&(k, _)| k != a.cur) {
+    let ds = docs(a);
+    let paths = open_paths(&ds);
+    let cands: Vec<(&str, &str)> = paths.iter().zip(&ds).map(|(f, d)| (f.as_str(), d.p.id.as_str())).collect();
+    for (k, d) in ds.iter().enumerate().filter(|&(k, _)| k != a.cur) {
         for t in &d.p.tasks {
-            for x in t.ext.iter().filter(|x| links::file_name(&x.file).to_lowercase() == me) {
+            for x in t.ext.iter().filter(|x| links::resolve(x, &paths[k], &cands) == Ok(a.cur)) {
                 let code = if t.code.is_empty() { String::new() } else { format!("{} ", t.code) };
                 by.entry(x.uid).or_default().push((k, format!("{} › {code}{} ({})", d.p.name, t.name, links::kind_lag(x, d.p.day_min)), t.uid));
             }
@@ -1472,17 +1476,20 @@ async fn save_each(app: &AppHandle, st: &State<'_, St>, n: usize) -> R<bool> {
     Ok(true)
 }
 
-/// A plan another plan links to: an open tab with that file, or the file read from disk
-/// (looked for where it was, and next to this plan when the folder moved).
-fn linked_plan(a: &App, file: &str, here: Option<&Path>) -> Option<(String, Project)> {
-    let name = links::file_name(file).to_lowercase();
-    // The tab with that exact file first; a tab of the same name only when none matches (the folder moved).
-    let exact = |d: &&Doc| d.path.as_ref().is_some_and(|p| p.display().to_string().eq_ignore_ascii_case(file));
-    let named = |d: &&Doc| d.path.as_ref().is_some_and(|p| p.file_name().is_some_and(|f| f.to_string_lossy().to_lowercase() == name));
-    if let Some(d) = docs(a).into_iter().find(exact).or_else(|| docs(a).into_iter().find(named)) {
-        return Some((name, d.p.clone()));
+/// The plans the open plans' links may point at: every open tab (with its unsaved changes) first,
+/// then the files their links name next to each plan (read, not opened). Full paths; `links::resolve`
+/// chooses among them (never by order).
+fn link_set(a: &App) -> Vec<(String, Project)> {
+    let ds = docs(a);
+    let mut set: Vec<(String, Project)> = open_paths(&ds).into_iter().zip(ds.iter().map(|d| d.p.clone())).collect();
+    for d in &ds {
+        for x in d.p.tasks.iter().flat_map(|t| &t.ext) {
+            let Some(f) = sub_path(d.path.as_deref(), &x.file).map(|f| f.display().to_string()) else { continue };
+            if set.iter().any(|(g, _)| links::key(g) == links::key(&f)) { continue }
+            if let Ok(o) = Doc::open(Path::new(&f)) { set.push((f, o.p)) }
+        }
     }
-    sub_path(here, file).and_then(|p| Doc::open(&p).ok()).map(|d| (name, d.p))
+    set
 }
 
 // ---------- a project: a master plan and its subplans ----------
@@ -1692,8 +1699,14 @@ fn link_go(st: State<St>, uid: u32) -> Vec<LinkGo> {
     let a = st.lock();
     let Some(i) = a.doc.p.idx(uid) else { return vec![] };
     let moved = link_status(&a).swap_remove(a.cur).contains(&uid);
-    let mut v: Vec<LinkGo> = a.doc.p.tasks[i].ext.iter().map(|x| LinkGo { dir: "in", label: links::label(x, a.doc.p.day_min), file: x.file.clone(), uid: x.uid, moved }).collect();
     let ds = docs(&a);
+    // a link to an open plan goes to that very tab (by its full path), never to another file of the same name
+    let paths = open_paths(&ds);
+    let cands: Vec<(&str, &str)> = paths.iter().zip(&ds).map(|(f, d)| (f.as_str(), d.p.id.as_str())).collect();
+    let mut v: Vec<LinkGo> = a.doc.p.tasks[i].ext.iter().map(|x| {
+        let file = links::resolve(x, &paths[a.cur], &cands).ok().filter(|&j| !paths[j].is_empty()).map_or_else(|| x.file.clone(), |j| paths[j].clone());
+        LinkGo { dir: "in", label: links::label(x, a.doc.p.day_min), file, uid: x.uid, moved }
+    }).collect();
     for (k, label, other) in waited_on(&a).remove(&uid).unwrap_or_default() {
         let file = ds[k].path.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
         v.push(LinkGo { dir: "out", label, file, uid: other, moved: false });
@@ -1718,8 +1731,14 @@ async fn save_pdf(app: AppHandle, window: tauri::WebviewWindow, name: String, w_
 fn goto_link(app: AppHandle, st: State<St>, file: String) -> R<Out> {
     let mut a = st.lock();
     let name = links::file_name(&file).to_lowercase();
-    let same = |d: &Doc| d.path.as_ref().is_some_and(|p| p.file_name().is_some_and(|f| f.to_string_lossy().to_lowercase() == name));
-    if let Some(k) = docs(&a).iter().position(|d| same(d)) {
+    let exact = |d: &&Doc| d.path.as_ref().is_some_and(|p| links::key(&p.display().to_string()) == links::key(&file));
+    let same = |d: &&Doc| d.path.as_ref().is_some_and(|p| p.file_name().is_some_and(|f| f.to_string_lossy().to_lowercase() == name));
+    // the exact file's tab; else the one tab of that name (never a choice between several)
+    let ds = docs(&a);
+    let named: Vec<usize> = (0..ds.len()).filter(|&k| same(&ds[k])).collect();
+    let pick = (0..ds.len()).find(|&k| exact(&ds[k])).or(if named.len() == 1 { Some(named[0]) } else { None });
+    drop(ds);
+    if let Some(k) = pick {
         show_tab(&mut a, k);
         return Ok(out(&a));
     }
@@ -1758,15 +1777,55 @@ fn link_targets(st: State<St>) -> Vec<Target> {
 #[tauri::command]
 fn link_states(st: State<St>) -> Vec<links::LinkState> { link_states_in(&st.lock()) }
 fn link_states_in(a: &App) -> Vec<links::LinkState> {
-    let here = a.doc.path.clone();
-    let mut cache: HashMap<String, Option<(Project, Option<datum_core::sched::Sched>)>> = HashMap::new();
-    links::states(&a.doc.p, &mut |x| {
-        let e = cache.entry(x.file.clone()).or_insert_with(|| linked_plan(a, &x.file, here.as_deref()).map(|(_, p)| { let s = datum_core::sched::schedule(&p).ok(); (p, s) }));
-        let (p, s) = e.as_ref().ok_or("the file was not found")?;
-        let i = p.idx(x.uid).ok_or("the task is no longer in that plan")?;
-        let s = s.as_ref().ok_or("that plan cannot be scheduled")?;
-        Ok(links::Found { plan: p.name.clone(), code: p.tasks[i].code.clone(), name: p.tasks[i].name.clone(), start: s.es[i], finish: s.ef[i] })
-    })
+    let here = a.doc.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+    links::states_in(&a.doc.p, &here, &link_set(a))
+}
+
+/// One link that Update Links would change, or cannot follow: the dates before and after, the file
+/// it follows, and (when it cannot tell) the files that could be it.
+#[derive(Serialize)]
+struct LinkChange { tab: usize, plan: String, uid: u32, k: usize, task: String, label: String, from: (i64, i64), to: (i64, i64), source: String, stale: bool, why: String, cands: Vec<String> }
+
+/// What Update Links would do, without changing anything: every link whose dates would move, and
+/// every link it cannot follow (kept on its last dates, marked stale).
+#[tauri::command]
+fn links_preview(st: State<St>, all: bool) -> R<Vec<LinkChange>> { links_preview_in(&st.lock(), all) }
+fn links_preview_in(a: &App, all: bool) -> R<Vec<LinkChange>> {
+    let ds = docs(a);
+    let mut set = link_set(a);
+    let (_, missing) = links::update_all(&mut set)?;
+    let cands: Vec<(&str, &str)> = set.iter().map(|(f, p)| (f.as_str(), p.id.as_str())).collect();
+    let mut out = vec![];
+    for k in (0..ds.len()).filter(|&k| all || k == a.cur) {
+        for (t, n) in ds[k].p.tasks.iter().zip(&set[k].1.tasks) {
+            for (j, (o, x)) in t.ext.iter().zip(&n.ext).enumerate() {
+                if o == x && !x.stale { continue }
+                let r = links::resolve(x, &set[k].0, &cands);
+                let why = if x.stale { missing.iter().find(|m| m.starts_with(&format!("{}: ", t.name))).map_or_else(String::new, |m| m[t.name.len() + 2..].to_string()) } else { String::new() };
+                out.push(LinkChange { tab: k, plan: ds[k].p.name.clone(), uid: t.uid, k: j, task: t.name.clone(), label: links::label(o, ds[k].p.day_min), from: (o.start, o.finish), to: (x.start, x.finish),
+                    source: r.as_ref().map_or_else(|_| String::new(), |&i| set[i].0.clone()), stale: x.stale, why, cands: r.err().unwrap_or_default().iter().map(|&i| set[i].0.clone()).collect() });
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Points link `k` of task `uid` in tab `tab` at the plan in `path` (chosen among the files that could
+/// be it): the link remembers that file and that plan's identity.
+#[tauri::command]
+fn relink(st: State<St>, tab: usize, uid: u32, k: usize, path: String) -> R<Out> {
+    let mut a = st.lock();
+    let id = match docs(&a).iter().find(|d| d.path.as_ref().is_some_and(|p| links::key(&p.display().to_string()) == links::key(&path))) {
+        Some(d) => d.p.id.clone(),
+        None => Doc::open(Path::new(&path))?.p.id,
+    };
+    let d = *docs(&a).get(tab).ok_or("That plan is not open.")?;
+    let i = d.p.idx(uid).ok_or("That task is no longer in the plan.")?;
+    let mut list = d.p.tasks[i].ext.clone();
+    let x = list.get_mut(k).ok_or("That link is no longer there.")?;
+    (x.file, x.pid) = (path, id);
+    apply_at(&mut a, tab, Op::ExtSet { uid, links: list })?;
+    Ok(out(&a))
 }
 
 /// Brings links up to date: the shown plan (`all` false) or every open plan. Plans that are not
@@ -1776,16 +1835,9 @@ fn link_states_in(a: &App) -> Vec<links::LinkState> {
 fn update_links(st: State<St>, all: bool) -> R<(Out, String)> { update_links_in(&mut st.lock(), all) }
 fn update_links_in(a: &mut App, all: bool) -> R<(Out, String)> {
     // Plans are told apart by their full path (two folders may hold plans of the same name).
-    let open: Vec<(String, Project, Option<PathBuf>)> = docs(a).iter().map(|d| (d.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default(), d.p.clone(), d.path.clone())).collect();
-    let mut set: Vec<(String, Project)> = open.iter().map(|(f, p, _)| (f.clone(), p.clone())).collect();
-    // Closed plans that the open ones link to.
-    for (_, p, here) in &open {
-        for x in p.tasks.iter().flat_map(|t| &t.ext) {
-            if !set.iter().any(|(f, _)| f.eq_ignore_ascii_case(&x.file)) {
-                if let Some((_, p)) = linked_plan(a, &x.file, here.as_deref()) { set.push((x.file.clone(), p)) }
-            }
-        }
-    }
+    let open: Vec<(String, Project)> = docs(a).iter().map(|d| (String::new(), d.p.clone())).collect();
+    // The open plans first (in tab order), then the closed plans they link to.
+    let mut set = link_set(a);
     let (passes, missing) = links::update_all(&mut set)?;
     let mut changed = 0;
     for k in 0..open.len() {
@@ -1798,7 +1850,7 @@ fn update_links_in(a: &mut App, all: bool) -> R<(Out, String)> {
         let d = if k == a.cur { &mut a.doc } else { match a.others[k].as_mut() { Some(d) => d, None => continue } };
         d.apply(Op::Batch(ops), &fmt)?;
     }
-    let total: usize = open.iter().enumerate().filter(|(k, _)| all || *k == a.cur).map(|(_, (_, p, _))| p.tasks.iter().map(|t| t.ext.len()).sum::<usize>()).sum();
+    let total: usize = open.iter().enumerate().filter(|(k, _)| all || *k == a.cur).map(|(_, (_, p))| p.tasks.iter().map(|t| t.ext.len()).sum::<usize>()).sum();
     let msg = if total == 0 { "This plan has no links to other plans yet.".to_string() }
         else if changed == 0 { format!("All {total} links are up to date.") }
         else { format!("Updated {changed} {} ({passes} {}).", if changed == 1 { "task's links" } else { "tasks' links" }, if passes == 1 { "pass" } else { "passes" }) };
@@ -2250,7 +2302,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
-            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, export_changes, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, apply_group, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
+            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, export_changes, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, apply_group, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
             options, set_options, step_cell, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
         .run(tauri::generate_context!())
