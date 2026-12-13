@@ -1,0 +1,84 @@
+# Scheduling terms and codes kept in English unless Options › Language › "Translate scheduling terms and column names
+# too" is ticked (the field names in crates/core/src/fields.rs are added by scripts/i18n.cjs). {0} stands for a number.
+Baseline Start
+Baseline Finish
+Baseline Duration
+Baseline Cost
+Baseline Work
+Baseline{0} Start
+Baseline{0} Finish
+Baseline{0} Duration
+Baseline{0} Cost
+Baseline{0} Work
+Text{0}
+Number{0}
+Flag{0}
+Date{0}
+Cost{0}
+Duration{0}
+Start{0}
+Finish{0}
+Outline Code{0}
+Total Float
+Free Float
+As Soon As Possible
+As Late As Possible
+Start No Earlier Than
+Start No Later Than
+Finish No Earlier Than
+Finish No Later Than
+Must Start On
+Must Finish On
+Finish-to-Start
+Start-to-Start
+Finish-to-Finish
+Start-to-Finish
+Fixed Duration
+Fixed Units
+Fixed Work
+Task Dependent
+Resource Dependent
+Level of Effort
+Start Milestone
+Finish Milestone
+WBS Summary
+ASAP
+ALAP
+SNET
+SNLT
+FNET
+FNLT
+MSO
+MFO
+FS
+SS
+FF
+SF
+ES
+EF
+LS
+LF
+TF
+FF
+SPI
+CPI
+SV
+CV
+PV
+EV
+AC
+BAC
+EAC
+ETC
+VAC
+TCPI
+BEI
+CPLI
+WBS
+OBS
+LOE
+DCMA
+P10
+P50
+P80
+P90

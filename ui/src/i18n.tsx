@@ -22,9 +22,10 @@ const esc = (s: string) => s.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
 const pat = (k: string): RegExp => new RegExp("^" + k.split(/(\{\d+\})/).map(p => (/^\{\d+\}$/.test(p) ? "([\\s\\S]+?)" : esc(p))).join("") + "$");
 const book = (c: Cat): Book => {
   const text = new Map<string, string>(), terms = new Map<string, string>(), pats: [RegExp, string, boolean][] = [];
-  for (const [k, v] of Object.entries(c.ui ?? {})) if (v) text.set(k, v);
-  for (const [k, v] of Object.entries(c.engine ?? {})) if (v && !text.has(k)) text.set(k, v);
-  for (const [k, v] of Object.entries(c.terms ?? {})) if (v) terms.set(k, v);
+  // An empty translation is a real one (an English plural ending that the language does without).
+  for (const [k, v] of Object.entries(c.ui ?? {})) text.set(k, v);
+  for (const [k, v] of Object.entries(c.engine ?? {})) if (!text.has(k)) text.set(k, v);
+  for (const [k, v] of Object.entries(c.terms ?? {})) terms.set(k, v);
   for (const [m, term] of [[text, false], [terms, true]] as const) for (const [k, v] of m) if (/\{\d+\}/.test(k)) pats.push([pat(k), v, term]);
   return { text, terms, pats, memo: new Map() };
 };
@@ -51,14 +52,12 @@ export const inLang = <T,>(l: string | undefined, f: () => T): T => { const o = 
 const cur = () => over ?? useContext(Scope) ?? lang();
 const fill = (s: string, a: unknown[]) => (a.length ? s.replace(/\{(\d+)\}/g, (m, i) => (+i < a.length ? String(a[+i]) : m)) : s);
 
-/** The text in the chosen language: `t("Found {0} tasks", n)`. A term stays English unless terms are on. */
+/** The text in the chosen language: `t("Found {0} tasks", n)`. */
 export const t = (s: string, ...a: unknown[]): string => {
   const l = cur();
   if (l === "en") return fill(s, a);
   const b = books()[l];
-  if (!b) return fill(s, a);
-  const v = b.terms.get(s);
-  return fill(v !== undefined ? (termsOn() ? v : s) : b.text.get(s) ?? s, a);
+  return fill(b ? b.text.get(s) ?? b.terms.get(s) ?? s : s, a);
 };
 /** Like t(), for a run of JSX text whose values may be elements: then the parts come back as a list. */
 export const tj = (s: string, ...a: unknown[]): JSX.Element => {
@@ -69,24 +68,25 @@ export const tj = (s: string, ...a: unknown[]): JSX.Element => {
 /** A key only: marks text kept in a list or a constant, translated where it is drawn with t(). */
 export const tl = <T extends string>(s: T): T => s;
 
+/** Marks a column name kept in English, so a menu or a message that translates its text leaves it. */
+const KEEP = "\u2060";
 /** Text that arrives as it is (engine messages, menu labels, names kept in lists): the exact text, else a pattern
- *  ("Could not open {0}: {1}"), with each value translated in turn when it is itself known text. */
+ *  ("Could not open {0}: {1}"), with each value translated in turn when it is itself known text (a column
+ *  name in it stays English unless terms are translated). */
 export const tx = (s: string | null | undefined): string => {
   if (s == null) return "";
   const l = cur();
-  if (l === "en" || !s) return s;
+  if (l === "en" || !s || s[0] === KEEP) return s;
   const b = books()[l];
   if (!b) return s;
-  const term = b.terms.get(s);
-  if (term !== undefined) return termsOn() ? term : s;
-  const v = b.text.get(s);
+  const v = b.text.get(s) ?? b.terms.get(s);
   if (v !== undefined) return v;
   const key = (termsOn() ? "1" : "0") + s, m0 = b.memo.get(key);
   if (m0 !== undefined) return m0;
   let r = s;
   for (const [re, tr, isTerm] of b.pats) {
     const m = re.exec(s);
-    if (m) { r = isTerm && !termsOn() ? s : fill(tr, m.slice(1).map(x => (b.text.has(x) || b.terms.has(x) ? tx(x) : x))); break; }
+    if (m) { r = fill(tr, m.slice(1).map(x => (b.terms.has(x) ? term(x) : b.text.has(x) ? tx(x) : x))); if (isTerm && !termsOn()) r = s; break; }
   }
   // Two sentences joined (an engine error with a hint after it).
   if (r === s && /[.:] /.test(s) && s.length < 600) {
@@ -97,8 +97,19 @@ export const tx = (s: string | null | undefined): string => {
   b.memo.set(key, r);
   return r;
 };
-/** A column or field name: English while terms stay English. */
-export const term = (s: string) => tx(s);
+/** A column or field name (Total Float, Baseline Start, % Complete) or a scheduling code: English unless terms are
+ *  translated too (Options › Language). */
+export const term = (s: string): string => {
+  const l = cur();
+  if (l === "en" || !s) return s;
+  if (!termsOn()) return books()[l] ? KEEP + s : s;
+  const b = books()[l];
+  if (!b) return s;
+  const v = b.terms.get(s) ?? b.text.get(s);
+  if (v !== undefined) return v;
+  for (const [re, tr, isTerm] of b.pats) { const m = isTerm ? re.exec(s) : null; if (m) return fill(tr, m.slice(1)); }
+  return s;
+};
 /** What a term means in the chosen language, for the tooltip of an English column name ("" when not needed). */
 export const meaning = (s: string): string => {
   const l = cur();

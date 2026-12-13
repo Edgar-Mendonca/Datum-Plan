@@ -108,7 +108,7 @@ export const fieldMenu = (run: (key: string) => void): Item[] => {
   for (const f of fields().task) {
     const g = groups.get(f.group) ?? [];
     const alias = names.get(f.key) || P().titles?.[f.key];
-    g.push({ label: alias ? `${alias} (${f.name})` : f.name, run: () => run(f.key) });
+    g.push({ label: alias ? `${alias} (${term(f.name)})` : term(f.name), run: () => run(f.key) });
     groups.set(f.group, g);
   }
   const items: Item[] = [{ label: "Search all fields…", icon: "search", run: () => D.insertColumn(run) }, { label: "New Formula Column…", icon: "fx", run: () => D.formulaColumn() }, "-", ...[...groups].map(([label, sub]) => ({ label, sub }))];
@@ -503,7 +503,7 @@ export const Grid = (p: { width?: number }) => {
       { label: "Rename Column", icon: "rename", run: () => setRename(k) }, { label: "Insert Column", icon: "cols", sub: fieldMenu(ins) }, { label: "New Formula Column…", icon: "fx", run: () => D.formulaColumn(undefined, k + 1) },
       ...(c.key.startsWith("c:") ? [{ label: f ? "Edit Formula…" : "Add Formula…", icon: "fx", run: () => D.formulaColumn(c.key.slice(2), k) }] : []),
       { label: "Hide Column", icon: "hide", run: () => hideCol(c.key), off: cols().length < 2 },
-      { label: "Unhide Columns", icon: "cols", off: !hiddenCols().length, sub: [...hiddenCols().map(h => ({ label: fieldName(h), run: () => unhideCol(h) })), "-", { label: "Unhide All", run: () => hiddenCols().forEach(unhideCol) }] },
+      { label: "Unhide Columns", icon: "cols", off: !hiddenCols().length, sub: [...hiddenCols().map(h => ({ label: term(fieldName(h)), run: () => unhideCol(h) })), "-", { label: "Unhide All", run: () => hiddenCols().forEach(unhideCol) }] },
       { label: "Delete Column", icon: "del", run: () => D.deleteColumn(c.key), off: cols().length < 2 },
       { label: "Columns…", icon: "table", run: () => D.columnsDialog() },
       { label: "Field Settings…", icon: "table", run: () => D.fieldSettings(k) }, { label: "Custom Fields…", icon: "fields", run: () => D.customFields(c?.key.startsWith("c:") ? c.key.slice(2) : undefined) }, "-",

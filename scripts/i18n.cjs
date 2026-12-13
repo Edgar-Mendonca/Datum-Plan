@@ -43,7 +43,7 @@ const decode = s => s.replace(/&[a-z]+;/g, m => ENT[m] ?? m);
 function scan(file, src, opt = {}) {
   const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const edits = [], keys = new Map(), covered = new Set();
-  const key = (k, node, strong) => { k = clean(k); if (strong ? isWord(k) : isText(k)) { if (!keys.has(k)) keys.set(k, `${path.basename(file)}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`); return true; } return false; };
+  const key = (k, node, strong) => { if (!k.trim()) return false; if (strong ? isWord(k) : isText(k)) { if (!keys.has(k)) keys.set(k, `${path.basename(file)}:${sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1}`); return true; } return false; };
   const edit = (s, e, text) => { for (let i = edits.length - 1; i >= 0; i--) if (edits[i].s >= s && edits[i].e <= e) edits.splice(i, 1); edits.push({ s, e, text }); };
   /** The source between s and e with the edits already made inside it. */
   const emit = (s, e) => {
@@ -59,12 +59,12 @@ function scan(file, src, opt = {}) {
   const wrap = (n, mark = true, strong = false) => {
     if (!n) return;
     if (ts.isParenthesizedExpression(n) || ts.isAsExpression(n)) return wrap(n.expression, mark, strong);
-    if (lit(n)) { covered.add(n); if (key(n.text, n, strong) && mark) edit(n.getStart(sf), n.end, `__t(${JSON.stringify(clean(n.text))})`); return; }
+    if (lit(n)) { covered.add(n); if (key(n.text, n, strong) && mark) edit(n.getStart(sf), n.end, `__t(${JSON.stringify(n.text)})`); return; }
     if (ts.isTemplateExpression(n)) {
       covered.add(n);
       n.templateSpans.forEach(sp => wrap(sp.expression, mark, strong));
       const k = tpl(n);
-      if (key(k, n) && mark) edit(n.getStart(sf), n.end, `__t(${JSON.stringify(clean(k))}${n.templateSpans.map(sp => ", " + emit(sp.expression.getStart(sf), sp.expression.end)).join("")})`);
+      if (key(k, n, strong) && mark) edit(n.getStart(sf), n.end, `__t(${JSON.stringify(k)}${n.templateSpans.map(sp => ", " + emit(sp.expression.getStart(sf), sp.expression.end)).join("")})`);
       return;
     }
     if (ts.isConditionalExpression(n)) { wrap(n.whenTrue, mark, strong); wrap(n.whenFalse, mark, strong); return; }
@@ -111,7 +111,7 @@ function scan(file, src, opt = {}) {
       if (!ATTRS.has(name) || (name === "l" || name === "t") && /^[a-z]/.test(tag)) return;
       const v = n.initializer;
       if (OWN.has(`${tag}.${name}`)) { if (ts.isStringLiteral(v)) { covered.add(v); key(v.text, v, true); } else if (ts.isJsxExpression(v)) wrap(v.expression, false, true); return; }
-      if (ts.isStringLiteral(v)) { covered.add(v); if (key(v.text, v, true)) edit(v.getStart(sf), v.end, `{__t(${JSON.stringify(clean(v.text))})}`); }
+      if (ts.isStringLiteral(v)) { covered.add(v); if (key(v.text, v, true)) edit(v.getStart(sf), v.end, `{__t(${JSON.stringify(v.text)})}`); }
       else if (ts.isJsxExpression(v) && v.expression) wrap(v.expression, true, true);
     } else if (ts.isCallExpression(n)) {
       const f = n.expression.getText(sf).split(".").pop();
@@ -167,10 +167,10 @@ function engine() {
   const keys = new Map();
   const dirs = [path.join(ROOT, "crates/core/src"), path.join(ROOT, "crates/core/src/io"), path.join(ROOT, "src-tauri/src")];
   const skipFile = /(_cases|tests|hardening|parity|assist|mcpfile|tutorial|templates|ops)\.rs$/;
-  const fmt = s => { let i = 0; return s.replace(/\{\{/g, "\u0001").replace(/\}\}/g, "\u0002").replace(/\{[^}]*\}/g, () => `{${i++}}`).replace(/\u0001/g, "{").replace(/\u0002/g, "}").replace(/\\n/g, "\n").replace(/\\"/g, "\"").replace(/\\\\/g, "\\"); };
+  const fmt = s => { let i = 0; return s.replace(/\\\n\s*/g, "").replace(/\{\{/g, "\u0001").replace(/\}\}/g, "\u0002").replace(/\{[^}]*\}/g, () => `{${i++}}`).replace(/\u0001/g, "{").replace(/\u0002/g, "}").replace(/\\n/g, "\n").replace(/\\"/g, "\"").replace(/\\\\/g, "\\"); };
   for (const d of dirs) for (const f of fs.readdirSync(d).filter(f => f.endsWith(".rs") && !skipFile.test(f))) {
     const src = fs.readFileSync(path.join(d, f), "utf8").split(/#\[cfg\(test\)\]/)[0];
-    const add = (s, at) => add2(keys, clean(fmt(s)), `${f}:${src.slice(0, at).split("\n").length}`);
+    const add = (s, at) => add2(keys, fmt(s), `${f}:${src.slice(0, at).split("\n").length}`);
     // Errors: Err("…"), Err(format!("…")), ok_or("…"), map_err(|_| "…"), "…".to_string()/into() inside an error.
     for (const m of src.matchAll(/(?:Err\(|ok_or(?:_else)?\((?:\|\|\s*)?|map_err\(\|[^|]*\|\s*|bail\(|return Err\()\s*(?:format!\()?"((?:[^"\\]|\\.)*)"/g)) add(m[1], m.index);
     // Names and notes the window shows (check names, statuses, report headings, import notes, register columns).
@@ -181,7 +181,7 @@ function engine() {
   }
   if (fs.existsSync(path.join(ROOT, "crates/core/src/check.rs"))) {
     const src = fs.readFileSync(path.join(ROOT, "crates/core/src/check.rs"), "utf8");
-    for (const m of src.matchAll(/"(\d+\. [^"]+|[A-Z][^"]{3,})"/g)) add2(keys, clean(fmt(m[1])), "check.rs");
+    for (const m of src.matchAll(/"(\d+\. [^"]+|[A-Z][^"]{3,})"/g)) add2(keys, fmt(m[1]), "check.rs");
   }
   return keys;
 }
@@ -219,6 +219,15 @@ function main() {
     for (const s of ["terms", "ui", "engine"]) { next[s] = {}; for (const k of [...sec[s].keys()].sort()) { if (!(k in (en[s] ?? {}))) added++; next[s][k] = k; } }
     fs.writeFileSync(enFile, JSON.stringify(next, null, 1) + "\n");
     Object.assign(en, next);
+    // The other languages follow English: its keys in its order (a key no longer used is dropped).
+    for (const l of LANGS) {
+      const fp = path.join(CAT, `${l}.json`); if (!fs.existsSync(fp)) continue;
+      const c = JSON.parse(fs.readFileSync(fp, "utf8")), out = {};
+      for (const s of ["terms", "ui", "engine"]) { out[s] = {}; for (const k of Object.keys(next[s])) { let v = c[s]?.[k] ?? c.ui?.[k] ?? c.engine?.[k] ?? c.terms?.[k];
+        if (v === undefined && clean(k) !== k) { const w = c[s]?.[clean(k)] ?? c.ui?.[clean(k)]; if (typeof w === "string" && !/\n/.test(k)) v = k.match(/^\s*/)[0] + w + k.match(/\s*$/)[0]; }
+        if (typeof v === "string") out[s][k] = v; } }
+      fs.writeFileSync(fp, JSON.stringify(out, null, 1) + "\n");
+    }
   } else {
     const missing = [];
     for (const s of ["terms", "ui", "engine"]) for (const [k, at] of sec[s]) if (!(k in (en[s] ?? {}))) missing.push(`${s}  ${at}  ${JSON.stringify(k)}`);
@@ -228,9 +237,9 @@ function main() {
   for (const l of LANGS) {
     const fp = path.join(CAT, `${l}.json`), c = fs.existsSync(fp) ? JSON.parse(fs.readFileSync(fp, "utf8")) : {};
     const miss = [];
-    for (const s of ["terms", "ui", "engine"]) for (const k of Object.keys(en[s] ?? {})) if (!c[s] || typeof c[s][k] !== "string" || !c[s][k]) miss.push(`${s}: ${JSON.stringify(k)}`);
+    for (const s of ["terms", "ui", "engine"]) for (const k of Object.keys(en[s] ?? {})) if (!c[s] || typeof c[s][k] !== "string") miss.push(`${s}: ${JSON.stringify(k)}`);
     const bad = [];
-    for (const s of ["terms", "ui", "engine"]) for (const [k, v] of Object.entries(c[s] ?? {})) { const ph = x => (x.match(/\{\d+\}/g) || []).sort().join(); if (typeof v === "string" && ph(k) !== ph(v)) bad.push(`${s}: ${JSON.stringify(k)} → ${JSON.stringify(v)}`); }
+    for (const s of ["terms", "ui", "engine"]) for (const [k, v] of Object.entries(c[s] ?? {})) { const ph = x => new Set(x.match(/\{\d+\}/g) || []), pk = ph(k); if (typeof v === "string" && [...ph(v)].some(x => !pk.has(x))) bad.push(`${s}: ${JSON.stringify(k)} → ${JSON.stringify(v)}`); }
     console.log(`${l}: ${miss.length ? `${miss.length} missing` : "complete"}${bad.length ? `, ${bad.length} with other placeholders` : ""}`);
     if (miss.length && (check || process.argv.includes("-v"))) console.log("  " + miss.slice(0, check ? 30 : 1e9).join("\n  "));
     if (bad.length) console.log("  " + bad.slice(0, 30).join("\n  "));
@@ -240,5 +249,5 @@ function main() {
   console.log(`keys: ${ui.size} window, ${eng.size} engine, ${tm.size} terms${check ? "" : `; ${added} new`}`);
 }
 
-module.exports = { transform, scan, isText };
+module.exports = { transform, scan, isText, engine, terms, files };
 if (require.main === module) main();

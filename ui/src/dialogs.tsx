@@ -1,5 +1,5 @@
 // Dialogs: information, settings and editors.
-import { monName } from "./i18n";
+import { monName, term, tx } from "./i18n";
 import { For, Show, createSignal, createMemo, createEffect, createResource, Index, JSX } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { Calendar, CustomDef, Filter, Rule, Out, iso, dateDay, invoke, LevelPreview, fmtAt, Changes, Trend, fmtDay } from "./api";
@@ -12,7 +12,7 @@ import { TaskTab, useInfo, TABS } from "./details";
 const KINDS = ["text", "number", "flag", "date", "cost", "duration", "start", "finish", "outline"];
 const COUNT: Record<string, number> = { text: 30, number: 20, flag: 20, date: 10, cost: 10, duration: 10, start: 10, finish: 10, outline: 10 };
 const TESTS = ["equals", "does not equal", "is greater than", "is greater than or equal to", "is less than", "is less than or equal to", "is within", "is not within", "contains", "does not contain", "contains exactly"];
-const fieldOpts = () => fields().task.map(f => [f.key, f.name] as [string, string]);
+const fieldOpts = () => fields().task.map(f => [f.key, term(f.name)] as [string, string]);
 
 // ---------- Task Information ----------
 export const taskInfo = (uid: number, start = "general") => openDialog(() => {
@@ -378,7 +378,7 @@ export const insertColumn = (run?: (key: string) => void) => openDialog(() => {
   return (
     <Dialog title="Insert Column">
       <input class="find" placeholder={`Search ${fields().task.length} fields`} value={find()} onInput={e => setFind(e.currentTarget.value)} />
-      <div class="fieldlist"><table class="tbl"><tbody><For each={list().slice(0, 300)}>{([k, n, g]) => <tr class="link" onClick={() => add(k)}><td>{n}</td><td class="muted">{g}</td></tr>}</For></tbody></table></div>
+      <div class="fieldlist"><table class="tbl"><tbody><For each={list().slice(0, 300)}>{([k, n, g]) => <tr class="link" onClick={() => add(k)}><td>{term(n)}</td><td class="muted">{tx(g)}</td></tr>}</For></tbody></table></div>
     </Dialog>
   );
 });
