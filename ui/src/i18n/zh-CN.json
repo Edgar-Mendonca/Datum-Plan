@@ -488,6 +488,7 @@
   "Action": "操作",
   "Actions": "操作",
   "Actions and decisions": "行动和决定",
+  "Activities": "作业",
   "Activities that happen only when this risk does (a branch): Schedule Risk adds them in those runs": "仅在此风险发生时才发生的作业（一个分支）：进度风险在这些运行中添加它们",
   "Activity": "作业",
   "Activity Codes": "作业分类码",
@@ -924,6 +925,7 @@
   "Choose logo…": "选择徽标…",
   "Choose picture…": "选择图片…",
   "Choose the Datum Plan field for each column. Columns set to (skip) are left out.": "为每列选择 Datum Plan 字段。设为（跳过）的列将被忽略。",
+  "Choose the Project": "选择项目",
   "Choose the cards on this dashboard": "选择此仪表板上的卡片",
   "Choose the column with the document number.": "请选择包含文件编号的列。",
   "Choose the column with the order or the item number.": "请选择包含订单或物项编号的列。",
@@ -3916,6 +3918,7 @@
   "Thick Outside Borders": "粗外侧框线",
   "Thin": "细",
   "Third": "三分之一",
+  "This XER file holds {0} projects. Datum Plan imports one at a time; the report names the others and any links between them.": "此 XER 文件包含 {0} 个项目。Datum Plan 每次导入一个；报告会列出其他项目及它们之间的链接。",
   "This cell takes a value from its list: {0}{1}.": "此单元格从其列表中取值：{0}{1}。",
   "This chart's look is kept with the plan.": "此图表的外观随计划保存。",
   "This dashboard is empty. Add numbers, charts, tables and flags with": "此仪表板为空。添加数字、图表、表格和国旗，请使用",
@@ -4194,6 +4197,7 @@
   "Views": "视图",
   "Views: Normal shows the cells, Page Layout the pages as they will print, Page Breaks outlines each printed page with its number.": "视图：普通显示单元格，页面布局显示打印出的页面，分页预览用编号框出每个打印页。",
   "Violet": "紫罗兰",
+  "WBS nodes": "WBS 节点",
   "WIP limits…": "在制品限制…",
   "WPs & Docs": "工作包和文档",
   "Wait (+2d) or overlap (−2d, −20%) after the link": "链接后的等待 (+2d) 或搭接 (−2d、−20%)",
@@ -4819,11 +4823,7 @@
   "▏ deadline or contract date": "▏ 期限或合同日期",
   "▾ lists: Settings › Lists": "▾ 列表：设置 › 列表",
   "● Unsaved": "● 未保存",
-  "✦ AI Link on": "✦ AI 链接已开启",
-  "Activities": "作业",
-  "Choose the Project": "选择项目",
-  "This XER file holds {0} projects. Datum Plan imports one at a time; the report names the others and any links between them.": "此 XER 文件包含 {0} 个项目。Datum Plan 每次导入一个；报告会列出其他项目及它们之间的链接。",
-  "WBS nodes": "WBS 节点"
+  "✦ AI Link on": "✦ AI 链接已开启"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "“{0}”不是约束类型。请尝试 As Soon As Possible 或 SNET。",
@@ -5107,6 +5107,7 @@
   "Promised delivery": "承诺交货",
   "Pulled": "已敷设",
   "Quick add": "快速添加",
+  "Read {0} tasks ({1} summaries), {2} links, {3} resources and {4} calendars.": "已读取 {0} 个任务（{1} 个摘要）、{2} 个链接、{3} 个资源和 {4} 个日历。",
   "Rebuilt from actual dates and today's logic: it finishes {0}, today's plan {1} ({2} working days apart).": "按实际日期和今天的逻辑重建：完成于 {0}，今天的计划为 {1}（相差 {2} 个工作日）。",
   "Rebuilt from today's logic with baseline durations: it finishes {0}, the baseline {1} ({2} working days apart).": "按今天的逻辑和基准工期重建：完成于 {0}，基准为 {1}（相差 {2} 个工作日）。",
   "Recorded milestones are cleared in the register.": "已记录的里程碑在登记册中清除。",
@@ -5240,7 +5241,9 @@
   "There is no such predecessor.": "没有这样的前置任务。",
   "There is no such sheet.": "没有这样的工作表。",
   "There is no task {0}.": "没有任务 {0}。",
+  "This XER file has no project “{0}”. Its projects: {1}.": "此 XER 文件中没有项目“{0}”。其项目：{1}。",
   "This XER file has no project.": "此 XER 文件没有项目。",
+  "This XER file holds {0} projects: {1}. Choose the one to import (in the window, or with --project ID on the command line).": "此 XER 文件包含 {0} 个项目：{1}。请选择要导入的项目（在窗口中，或在命令行中使用 --project ID）。",
   "This XML file is not a project XML file.": "此 XML 文件不是项目 XML 文件。",
   "This event has no new activities.": "此事件没有新作业。",
   "This is a scenario: open its plan to make another.": "这是一个方案：请打开其计划以创建另一个。",
@@ -5335,8 +5338,10 @@
   "“{0}” is a subplan: show its master to add subplans.": "“{0}”是子计划：请显示其主计划以添加子计划。",
   "“{0}” is already a subplan of {1}; remove it from that project first.": "“{0}”已是 {1} 的子计划；请先将其从该项目中移除。",
   "“{0}” was not found, where it was or next to this plan.": "在原位置或此计划旁边都未找到“{0}”。",
-  "Read {0} tasks ({1} summaries), {2} links, {3} resources and {4} calendars.": "已读取 {0} 个任务（{1} 个摘要）、{2} 个链接、{3} 个资源和 {4} 个日历。",
-  "This XER file has no project “{0}”. Its projects: {1}.": "此 XER 文件中没有项目“{0}”。其项目：{1}。",
-  "This XER file holds {0} projects: {1}. Choose the one to import (in the window, or with --project ID on the command line).": "此 XER 文件包含 {0} 个项目：{1}。请选择要导入的项目（在窗口中，或在命令行中使用 --project ID）。"
+  "; Datum Plan opens the file the same way (Keep Dates off)": "；Datum Plan 以相同方式打开该文件（保留日期关闭）",
+  "; Datum Plan opens the file with this plan's setting": "；Datum Plan 使用此计划的设置打开该文件",
+  "Keep Dates: {0}, unlike this plan: {1} tasks will show other dates there{2}.": "保留日期：{0}，与此计划不同：{1} 个任务在那里会显示其他日期{2}。",
+  "The program that reads Project XML keeps unfinished work on its planned dates": "读取 Project XML 的程序会将未完成的工作保留在计划日期上",
+  "The program that reads XER moves unfinished work after the data date": "读取 XER 的程序会将未完成的工作移到数据日期之后"
  }
 }

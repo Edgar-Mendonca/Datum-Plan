@@ -488,6 +488,7 @@
   "Action": "Acción",
   "Actions": "Acciones",
   "Actions and decisions": "Acciones y decisiones",
+  "Activities": "Actividades",
   "Activities that happen only when this risk does (a branch): Schedule Risk adds them in those runs": "Actividades que solo ocurren cuando ocurre este riesgo (una rama): el riesgo del cronograma las añade en esas ejecuciones",
   "Activity": "Actividad",
   "Activity Codes": "Códigos de actividad",
@@ -924,6 +925,7 @@
   "Choose logo…": "Elegir logotipo…",
   "Choose picture…": "Elegir imagen…",
   "Choose the Datum Plan field for each column. Columns set to (skip) are left out.": "Elija el campo de Datum Plan de cada columna. Las columnas en (omitir) se dejan fuera.",
+  "Choose the Project": "Elegir el proyecto",
   "Choose the cards on this dashboard": "Elegir las tarjetas de este panel",
   "Choose the column with the document number.": "Elija la columna con el número de documento.",
   "Choose the column with the order or the item number.": "Elija la columna con el pedido o el número de artículo.",
@@ -3916,6 +3918,7 @@
   "Thick Outside Borders": "Borde externo grueso",
   "Thin": "Fino",
   "Third": "Tercio",
+  "This XER file holds {0} projects. Datum Plan imports one at a time; the report names the others and any links between them.": "Este archivo XER contiene {0} proyectos. Datum Plan importa uno cada vez; el informe nombra los demás y los vínculos entre ellos.",
   "This cell takes a value from its list: {0}{1}.": "Esta celda toma un valor de su lista: {0}{1}.",
   "This chart's look is kept with the plan.": "El aspecto de este gráfico se guarda con el plan.",
   "This dashboard is empty. Add numbers, charts, tables and flags with": "Este panel está vacío. Agregue números, gráficos, tablas y banderas con",
@@ -4194,6 +4197,7 @@
   "Views": "Vistas",
   "Views: Normal shows the cells, Page Layout the pages as they will print, Page Breaks outlines each printed page with its number.": "Vistas: Normal muestra las celdas, Diseño de página las páginas tal como se imprimirán, Saltos de página rodea cada página impresa con su número.",
   "Violet": "Violeta",
+  "WBS nodes": "Nodos WBS",
   "WIP limits…": "Límites de WIP…",
   "WPs & Docs": "PT y docs",
   "Wait (+2d) or overlap (−2d, −20%) after the link": "Espera (+2d) o solapamiento (−2d, −20%) tras el vínculo",
@@ -4819,11 +4823,7 @@
   "▏ deadline or contract date": "▏ fecha límite o fecha del contrato",
   "▾ lists: Settings › Lists": "▾ listas: Configuración › Listas",
   "● Unsaved": "● Sin guardar",
-  "✦ AI Link on": "✦ Vínculo IA activado",
-  "Activities": "Actividades",
-  "Choose the Project": "Elegir el proyecto",
-  "This XER file holds {0} projects. Datum Plan imports one at a time; the report names the others and any links between them.": "Este archivo XER contiene {0} proyectos. Datum Plan importa uno cada vez; el informe nombra los demás y los vínculos entre ellos.",
-  "WBS nodes": "Nodos WBS"
+  "✦ AI Link on": "✦ Vínculo IA activado"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "«{0}» no es un tipo de restricción. Pruebe As Soon As Possible o SNET.",
@@ -5107,6 +5107,7 @@
   "Promised delivery": "Entrega prometida",
   "Pulled": "Tendido",
   "Quick add": "Agregado rápido",
+  "Read {0} tasks ({1} summaries), {2} links, {3} resources and {4} calendars.": "Se leyeron {0} tareas ({1} resúmenes), {2} vínculos, {3} recursos y {4} calendarios.",
   "Rebuilt from actual dates and today's logic: it finishes {0}, today's plan {1} ({2} working days apart).": "Reconstruido con las fechas reales y la lógica de hoy: termina el {0}, el plan de hoy el {1} ({2} días laborables de diferencia).",
   "Rebuilt from today's logic with baseline durations: it finishes {0}, the baseline {1} ({2} working days apart).": "Reconstruido con la lógica de hoy y las duraciones de línea base: termina el {0}, la línea base el {1} ({2} días laborables de diferencia).",
   "Recorded milestones are cleared in the register.": "Los hitos registrados se borran en el registro.",
@@ -5240,7 +5241,9 @@
   "There is no such predecessor.": "No existe esa predecesora.",
   "There is no such sheet.": "No existe esa hoja.",
   "There is no task {0}.": "No hay ninguna tarea {0}.",
+  "This XER file has no project “{0}”. Its projects: {1}.": "Este archivo XER no tiene el proyecto «{0}». Sus proyectos: {1}.",
   "This XER file has no project.": "Este archivo XER no tiene proyecto.",
+  "This XER file holds {0} projects: {1}. Choose the one to import (in the window, or with --project ID on the command line).": "Este archivo XER contiene {0} proyectos: {1}. Elija el que desea importar (en la ventana, o con --project ID en la línea de comandos).",
   "This XML file is not a project XML file.": "Este archivo XML no es un archivo XML de proyecto.",
   "This event has no new activities.": "Este evento no tiene actividades nuevas.",
   "This is a scenario: open its plan to make another.": "Esto es un escenario: abra su plan para crear otro.",
@@ -5335,8 +5338,10 @@
   "“{0}” is a subplan: show its master to add subplans.": "«{0}» es un subplan: muestre su maestro para agregar subplanes.",
   "“{0}” is already a subplan of {1}; remove it from that project first.": "«{0}» ya es un subplan de {1}; quítelo antes de ese proyecto.",
   "“{0}” was not found, where it was or next to this plan.": "No se encontró «{0}», ni donde estaba ni junto a este plan.",
-  "Read {0} tasks ({1} summaries), {2} links, {3} resources and {4} calendars.": "Se leyeron {0} tareas ({1} resúmenes), {2} vínculos, {3} recursos y {4} calendarios.",
-  "This XER file has no project “{0}”. Its projects: {1}.": "Este archivo XER no tiene el proyecto «{0}». Sus proyectos: {1}.",
-  "This XER file holds {0} projects: {1}. Choose the one to import (in the window, or with --project ID on the command line).": "Este archivo XER contiene {0} proyectos: {1}. Elija el que desea importar (en la ventana, o con --project ID en la línea de comandos)."
+  "; Datum Plan opens the file the same way (Keep Dates off)": "; Datum Plan abre el archivo de la misma forma (Mantener fechas desactivado)",
+  "; Datum Plan opens the file with this plan's setting": "; Datum Plan abre el archivo con la configuración de este plan",
+  "Keep Dates: {0}, unlike this plan: {1} tasks will show other dates there{2}.": "Mantener fechas: {0}, a diferencia de este plan: {1} tareas mostrarán allí otras fechas{2}.",
+  "The program that reads Project XML keeps unfinished work on its planned dates": "El programa que lee Project XML mantiene el trabajo sin terminar en sus fechas previstas",
+  "The program that reads XER moves unfinished work after the data date": "El programa que lee XER mueve el trabajo sin terminar después de la fecha de datos"
  }
 }

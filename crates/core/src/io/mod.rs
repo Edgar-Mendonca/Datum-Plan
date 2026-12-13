@@ -96,7 +96,7 @@ fn keep_note(p: &Project, ext: &str) -> Option<String> {
     let (s, u, who) = match ext { "xer" => (false, false, "The program that reads XER moves unfinished work after the data date"), "xml" => (true, true, "The program that reads Project XML keeps unfinished work on its planned dates"), _ => return None };
     let n = keep_impact(p, s, u);
     (n > 0 && (p.opts.keep_started, p.opts.keep_unstarted) != (s, u)).then(|| format!("Keep Dates: {who}, unlike this plan: {n} tasks will show other dates there{}.",
-        if ext == "xer" { "; Datum Plan opens the file the same way (Keep Dates off)" } else { "; Datum Plan opens the file with this plan's setting" }))
+        if ext == "xer" { "; Datum Plan opens the file the same way (Keep Dates off)" } else { "; Datum Plan opens the file with this plan's setting" })) // i18n
 }
 
 fn ext(path: &Path) -> String {
