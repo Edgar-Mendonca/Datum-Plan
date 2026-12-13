@@ -17,7 +17,7 @@ fn plan(name: &str, start: NaiveDate, durs: &[i64]) -> Project {
     p
 }
 fn ext(file: &str, uid: u32, kind: LinkType, lag: i64) -> ExtLink {
-    ExtLink { file: file.into(), uid, kind, lag, elapsed: false, plan: String::new(), code: String::new(), name: String::new(), start: 0, finish: 0 }
+    ExtLink { pid: String::new(), stale: false, file: file.into(), uid, kind, lag, elapsed: false, plan: String::new(), code: String::new(), name: String::new(), start: 0, finish: 0 }
 }
 fn dates(p: &Project) -> Vec<(i64, i64)> { let s = sched::schedule(p).unwrap(); (0..p.tasks.len()).map(|i| (s.es[i], s.ef[i])).collect() }
 
@@ -187,7 +187,7 @@ fn states_report_moved_targets() {
     b.tasks[0].ext.push(ext("w/A.dplan", a.tasks[0].uid, LinkType::FS, 0));
     let mut set = vec![("w/A.dplan".to_string(), a), ("w/B.dplan".to_string(), b)];
     links::update_all(&mut set).unwrap();
-    let a_now = |p: &Project| { let s = sched::schedule(p).unwrap(); links::Found { plan: p.name.clone(), code: String::new(), name: p.tasks[0].name.clone(), start: s.es[0], finish: s.ef[0] } };
+    let a_now = |p: &Project| { let s = sched::schedule(p).unwrap(); links::Found { id: String::new(), path: String::new(), plan: p.name.clone(), code: String::new(), name: p.tasks[0].name.clone(), start: s.es[0], finish: s.ef[0] } };
     let a = set[0].1.clone();
     let st = links::states(&set[1].1, &mut |_| Ok(a_now(&a)));
     assert_eq!(st[0].state, "ok");

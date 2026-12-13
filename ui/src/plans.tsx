@@ -9,7 +9,7 @@ import { selectUid } from "./cmds";
 import { Dialog, Row, askText } from "./ui";
 import { C } from "./cmds";
 
-type ExtLink = { file: string; uid: number; kind: string; lag: number; elapsed?: boolean; plan: string; code: string; name: string; start: number; finish: number };
+type ExtLink = { file: string; uid: number; kind: string; lag: number; elapsed?: boolean; plan: string; code: string; name: string; start: number; finish: number; pid?: string; stale?: boolean };
 type LinkGo = { dir: "in" | "out"; label: string; file: string; uid: number; moved: boolean };
 type Target = { tab: number; name: string; path: string | null; tasks: [number, string, string, number, boolean, number, number][] };
 type LinkState = { uid: number; task: string; k: number; link: ExtLink; now_start: number | null; now_finish: number | null; state: string };
@@ -394,10 +394,38 @@ export const linkDialog = (uid: number) => openDialog(() => {
 });
 
 /** Brings links up to date (this plan, or every open plan) and says what changed. */
-export const updateLinks = async (all: boolean) => {
+const applyLinks = async (all: boolean) => {
   const r = await call<[Out, string]>("update_links", { all });
   if (r) { setOut(r[0]); toast(r[1], true); }
   return r;
+};
+type LinkChange = { tab: number; plan: string; uid: number; k: number; task: string; label: string; from: [number, number]; to: [number, number]; source: string; stale: boolean; why: string; cands: string[] };
+/** Update Links: first what would change (dates that move, the file each link follows, links it cannot
+ * follow and the files that could be them), then Update. Nothing is guessed: a link with two candidate
+ * files waits for the planner's choice and keeps its last dates meanwhile. */
+export const updateLinks = async (all: boolean) => {
+  const first = await call<LinkChange[]>("links_preview", { all });
+  if (!first) return;
+  if (!first.length) return applyLinks(all);
+  return new Promise<unknown>(done => openDialog(() => {
+    const [rows, { refetch }] = createResource(() => call<LinkChange[]>("links_preview", { all }), { initialValue: first });
+    const fin = (t: number) => (t ? fmtAt(t - 1) : "—");
+    const use = async (c: LinkChange, path: string) => { const o = await call<Out>("relink", { tab: c.tab, uid: c.uid, k: c.k, path }); if (o) { setOut(o); refetch(); } };
+    const moving = () => (rows() ?? []).filter(c => !c.stale), stuck = () => (rows() ?? []).filter(c => c.stale);
+    return (
+      <Dialog title="Update Links" wide help="linkedplans" okText="Update" ok={async () => { done(await applyLinks(all)); }}>
+        <Show when={moving().length}><p class="muted">These links follow their plans and their dates move:</p>
+          <table class="tbl linkstates"><thead><tr><th>Plan › task</th><th>Waits for</th><th>Finish now</th><th>After update</th><th>From file</th></tr></thead><tbody>
+            <For each={moving()}>{c => <tr><td>{c.plan} › {c.task}</td><td>{c.label}</td><td>{fin(c.from[1])}</td><td><b>{fin(c.to[1])}</b></td><td class="muted small">{c.source}</td></tr>}</For>
+          </tbody></table></Show>
+        <Show when={stuck().length}><p class="warn">These links cannot be followed. They keep their last dates, marked <b>stale</b>, until you choose the file:</p>
+          <table class="tbl linkstates"><thead><tr><th>Plan › task</th><th>Waits for</th><th>Last dates kept</th><th>Why</th><th>Use the file</th></tr></thead><tbody>
+            <For each={stuck()}>{c => <tr class="warn"><td>{c.plan} › {c.task}</td><td>{c.label}</td><td>{fin(c.from[1])}</td><td>{c.why || "not found"}</td>
+              <td><Show when={c.cands.length} fallback={<span class="muted">Open the plan or move it next to this one</span>}><For each={c.cands}>{f => <div><button class="btn sm" title={f} onClick={() => use(c, f)}>Use</button> <span class="small">{f}</span></div>}</For></Show></td></tr>}</For>
+          </tbody></table></Show>
+      </Dialog>
+    );
+  }));
 };
 /** Link to Plan for the selected task. */
 export const linkSelected = () => { const u = C.ids()[0]; if (u) linkDialog(u); else toast("Select a task first, then link it to a task in another plan."); };
@@ -407,7 +435,7 @@ export const linkedPlans = () => openDialog(() => {
   const [states, { refetch }] = createResource(() => tick(), () => call<LinkState[]>("link_states"));
   const [users] = createResource(() => tick(), () => call<{ uid: number; task: string; tab: number; by: string }[]>("link_users"));
   const update = (all: boolean) => updateLinks(all).then(() => refetch());
-  const label = (s: string) => (s === "ok" ? "Up to date" : s === "changed" ? "Moved – update" : `Not found: ${s}`);
+  const label = (s: LinkState) => (s.state === "ok" ? (s.link.stale ? "Stale – update" : "Up to date") : s.state === "changed" ? "Moved – update" : /could be it/.test(s.state) ? `Ambiguous: ${s.state}` : `Not found: ${s.state}`);
   return (
     <Dialog title="Linked Plans" wide help="linkedplans" extra={<><button class="btn" onClick={() => update(false)}>Update This Plan</button><button class="btn pri" onClick={() => update(true)}>Update All Open Plans</button></>}>
       <h4 class="sub"><span class="xin">⇠</span> This plan waits for</h4>
@@ -415,7 +443,7 @@ export const linkedPlans = () => openDialog(() => {
       <table class="tbl linkstates"><thead><tr><th>Task here</th><th>Waits for</th><th>Type</th><th>Last known finish</th><th>Finish now</th><th>State</th><th /></tr></thead><tbody>
         <For each={states() ?? []} fallback={<tr><td colspan="7" class="muted">No links to other plans. Select a task and use Project › Link to Plan.</td></tr>}>{s => <tr classList={{ warn: s.state !== "ok" }}>
           <td>{s.task}</td><td>{linkText(s.link)}</td><td>{s.link.kind}{lagText(s.link.lag, s.link.elapsed)}</td><td>{s.link.finish ? fmtAt(s.link.finish - 1) : "—"}</td>
-          <td>{s.now_finish ? fmtAt(s.now_finish - 1) : "—"}</td><td><span class="pill" classList={{ good: s.state === "ok", bad: s.state !== "ok" }}>{label(s.state)}</span></td>
+          <td>{s.now_finish ? fmtAt(s.now_finish - 1) : "—"}</td><td><span class="pill" classList={{ good: s.state === "ok" && !s.link.stale, bad: s.state !== "ok" || !!s.link.stale }}>{label(s)}</span></td>
           <td><button class="btn sm" onClick={() => { closeDialog(); linkDialog(s.uid); }}>Edit…</button></td></tr>}</For>
       </tbody></table>
       <h4 class="sub"><span class="xout">⇢</span> Other open plans wait for</h4>

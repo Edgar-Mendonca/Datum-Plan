@@ -765,6 +765,8 @@ A main schedule is usually milestones (0 days): each one is the moment a subplan
 
 **When the other plan moves,** the mark turns amber (⇠!), the label on the Gantt says "moved, update links", and the plan's tab shows ⟳ with the number of tasks to update. **Project › Update Links** (or the mark's menu) brings the new dates in.
 
+**Update Links never guesses.** It first shows what would change: each date that moves and the file it comes from; nothing changes until you click **Update**. A link finds its plan in this order: the file at its place next to this plan (a project folder copied or moved keeps working), the path it was saved with, then the plan itself wherever it is (every plan has a permanent identity, kept when the file is moved, renamed or copied as a new revision). If two files could be it, for example two revisions of the same package open at once, or the file is missing, the link keeps its last dates, is marked **stale** (and the task shows the **Stale link** indicator), and the preview lists the files that could be it: click **Use** beside the right one. The order of the tabs never changes the result.
+
 The **External Predecessors** column lists every link in words, and **Project › Linked Plans** lists them all in both directions.
 
 ### Keep the links up to date

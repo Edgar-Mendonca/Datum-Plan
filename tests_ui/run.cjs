@@ -1254,8 +1254,22 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("Linked Plans shows a link whose plan has moved", (await p.textContent(".dlg .linkstates")).includes("Moved"));
   check("Linked Plans shows an elapsed lag as the task sheet writes it", (await p.textContent(".dlg .linkstates")).includes("FS+7ed"));
   check("Linked Plans also lists what other open plans wait for", (await p.textContent(".dlg")).includes("Other open plans wait for") && (await p.textContent(".dlg")).includes("Main schedule › A1040"));
-  await p.click(".dlg button:has-text('Update All Open Plans')"); await p.waitForTimeout(200);
-  check("Update All Open Plans asks the engine to update every open plan", JSON.stringify(await p.evaluate(() => window.__calls.filter(c => c[0] === "update_links").pop())).includes('"all":true'));
+  // 0.11.34: Update Links shows what would move first, and never guesses between two files of the same name.
+  await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__invL = inv; window.__TAURI__.core.invoke = async (c, a) => {
+    if (c === "links_preview") { window.__calls.push([c, a]); return [{ tab: 0, plan: "Main schedule", uid: 3, k: 0, task: "Install", label: "Engineering › E1010 IFC drawings issued (FS+5d)", from: [0, 20800 * 1440], to: [0, 20805 * 1440], source: "C:/Plans/Engineering.dplan", stale: false, why: "", cands: [] },
+      { tab: 0, plan: "Main schedule", uid: 4, k: 0, task: "Commission", label: "Package › P1 FAT (FS)", from: [0, 20810 * 1440], to: [0, 20810 * 1440], source: "", stale: true, why: "2 files could be it (C:/A/Package.dplan; C:/B/Package.dplan): choose one in Linked Plans", cands: ["C:/A/Package.dplan", "C:/B/Package.dplan"] }]; }
+    if (c === "relink") { window.__calls.push([c, a]); return await inv("state"); }
+    return inv(c, a); }; });
+  await p.click(".dlg button:has-text('Update All Open Plans')"); await p.waitForTimeout(300);
+  { const t = (await p.textContent(".dlg:last-of-type").catch(() => "")) ?? "", all = (await p.textContent("body")) ?? "";
+    const before = await p.evaluate(() => window.__calls.filter(c => c[0] === "update_links").length);
+    await p.click(".dlg button.btn.sm:text-is('Use') >> nth=0"); await p.waitForTimeout(250);
+    const rl = await p.evaluate(() => window.__calls.filter(c => c[0] === "relink").pop()?.[1]);
+    check("Update Links previews the dates that move and the file each follows, and lists a link two files could be, with its last dates kept", /After update/.test(all) && all.includes("C:/Plans/Engineering.dplan") && /cannot be followed/.test(all) && /stale/.test(all) && all.includes("C:/B/Package.dplan") && before === 0, t.slice(0, 200));
+    check("choosing the file relinks that link to it", rl?.path === "C:/A/Package.dplan" && rl.uid === 4 && rl.k === 0, JSON.stringify(rl));
+    await p.click(".dlg button.btn.pri:text-is('Update')"); await p.waitForTimeout(250); }
+  check("Update All Open Plans asks the engine to update every open plan, after the preview", JSON.stringify(await p.evaluate(() => window.__calls.filter(c => c[0] === "update_links").pop())).includes('"all":true'));
+  await p.evaluate(() => { window.__TAURI__.core.invoke = window.__invL; });
   await p.keyboard.press("Escape"); await p.waitForTimeout(100);
   await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
 

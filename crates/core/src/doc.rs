@@ -253,6 +253,7 @@ impl Doc {
     }
 
     pub fn save(&mut self, path: &Path) -> Result<(), String> {
+        if self.p.id.is_empty() { self.p.id = crate::model::new_id() }
         write_atomic(path, self.json().as_bytes())?;
         self.path = Some(path.into());
         self.dirty = false;

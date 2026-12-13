@@ -35,7 +35,7 @@ fn dates(p: &Project) -> Vec<String> {
 }
 
 fn ext(kind: LinkType, lag: i64, start: i64, finish: i64) -> ExtLink {
-    ExtLink { file: "Other.dplan".into(), uid: 7, kind, lag, elapsed: false, plan: "Other".into(), code: String::new(), name: "X".into(), start, finish }
+    ExtLink { pid: String::new(), stale: false, file: "Other.dplan".into(), uid: 7, kind, lag, elapsed: false, plan: "Other".into(), code: String::new(), name: "X".into(), start, finish }
 }
 
 #[test]
@@ -159,7 +159,7 @@ fn update_all_reports_links_it_cannot_follow() {
     // pass and the link keeps its stale finish: nothing tells the caller the link is broken.
     let other = one("Other", 5);
     let mut main = one("Main", 1);
-    main.tasks[0].ext.push(ExtLink { file: "Other.dplan".into(), uid: 99, kind: LinkType::FS, lag: 0, elapsed: false, plan: "Other".into(), code: String::new(), name: "Gone".into(), start: 1, finish: 2 });
+    main.tasks[0].ext.push(ExtLink { pid: String::new(), stale: false, file: "Other.dplan".into(), uid: 99, kind: LinkType::FS, lag: 0, elapsed: false, plan: "Other".into(), code: String::new(), name: "Gone".into(), start: 1, finish: 2 });
     let mut plans = vec![("Main.dplan".to_string(), main), ("Other.dplan".to_string(), other)];
     let r = crate::links::update_all(&mut plans);
     assert!(r.as_ref().map_or(true, |x| !x.1.is_empty()), "update_all hides the broken link: {r:?}, finish still {}", plans[0].1.tasks[0].ext[0].finish);
@@ -171,7 +171,7 @@ fn update_all_tells_same_named_files_apart() {
     let (a, b) = (one("Plan in A", 2), one("Plan in B", 10));
     let mut main = one("Main", 1);
     let uid = b.tasks[0].uid;
-    main.tasks[0].ext.push(ExtLink { file: "C:/B/Plan.dplan".into(), uid, kind: LinkType::FS, lag: 0, elapsed: false, plan: String::new(), code: String::new(), name: String::new(), start: 0, finish: 0 });
+    main.tasks[0].ext.push(ExtLink { pid: String::new(), stale: false, file: "C:/B/Plan.dplan".into(), uid, kind: LinkType::FS, lag: 0, elapsed: false, plan: String::new(), code: String::new(), name: String::new(), start: 0, finish: 0 });
     let mut plans = vec![("C:/A/Plan.dplan".to_string(), a), ("C:/B/Plan.dplan".to_string(), b), ("C:/Main.dplan".to_string(), main)];
     crate::links::update_all(&mut plans).unwrap();
     assert_eq!(plans[2].1.tasks[0].ext[0].plan, "Plan in B");
@@ -267,7 +267,7 @@ fn update_links_keeps_an_elapsed_lag() {
     // Other: one 5d task, Mon 2 – Fri 6 17:00. Main waits for it FS +7ed: Mon 16 – Tue 17.
     let other = one("Other", 5);
     let mut main = one("Main", 2);
-    main.tasks[0].ext.push(ExtLink { file: "Other.dplan".into(), uid: other.tasks[0].uid, kind: LinkType::FS, lag: 7 * 1440, elapsed: true, plan: String::new(), code: String::new(), name: String::new(), start: 0, finish: 0 });
+    main.tasks[0].ext.push(ExtLink { pid: String::new(), stale: false, file: "Other.dplan".into(), uid: other.tasks[0].uid, kind: LinkType::FS, lag: 7 * 1440, elapsed: true, plan: String::new(), code: String::new(), name: String::new(), start: 0, finish: 0 });
     let mut plans = vec![("Main.dplan".to_string(), main), ("Other.dplan".to_string(), other)];
     crate::links::update_all(&mut plans).unwrap();
     let x = &plans[0].1.tasks[0].ext[0];
@@ -277,9 +277,65 @@ fn update_links_keeps_an_elapsed_lag() {
     // Mon 16 17:00, so after Update Links the task runs Tue 17 – Wed 18, still elapsed.
     plans[1].1.tasks[0].dur = 6 * 480;
     let f = crate::sched::schedule(&plans[1].1).unwrap().ef[0];
-    let st = crate::links::states(&plans[0].1, &mut |_| Ok(crate::links::Found { plan: "Other".into(), code: String::new(), name: "A".into(), start: crate::cal::at(d(2026, 11, 2)) + 480, finish: f }));
+    let st = crate::links::states(&plans[0].1, &mut |_| Ok(crate::links::Found { id: String::new(), path: String::new(), plan: "Other".into(), code: String::new(), name: "A".into(), start: crate::cal::at(d(2026, 11, 2)) + 480, finish: f }));
     assert_eq!(st[0].state, "changed");
     crate::links::update_all(&mut plans).unwrap();
     assert!(plans[0].1.tasks[0].ext[0].elapsed);
     assert_eq!(dates(&plans[0].1)[0], "Nov17 08:00 Nov18 17:00 0");
+}
+
+/// Links between plans never guess: a link whose old path is gone, with two open files of that name
+/// (the same task numbers in each), is left with its last dates, marked stale, whichever order the
+/// files come in; the file next to the linking plan, the saved path, or the plan's identity decide.
+#[test]
+fn links_never_guess_between_same_named_plans() {
+    let (short, long) = (one("Short package", 2), one("Long package", 10));
+    let uid = short.tasks[0].uid;
+    assert_eq!(uid, long.tasks[0].uid, "the same task number in both");
+    let link = |file: &str, pid: &str| ExtLink { pid: pid.into(), stale: false, file: file.into(), uid, kind: LinkType::FS, lag: 0, elapsed: false, plan: "Old".into(), code: String::new(), name: "Old".into(), start: 11, finish: 22 };
+    let run = |main_path: &str, file: &str, pid: &str, order: bool| {
+        let mut main = one("Main", 1);
+        main.tasks[0].ext.push(link(file, pid));
+        let (mut a, mut b) = (short.clone(), long.clone());
+        (a.id, b.id) = ("id-short".into(), "id-long".into());
+        let pk = [("D:/One/Package.dplan".to_string(), a), ("D:/Two/Package.dplan".to_string(), b)];
+        let mut plans = vec![(main_path.to_string(), main)];
+        if order { plans.extend(pk) } else { plans.extend(pk.into_iter().rev()) }
+        let r = crate::links::update_all(&mut plans).unwrap();
+        (plans[0].1.tasks[0].ext[0].clone(), r.1)
+    };
+    for order in [true, false] {
+        // the old folder is gone and neither file is next to the master: ambiguous, never the first one found
+        let (x, miss) = run("D:/Master/Main.dplan", "C:/Old/Package.dplan", "", order);
+        assert!(x.stale && (x.start, x.finish, x.plan.as_str()) == (11, 22, "Old") && miss.len() == 1 && miss[0].contains("2 files could be it"), "{x:?} {miss:?}");
+        // the file next to the master (a copied or moved project folder) is the one
+        let (x, _) = run("D:/Two/Main.dplan", "C:/Old/Package.dplan", "", order);
+        assert!(!x.stale && x.plan == "Long package" && x.pid == "id-long", "{x:?}");
+        // the link knows its plan: found anywhere by its identity, and it learns nothing wrong
+        let (x, _) = run("D:/Master/Main.dplan", "C:/Old/Package.dplan", "id-short", order);
+        assert!(!x.stale && x.plan == "Short package", "{x:?}");
+        // a file of the right name that is another plan is not taken: the planner decides
+        let (x, miss) = run("D:/Master/Main.dplan", "C:/Old/Package.dplan", "id-gone", order);
+        assert!(x.stale && x.start == 11 && miss[0].contains("choose one"), "{x:?}");
+        // the exact saved path still wins
+        let (x, _) = run("D:/Master/Main.dplan", "D:/One/Package.dplan", "", order);
+        assert_eq!(x.plan, "Short package");
+    }
+    // a unique file of that name (an older link, the folder moved) is still followed, and learns the identity
+    let mut main = one("Main", 1);
+    main.tasks[0].ext.push(link("C:/Old/Package.dplan", ""));
+    let mut b = long.clone();
+    b.id = "id-long".into();
+    let mut plans = vec![("D:/Master/Main.dplan".to_string(), main), ("E:/Elsewhere/Package.dplan".to_string(), b)];
+    crate::links::update_all(&mut plans).unwrap();
+    let x = &plans[0].1.tasks[0].ext[0];
+    assert!(!x.stale && x.plan == "Long package" && x.pid == "id-long");
+    // plans get an identity when saved, kept in the file
+    let mut d = crate::doc::Doc::new(one("New", 1));
+    let f = std::env::temp_dir().join(format!("datum-id-{}.dplan", std::process::id()));
+    d.save(&f).unwrap();
+    let id = d.p.id.clone();
+    assert_eq!(id.len(), 32);
+    assert_eq!(crate::doc::Doc::open(&f).unwrap().p.id, id);
+    let _ = std::fs::remove_file(&f);
 }
