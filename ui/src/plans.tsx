@@ -1,6 +1,6 @@
 // Several plans at once: a tab per open plan (above the ribbon), links from a task to tasks in
 // other plans, and the Linked Plans panel that shows them and brings their dates up to date.
-import { tx } from "./i18n";
+import { tx, tl } from "./i18n";
 import { For, Show, createMemo, createResource, createSignal } from "solid-js";
 import { Out, Row as GRow, SubPlan, TabInfo, fmtAt } from "./api";
 import { act, call, out, P, setOut, kept, openMenu, openDialog, closeDialog, toast, useTable, table, tick, refresh, grid, setView, view, toggleSub, setShowSubs } from "./store";
@@ -418,7 +418,7 @@ export const updateLinks = async (all: boolean) => {
           <table class="tbl linkstates"><thead><tr><th>Plan › task</th><th>Waits for</th><th>Finish now</th><th>After update</th><th>From file</th></tr></thead><tbody>
             <For each={moving()}>{c => <tr><td>{c.plan} › {c.task}</td><td>{c.label}</td><td>{fin(c.from[1])}</td><td><b>{fin(c.to[1])}</b></td><td class="muted small">{c.source}</td></tr>}</For>
           </tbody></table></Show>
-        <Show when={stuck().length}><p class="warn">These links cannot be followed. They keep their last dates, marked <b>stale</b>, until you choose the file:</p>
+        <Show when={stuck().length}><p class="warn">These links cannot be followed. They keep their last dates, marked <b>{tx(tl("stale"))}</b>, until you choose the file:</p>
           <table class="tbl linkstates"><thead><tr><th>Plan › task</th><th>Waits for</th><th>Last dates kept</th><th>Why</th><th>Use the file</th></tr></thead><tbody>
             <For each={stuck()}>{c => <tr class="warn"><td>{c.plan} › {c.task}</td><td>{c.label}</td><td>{fin(c.from[1])}</td><td>{c.why || "not found"}</td>
               <td><Show when={c.cands.length} fallback={<span class="muted">Open the plan or move it next to this one</span>}><For each={c.cands}>{f => <div><button class="btn sm" title={f} onClick={() => use(c, f)}>Use</button> <span class="small">{f}</span></div>}</For></Show></td></tr>}</For>
