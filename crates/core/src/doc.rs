@@ -119,6 +119,9 @@ pub enum Op {
     SheetStyle { k: usize, cells: Vec<(String, String)> },
     /// Sets a task's predecessors in other plans (links between plans).
     ExtSet { uid: u32, links: Vec<ExtLink> },
+    /// Update Links: the progress a task that mirrors a task in another plan takes from it (% complete,
+    /// actual start and finish, the work it holds and its planned %).
+    LinkProgress { uid: u32, pct: f64, astart: Option<NaiveDate>, afinish: Option<NaiveDate>, work: i64, planned: Option<f64> },
     /// Sets a master plan's subplans (order and hierarchy).
     Subplans { list: Vec<SubPlan> },
     /// Sets the master a subplan belongs to (its file; empty for none).
@@ -1468,6 +1471,12 @@ fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             }
             _ => return Err("That sheet does not exist.".into()),
         },
+        Op::LinkProgress { uid, pct, astart, afinish, work, planned } => {
+            let i = p.idx(uid).ok_or("That task no longer exists.")?;
+            if sched::mirrored(&p.tasks[i]).is_none() { return Err("Only a task that mirrors a task in another plan takes its progress from there.".into()) }
+            let t = &mut p.tasks[i];
+            (t.pct, t.act_start, t.act_finish, t.ext_work, t.ext_planned, t.assumed) = (round_pct(pct.clamp(0.0, 100.0)), astart, afinish, work.max(0), planned.map(|x| x.clamp(0.0, 100.0)), false);
+        }
         Op::ExtSet { uid, links } => {
             let i = p.idx(uid).ok_or("That task no longer exists.")?;
             if links.len() > 200 { return Err("A task can have at most 200 links to other plans.".into()) }

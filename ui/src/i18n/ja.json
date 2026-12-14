@@ -5083,6 +5083,7 @@
   "Nothing to move.": "移動するものはありません。",
   "Nothing to save.": "保存するものはありません。",
   "On track": "順調",
+  "Only a task that mirrors a task in another plan takes its progress from there.": "他の計画のタスクをミラーするタスクだけが、そこから進捗を取り込みます。",
   "Only the Datum Plan GitHub pages can be opened.": "開けるのは Datum Plan の GitHub ページだけです。",
   "Only web (http, https) and mail (mailto) links can be opened.": "開けるのは Web (http、https) とメール (mailto) のリンクだけです。",
   "Open the plan (not the scenario) to merge into it.": "統合するには (シナリオではなく) 計画を開いてください。",

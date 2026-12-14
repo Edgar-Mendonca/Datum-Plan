@@ -5083,6 +5083,7 @@
   "Nothing to move.": "没有可移动的内容。",
   "Nothing to save.": "没有可保存的内容。",
   "On track": "正常",
+  "Only a task that mirrors a task in another plan takes its progress from there.": "只有镜像另一计划中任务的任务才会从那里获取进度。",
   "Only the Datum Plan GitHub pages can be opened.": "只能打开 Datum Plan 的 GitHub 页面。",
   "Only web (http, https) and mail (mailto) links can be opened.": "只能打开网页 (http, https) 和邮件 (mailto) 链接。",
   "Open the plan (not the scenario) to merge into it.": "请打开计划（而不是方案）以合并到其中。",

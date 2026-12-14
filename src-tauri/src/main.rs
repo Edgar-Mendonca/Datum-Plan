@@ -1875,7 +1875,13 @@ fn update_links_in(a: &mut App, all: bool) -> R<(Out, String)> {
     for k in 0..open.len() {
         if !all && k != a.cur { continue }
         let new = &set[k].1;
-        let ops: Vec<Op> = new.tasks.iter().zip(&open[k].1.tasks).filter(|(n, o)| n.ext != o.ext).map(|(n, _)| Op::ExtSet { uid: n.uid, links: n.ext.clone() }).collect();
+        // The links' dates, and the progress a task that mirrors another took from it.
+        let ops: Vec<Op> = new.tasks.iter().zip(&open[k].1.tasks).flat_map(|(n, o)| {
+            let ext = (n.ext != o.ext).then(|| Op::ExtSet { uid: n.uid, links: n.ext.clone() });
+            let prog = ((n.pct, n.act_start, n.act_finish, n.ext_work, n.ext_planned) != (o.pct, o.act_start, o.act_finish, o.ext_work, o.ext_planned))
+                .then_some(Op::LinkProgress { uid: n.uid, pct: n.pct, astart: n.act_start, afinish: n.act_finish, work: n.ext_work, planned: n.ext_planned });
+            ext.into_iter().chain(prog)
+        }).collect();
         if ops.is_empty() { continue }
         changed += ops.len();
         let fmt = a.opts.date_fmt.clone();
@@ -2401,6 +2407,41 @@ mod tests {
         assert_eq!(save_open_in(&mut a).unwrap(), n - 1);
         assert!(docs(&a).iter().all(|d| !d.dirty) && a.cur == shown);
         assert_eq!(save_open_in(&mut a).unwrap(), 0, "nothing left to save");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Update Links in the window applies the progress a master's mirrored row takes from its package
+    /// (0.12.1 computed it but applied only the links' dates: "All links are up to date" and no change).
+    #[test]
+    fn update_links_in_the_window_brings_the_packages_progress() {
+        use datum_core::{ExtLink, LinkType};
+        let dir = std::env::temp_dir().join(format!("dp-mirror-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let d0 = chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap();
+        let mut pk = datum_core::Project::new("Package", d0);
+        let mut eng = pk.new_task("ENGINEERING", 0, 0); eng.code = "P1.1".into(); pk.tasks.push(eng);
+        for pct in [60.0, 0.0] { let mut t = pk.new_task("Design", 1, 4800); t.pct = pct; if pct > 0.0 { t.act_start = Some(d0) } pk.tasks.push(t); }
+        let ue = pk.tasks[0].uid;
+        let mut m = datum_core::Project::new("Master", d0);
+        let mut row = m.new_task("Engineering", 0, 480);
+        let x = |kind| ExtLink { pid: String::new(), stale: false, file: "Package.dplan".into(), uid: ue, kind, lag: 0, elapsed: false, plan: String::new(), code: String::new(), name: String::new(), start: 0, finish: 0 };
+        row.ext = vec![x(LinkType::SS), x(LinkType::FF)];
+        m.tasks.push(row);
+        let (mut dm, mut dp) = (Doc::new(m), Doc::new(pk));
+        dm.save(&dir.join("Master.dplan")).unwrap();
+        dp.save(&dir.join("Package.dplan")).unwrap();
+        let mut a = App { doc: dm, others: vec![None, Some(dp)], cur: 0, opts: Options::default(), clip: vec![], table: None, files: HashMap::new() };
+        let (_, msg) = update_links_in(&mut a, true).unwrap();
+        assert_eq!(a.doc.p.tasks[0].pct, 30.0, "{msg}");
+        assert!(a.doc.p.tasks[0].ext_work > 0 && a.doc.p.tasks[0].act_start == Some(d0));
+        // the package moves on (progress only): the tab says so, and Update Links brings it
+        if let Some(Some(d)) = a.others.get_mut(1) { d.p.tasks[2].pct = 50.0; d.p.tasks[2].act_start = Some(d0); }
+        assert!(link_status(&a)[0].contains(&a.doc.p.tasks[0].uid), "the master's tab shows the update mark");
+        let (_, msg) = update_links_in(&mut a, true).unwrap();
+        assert_eq!(a.doc.p.tasks[0].pct, 55.0, "{msg}");
+        assert!(!msg.contains("up to date"), "{msg}");
+        assert!(link_status(&a)[0].is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

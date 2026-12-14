@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.3 — 2026-12-14
+
+- **Update Links now brings the packages' progress into an open master.** In 0.12.1 and 0.12.2 the window worked the progress out but applied only the links' dates to the open plans, so a master kept its old % complete and Update Links said "All links are up to date" while the tab still showed the update mark. The % complete, actual start and finish, the work each row stands for and its planned % now come across, and the message counts them.
+
 ## 0.12.2 — 2026-12-14
 
 - **A master and its packages add up the same way.** A master row that mirrors a package heading now weighs as much as the work inside that heading (the sum of the durations of its tasks), not its length on the calendar: a procurement heading of 60 parallel items weighs what those 60 items hold. The master's package line therefore shows exactly the package's own % complete.

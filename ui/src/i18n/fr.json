@@ -5083,6 +5083,7 @@
   "Nothing to move.": "Rien à déplacer.",
   "Nothing to save.": "Rien à enregistrer.",
   "On track": "Dans les temps",
+  "Only a task that mirrors a task in another plan takes its progress from there.": "Seule une tâche qui reflète une tâche d'un autre planning en reprend l'avancement.",
   "Only the Datum Plan GitHub pages can be opened.": "Seules les pages GitHub de Datum Plan peuvent être ouvertes.",
   "Only web (http, https) and mail (mailto) links can be opened.": "Seuls les liens web (http, https) et e-mail (mailto) peuvent être ouverts.",
   "Open the plan (not the scenario) to merge into it.": "Ouvrez le planning (pas le scénario) pour y fusionner.",
