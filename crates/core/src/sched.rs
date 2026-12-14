@@ -253,6 +253,8 @@ pub fn schedule(p: &Project) -> Result<Sched, String> {
                 (None, None) if t.pct < 100.0 => match t.exp_finish.filter(|_| d > 0) { Some(x) => c.end_on_or_after(x).max(es[i]), None => c.add(es[i], sp) },
                 _ => c.add(es[i], sp),
             };
+            // A task that mirrors a task in another plan (its progress comes from there) ends when that task does.
+            if let (Some((_, b)), None) = (mirrored(t), t.act_finish) { ef[i] = b.max(es[i]) }
             continue;
         }
         // The earliest start on calendar `c`: finish links and constraints count back on it.

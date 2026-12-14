@@ -262,6 +262,7 @@ impl<'a> Calc<'a> {
         put(leaf && started && s.edges.iter().any(|e| e.s == i && e.kind == LinkType::FS && self.pct[e.p] < 100), "Out of sequence");
         put(leaf && !s.off[i] && (t.preds.is_empty() && t.ext.is_empty() || self.succs[i].is_empty()) && t.act_type != ActType::Loe, "Open end");
         put(t.ext.iter().any(|x| x.stale), "Stale link");
+        put(crate::sched::mirrored(t).is_some(), "Progress from another plan");
         put(!t.ext.is_empty(), "Driven by another plan");
         put(t.manual, "Manually scheduled");
         put(t.inactive, "Inactive");

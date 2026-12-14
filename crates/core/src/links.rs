@@ -5,7 +5,23 @@ use crate::model::{ExtLink, Project};
 use serde::Serialize;
 
 /// What `find` reports for a task in another plan.
-pub struct Found { pub plan: String, pub code: String, pub name: String, pub start: i64, pub finish: i64, /** The plan's identity and where it was found. */ pub id: String, pub path: String }
+pub struct Found { pub plan: String, pub code: String, pub name: String, pub start: i64, pub finish: i64, /** The plan's identity and where it was found. */ pub id: String, pub path: String,
+    /** The task's progress (a summary's weighted %, first actual start, and last actual finish once all is done). */ pub progress: Progress }
+
+/// A task's progress as another plan sees it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Progress { pub pct: f64, pub astart: Option<chrono::NaiveDate>, pub afinish: Option<chrono::NaiveDate> }
+
+/// Task `i`'s progress: its own, or for a summary the duration-weighted % of the tasks under it,
+/// the first actual start, and the last actual finish once every one is finished.
+pub fn progress_of(p: &Project, i: usize) -> Progress {
+    if !p.is_summary(i) { let t = &p.tasks[i]; return Progress { pct: t.pct, astart: t.act_start, afinish: t.act_finish.filter(|_| t.pct >= 100.0) } }
+    let kids: Vec<&crate::model::Task> = p.subtree(i).skip(1).filter(|&j| !p.is_summary(j) && !p.tasks[j].inactive).map(|j| &p.tasks[j]).collect();
+    let w: i64 = kids.iter().map(|k| k.dur).sum();
+    let pct = if w > 0 { kids.iter().map(|k| k.pct * k.dur as f64).sum::<f64>() / w as f64 } else { kids.iter().map(|k| k.pct).sum::<f64>() / kids.len().max(1) as f64 };
+    let done = !kids.is_empty() && kids.iter().all(|k| k.pct >= 100.0);
+    Progress { pct: crate::model::round_pct(pct), astart: kids.iter().filter_map(|k| k.act_start).min(), afinish: if done { kids.iter().filter_map(|k| k.act_finish).max() } else { None } }
+}
 
 /// One link as the Linked Plans panel shows it.
 #[derive(Serialize)]
@@ -42,9 +58,11 @@ pub fn states(p: &Project, find: &mut impl FnMut(&ExtLink) -> Result<Found, Stri
 pub fn refresh(p: &mut Project, find: &mut impl FnMut(&ExtLink) -> Result<Found, String>) -> (usize, Vec<String>) {
     let (mut changed, mut missing) = (0, vec![]);
     for t in &mut p.tasks {
+        let mut prog = None;
         for x in &mut t.ext {
             match find(x) {
                 Ok(f) => {
+                    if x.kind == crate::model::LinkType::SS && x.lag == 0 { prog = Some((x.uid, x.file.clone(), f.progress)) }
                     if (f.start, f.finish) != (x.start, x.finish) || f.name != x.name || f.code != x.code || f.plan != x.plan || x.stale {
                         changed += 1;
                     }
@@ -57,6 +75,14 @@ pub fn refresh(p: &mut Project, find: &mut impl FnMut(&ExtLink) -> Result<Found,
                     x.stale = true;
                     missing.push(format!("{}: {e}", t.name));
                 }
+            }
+        }
+        // A task that mirrors a task in another plan (start-to-start and finish-to-finish to it, no lag)
+        // takes its progress too: the % complete, the actual start, and the actual finish once it is done.
+        if let (Some((uid, file, g)), true) = (prog, crate::sched::mirrored(t).is_some()) {
+            if t.ext.iter().any(|x| x.kind == crate::model::LinkType::FF && x.lag == 0 && x.uid == uid && x.file == file) && (t.pct, t.act_start, t.act_finish) != (g.pct, g.astart, g.afinish) {
+                (t.pct, t.act_start, t.act_finish, t.assumed) = (g.pct, g.astart, g.afinish, false);
+                changed += 1;
             }
         }
     }
@@ -77,7 +103,7 @@ pub fn file_name(file: &str) -> &str {
 }
 
 /// A task as seen from another plan: uid, ID, name, start and finish.
-type Seen = (u32, String, String, i64, i64);
+type Seen = (u32, String, String, i64, i64, Progress);
 
 /// A path as compared: forward slashes, lower case.
 pub fn key(f: &str) -> String { f.replace('\\', "/").to_lowercase() }
@@ -120,7 +146,7 @@ impl Book {
     fn new(plans: &[(String, Project)]) -> Self {
         Self { plans: plans.iter().map(|(f, p)| {
             let s = crate::sched::schedule(p).ok();
-            (f.clone(), p.id.clone(), p.name.clone(), s.map(|s| p.tasks.iter().enumerate().map(|(i, t)| (t.uid, t.code.clone(), t.name.clone(), s.es[i], s.ef[i])).collect()))
+            (f.clone(), p.id.clone(), p.name.clone(), s.map(|s| p.tasks.iter().enumerate().map(|(i, t)| (t.uid, t.code.clone(), t.name.clone(), s.es[i], s.ef[i], progress_of(p, i))).collect()))
         }).collect() }
     }
     fn find(&self, x: &ExtLink, here: &str) -> Result<Found, String> {
@@ -128,8 +154,8 @@ impl Book {
         let k = resolve(x, here, &cands).map_err(|v| if v.is_empty() { "the plan was not found".to_string() }
             else { format!("{} files could be it ({}): choose one in Linked Plans", v.len(), v.iter().map(|&i| self.plans[i].0.as_str()).collect::<Vec<_>>().join("; ")) })?;
         let (path, id, plan, tasks) = &self.plans[k];
-        let (_, code, name, s, f) = tasks.as_ref().ok_or("that plan cannot be scheduled")?.iter().find(|t| t.0 == x.uid).ok_or("the task is no longer in that plan")?;
-        Ok(Found { plan: plan.clone(), code: code.clone(), name: name.clone(), start: *s, finish: *f, id: id.clone(), path: path.clone() })
+        let (_, code, name, s, f, g) = tasks.as_ref().ok_or("that plan cannot be scheduled")?.iter().find(|t| t.0 == x.uid).ok_or("the task is no longer in that plan")?;
+        Ok(Found { plan: plan.clone(), code: code.clone(), name: name.clone(), start: *s, finish: *f, id: id.clone(), path: path.clone(), progress: *g })
     }
 }
 

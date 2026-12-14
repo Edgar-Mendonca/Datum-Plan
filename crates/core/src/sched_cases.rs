@@ -277,7 +277,7 @@ fn update_links_keeps_an_elapsed_lag() {
     // Mon 16 17:00, so after Update Links the task runs Tue 17 – Wed 18, still elapsed.
     plans[1].1.tasks[0].dur = 6 * 480;
     let f = crate::sched::schedule(&plans[1].1).unwrap().ef[0];
-    let st = crate::links::states(&plans[0].1, &mut |_| Ok(crate::links::Found { id: String::new(), path: String::new(), plan: "Other".into(), code: String::new(), name: "A".into(), start: crate::cal::at(d(2026, 11, 2)) + 480, finish: f }));
+    let st = crate::links::states(&plans[0].1, &mut |_| Ok(crate::links::Found { id: String::new(), path: String::new(), progress: Default::default(), plan: "Other".into(), code: String::new(), name: "A".into(), start: crate::cal::at(d(2026, 11, 2)) + 480, finish: f }));
     assert_eq!(st[0].state, "changed");
     crate::links::update_all(&mut plans).unwrap();
     assert!(plans[0].1.tasks[0].ext[0].elapsed);
@@ -355,4 +355,48 @@ fn loops_between_plans_are_named() {
     assert!(crate::links::update_all(&mut plans).is_ok(), "the dates settle");
     let l = crate::links::loops(&plans);
     assert!(l.len() == 1 && l[0].contains("Plan A") && l[0].contains("Plan B") && l[0].contains("loop"), "{l:?}");
+}
+
+/// A master's row that mirrors a package's summary (start-to-start and finish-to-finish to it, no
+/// lag) takes the package's progress with Update Links: the summary's duration-weighted %, its first
+/// actual start, its finish, and the actual finish once every task under it is done. Its progress
+/// cannot be typed over, and Mark on Track leaves it alone.
+#[test]
+fn mirrored_rows_take_the_packages_progress() {
+    use crate::doc::{Doc, Op};
+    // the package: ENGINEERING (summary) over Design 10d (60 % done, started 2 Nov) and Drawings 10d
+    let mut pk = crate::model::Project::new("Package", NaiveDate::from_ymd_opt(2026, 11, 2).unwrap());
+    let mut eng = pk.new_task("ENGINEERING", 0, 0);
+    eng.code = "P1.1".into();
+    pk.tasks.push(eng);
+    for (n, pct) in [("Design", 60.0), ("Drawings", 0.0)] { let mut t = pk.new_task(n, 1, 10 * 480); t.pct = pct; pk.tasks.push(t); }
+    pk.tasks[1].act_start = Some(NaiveDate::from_ymd_opt(2026, 11, 2).unwrap());
+    let u2 = pk.tasks[1].uid;
+    pk.tasks[2].preds.push(Link { pred: u2, kind: LinkType::FS, lag: 0, pct: false, elapsed: false });
+    pk.status = Some(NaiveDate::from_ymd_opt(2026, 11, 9).unwrap());
+    let eng_uid = pk.tasks[0].uid;
+    // the master: Engineering mirrors ENGINEERING
+    let mut m = one("Master", 1);
+    let x = |kind: LinkType| ExtLink { pid: String::new(), stale: false, file: "Package.dplan".into(), uid: eng_uid, kind, lag: 0, elapsed: false, plan: String::new(), code: String::new(), name: String::new(), start: 0, finish: 0 };
+    m.tasks[0].ext = vec![x(LinkType::SS), x(LinkType::FF)];
+    m.status = pk.status;
+    let mut plans = vec![("D:/P/Master.dplan".to_string(), m), ("D:/P/Package.dplan".to_string(), pk)];
+    crate::links::update_all(&mut plans).unwrap();
+    let (mt, s) = (&plans[0].1.tasks[0], schedule(&plans[0].1).unwrap());
+    let ps = schedule(&plans[1].1).unwrap();
+    assert_eq!((mt.pct, mt.act_start, mt.act_finish), (30.0, Some(NaiveDate::from_ymd_opt(2026, 11, 2).unwrap()), None), "the summary's weighted %");
+    assert_eq!((s.es[0], s.ef[0]), (ps.es[0], ps.ef[0]), "the package summary's dates");
+    let c = crate::fields::Calc::new(&plans[0].1, "%Y-%m-%d", NaiveDate::from_ymd_opt(2026, 11, 9).unwrap());
+    assert!(c.indicators(0).contains(&"Progress from another plan"));
+    // the progress cannot be typed in the master, and Mark on Track leaves it alone
+    let mut d = Doc::new(plans[0].1.clone());
+    let e = d.apply(Op::Set { uid: mt.uid, field: "pct".into(), value: "50".into() }, "%Y-%m-%d").unwrap_err();
+    assert!(e.contains("comes from") && e.contains("Update Links"), "{e}");
+    d.apply(Op::MarkOnTrack { uids: vec![mt.uid] }, "%Y-%m-%d").unwrap();
+    assert_eq!(d.p.tasks[0].pct, 30.0);
+    // the package finishes: the master row is complete with the package's actual finish
+    for t in plans[1].1.tasks.iter_mut().skip(1) { t.pct = 100.0; t.act_start.get_or_insert(NaiveDate::from_ymd_opt(2026, 11, 2).unwrap()); t.act_finish = Some(NaiveDate::from_ymd_opt(2026, 11, 20).unwrap()); }
+    crate::links::update_all(&mut plans).unwrap();
+    let mt = &plans[0].1.tasks[0];
+    assert_eq!((mt.pct, mt.act_finish), (100.0, Some(NaiveDate::from_ymd_opt(2026, 11, 20).unwrap())));
 }

@@ -546,6 +546,12 @@ fn set_baseline(p: &mut Project, i: usize, n: u8, end: bool, v: &str, fmt: &str)
 fn set_by(p: &mut Project, i: usize, field: &str, value: &str, fmt: &str, s: Option<&sched::Sched>) -> Result<(), String> {
     let v = value.trim();
     if let Some((n, end)) = baseline_field(field) { return set_baseline(p, i, n, end, v, fmt) }
+    // A task that mirrors a task in another plan takes its progress from there (Update Links).
+    if matches!(field, "pct" | "phys" | "astart" | "afinish" | "adur" | "rem" | "qtydone" | "expfinish") {
+        if let Some(x) = sched::mirrored(&p.tasks[i]).and(p.tasks[i].ext.first()) {
+            return Err(format!("This task's progress comes from “{}” in {}: update it there, then Project › Update Links.", x.name, x.plan));
+        }
+    }
     // Progress typed in is measured progress.
     if matches!(field, "pct" | "phys" | "astart" | "afinish" | "adur" | "rem" | "qtydone") { p.tasks[i].assumed = false }
     let any_row = field.starts_with("c:") || field.starts_with("code:") || matches!(field, "name" | "notes" | "code" | "preds" | "active" | "timeline" | "deadline" | "priority" | "costaccount" | "responsible" | "hyperlink" | "style" | "fixedcost");
@@ -1095,7 +1101,8 @@ fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             // As planned: the dates without the status date, which holds unstarted work after it.
             let s = sched::schedule(&Project { status: None, ..p.clone() })?;
             let dd = at(d) + DAY;
-            for i in (0..p.tasks.len()).filter(|&i| !s.summary[i] && !s.off[i]) {
+            let mirror: Vec<bool> = p.tasks.iter().map(|t| sched::mirrored(t).is_some()).collect();
+            for i in (0..p.tasks.len()).filter(|&i| !s.summary[i] && !s.off[i] && !mirror[i]) {
                 if reschedule {
                     if p.tasks[i].act_start.is_none() && s.es[i] < dd && p.tasks[i].pct == 0.0 {
                         (p.tasks[i].constraint, p.tasks[i].cdate) = (Constraint::SNET, Some(d.succ_opt().unwrap()));
@@ -1297,7 +1304,9 @@ fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             let dd = at(p.status.ok_or("Set a status date in Project › Project Information first.")?) + DAY;
             // On track means as planned: the dates before the status date holds unstarted work back.
             let s = sched::schedule(&Project { status: None, ..p.clone() })?;
-            for i in idxs(p, &uids).into_iter().filter(|&i| !s.summary[i]) {
+            // (a task that mirrors one in another plan takes its progress from there)
+            let mirror: Vec<bool> = p.tasks.iter().map(|t| sched::mirrored(t).is_some()).collect();
+            for i in idxs(p, &uids).into_iter().filter(|&i| !s.summary[i] && !mirror[i]) {
                 let n = planned_pct(p, &s, i, dd);
                 if n != p.tasks[i].pct { p.tasks[i].assumed = n > 0.0 }
                 // On track: it ends when planned, so an expected finish no longer applies.

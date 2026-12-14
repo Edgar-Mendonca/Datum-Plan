@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.1 — 2026-12-14
+
+- **A master takes its packages' progress.** A task that mirrors a task in another plan (linked to it start-to-start and finish-to-finish with no lag, as a master's package rows usually are) now takes that task's progress with Update Links, not only its dates: the % complete (for a summary, its weighted % as the package shows it), the actual start, and the actual finish once everything under it is done. The master's summaries and its overall % complete roll it up, so the master and the packages agree.
+- The mirrored row keeps the other task's finish, its progress is updated in the other plan (typing it in the master is refused with where to update it), Mark on Track and Update Project leave it alone, and the **Progress from another plan** indicator marks it.
+
 ## 0.12.0 — 2026-12-14
 
 - **The window in five languages:** English, 简体中文 (Simplified Chinese), 日本語, Français and Español. English stays the default.
