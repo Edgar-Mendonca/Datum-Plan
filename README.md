@@ -13,6 +13,9 @@ A small, fast desktop app for Windows. Local and private, with an AI Link.
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-0B5CAD)](LICENSE)
 [![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0B5CAD)](https://github.com/Edgar-Mendonca/Datum-Plan/releases/latest)
 [![Languages](https://img.shields.io/badge/languages-EN%20%C2%B7%20%E4%B8%AD%E6%96%87%20%C2%B7%20%E6%97%A5%E6%9C%AC%E8%AA%9E%20%C2%B7%20FR%20%C2%B7%20ES-0B5CAD)](#five-languages)
+[![AI Link: MCP](https://img.shields.io/badge/AI_Link-MCP_%C2%B7_221_tools-D97757)](#ai-link)
+[![Rust](https://img.shields.io/badge/Rust-engine-B7410E?logo=rust&logoColor=white)](crates/core)
+[![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)](https://tauri.app)
 
 [![Download for Windows](https://img.shields.io/badge/Download_for_Windows-0B5CAD?style=for-the-badge)](https://github.com/Edgar-Mendonca/Datum-Plan/releases/latest)
 [![Guide (PDF)](https://img.shields.io/badge/Guide_(PDF)-22B8E6?style=for-the-badge)](https://github.com/Edgar-Mendonca/Datum-Plan/releases/latest/download/DatumPlan-Guide-en.pdf)
