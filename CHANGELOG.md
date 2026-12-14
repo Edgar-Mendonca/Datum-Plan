@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.2 — 2026-12-14
+
+- **A master and its packages add up the same way.** A master row that mirrors a package heading now weighs as much as the work inside that heading (the sum of the durations of its tasks), not its length on the calendar: a procurement heading of 60 parallel items weighs what those 60 items hold. The master's package line therefore shows exactly the package's own % complete.
+- **Baseline % Complete and % Variance match too:** a mirrored row takes the package's planned % at its status date, instead of spreading the work evenly along one long bar.
+- **The master knows when a package has moved on:** its tab and Linked Plans show the update mark when a package's progress changes, not only its dates, and Update Links lists the % complete that will change.
+- **Different status dates are named:** Update Links warns when a master and a package are on different status dates, since progress measured on different days cannot be compared.
+
 ## 0.12.1 — 2026-12-14
 
 - **A master takes its packages' progress.** A task that mirrors a task in another plan (linked to it start-to-start and finish-to-finish with no lag, as a master's package rows usually are) now takes that task's progress with Update Links, not only its dates: the % complete (for a summary, its weighted % as the package shows it), the actual start, and the actual finish once everything under it is done. The master's summaries and its overall % complete roll it up, so the master and the packages agree.

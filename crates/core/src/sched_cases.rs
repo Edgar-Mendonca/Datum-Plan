@@ -400,3 +400,48 @@ fn mirrored_rows_take_the_packages_progress() {
     let mt = &plans[0].1.tasks[0];
     assert_eq!((mt.pct, mt.act_finish), (100.0, Some(NaiveDate::from_ymd_opt(2026, 11, 20).unwrap())));
 }
+
+/// A master adds up its packages as they do (0.12.2): its rows mirror a package's ENGINEERING (three
+/// tasks in parallel, much work) and PROCUREMENT (one task), each weighing the work it holds, so the
+/// master's package line shows the package's own % and planned %. A change of progress alone marks
+/// the link to update, and different status dates are named.
+#[test]
+fn a_master_adds_up_as_its_packages() {
+    let d = |m: u32, day: u32| NaiveDate::from_ymd_opt(2026, m, day).unwrap();
+    let mut pk = crate::model::Project::new("Package", d(11, 2));
+    let add = |p: &mut crate::model::Project, name: &str, level: u8, days: i64, pct: f64| { let mut t = p.new_task(name, level, days * 480); t.pct = pct; if pct > 0.0 { t.act_start = Some(d(11, 2)) } p.tasks.push(t); p.tasks.len() - 1 };
+    let top = add(&mut pk, "PACKAGE", 0, 0, 0.0);
+    let eng = add(&mut pk, "ENGINEERING", 1, 0, 0.0);
+    for pct in [50.0, 20.0, 0.0] { add(&mut pk, "Design", 2, 20, pct); }
+    let pro = add(&mut pk, "PROCUREMENT", 1, 0, 0.0);
+    add(&mut pk, "Order", 2, 20, 10.0);
+    pk.status = Some(d(11, 13));
+    let (ue, up) = (pk.tasks[eng].uid, pk.tasks[pro].uid);
+    let mut m = one("Master", 1);
+    m.tasks[0].name = "PACKAGE".into();
+    let x = |uid: u32, kind: LinkType| ExtLink { pid: String::new(), stale: false, file: "Package.dplan".into(), uid, kind, lag: 0, elapsed: false, plan: String::new(), code: String::new(), name: String::new(), start: 0, finish: 0 };
+    for (name, uid) in [("Engineering", ue), ("Procurement", up)] {
+        let mut t = m.new_task(name, 1, 480);
+        t.ext = vec![x(uid, LinkType::SS), x(uid, LinkType::FF)];
+        m.tasks.push(t);
+    }
+    m.status = pk.status;
+    let mut plans = vec![("D:/P/Master.dplan".to_string(), m), ("D:/P/Package.dplan".to_string(), pk)];
+    crate::links::update_all(&mut plans).unwrap();
+    let cm = crate::fields::Calc::new(&plans[0].1, "%Y-%m-%d", d(11, 13));
+    let cp = crate::fields::Calc::new(&plans[1].1, "%Y-%m-%d", d(11, 13));
+    // the package: (50+20+0)×20 + 10×20 over 80 days of work = 20 %
+    assert!((cp.pctf[top] - 20.0).abs() < 0.01, "{}", cp.pctf[top]);
+    assert!((cm.pctf[0] - cp.pctf[top]).abs() < 0.01, "master {} package {}", cm.pctf[0], cp.pctf[top]);
+    assert!((cm.planned_share(0) - cp.planned_share(top)).abs() < 0.05, "planned: master {} package {}", cm.planned_share(0), cp.planned_share(top));
+    assert!((cm.planned_share(1) - cp.planned_share(eng)).abs() < 0.05);
+    // progress alone moves in the package: the master's link says it needs an update
+    plans[1].1.tasks[eng + 3].pct = 40.0;
+    let st = crate::links::states_in(&plans[0].1, "D:/P/Master.dplan", &plans);
+    assert!(st.iter().any(|s| s.task == "Engineering" && s.state == "changed"), "{:?}", st.iter().map(|s| (&s.task, &s.state)).collect::<Vec<_>>());
+    // different status dates are named
+    assert!(crate::links::status_dates(&plans).is_empty());
+    plans[1].1.status = Some(d(11, 20));
+    let w = crate::links::status_dates(&plans);
+    assert!(w.len() == 1 && w[0].contains("Status dates differ") && w[0].contains("Master") && w[0].contains("Package"), "{w:?}");
+}

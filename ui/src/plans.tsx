@@ -399,7 +399,7 @@ const applyLinks = async (all: boolean) => {
   if (r) { setOut(r[0]); toast(r[1], true); }
   return r;
 };
-type LinkChange = { tab: number; plan: string; uid: number; k: number; task: string; label: string; from: [number, number]; to: [number, number]; source: string; stale: boolean; why: string; cands: string[] };
+type LinkChange = { tab: number; plan: string; uid: number; k: number; task: string; label: string; from: [number, number]; to: [number, number]; source: string; stale: boolean; why: string; cands: string[]; pct?: [number, number] | null };
 /** Update Links: first what would change (dates that move, the file each link follows, links it cannot
  * follow and the files that could be them), then Update. Nothing is guessed: a link with two candidate
  * files waits for the planner's choice and keeps its last dates meanwhile. */
@@ -415,10 +415,10 @@ export const updateLinks = async (all: boolean) => {
     const moving = () => (rows() ?? []).filter(c => !c.stale), stuck = () => (rows() ?? []).filter(c => c.stale);
     return (
       <Dialog title="Update Links" wide help="linkedplans" okText="Update" ok={async () => { done(await applyLinks(all)); }}>
-        <Show when={loops().length}><div class="warn loops"><For each={loops()}>{l => <p>⟲ {l}</p>}</For></div></Show>
-        <Show when={moving().length}><p class="muted">These links follow their plans and their dates move:</p>
+        <Show when={loops().length}><div class="warn loops"><For each={loops()}>{l => <p>⚠ {l}</p>}</For></div></Show>
+        <Show when={moving().length}><p class="muted">These links follow their plans: their dates (and, for tasks that mirror one in another plan, their % complete) change:</p>
           <table class="tbl linkstates"><thead><tr><th>Plan › task</th><th>Waits for</th><th>Finish now</th><th>After update</th><th>From file</th></tr></thead><tbody>
-            <For each={moving()}>{c => <tr><td>{c.plan} › {c.task}</td><td>{c.label}</td><td>{fin(c.from[1])}</td><td><b>{fin(c.to[1])}</b></td><td class="muted small">{c.source}</td></tr>}</For>
+            <For each={moving()}>{c => <tr><td>{c.plan} › {c.task}</td><td>{c.label}</td><td>{fin(c.from[1])}{c.pct ? ` · ${c.pct[0]}%` : ""}</td><td><b>{fin(c.to[1])}{c.pct ? ` · ${c.pct[1]}%` : ""}</b></td><td class="muted small">{c.source}</td></tr>}</For>
           </tbody></table></Show>
         <Show when={stuck().length}><p class="warn">These links cannot be followed. They keep their last dates, marked <b>{tx(tl("stale"))}</b>, until you choose the file:</p>
           <table class="tbl linkstates"><thead><tr><th>Plan › task</th><th>Waits for</th><th>Last dates kept</th><th>Why</th><th>Use the file</th></tr></thead><tbody>

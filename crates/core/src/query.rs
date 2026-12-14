@@ -233,8 +233,8 @@ impl Calc<'_> {
         let pc = &s.cals[p.calendars.iter().position(|c| c.name == p.calendar).unwrap_or(0)];
         // As the status bar and PercentComplete: the tasks (not summaries) weighted by duration.
         let leaves: Vec<usize> = (0..p.tasks.len()).filter(|&i| !s.summary[i] && !s.off[i]).collect();
-        let dur: f64 = leaves.iter().map(|&i| p.tasks[i].dur as f64).sum();
-        let pct = if dur > 0.0 { leaves.iter().map(|&i| p.tasks[i].pct * p.tasks[i].dur as f64).sum::<f64>() / dur }
+        let dur: f64 = leaves.iter().map(|&i| p.tasks[i].weight() as f64).sum();
+        let pct = if dur > 0.0 { leaves.iter().map(|&i| p.tasks[i].pct * p.tasks[i].weight() as f64).sum::<f64>() / dur }
             else if leaves.is_empty() { 0.0 } else { leaves.iter().map(|&i| p.tasks[i].pct).sum::<f64>() / leaves.len() as f64 };
         let bls: Vec<&Baseline> = top.iter().filter_map(|&i| p.tasks[i].bls.get(&0)).collect();
         let cells = cols.iter().map(|k| {
@@ -451,7 +451,7 @@ impl Calc<'_> {
         let (pv, ev, ac) = (tot(&self.ev.pv), tot(&self.ev.ev), tot(&self.ev.ac));
         let pc = p.calendars.iter().position(|c| c.name == p.calendar).unwrap_or(0);
         let cal = &p.calendars[pc];
-        let dur: f64 = leaves.iter().map(|&i| p.tasks[i].dur as f64).sum();
+        let dur: f64 = leaves.iter().map(|&i| p.tasks[i].weight() as f64).sum();
         let bl_end = p.tasks.iter().filter_map(|t| t.bls.get(&0).map(|b| b.finish)).max();
         let mut off_days: Vec<i64> = cal.exceptions.iter().filter(|e| e.hours.is_empty()).flat_map(|e| {
             let (a, b) = (at(e.from) / DAY, at(e.to) / DAY);
@@ -467,7 +467,7 @@ impl Calc<'_> {
             measured_at: if p.status.is_some() { String::new() } else { self.progress_date().format(&self.fmt).to_string() },
             dur: crate::parse::fmt_dur(s.cals[pc].between(s.start, s.finish), Unit::D, p.day_min),
             // Weighted by duration; a plan of milestones only takes the plain average (as summary rows do).
-            pct: if dur > 0.0 { leaves.iter().map(|&i| p.tasks[i].pct * p.tasks[i].dur as f64).sum::<f64>() / dur }
+            pct: if dur > 0.0 { leaves.iter().map(|&i| p.tasks[i].pct * p.tasks[i].weight() as f64).sum::<f64>() / dur }
                 else if leaves.is_empty() { 0.0 } else { leaves.iter().map(|&i| p.tasks[i].pct).sum::<f64>() / leaves.len() as f64 },
             work: format!("{} hrs", (tot(&self.l.work) / 60.0).round() + 0.0), cost: fields::money(tot(&self.l.cost), cur),
             bl_finish: bl_end.map(|b| df(b - 1)).unwrap_or_default(),

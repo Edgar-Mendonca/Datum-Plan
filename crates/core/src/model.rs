@@ -201,6 +201,12 @@ pub struct Task {
     /// stretches or shrinks to fit (ignored before it starts and once it is finished).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exp_finish: Option<NaiveDate>,
+    /// A task that mirrors a task in another plan: the work that task holds (minutes, the sum of its
+    /// tasks' durations), its weight in this plan's summaries; and its planned % at its status date.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub ext_work: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ext_planned: Option<f64>,
     /// Where the work is along a route (time-location view): chainage at its start and at its finish.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub loc_from: Option<f64>,
@@ -1732,4 +1738,12 @@ pub fn new_id() -> String {
     use std::hash::{BuildHasher, Hasher};
     let part = || { let mut h = std::collections::hash_map::RandomState::new().build_hasher(); h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())); h.finish() };
     format!("{:016x}{:016x}", part(), part())
+}
+
+impl Task {
+    /// The task's weight in its summaries' % complete: its duration, or for a task that mirrors one in
+    /// another plan the work that task holds, so a master adds up as its packages do.
+    pub fn weight(&self) -> i64 { if self.ext_work > 0 && crate::sched::mirrored(self).is_some() { self.ext_work } else { self.dur } }
+    /// Its planned % as the other plan gives it, for a task that mirrors one in another plan.
+    pub fn planned_from_link(&self) -> Option<f64> { self.ext_planned.filter(|_| crate::sched::mirrored(self).is_some()) }
 }

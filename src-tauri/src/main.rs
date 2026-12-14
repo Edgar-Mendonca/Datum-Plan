@@ -211,6 +211,13 @@ fn link_status(a: &App) -> Vec<std::collections::HashSet<u32>> {
                 let Ok(j) = links::resolve(x, &paths[k], &cands) else { continue };
                 let dates = now.entry(j).or_insert_with(|| datum_core::sched::schedule(&ds[j].p).map(|s| ds[j].p.tasks.iter().enumerate().map(|(i, t)| (t.uid, (s.es[i], s.ef[i]))).collect()).unwrap_or_default());
                 if dates.get(&x.uid).is_some_and(|&d2| d2 != (x.start, x.finish)) { out[k].insert(t.uid); }
+                // a task that mirrors another follows its progress too (planned % aside: it moves with the date)
+                if datum_core::sched::mirrored(t).is_some() && x.kind == datum_core::LinkType::SS {
+                    if let Some(i) = ds[j].p.idx(x.uid) {
+                        let g = links::progress_of(&ds[j].p, i);
+                        if (t.pct, t.act_start, t.act_finish, t.ext_work) != (g.pct, g.astart, g.afinish, g.work) { out[k].insert(t.uid); }
+                    }
+                }
             }
         }
     }
@@ -1806,12 +1813,14 @@ fn link_states_in(a: &App) -> Vec<links::LinkState> {
 /// One link that Update Links would change, or cannot follow: the dates before and after, the file
 /// it follows, and (when it cannot tell) the files that could be it.
 #[derive(Serialize)]
-struct LinkChange { tab: usize, plan: String, uid: u32, k: usize, task: String, label: String, from: (i64, i64), to: (i64, i64), source: String, stale: bool, why: String, cands: Vec<String> }
+struct LinkChange { tab: usize, plan: String, uid: u32, k: usize, task: String, label: String, from: (i64, i64), to: (i64, i64), source: String, stale: bool, why: String, cands: Vec<String>,
+    /// % complete before and after, for a task that takes its progress from the other plan.
+    pct: Option<(f64, f64)> }
 
 /// What Update Links would do, without changing anything: every link whose dates would move, and
 /// every link it cannot follow (kept on its last dates, marked stale).
 #[tauri::command]
-fn links_preview(st: State<St>, all: bool) -> R<(Vec<LinkChange>, Vec<String>)> { let a = st.lock(); Ok((links_preview_in(&a, all)?, links::loops(&link_set(&a)))) }
+fn links_preview(st: State<St>, all: bool) -> R<(Vec<LinkChange>, Vec<String>)> { let a = st.lock(); let set = link_set(&a); Ok((links_preview_in(&a, all)?, links::loops(&set).into_iter().chain(links::status_dates(&set)).collect())) }
 fn links_preview_in(a: &App, all: bool) -> R<Vec<LinkChange>> {
     let ds = docs(a);
     let mut set = link_set(a);
@@ -1820,12 +1829,13 @@ fn links_preview_in(a: &App, all: bool) -> R<Vec<LinkChange>> {
     let mut out = vec![];
     for k in (0..ds.len()).filter(|&k| all || k == a.cur) {
         for (t, n) in ds[k].p.tasks.iter().zip(&set[k].1.tasks) {
+            let pct = (t.pct != n.pct).then_some((t.pct, n.pct));
             for (j, (o, x)) in t.ext.iter().zip(&n.ext).enumerate() {
-                if o == x && !x.stale { continue }
+                if o == x && !x.stale && (pct.is_none() || j > 0) { continue }
                 let r = links::resolve(x, &set[k].0, &cands);
                 let why = if x.stale { missing.iter().find(|m| m.starts_with(&format!("{}: ", t.name))).map_or_else(String::new, |m| m[t.name.len() + 2..].to_string()) } else { String::new() };
                 out.push(LinkChange { tab: k, plan: ds[k].p.name.clone(), uid: t.uid, k: j, task: t.name.clone(), label: links::label(o, ds[k].p.day_min), from: (o.start, o.finish), to: (x.start, x.finish),
-                    source: r.as_ref().map_or_else(|_| String::new(), |&i| set[i].0.clone()), stale: x.stale, why, cands: r.err().unwrap_or_default().iter().map(|&i| set[i].0.clone()).collect() });
+                    source: r.as_ref().map_or_else(|_| String::new(), |&i| set[i].0.clone()), stale: x.stale, why, cands: r.err().unwrap_or_default().iter().map(|&i| set[i].0.clone()).collect(), pct: if j == 0 { pct } else { None } });
             }
         }
     }
@@ -1877,7 +1887,7 @@ fn update_links_in(a: &mut App, all: bool) -> R<(Out, String)> {
         else if changed == 0 { format!("All {total} links are up to date.") }
         else { format!("Updated {changed} {} ({passes} {}).", if changed == 1 { "task's links" } else { "tasks' links" }, if passes == 1 { "pass" } else { "passes" }) };
     let msg = if missing.is_empty() { msg } else { format!("{msg} Not found: {}.", missing.join("; ")) };
-    let loops = links::loops(&set);
+    let loops: Vec<String> = links::loops(&set).into_iter().chain(links::status_dates(&set)).collect();
     let msg = if loops.is_empty() { msg } else { format!("{msg} {}", loops.join(" ")) };
     Ok((out(a), msg))
 }

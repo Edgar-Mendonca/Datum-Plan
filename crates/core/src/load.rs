@@ -141,8 +141,8 @@ pub fn compute(p: &Project, s: &Sched) -> Loads {
     // A summary's % complete: its rows' weighted by duration (as the Calc shows it).
     let rolled = |i: usize| {
         let kids: Vec<_> = p.subtree(i).skip(1).filter(|&j| !s.summary[j] && !s.off[j]).map(|j| &p.tasks[j]).collect();
-        let w: i64 = kids.iter().map(|k| k.dur).sum();
-        if w > 0 { kids.iter().map(|k| k.pct * k.dur as f64).sum::<f64>() / w as f64 } else { kids.iter().map(|k| k.pct).sum::<f64>() / kids.len().max(1) as f64 }
+        let w: i64 = kids.iter().map(|k| k.weight()).sum();
+        if w > 0 { kids.iter().map(|k| k.pct * k.weight() as f64).sum::<f64>() / w as f64 } else { kids.iter().map(|k| k.pct).sum::<f64>() / kids.len().max(1) as f64 }
     };
     // Leaves, and summaries for their own fixed cost and expenses.
     for (i, t) in p.tasks.iter().enumerate().filter(|&(i, _)| !s.off[i]) {

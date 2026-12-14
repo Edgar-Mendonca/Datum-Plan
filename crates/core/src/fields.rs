@@ -197,8 +197,8 @@ impl<'a> Calc<'a> {
                 return p.tasks[i].pct;
             }
             let kids: Vec<&Task> = p.subtree(i).skip(1).filter(|&j| !s.summary[j] && !s.off[j]).map(|j| &p.tasks[j]).collect();
-            let w: i64 = kids.iter().map(|k| k.dur).sum();
-            if w > 0 { kids.iter().map(|k| k.pct * k.dur as f64).sum::<f64>() / w as f64 } else { kids.iter().map(|k| k.pct).sum::<f64>() / kids.len().max(1) as f64 }
+            let w: i64 = kids.iter().map(|k| k.weight()).sum();
+            if w > 0 { kids.iter().map(|k| k.pct * k.weight() as f64).sum::<f64>() / w as f64 } else { kids.iter().map(|k| k.pct).sum::<f64>() / kids.len().max(1) as f64 }
         }).collect();
         // Whole numbers for the yes/no tests (started, complete): above 0 is started, only 100 is complete.
         let pct: Vec<u8> = pctf.iter().map(|&x| pct_whole(x)).collect();
@@ -283,10 +283,11 @@ impl<'a> Calc<'a> {
         if s.summary[i] {
             // Weighted by duration like its % complete.
             let kids: Vec<usize> = self.p.subtree(i).skip(1).filter(|&j| !s.summary[j] && !s.off[j]).collect();
-            let w: f64 = kids.iter().map(|&j| self.p.tasks[j].dur as f64).sum();
-            let wt = |j: usize| if w > 0.0 { self.p.tasks[j].dur as f64 / w } else { 1.0 / kids.len() as f64 };
+            let w: f64 = kids.iter().map(|&j| self.p.tasks[j].weight() as f64).sum();
+            let wt = |j: usize| if w > 0.0 { self.p.tasks[j].weight() as f64 / w } else { 1.0 / kids.len() as f64 };
             return kids.iter().map(|&j| wt(j) * self.planned_share(j)).sum();
         }
+        if let Some(x) = t.planned_from_link() { return x }
         let (a, b) = t.bls.get(&0).map_or((s.es[i], s.ef[i]), |b| (b.start, b.finish));
         let (dd, c) = (self.progress_at(), &s.cals[s.ci[i]]);
         if dd <= a { 0.0 } else if dd >= b { 100.0 } else { c.between(a, dd) as f64 / c.between(a, b).max(1) as f64 * 100.0 }

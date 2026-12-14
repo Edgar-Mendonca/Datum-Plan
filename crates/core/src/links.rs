@@ -10,17 +10,18 @@ pub struct Found { pub plan: String, pub code: String, pub name: String, pub sta
 
 /// A task's progress as another plan sees it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Progress { pub pct: f64, pub astart: Option<chrono::NaiveDate>, pub afinish: Option<chrono::NaiveDate> }
+pub struct Progress { pub pct: f64, pub astart: Option<chrono::NaiveDate>, pub afinish: Option<chrono::NaiveDate>,
+    /** The work it holds (minutes: the sum of its tasks' weights), and its planned % at its plan's status date. */ pub work: i64, pub planned: f64 }
 
 /// Task `i`'s progress: its own, or for a summary the duration-weighted % of the tasks under it,
 /// the first actual start, and the last actual finish once every one is finished.
 pub fn progress_of(p: &Project, i: usize) -> Progress {
-    if !p.is_summary(i) { let t = &p.tasks[i]; return Progress { pct: t.pct, astart: t.act_start, afinish: t.act_finish.filter(|_| t.pct >= 100.0) } }
+    if !p.is_summary(i) { let t = &p.tasks[i]; return Progress { pct: t.pct, astart: t.act_start, afinish: t.act_finish.filter(|_| t.pct >= 100.0), work: t.weight(), planned: 0.0 } }
     let kids: Vec<&crate::model::Task> = p.subtree(i).skip(1).filter(|&j| !p.is_summary(j) && !p.tasks[j].inactive).map(|j| &p.tasks[j]).collect();
-    let w: i64 = kids.iter().map(|k| k.dur).sum();
-    let pct = if w > 0 { kids.iter().map(|k| k.pct * k.dur as f64).sum::<f64>() / w as f64 } else { kids.iter().map(|k| k.pct).sum::<f64>() / kids.len().max(1) as f64 };
+    let w: i64 = kids.iter().map(|k| k.weight()).sum();
+    let pct = if w > 0 { kids.iter().map(|k| k.pct * k.weight() as f64).sum::<f64>() / w as f64 } else { kids.iter().map(|k| k.pct).sum::<f64>() / kids.len().max(1) as f64 };
     let done = !kids.is_empty() && kids.iter().all(|k| k.pct >= 100.0);
-    Progress { pct: crate::model::round_pct(pct), astart: kids.iter().filter_map(|k| k.act_start).min(), afinish: if done { kids.iter().filter_map(|k| k.act_finish).max() } else { None } }
+    Progress { pct: crate::model::round_pct(pct), astart: kids.iter().filter_map(|k| k.act_start).min(), afinish: if done { kids.iter().filter_map(|k| k.act_finish).max() } else { None }, work: w, planned: 0.0 }
 }
 
 /// One link as the Linked Plans panel shows it.
@@ -38,13 +39,20 @@ pub struct LinkState {
     pub state: String,
 }
 
+/// Has the other task's progress moved since this task (which mirrors it) last took it?
+pub fn progress_moved(t: &crate::model::Task, g: &Progress) -> bool {
+    (t.pct, t.act_start, t.act_finish, t.ext_work) != (g.pct, g.astart, g.afinish, g.work) || t.ext_planned.is_some_and(|x| (x - g.planned).abs() > 0.005)
+}
+
 /// Every link of the plan with its state, without changing anything.
 pub fn states(p: &Project, find: &mut impl FnMut(&ExtLink) -> Result<Found, String>) -> Vec<LinkState> {
     let mut out = vec![];
     for t in &p.tasks {
+        let mirror = crate::sched::mirrored(t).is_some();
         for (k, x) in t.ext.iter().enumerate() {
             let (now, state) = match find(x) {
-                Ok(f) if (f.start, f.finish) == (x.start, x.finish) => (Some((f.start, f.finish)), "ok".to_string()),
+                // a task that mirrors another also follows its progress: a change there needs an update too
+                Ok(f) if (f.start, f.finish) == (x.start, x.finish) && !(mirror && progress_moved(t, &f.progress)) => (Some((f.start, f.finish)), "ok".to_string()),
                 Ok(f) => (Some((f.start, f.finish)), "changed".to_string()),
                 Err(e) => (None, e),
             };
@@ -80,8 +88,10 @@ pub fn refresh(p: &mut Project, find: &mut impl FnMut(&ExtLink) -> Result<Found,
         // A task that mirrors a task in another plan (start-to-start and finish-to-finish to it, no lag)
         // takes its progress too: the % complete, the actual start, and the actual finish once it is done.
         if let (Some((uid, file, g)), true) = (prog, crate::sched::mirrored(t).is_some()) {
-            if t.ext.iter().any(|x| x.kind == crate::model::LinkType::FF && x.lag == 0 && x.uid == uid && x.file == file) && (t.pct, t.act_start, t.act_finish) != (g.pct, g.astart, g.afinish) {
-                (t.pct, t.act_start, t.act_finish, t.assumed) = (g.pct, g.astart, g.afinish, false);
+            if t.ext.iter().any(|x| x.kind == crate::model::LinkType::FF && x.lag == 0 && x.uid == uid && x.file == file)
+                && (t.pct, t.act_start, t.act_finish, t.ext_work, t.ext_planned) != (g.pct, g.astart, g.afinish, g.work, Some(g.planned)) {
+                // and the work it holds (its weight here) and its planned %, so this plan adds up as that one does
+                (t.pct, t.act_start, t.act_finish, t.assumed, t.ext_work, t.ext_planned) = (g.pct, g.astart, g.afinish, false, g.work, Some(g.planned));
                 changed += 1;
             }
         }
@@ -144,9 +154,12 @@ pub fn resolve(x: &ExtLink, here: &str, cands: &[(&str, &str)]) -> Result<usize,
 struct Book { plans: Vec<(String, String, String, Option<Vec<Seen>>)> }
 impl Book {
     fn new(plans: &[(String, Project)]) -> Self {
+        let today = chrono::Local::now().date_naive();
         Self { plans: plans.iter().map(|(f, p)| {
-            let s = crate::sched::schedule(p).ok();
-            (f.clone(), p.id.clone(), p.name.clone(), s.map(|s| p.tasks.iter().enumerate().map(|(i, t)| (t.uid, t.code.clone(), t.name.clone(), s.es[i], s.ef[i], progress_of(p, i))).collect()))
+            // The plan's own planned % (at its status date) goes with each task's progress.
+            let c = crate::fields::Calc::new(p, "%Y-%m-%d", today);
+            let seen = c.error.is_none().then(|| p.tasks.iter().enumerate().map(|(i, t)| (t.uid, t.code.clone(), t.name.clone(), c.s.es[i], c.s.ef[i], Progress { planned: crate::model::round_pct(c.planned_share(i)), ..progress_of(p, i) })).collect());
+            (f.clone(), p.id.clone(), p.name.clone(), seen)
         }).collect() }
     }
     fn find(&self, x: &ExtLink, here: &str) -> Result<Found, String> {
@@ -242,4 +255,20 @@ pub fn loops(plans: &[(String, Project)]) -> Vec<String> {
         let more = if part.len() > 4 { format!(" and {} more", part.len() - 4) } else { String::new() };
         format!("Links between plans form a loop: {}{more}. Each waits, through the others, for itself; take one of the links out.", part.iter().take(4).map(|&n| name(n)).collect::<Vec<_>>().join(" ⇄ "))
     }).collect()
+}
+
+/// Plans linked to each other with different status dates: their progress is measured on different
+/// days, so a master and its packages cannot agree. One line per pair.
+pub fn status_dates(plans: &[(String, Project)]) -> Vec<String> {
+    let cands: Vec<(&str, &str)> = plans.iter().map(|(f, p)| (f.as_str(), p.id.as_str())).collect();
+    let day = |d: Option<chrono::NaiveDate>| d.map_or("none".to_string(), |d| d.format("%d-%b-%y").to_string());
+    let mut seen = std::collections::BTreeSet::new();
+    for (k, (here, p)) in plans.iter().enumerate() {
+        for x in p.tasks.iter().flat_map(|t| &t.ext) {
+            let Ok(j) = resolve(x, here, &cands) else { continue };
+            if j != k && plans[j].1.status != p.status { seen.insert((k.min(j), k.max(j))); }
+        }
+    }
+    seen.into_iter().map(|(a, b)| format!("Status dates differ: “{}” {} and “{}” {}. Progress measured on different days cannot be compared; set the same status date in both (Progress › Status Date, with “Also the project's other open plans”).", // i18n
+        plans[a].1.name, day(plans[a].1.status), plans[b].1.name, day(plans[b].1.status))).collect()
 }
