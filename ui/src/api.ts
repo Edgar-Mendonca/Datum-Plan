@@ -1,4 +1,5 @@
 // Calls into the Rust shell and the shapes it returns.
+import { monName } from "./i18n";
 declare global {
   interface Window { __TAURI__?: { core: { invoke: (cmd: string, args?: object) => Promise<any> }; event: { listen: (e: string, f: (x: { payload: any }) => void) => Promise<() => void> }; window?: { getCurrentWindow: () => { setTitle: (t: string) => Promise<void> } } } }
 }
@@ -141,17 +142,16 @@ export interface Changes { items: Change[]; finish: [string, string]; finish_var
 export interface Trend { uid: number; name: string; points: [number, number][]; baseline: number | null }
 export interface Net { nodes: { uid: number; col: number; row: number }[]; links: { from: number; to: number; kind: LinkType; crit: boolean; driving: boolean; lag: string }[]; cols: number; rows: number; bands?: { name: string; row: number; rows: number }[] }
 export interface Diff { uid: number; name: string; change: string; was: string[]; now: string[]; finish_var: string }
-export interface Options { altCal?: string; pctStyle?: string; negRed?: string; autoSave?: boolean; chartStyles?: Record<string, Partial<import("./xchart").ChartDef>>; docTemplates?: Record<string, Partial<DocRegister>>; procTemplates?: Record<string, Partial<ProcRegister>>; dateFmt: string; autosave: number; beta: boolean; currency: Currency; company: string; logo: string; workspace: string; pool?: string; setupPanel: boolean; theme: string; colourSafe?: boolean;
+export interface Options { lang?: string; langTerms?: boolean; langDates?: boolean; langAsked?: boolean; altCal?: string; pctStyle?: string; negRed?: string; autoSave?: boolean; chartStyles?: Record<string, Partial<import("./xchart").ChartDef>>; docTemplates?: Record<string, Partial<DocRegister>>; procTemplates?: Record<string, Partial<ProcRegister>>; dateFmt: string; autosave: number; beta: boolean; currency: Currency; company: string; logo: string; workspace: string; pool?: string; setupPanel: boolean; theme: string; colourSafe?: boolean;
   openLast: boolean; startView: string; manualDefault: boolean; weekEnd: number; monthEnd: number; paper: string; landscape: boolean; spellLang?: string; dictionary?: string[]; aiLink?: boolean }
 
 /** Days since 1970-01-01 (local) to a Date at local midnight + fraction. */
 export const dayDate = (d: number) => { const x = new Date(1970, 0, 1); x.setDate(x.getDate() + Math.floor(d)); x.setMinutes(Math.round((d - Math.floor(d)) * 1440)); return x; };
 export const dateDay = (x: Date) => Math.round((Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) - Date.UTC(1970, 0, 1)) / 864e5);
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 export const fmtDay = (d: number, style: "short" | "long" | "month" = "short") => {
   const x = dayDate(d);
-  if (style === "month") return `${MON[x.getMonth()]} ${x.getFullYear()}`;
-  return style === "long" ? `${x.getDate()} ${MON[x.getMonth()]} ${x.getFullYear()}` : `${x.getDate()} ${MON[x.getMonth()]}`;
+  if (style === "month") return `${monName(x.getMonth())} ${x.getFullYear()}`;
+  return style === "long" ? `${x.getDate()} ${monName(x.getMonth())} ${x.getFullYear()}` : `${x.getDate()} ${monName(x.getMonth())}`;
 };
 export const iso = (d: number) => { const x = dayDate(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
 export const money = (v: number, c: Currency) => {

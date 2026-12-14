@@ -1,5 +1,6 @@
 // Dashboards and reports in this order: KPIs → charts → tables → notes. Period reports compare
 // this week or month with the previous one; S-curves for the project, phases, cost and hours.
+import { tx } from "./i18n";
 import { CustomDashboard, DashTabs, dashK, dashboards } from "./dashboards";
 import { For, Show, createSignal, createResource, createMemo, createEffect, on, JSX } from "solid-js";
 import { createStore } from "solid-js/store";
@@ -39,7 +40,7 @@ export const Brand = (p: { title: string; sub?: string }) => (
 );
 export const Kpi = (p: { v: JSX.Element; l: string; d?: number; unit?: string; bad?: boolean; good?: boolean }) => (
   <div class="kpi" classList={{ bad: p.bad, good: p.good }}>
-    <div class="v">{p.v}</div><div class="l">{p.l}</div>
+    <div class="v">{typeof p.v === "string" ? tx(p.v) : p.v}</div><div class="l">{tx(p.l)}</div>
     <Show when={p.d !== undefined && !isNaN(p.d!)}><div class="d" classList={{ up: p.d! > 0.005, down: p.d! < -0.005 }}>{p.d! > 0 ? "▲" : p.d! < 0 ? "▼" : "■"} {fix(Math.abs(p.d!), p.unit === "%" ? pdp() : 1)}{p.unit ?? ""} vs last period</div></Show>
   </div>
 );
@@ -307,7 +308,7 @@ export const Progress = () => {
     setDraft("photos", ph => [...ph, ...datas.map((d, i) => ({ data: d, caption: list[i].name.replace(/\.[^.]+$/, "") }))]);
   };
   const name = () => (kind() === "week" ? "Weekly" : "Monthly");
-  const sec = (k: keyof PeriodNote, l: string, ph: string) => <div class="notesec"><label>{l}</label><textarea class="noprint" value={draft[k] as string} placeholder={ph} onInput={e => setDraft(k as "summary", e.currentTarget.value)} /><div class="notes-print printonly">{draft[k] as string}</div></div>;
+  const sec = (k: keyof PeriodNote, l: string, ph: string) => <div class="notesec"><label>{tx(l)}</label><textarea class="noprint" value={draft[k] as string} placeholder={tx(ph)} onInput={e => setDraft(k as "summary", e.currentTarget.value)} /><div class="notes-print printonly">{draft[k] as string}</div></div>;
   return (
     <section class="page report">
       <Tools title={`${name()} progress report`} help="period">
@@ -385,7 +386,7 @@ export const Reports = () => {
   return (
     <Show when={pick()} fallback={
       <section class="page"><div class="ptools"><h1>Reports <Help k="reports" /></h1></div>
-        <div class="tiles"><For each={REPORTS}>{([k, n, d]) => <button class="tile" onClick={() => (["dashboard", "progress", "scurve"].includes(k) ? C.view(k as "dashboard") : setPick(k))}><div class="pic"><svg class="ic"><use href="#i-report" /></svg></div><b>{n}</b><span>{d}</span></button>}</For></div>
+        <div class="tiles"><For each={REPORTS}>{([k, n, d]) => <button class="tile" onClick={() => (["dashboard", "progress", "scurve"].includes(k) ? C.view(k as "dashboard") : setPick(k))}><div class="pic"><svg class="ic"><use href="#i-report" /></svg></div><b>{tx(n)}</b><span>{tx(d)}</span></button>}</For></div>
       </section>}>
       {k => <Report kind={k()} back={() => setPick(null)} />}
     </Show>

@@ -1,4 +1,5 @@
 // Datum Plan window: layout, sidebar, status bar, keyboard shortcuts, startup and recovery.
+import { tx, tl } from "./i18n";
 import { altAfter } from "./altcal";
 import { render } from "solid-js/web";
 import { For, Show, Switch, Match, createSignal, createEffect, onMount } from "solid-js";
@@ -13,7 +14,7 @@ import "./styles.css";
 import { initAi, aiOn, aiLink } from "./ai";
 import { pathOn, setPathOn, PATH } from "./path";
 import { invoke, listen, Out, FieldList, Options } from "./api";
-import { out, setOut, view, backstage, setBackstage, setFields, setOpts, opts, details, timeline, setSetupOpen, gridW, setGridW, dialogs, call, grid, filter, setFilter, ALL, sort, setSort, zoom, setZoom, useTable, table, openDialog, closeDialog, P, View, toast, sel, act, loadOut, setThemeRaw, applyTheme } from "./store";
+import { applyLang, out, setOut, view, backstage, setBackstage, setFields, setOpts, opts, details, timeline, setSetupOpen, gridW, setGridW, dialogs, call, grid, filter, setFilter, ALL, sort, setSort, zoom, setZoom, useTable, table, openDialog, closeDialog, P, View, toast, sel, act, loadOut, setThemeRaw, applyTheme } from "./store";
 import { ChartFormat } from "./charts";
 import { C } from "./cmds";
 import { sheetZoom, setSheetZoom } from "./sheetlayout";
@@ -30,7 +31,7 @@ import { LinearView } from "./linear";
 import { WorkloadView } from "./workload";
 import { Sheets } from "./sheets";
 import { UpdateProgress, Relationships, ReportBuilder } from "./tools";
-import { Backstage, update, checkUpdate } from "./backstage";
+import { Backstage, update, checkUpdate, askLanguage } from "./backstage";
 import { Setup } from "./setup";
 import { Menu, Toast, Icon, Dialog } from "./ui";
 import * as D from "./dialogs";
@@ -105,7 +106,7 @@ const StatusDate = () => {
         title={P().status ? `Progress, Baseline % Complete, variance and earned value are measured at the status date.${old() ? ` It is ${age()} days old: move it to the end of the last reporting period.` : ""} Click to change it.` : "No status date: progress is measured at today's date. Click to set one."}>
         Status date: <b>{P().status ? out()!.summary.status : "not set (today)"}</b>{P().status && opts().altCal ? <span class="muted">{altAfter(Date.parse(`${P().status}T00:00:00Z`) / 864e5)}</span> : ""}{old() ? ` · ${age()} days old` : ""}</button>
       <Show when={view() !== "sheets"}><button class="mode sdkeep" title="When the status date passes unfinished work: kept on its planned dates (shown late), or moved after the status date (forecast). Click to switch." onClick={() => import("./dialogs").then(m => m.keepDates())}>
-        Dates: <b>{{ keep: "kept", move: "move on", mixed: "mixed" }[keepMode()]}</b></button></Show>
+        Dates: <b>{tx({ keep: tl("kept"), move: tl("move on"), mixed: tl("mixed") }[keepMode()])}</b></button></Show>
     </Show>
   );
 };
@@ -119,9 +120,9 @@ const Status = () => {
       <Show when={out()?.dirty}><span class="mode unsaved" title="This plan has changes that are not saved yet (Ctrl+S)">● Unsaved</span></Show>
       <Show when={filter().rules.length}><button class="mode" onClick={() => setFilter(ALL)}>Filter applied: {filter().name || "custom"} ✕</button></Show>
       <Show when={sort().length}><button class="mode" title="Click to go back to ID order" onClick={() => setSort([])}>Sorted by {sort().map(([k, d]) => `${fieldName(k)}${d ? " ↓" : " ↑"}`).join(", ")} ✕</button></Show>
-      <span class="muted">{grid().shown} of {grid().total} tasks{sel().length > 1 ? ` · ${sel().length} selected` : ""}</span>
+      <span class="muted">{tx(`${grid().shown} of ${grid().total} tasks`)}{sel().length > 1 ? ` · ${sel().length} selected` : ""}</span>
       <span class="muted">{s() ? `${s()!.start} – ${s()!.finish} · ${s()!.dur} · ${(s()!.pct + 0).toFixed(Math.min(2, out()?.project.pct_decimals ?? 0)).replace(/^-(0[.0]*)$/, "$1")}% · ${s()!.cost}` : ""}</span>
-      <Show when={pathOn()}><button class="mode pathkey" title="Task Path: select a task to see what drives it and what it drives. Click to turn it off." onClick={() => setPathOn(false)}>Task Path: <For each={PATH}>{p => <span><i style={{ background: p[2] }} />{p[1]}</span>}</For> ✕</button></Show>
+      <Show when={pathOn()}><button class="mode pathkey" title="Task Path: select a task to see what drives it and what it drives. Click to turn it off." onClick={() => setPathOn(false)}>Task Path: <For each={PATH}>{p => <span><i style={{ background: p[2] }} />{tx(p[1])}</span>}</For> ✕</button></Show>
       <StatusDate />
       <Show when={aiOn()}><button class="mode aion" title="AI Link is on: your AI assistant can work on the plan you have open" onClick={() => aiLink()}>✦ AI Link on</button></Show>
       <span class="grow" />
@@ -141,7 +142,7 @@ const App = () => {
   onMount(async () => {
     try {
       setFields(await invoke<FieldList>("field_list"));
-      const o = await invoke<Options>("options"); setOpts(o); setThemeRaw(o.theme || "auto"); setColourSafe(!!o.colourSafe); applyTheme();
+      const o = await invoke<Options>("options"); setOpts(o); setThemeRaw(o.theme || "auto"); setColourSafe(!!o.colourSafe); applyTheme(); await applyLang(o);
       setOut(await invoke<Out>("state"));
       useTable("Entry");
       const start = await invoke<string | null>("startup_file");
@@ -153,6 +154,7 @@ const App = () => {
         </Dialog>
       ));
       checkUpdate(true);
+      askLanguage(o);
       // Once, on the first start: point new users to the guide.
       try { if (!localStorage.getItem("guide-hint")) { localStorage.setItem("guide-hint", "1"); setTimeout(() => toast("New to Datum Plan? Help › Guide has a step-by-step guide (PDF) in English and 中文."), 1500); } } catch { /* no storage: no hint */ }
       setInterval(() => { if (opts().autosave > 0) invoke("autosave").catch(() => {}); }, Math.max(1, opts().autosave) * 60000);
@@ -189,7 +191,7 @@ const App = () => {
       <Ribbon />
       <Show when={out()}><PlanTabs /></Show>
       <main class="work">
-        <nav class="side"><For each={side()}>{x => x === "-" ? <hr /> : <button classList={{ on: view() === x[0] }} onClick={() => C.view(x[0])} title={x[2]}><Icon n={x[1]} /><span>{x[2]}</span></button>}</For></nav>
+        <nav class="side"><For each={side()}>{x => x === "-" ? <hr /> : <button classList={{ on: view() === x[0] }} onClick={() => C.view(x[0])} title={tx(x[2])}><Icon n={x[1]} /><span>{tx(x[2])}</span></button>}</For></nav>
         <div class="content">
           <Show when={out()}>
             <Switch fallback={<GanttView />}>

@@ -4,6 +4,7 @@ import { menu, setMenu, Item, closeDialog, openDialog, msg, setMsg } from "./sto
 import { asDate } from "./cells";
 import { iso } from "./api";
 import { Help } from "./help";
+import { tx, LANGS } from "./i18n";
 
 export const Icon = (p: { n: string; size?: number }) => (
   <svg style={p.size ? { width: `${p.size}px`, height: `${p.size}px` } : undefined}><use href={`#i-${p.n}`} /></svg>
@@ -26,7 +27,7 @@ export const Menu = () => {
           <button disabled={it.off} classList={{ on: it.on }}
             onMouseEnter={e => { const r = e.currentTarget.getBoundingClientRect(); setSubs([...subs().slice(0, depth), ...(it.sub ? [{ x: r.right, y: r.top - 4, px: r.left, items: it.sub }] : [])]); }}
             onClick={() => { if (it.sub) return; close(); it.run?.(); }}>
-            <i class="tick">{it.on && !it.icon ? "✓" : <>{it.icon && <Icon n={it.icon} />}{it.swatch && <b class="swatch" classList={{ under: !!it.icon }} style={{ background: it.swatch }} />}</>}</i><span>{it.label}</span>{it.keys && <kbd>{it.keys}</kbd>}{it.sub && <b class="more">›</b>}
+            <i class="tick">{it.on && !it.icon ? "✓" : <>{it.icon && <Icon n={it.icon} />}{it.swatch && <b class="swatch" classList={{ under: !!it.icon }} style={{ background: it.swatch }} />}</>}</i><span>{tx(it.label)}</span>{it.keys && <kbd>{it.keys}</kbd>}{it.sub && <b class="more">›</b>}
           </button>
         )}</For>
       </div>
@@ -54,7 +55,7 @@ export const DateBtn = (p: { value: string; set: (iso: string) => void; title?: 
 };
 
 export const Toast = () => (
-  <Show when={msg()}>{m => <div id="toast" classList={{ ok: m().ok }} onClick={() => setMsg(null)}>{m().text}</div>}</Show>
+  <Show when={msg()}>{m => <div id="toast" classList={{ ok: m().ok }} onClick={() => setMsg(null)}>{tx(m().text)}</div>}</Show>
 );
 
 /** A modal dialog. `ok` returns false to keep it open. */
@@ -83,7 +84,7 @@ export const Dialog = (p: { title: string; wide?: boolean; children: JSX.Element
   return (
     <div class="ov" onKeyDown={key}>
       <div class="dlg" classList={{ wide: p.wide }} ref={el} style={at()[0] || at()[1] ? { transform: `translate(${at()[0]}px, ${at()[1]}px)` } : undefined}>
-        <header onMouseDown={move} title="Drag to move">{p.title}{p.help && <Help k={p.help} />}<button class="x" onClick={closeDialog}>×</button></header>
+        <header onMouseDown={move} title="Drag to move">{tx(p.title)}{p.help && <Help k={p.help} />}<button class="x" onClick={closeDialog}>×</button></header>
         <div class="bd">{p.children}</div>
         <footer>{p.extra}<span class="grow" />{p.ok && <button class="btn pri" onClick={done}>{p.okText ?? "OK"}</button>}<button class="btn" onClick={closeDialog}>{p.cancel ?? (p.ok ? "Cancel" : "Close")}</button></footer>
       </div>
@@ -92,23 +93,23 @@ export const Dialog = (p: { title: string; wide?: boolean; children: JSX.Element
 };
 
 export const Tabs = (p: { tabs: [string, string][]; on: string; set: (k: string) => void }) => (
-  <div class="dtabs"><For each={p.tabs}>{([k, l]) => <button classList={{ on: p.on === k }} onClick={() => p.set(k)}>{l}</button>}</For></div>
+  <div class="dtabs"><For each={p.tabs}>{([k, l]) => <button classList={{ on: p.on === k }} onClick={() => p.set(k)}>{tx(l)}</button>}</For></div>
 );
 
-export const Row = (p: { label: string; children: JSX.Element }) => <><label>{p.label}</label><div>{p.children}</div></>;
+export const Row = (p: { label: string; children: JSX.Element }) => <><label>{tx(p.label)}</label><div>{p.children}</div></>;
 export const Text = (p: { value: string | number | null | undefined; set: (v: string) => void; type?: string; disabled?: boolean; placeholder?: string; list?: string }) => (
   <input type={p.type ?? "text"} value={p.value ?? ""} disabled={p.disabled} placeholder={p.placeholder} list={p.list} onChange={e => p.set(e.currentTarget.value)} />
 );
 export const Pick = (p: { value: string; set: (v: string) => void; options: (string | [string, string])[]; disabled?: boolean }) => (
   <select value={p.value} disabled={p.disabled} onChange={e => p.set(e.currentTarget.value)}>
-    <For each={p.options}>{o => typeof o === "string" ? <option value={o}>{o}</option> : <option value={o[0]}>{o[1]}</option>}</For>
+    <For each={p.options}>{o => typeof o === "string" ? <option value={o}>{tx(o)}</option> : <option value={o[0]}>{tx(o[1])}</option>}</For>
   </select>
 );
 export const Check = (p: { label: string; value: boolean; set: (v: boolean) => void; disabled?: boolean }) => (
-  <label class="chk"><input type="checkbox" checked={p.value} disabled={p.disabled} onChange={e => p.set(e.currentTarget.checked)} />{p.label}</label>
+  <label class="chk"><input type="checkbox" checked={p.value} disabled={p.disabled} onChange={e => p.set(e.currentTarget.checked)} />{tx(p.label)}</label>
 );
 export const Seg = (p: { options: [string, string][]; value: string; set: (v: string) => void }) => (
-  <div class="seg"><For each={p.options}>{([k, l]) => <button classList={{ on: p.value === k }} onClick={() => p.set(k)}>{l}</button>}</For></div>
+  <div class="seg"><For each={p.options}>{([k, l]) => <button classList={{ on: p.value === k }} onClick={() => p.set(k)}>{tx(l)}</button>}</For></div>
 );
 
 /** Asks for a line of text in the app's own dialog (never the browser's prompt box). Null when cancelled. */
@@ -125,3 +126,5 @@ export const askYes = (title: string, text: string, okText = "OK") => new Promis
   onCleanup(() => { if (!done) res(false); });
   return <Dialog title={title} okText={okText} ok={() => { done = true; res(true); }}><p>{text}</p></Dialog>;
 }));
+/** The languages, each named in itself. */
+export const LangPick = (p: { value: string; set: (v: string) => void; title?: string }) => <select class="langpick" title={p.title} value={p.value} onChange={e => p.set(e.currentTarget.value)}><For each={LANGS}>{l => <option value={l[0]}>{l[1]}</option>}</For></select>;

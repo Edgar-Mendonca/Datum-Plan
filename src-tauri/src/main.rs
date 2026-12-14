@@ -65,11 +65,17 @@ struct Options {
     pct_style: String,
     /// Unfavourable variances in the task sheet: "" as other values, "text" in red, "cell" in red on a light red cell.
     neg_red: String,
+    /// The window's language (en, zh-CN, ja, fr, es; English by default), whether column names and scheduling
+    /// terms are translated too, whether month and day names are, and whether the first-start question was asked.
+    lang: String,
+    lang_terms: bool,
+    lang_dates: bool,
+    lang_asked: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { date_fmt: "%d-%b-%y".into(), autosave: 5, auto_save: false, beta: false, currency: Default::default(), company: String::new(), logo: String::new(), workspace: String::new(), pool: String::new(), setup_panel: true, theme: "auto".into(), colour_safe: false, open_last: false, start_view: "gantt".into(), manual_default: false, week_end: 4, month_end: 0, paper: "A4".into(), landscape: true, spell_lang: "en-GB".into(), dictionary: vec![], ai_link: false, chart_styles: serde_json::json!({}), doc_templates: serde_json::json!({}), proc_templates: serde_json::json!({}), alt_cal: String::new(), pct_style: "bar".into(), neg_red: String::new() }
+        Self { date_fmt: "%d-%b-%y".into(), autosave: 5, auto_save: false, beta: false, currency: Default::default(), company: String::new(), logo: String::new(), workspace: String::new(), pool: String::new(), setup_panel: true, theme: "auto".into(), colour_safe: false, open_last: false, start_view: "gantt".into(), manual_default: false, week_end: 4, month_end: 0, paper: "A4".into(), landscape: true, spell_lang: "en-GB".into(), dictionary: vec![], ai_link: false, chart_styles: serde_json::json!({}), doc_templates: serde_json::json!({}), proc_templates: serde_json::json!({}), alt_cal: String::new(), pct_style: "bar".into(), neg_red: String::new(), lang: "en".into(), lang_terms: false, lang_dates: false, lang_asked: false }
     }
 }
 

@@ -1,5 +1,6 @@
 // The Gantt chart and the timeline strip: canvas drawing, timescale, zoom, and dragging bars
 // to move, resize, change progress or link.
+import { monName } from "./i18n";
 import { alt, altName } from "./altcal";
 import { opts } from "./store";
 import { createSignal, createEffect, createMemo, onMount, onCleanup, Show } from "solid-js";
@@ -18,7 +19,6 @@ export const [showLabels, setShowLabels] = pane("show-labels", true);
 export const [inView, setInView] = createSignal<[number, number] | null>(null);
 
 export type Unit = "day" | "week" | "month" | "quarter" | "year";
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 export const ymd = (d: number) => { const x = new Date(Date.UTC(1970, 0, 1) + Math.floor(d) * 864e5); return [x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate()]; };
 const dow = (d: number) => (((Math.floor(d) + 3) % 7) + 7) % 7; // 0 = Monday
 export const floorU = (d: number, u: Unit) => {
@@ -32,8 +32,8 @@ export const nextU = (d: number, u: Unit) => {
 export const label = (d: number, u: Unit, top: boolean, pd: number) => {
   const [y, m, day] = ymd(d);
   if (u === "day") return pd >= 26 ? `${"MTWTFSS"[dow(d)]} ${day}` : "MTWTFSS"[dow(d)];
-  if (u === "week") return top ? `${day} ${MON[m]} '${String(y).slice(2)}` : `${day} ${MON[m]}`;
-  if (u === "month") return top ? `${MON[m]} ${y}` : MON[m];
+  if (u === "week") return top ? `${day} ${monName(m)} '${String(y).slice(2)}` : `${day} ${monName(m)}`;
+  if (u === "month") return top ? `${monName(m)} ${y}` : monName(m);
   if (u === "quarter") return `Q${m / 3 + 1}${top ? " " + y : ""}`;
   return String(y);
 };
@@ -463,7 +463,7 @@ export const Timeline = () => {
     for (let d = floorU(a, unit); d < b; d = nextU(d, unit)) {
       const [y, m] = ymd(d), x = px(Math.max(d, a)), yearStart = m === 0;
       if (d >= a) ticks.push([px(d), yearStart]);
-      const t = unit === "year" ? String(y) : unit === "quarter" ? `Q${m / 3 + 1}${first || yearStart ? ` '${String(y).slice(2)}` : ""}` : `${MON[m]}${first || yearStart ? ` '${String(y).slice(2)}` : ""}`;
+      const t = unit === "year" ? String(y) : unit === "quarter" ? `Q${m / 3 + 1}${first || yearStart ? ` '${String(y).slice(2)}` : ""}` : `${monName(m)}${first || yearStart ? ` '${String(y).slice(2)}` : ""}`;
       const tw = ctx.measureText(t).width;
       const underFlag = !isNaN(tx) && x + 3 < fx + fw + 4 && x + 3 + tw > fx - 4;
       if (x + 3 > lastEnd + 8 && x + 3 + tw < R + 4 && !underFlag) { ctx.fillStyle = yearStart || first ? K.ink : K.muted; ctx.fillText(t, x + 3, 10); lastEnd = x + 3 + tw; }

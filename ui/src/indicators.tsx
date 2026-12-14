@@ -1,5 +1,6 @@
 // The Indicators column: one symbol per indicator the engine reports for a task (names from
 // `Calc::indicators`, most important first), the legend, and which indicators the plan shows.
+import { tx } from "./i18n";
 import { For, Show } from "solid-js";
 import { out, act, openDialog, setFilter, cols, saveCols, toast } from "./store";
 import { Dialog } from "./ui";
@@ -65,10 +66,10 @@ export const indicatorLegend = () => openDialog(() => {
       <p class="muted">Each task shows up to four symbols in the Indicators column, the most important first. Untick one to leave it out; Show finds every task that has it.</p>
       <Show when={!has()}><p><button class="btn sm" onClick={() => { saveCols([["indicators", 92], ...cols()]); toast("The Indicators column is now first in this table.", true); }}>Add the Indicators column</button></p></Show>
       <div class="indlegend">
-        <For each={groups}>{g => <><h4>{g}</h4>
+        <For each={groups}>{g => <><h4>{tx(g)}</h4>
           <For each={INDICATORS.filter(x => x[1] === g)}>{([n, , m]) => <label class="indrow">
             <input type="checkbox" checked={!hidden().has(n)} onChange={e => setHiddenInd(e.currentTarget.checked ? hiddenInd().filter(x => x !== n) : [...hiddenInd(), n])} />
-            <i innerHTML={indSvg(n, 16)} /><b>{n}</b><span class="muted">{m}</span>
+            <i innerHTML={indSvg(n, 16)} /><b>{tx(n)}</b><span class="muted">{tx(m)}</span>
             <button class="btn sm" onClick={ev => { ev.preventDefault(); setFilter({ name: n, rules: [{ field: "indicators", test: "contains", value: n, value2: "", or: false }], summaries: true, highlight: false }); }}>Show</button>
           </label>}</For></>}</For>
       </div>

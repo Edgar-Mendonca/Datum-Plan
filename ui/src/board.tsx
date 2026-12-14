@@ -2,6 +2,7 @@
 // swimlanes. The engine works out every card (board.rs); dragging one is one change it makes: a
 // task's actual start or finish or the field its column stands for, a document's submission or
 // return, an order's milestones, or a block with its reason.
+import { tx } from "./i18n";
 import { For, Show, createMemo, createResource, createSignal } from "solid-js";
 import { act, call, out, P, tick, setSel, setView, setBackstage, openDialog } from "./store";
 import { Board } from "./api";
@@ -50,7 +51,7 @@ export const BoardView = () => {
     return (
       <Dialog title="Work in progress limits" help="board" okText="Save" ok={() => setCfg({ wip: Object.fromEntries(Object.entries(w()).filter(([, v]) => v > 0)) })}>
         <p class="muted">The most cards a column should hold; a column over its limit turns red. Empty: no limit.</p>
-        <table class="tbl"><tbody><For each={data()?.cols ?? []}>{c => <tr><td>{c.name}</td>
+        <table class="tbl"><tbody><For each={data()?.cols ?? []}>{c => <tr><td>{tx(c.name)}</td>
           <td class="r"><input type="number" min="0" style={{ width: "70px" }} value={w()[c.key] || ""} onInput={e => setW({ ...w(), [c.key]: +e.currentTarget.value || 0 })} /></td></tr>}</For></tbody></table>
       </Dialog>
     );
@@ -62,10 +63,10 @@ export const BoardView = () => {
       <Show when={kinds().length > 1}><Seg value={kind()} set={v => setCfg({ kind: v === "tasks" ? "" : v, lanes: "" })} options={kinds()} /></Show>
       <Show when={kind() === "tasks"}>
         <label class="muted">Columns <select value={cfg().by || "status"} onChange={e => setCfg({ by: e.currentTarget.value === "status" ? "" : e.currentTarget.value })}>
-          <option value="status">Status</option><For each={fields()}>{([k, n]) => <option value={k} selected={cfg().by === k}>{n}</option>}</For></select></label>
+          <option value="status">Status</option><For each={fields()}>{([k, n]) => <option value={k} selected={cfg().by === k}>{tx(n)}</option>}</For></select></label>
       </Show>
       <label class="muted">Lanes <select value={cfg().lanes} onChange={e => setCfg({ lanes: e.currentTarget.value })}>
-        <option value="">None</option><For each={kind() === "tasks" ? fields() : LANES[kind()]}>{([k, n]) => <option value={k} selected={cfg().lanes === k}>{n}</option>}</For></select></label>
+        <option value="">None</option><For each={kind() === "tasks" ? fields() : LANES[kind()]}>{([k, n]) => <option value={k} selected={cfg().lanes === k}>{tx(n)}</option>}</For></select></label>
       <Show when={kind() === "tasks"}>
         <label class="muted" title="Only the work starting within these weeks of the status date, what is under way and what finished in the last two weeks">Look-ahead <select value={String(cfg().weeks)} onChange={e => setCfg({ weeks: +e.currentTarget.value })}>
           <For each={[0, 1, 2, 3, 4, 6, 8, 12]}>{n => <option value={String(n)} selected={cfg().weeks === n}>{n ? `${n} week${n > 1 ? "s" : ""}` : "All"}</option>}</For></select></label>
@@ -77,7 +78,7 @@ export const BoardView = () => {
       <Show when={data()}>{o => <div class="kb" classList={{ lanes: o().lanes.length > 1 || !!o().lanes[0] }} style={{ "grid-template-columns": `${o().lanes.length > 1 || o().lanes[0] ? "140px " : ""}repeat(${o().cols.length}, minmax(220px, 1fr))` }}>
         <Show when={o().lanes.length > 1 || o().lanes[0]}><div class="kbcorner" /></Show>
         <For each={o().cols}>{c => <div class="kbhead" classList={{ over: c.over, blocked: c.key === "blocked" }}>
-          <b>{c.name}</b><span>{c.count}{c.wip ? ` / ${c.wip}` : ""}</span></div>}</For>
+          <b>{tx(c.name)}</b><span>{c.count}{c.wip ? ` / ${c.wip}` : ""}</span></div>}</For>
         <For each={o().lanes}>{lane => <>
           <Show when={o().lanes.length > 1 || lane}><div class="kblane"><b>{lane}</b><span>{cards().filter(k => k.lane === lane).length}</span></div></Show>
           <For each={o().cols}>{c => <div class="kbcol" classList={{ drop: over() === `${lane}|${c.key}`, blocked: c.key === "blocked", over: c.over }}

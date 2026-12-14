@@ -3,6 +3,7 @@
 // down, clear, select rows and act on them, sort and filter by column. Columns the engine works out
 // are grey and cannot be typed over. The grid keeps no data of its own: every change goes back
 // through `set` (or `add` for new rows), and the engine's answer redraws it.
+import { tx, term, meaning } from "./i18n";
 import { For, JSX, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { Portal } from "solid-js/web";
 import { openMenu, Item, toast, out, act } from "./store";
@@ -323,7 +324,7 @@ export const RegGrid = <R,>(p: {
           <colgroup><col style={{ width: "40px" }} /><For each={p.cols}>{c => <col style={{ width: `${w(c)}px` }} />}</For></colgroup>
           <thead><tr><th class="rh" onClick={() => { setAnc([0, 1]); setCur([n() - 1, C()]); focus(); }} title="Select every row" />
             <For each={p.cols}>{c => <th classList={{ calc: c.kind === "calc", on: !!filt()[c.key] || sort()?.[0] === c.key }} title={c.tip ?? (c.kind === "calc" ? "Worked out by the app" : "")}>
-              <span>{c.name}</span><button class="rgf" onClick={e => head(e, c)} title="Sort or filter">▾</button><i class="rgw" title="Drag to resize; double-click to fit" onMouseDown={e => resize(e, c)} onDblClick={e => { e.stopPropagation(); autoFit(c); }} /></th>}</For></tr></thead>
+              <span title={meaning(c.name) || undefined}>{term(c.name)}</span><button class="rgf" onClick={e => head(e, c)} title="Sort or filter">▾</button><i class="rgw" title="Drag to resize; double-click to fit" onMouseDown={e => resize(e, c)} onDblClick={e => { e.stopPropagation(); autoFit(c); }} /></th>}</For></tr></thead>
           <tbody>
             <tr style={{ height: `${first() * H}px` }} />
             <For each={idx()}>{i => { const r = () => row(i); return (
@@ -332,7 +333,7 @@ export const RegGrid = <R,>(p: {
                 <For each={p.cols}>{(c, j) => { const cj = () => j() + 1; return (
                   <td data-rc={`${i}:${cj()}`} classList={{ calc: c.kind === "calc", in: inRect(i, cj()), cur: cur()[0] === i && cur()[1] === cj(), dd: c.kind === "list" && !!r(), ck: c.kind === "check", num: c.kind === "number", [r() && c.cls ? c.cls(r()!) : ""]: !!(r() && c.cls && c.cls(r()!)) }}
                     onMouseDown={e => down(e, i, cj())} onMouseEnter={() => over(i, cj())} onDblClick={() => dbl(i, cj())} onContextMenu={e => ctx(e, i, cj())}>
-                    <Show when={edit() !== null && cur()[0] === i && cur()[1] === cj()} fallback={r() ? (c.show ? c.show(r()!) : text(c, r()!)) : (i === view().length && cj() === 1 ? <span class="muted">{p.newHint}</span> : "")}>
+                    <Show when={edit() !== null && cur()[0] === i && cur()[1] === cj()} fallback={r() ? (c.show ? c.show(r()!) : c.kind === "calc" ? tx(text(c, r()!)) : text(c, r()!)) : (i === view().length && cj() === 1 ? <span class="muted">{p.newHint}</span> : "")}>
                       <input class="rgin" ref={input} value={edit() ?? ""} onInput={e => { setEdit(e.currentTarget.value); setPick(0); }} onKeyDown={ekey} onBlur={() => queueMicrotask(() => { if (edit() !== null && document.activeElement !== input && !document.querySelector(".rgdrop:hover")) commit(0, 0); })} />
                     </Show>
                     <Show when={c.kind === "list" && !!r() && cur()[0] === i && cur()[1] === cj() && edit() === null}><button class="rgopen" onMouseDown={e => { e.stopPropagation(); e.preventDefault(); go(i, cj()); begin(""); }} title="Choose from the list (Alt+Down)">▾</button></Show>

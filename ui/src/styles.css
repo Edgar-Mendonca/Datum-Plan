@@ -15,6 +15,10 @@
   --ok-bg: #12301F; --ok-fg: #4CC38A; --warn-bg: #3A2C10; --warn-fg: #F0B450; --warn-line: #6B5321; --err-bg: #3A1716; --err-fg: #F2766B;
   color-scheme: dark;
 }
+/* Chinese and Japanese: the Latin fonts first, then the system CJK fonts (Windows first). Spaced capitals read badly in CJK, so no letter spacing there. */
+:root[lang="zh-CN"] { --sans: "IBM Plex Sans", "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif; --mono: "IBM Plex Mono", Consolas, "Microsoft YaHei", "Noto Sans CJK SC", monospace; }
+:root[lang="ja"] { --sans: "IBM Plex Sans", "Segoe UI", "Yu Gothic UI", "Yu Gothic", Meiryo, "Hiragino Sans", "Noto Sans CJK JP", system-ui, sans-serif; --mono: "IBM Plex Mono", Consolas, "Yu Gothic UI", Meiryo, "Noto Sans CJK JP", monospace; }
+:root[lang="zh-CN"] *, :root[lang="ja"] * { letter-spacing: normal !important; }
 * { box-sizing: border-box; }
 html, body, #app { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
 .app { display: flex; flex-direction: column; height: 100%; user-select: none; outline: none; }

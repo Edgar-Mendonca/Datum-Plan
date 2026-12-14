@@ -1,6 +1,7 @@
 // Colour choosers as in a spreadsheet: a palette that drops down under its button (theme colours
 // with lighter and darker shades, standard colours, recent ones) and More Colors…, a small dialog
 // with a colour field, a hue bar and hex/RGB boxes. Never the system colour box.
+import { tx } from "./i18n";
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import { openDialog, closeDialog } from "./store";
 import { Dialog } from "./ui";
@@ -33,7 +34,7 @@ export const colorPalette = (e: MouseEvent, current: string | undefined, set: (c
     return (
       <div class="cpov" onMouseDown={ev => ev.target === ev.currentTarget && closeDialog()}>
         <div class="cpop" ref={el} style={{ left: `${b.left}px`, top: `${b.bottom + 2}px` }}>
-          <button class="cnone" onClick={() => pick("")}><i />{none}</button>
+          <button class="cnone" onClick={() => pick("")}><i />{tx(none)}</button>
           <small>Theme Colors</small>
           <div class="cgrid first"><For each={THEME[0]}>{c => <Sw c={c} />}</For></div>
           <div class="cgrid shades"><For each={THEME.slice(1).flat()}>{c => <Sw c={c} />}</For></div>

@@ -2,6 +2,7 @@
 // (xchart.tsx): sharp on screen, in print and in PDFs, with the same Format pane. Each chart keeps
 // its look per plan (ui.chartLooks, by title), saved from "Format chart"; Copy and PNG give a
 // page-wide picture with the title, Datum Plot a one-way copy of the values.
+import { tx } from "./i18n";
 import { createEffect, createSignal, onCleanup, onMount, JSX, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import { call, toast, P, act, backstage } from "./store";
@@ -69,7 +70,7 @@ const toChart = (p: ChartProps, w: number, h: number, doc = false): { c: ChartDe
   const round = p.type === "doughnut" || p.type === "pie", isLine = (d: DS) => d.type === "line" || (!d.type && p.type === "line");
   const fmt = FMT[p.fmt ?? "num"], pal = Object.values(COL).filter(c => c !== COL.black);
   const series: Series[] = p.datasets.map(ds => ({
-    name: ds.label ?? "", vals: "", kind: round ? "" : isLine(ds) ? "line" : "column", y2: ds.yAxisID === "y2",
+    name: tx(ds.label ?? ""), vals: "", kind: round ? "" : isLine(ds) ? "line" : "column", y2: ds.yAxisID === "y2",
     color: (isLine(ds) ? ds.borderColor : ds.backgroundColor) || ds.borderColor || "", width: isLine(ds) ? (ds.borderWidth ?? 2.5) * (doc ? 1.15 : 1) : 0,
     dash: ds.borderDash?.length ? "dash" : "", marker: "none", smooth: (ds.tension ?? p.tension) !== 0, fill: !!ds.fill, colors: round ? p.labels.map((_, i) => pal[i % pal.length]) : undefined,
   }));
@@ -77,14 +78,14 @@ const toChart = (p: ChartProps, w: number, h: number, doc = false): { c: ChartDe
   const c0: ChartDef = {
     id: 0, cell: "", w, h, kind: round ? p.type : p.horizontal ? "bar" : p.type === "line" && p.datasets.every(isLine) ? "line" : "column", stack: p.stacked ? "stacked" : "", cats: "", series,
     title: doc ? p.title : "", subtitle: doc ? p.subtitle : undefined, legend: round ? "right" : p.legend ?? "top", font: doc ? 13 : 11, gap: p.horizontal ? 45 : 60, radius: p.radius ?? 2,
-    x: { title: p.x }, y: { title: p.y, fmt, max: p.max ?? null, grid: true }, y2: p.y2 ? { title: p.y2, fmt, min: 0, max: p.y2max ?? null } : {},
+    x: { title: p.x && tx(p.x) }, y: { title: p.y && tx(p.y), fmt, max: p.max ?? null, grid: true }, y2: p.y2 ? { title: tx(p.y2), fmt, min: 0, max: p.y2max ?? null } : {},
     ends: p.ends !== false && hasLine && !p.horizontal, time: p.time, quiet: true,
     marker: mk !== null && mk !== undefined && mk >= 0 ? { at: mk, label: p.markerText ?? `${p.markerLabel ?? "Status"}${!p.time && p.labels[mk] ? ` · ${p.labels[mk]}` : ""}` } : null,
   };
   const looks = (P()?.ui as { chartLooks?: Record<string, Partial<ChartDef>> } | undefined)?.chartLooks;
   const c = withLook(c0, looks?.[p.title], true);
   const d: ChartData = {
-    cats: p.labels, xs: p.days ?? [], cat_fmt: "", names: p.datasets.map(x => x.label ?? ""), fmts: [],
+    cats: p.labels, xs: p.days ?? [], cat_fmt: "", names: p.datasets.map(x => tx(x.label ?? "")), fmts: [],
     vals: p.datasets.map(ds => ds.data.map(yv)),
     sx: p.time ? p.datasets.map(ds => ds.data.map(q => (q && typeof q === "object" ? (q as { x: number }).x : null))) : undefined,
     tips: p.time ? p.datasets.map(ds => ds.data.map(q => (q && typeof q === "object" ? (q as { t?: string }).t : undefined))) : undefined,

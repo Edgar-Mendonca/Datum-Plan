@@ -2,6 +2,7 @@
 import { order as fillOrder } from "./cells";
 import { createSignal, createEffect, createMemo, createRoot, on, batch, JSX } from "solid-js";
 import { invoke, Out, Grid, Query, Filter, FieldList, Options } from "./api";
+import { setLang, setTermsOn, setDatesOn } from "./i18n";
 
 export const [out, setOutRaw] = createSignal<Out | null>(null);
 export const [tick, setTick] = createSignal(0);
@@ -16,6 +17,14 @@ export const [themeTick, setThemeTick] = createSignal(0);
 darkMq?.addEventListener("change", () => theme() === "auto" && applyTheme());
 export const setTheme = (t: string) => { setThemeRaw(t); applyTheme(); invoke("set_options", { opts: { ...opts(), theme: t } }).then(o => setOut(o as Out)).catch(() => {}); setOpts({ ...opts(), theme: t }); };
 export const [opts, setOpts] = createSignal<Options>({ dateFmt: "%d-%b-%y", autosave: 5, beta: false, currency: { code: "USD", symbol: "$", decimals: 2, after: false }, company: "", logo: "", workspace: "", setupPanel: true, theme: "auto", openLast: false, startView: "gantt", manualDefault: false, weekEnd: 4, monthEnd: 0, paper: "A4", landscape: true });
+/** The window's language and its two choices (terms, month names), shown at once. */
+export const applyLang = (o: Options) => { setTermsOn(!!o.langTerms); setDatesOn(!!o.langDates); return setLang(o.lang || "en"); };
+/** Changes the language choices (Options, View › Language, the first-start question) and remembers them. */
+export const setLanguage = (c: Pick<Options, "lang" | "langTerms" | "langDates" | "langAsked">) => {
+  const o = { ...opts(), ...c };
+  setOpts(o); applyLang(o);
+  invoke("set_options", { opts: o }).then(x => setOut(x as Out)).catch(() => {});
+};
 // Fill series read 03/04/2026 the way the plan writes dates (day first unless the format starts with the month).
 createRoot(() => createEffect(() => { fillOrder.dayFirst = !opts().dateFmt.startsWith("%m"); }));
 

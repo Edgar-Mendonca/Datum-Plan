@@ -3,7 +3,7 @@ import { modules, openContract, openDocuments, openProcurement } from "./contrac
 import { openHse } from "./hse";
 import { linkSelected, linkedPlans, updateLinks, subplans, shareSetup } from "./plans";
 import { For, Show, JSX, createSignal, createMemo, createEffect, onMount, onCleanup } from "solid-js";
-import { kept, opts, setOpts, setOut, call, out, grid, cur, tab, setTab, setBackstage, view, openMenu, Item, toast, fields, filter, setFilter, ALL, setGroup, group, setSort, sort, useTable, tables, table, setProjSum, projSum, showSubs, setShowSubs, setHideSum, hideSum, baseline, setBaseline, moreBls, setMoreBls, details, timeline, P, act, openDialog, closeDialog, setLevel, setZoom, saveCols, cols, theme, setTheme } from "./store";
+import { setLanguage, kept, opts, setOpts, setOut, call, out, grid, cur, tab, setTab, setBackstage, view, openMenu, Item, toast, fields, filter, setFilter, ALL, setGroup, group, setSort, sort, useTable, tables, table, setProjSum, projSum, showSubs, setShowSubs, setHideSum, hideSum, baseline, setBaseline, moreBls, setMoreBls, details, timeline, P, act, openDialog, closeDialog, setLevel, setZoom, saveCols, cols, theme, setTheme } from "./store";
 import { C, ALL_CMDS } from "./cmds";
 import { aiOn, aiLink } from "./ai";
 import { pathOn, setPathOn } from "./path";
@@ -21,6 +21,8 @@ import type { Out } from "./api";
 import { PAPERS, sheetPage } from "./print";
 import type { SheetPage } from "./api";
 import { askText } from "./ui";
+import { tx, tl } from "./i18n";
+import { LangPick } from "./ui";
 import { colorPalette } from "./colors";
 import { chartCtl } from "./sheetcharts";
 import { elementMenu, quickLayout, changeColours, moreStyles, changeType, switchRowCol, STYLES as CSTYLES, Thumb } from "./charttools";
@@ -54,19 +56,19 @@ const KEYS = (): Record<string, string> => (KEYS_ ??= { ...Object.fromEntries(AL
   link: "Ctrl+F2", information: "Shift+F2", "task information": "Shift+F2", find: "Ctrl+F", "go to": "Ctrl+G", "zoom in": "Ctrl++ on the chart", "zoom out": "Ctrl+− on the chart", "entire project": "Ctrl+0 on the chart",
   "fill": "Ctrl+D", "paste special": "Ctrl+Alt+V", italic: "Ctrl+I", underline: "Ctrl+U", "wrap text": "", spelling: "F7", "print preview": "Ctrl+P" });
 let KEYS_: Record<string, string> | undefined;
-const tipOf = (title: string | undefined, l: string) => { const k = KEYS()[l.toLowerCase()]; return (title ?? l) + (k && !(title ?? "").includes(k) ? ` (${k})` : ""); };
+const tipOf = (title: string | undefined, l: string) => { const k = KEYS()[l.toLowerCase()]; return (title ?? tx(l)) + (k && !(title ?? "").includes(k) ? ` (${k})` : ""); };
 /** The Undo (or Redo) list: the steps by name, newest first; a click takes back that step and every one after it. */
 const histMenu = (e: MouseEvent, redo: boolean) => openMenu(e, ((redo ? out()?.redo_names : out()?.undo_names) ?? []).map((n, k) => ({ label: `${k + 1}. ${n || "Change"}`, run: () => C.history(redo, k + 1) })));
 const B = (p: { i: string; l: string; run?: (e: MouseEvent) => void; big?: boolean; on?: boolean; off?: boolean; dd?: (e: MouseEvent) => void; title?: string }) => p.big && p.run && p.dd ? (
   // Split button: the picture runs the command, the label opens the menu.
   <div class="rbw big splitbig" classList={{ on: p.on }}>
     <button class="rb top" title={tipOf(p.title, p.l)} onClick={e => p.run!(e)}><Icon n={p.i} /></button>
-    <button class="rb bot" title={`${p.l} options`} onClick={e => p.dd!(e)}><span>{p.l}</span><b class="car">▾</b></button>
+    <button class="rb bot" title={`${tx(p.l)} options`} onClick={e => p.dd!(e)}><span>{tx(p.l)}</span><b class="car">▾</b></button>
   </div>
 ) : (
   <div class="rbw" classList={{ big: p.big, sp: !p.big && !!p.run && !!p.dd }}>
-    <button class="rb" classList={{ big: p.big, on: p.on }} disabled={p.off} title={tipOf(p.title, p.l)} onClick={e => (p.run ?? p.dd)?.(e)}><Icon n={p.i} />{p.big ? <span>{p.l}{p.dd && !p.run ? " ▾" : ""}</span> : <span>{p.l}</span>}{!p.big && p.dd && !p.run && <b class="car">▾</b>}</button>
-    {p.run && p.dd && <button class="rb sarr" title={`${p.l} options`} onClick={e => p.dd!(e)}>▾</button>}
+    <button class="rb" classList={{ big: p.big, on: p.on }} disabled={p.off} title={tipOf(p.title, p.l)} onClick={e => (p.run ?? p.dd)?.(e)}><Icon n={p.i} />{p.big ? <span>{tx(p.l)}{p.dd && !p.run ? " ▾" : ""}</span> : <span>{tx(p.l)}</span>}{!p.big && p.dd && !p.run && <b class="car">▾</b>}</button>
+    {p.run && p.dd && <button class="rb sarr" title={`${tx(p.l)} options`} onClick={e => p.dd!(e)}>▾</button>}
   </div>
 );
 const G = (p: { l: string; h?: string; children: JSX.Element }) => {
@@ -84,7 +86,7 @@ const G = (p: { l: string; h?: string; children: JSX.Element }) => {
     addEventListener("mousedown", close, true);
   };
   const ran = (e: MouseEvent) => { if (g.classList.contains("open") && (e.target as Element).closest("button") && !(e.target as Element).closest(".dd")) setTimeout(() => g.classList.remove("open"), 0); };
-  return <div class="grp" ref={g}><div class="items" onClick={ran}>{p.children}</div><button class="gfold" title={p.l} onClick={open}><span>{p.l}</span> ▾</button><div class="cap">{p.l}{p.h && <Help k={p.h} />}</div></div>;
+  return <div class="grp" ref={g}><div class="items" onClick={ran}>{p.children}</div><button class="gfold" title={tx(p.l)} onClick={open}><span>{tx(p.l)}</span> ▾</button><div class="cap">{tx(p.l)}{p.h && <Help k={p.h} />}</div></div>;
 };
 const S = (p: { children: JSX.Element }) => <div class="stack">{p.children}</div>;
 
@@ -134,7 +136,7 @@ const baselineMenu = (): Item[] => [
 /** Tell Me / command search (Ctrl+K, Alt+Q). */
 export const palette = () => openDialog(() => {
   const [q, setQ] = createSignal(""), [k, setK] = createSignal(0);
-  const list = createMemo(() => { const s = q().toLowerCase(); return ALL_CMDS.filter(c => c[0].toLowerCase().includes(s)).slice(0, 14); });
+  const list = createMemo(() => { const s = q().toLowerCase(); return ALL_CMDS.filter(c => (c[0] + " " + tx(c[0])).toLowerCase().includes(s)).slice(0, 14); });
   const go = (i: number) => { const c = list()[i]; if (c) { closeDialog(); setTimeout(() => c[1]()); } };
   let input!: HTMLInputElement;
   onMount(() => input.focus());
@@ -143,7 +145,7 @@ export const palette = () => openDialog(() => {
       <div class="pal">
         <input ref={input} placeholder="Tell me what you want to do" value={q()} onInput={e => { setQ(e.currentTarget.value); setK(0); }}
           onKeyDown={e => { if (e.key === "ArrowDown") { e.preventDefault(); setK(Math.min(list().length - 1, k() + 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setK(Math.max(0, k() - 1)); } else if (e.key === "Enter") { e.preventDefault(); go(k()); } else if (e.key === "Escape") closeDialog(); }} />
-        <div class="pl"><For each={list()}>{(c, i) => <button classList={{ on: i() === k() }} onMouseEnter={() => setK(i())} onClick={() => go(i())}><span>{c[0]}</span>{c[2] && <kbd>{c[2]}</kbd>}</button>}</For></div>
+        <div class="pl"><For each={list()}>{(c, i) => <button classList={{ on: i() === k() }} onMouseEnter={() => setK(i())} onClick={() => go(i())}><span>{tx(c[0])}</span>{c[2] && <kbd>{c[2]}</kbd>}</button>}</For></div>
       </div>
     </div>
   );
@@ -179,15 +181,15 @@ export const TitleBar = (p: { update: string | null }) => (void createEffect(fol
       <div class="title">{out() ? `${out()!.project.name}${out()!.dirty ? " •" : ""} — Datum Plan` : "Datum Plan"}</div>
       <button class="search" onClick={palette} title="Tell me what you want to do (Alt+Q)"><Icon n="search" /><span>Tell me what you want to do</span><kbd>Ctrl+K</kbd></button>
       <Show when={p.update}><button class="upd" onClick={() => setBackstage("about")}>Update {p.update} available</button></Show>
-      <button class="theme" title="Theme: Auto follows Windows" onClick={() => setTheme(theme() === "auto" ? "light" : theme() === "light" ? "dark" : "auto")}>Theme · {theme()}</button>
+      <button class="theme" title="Theme: Auto follows Windows" onClick={() => setTheme(theme() === "auto" ? "light" : theme() === "light" ? "dark" : "auto")}>Theme · {tx({ auto: tl("auto"), light: tl("light"), dark: tl("dark") }[theme()])}</button>
     </div>
     <nav class="tabs" onClick={e => { if (ribbonMin() && tabBtn(e)) setPeek(true); }} onDblClick={e => { if (tabBtn(e)) toggleRibbon(); }}>
       <button class="file" onClick={() => setBackstage("home")}>File</button>
       <For each={[["task", "Home"], ["schedule", "Schedule"], ["progress", "Progress"], ["resource", "Resource"], ["report", "Report"], ["project", "Project"], ["view", "View"], ["format", "Format"], ["sheet", "Format"], ["chart", "Chart Design"], ["help", "Help"]]}>{([k, l]) =>
-        k === "chart" ? <Show when={chartCtl() && view() === "sheets"}><div class="ctxgrp chartctx"><small>Chart Tools</small><button classList={{ on: tab() === "chart" }} title="Elements, layouts, colours, styles, data and type of the selected chart" onClick={() => setTab("chart")}>{l}</button></div></Show>
-        : k === "sheet" ? <div class="ctxgrp sheetctx"><small>Sheet Tools</small><button classList={{ on: tab() === "sheet" }} title="Formatting, page setup and printing of the sheets (opens Sheets)" onClick={() => openCtx("sheet")}>{l}</button></div>
-          : k === "format" ? <div class="ctxgrp"><small>Gantt Chart Tools</small><button classList={{ on: tab() === k }} title="Bar styles, columns and the look of the Gantt chart (opens the Gantt)" onClick={() => openCtx("format")}>{l}</button></div>
-          : <button classList={{ on: tab() === k }} onClick={() => setTab(k)}>{l}</button>}</For>
+        k === "chart" ? <Show when={chartCtl() && view() === "sheets"}><div class="ctxgrp chartctx"><small>Chart Tools</small><button classList={{ on: tab() === "chart" }} title="Elements, layouts, colours, styles, data and type of the selected chart" onClick={() => setTab("chart")}>{tx(l)}</button></div></Show>
+        : k === "sheet" ? <div class="ctxgrp sheetctx"><small>Sheet Tools</small><button classList={{ on: tab() === "sheet" }} title="Formatting, page setup and printing of the sheets (opens Sheets)" onClick={() => openCtx("sheet")}>{tx(l)}</button></div>
+          : k === "format" ? <div class="ctxgrp"><small>Gantt Chart Tools</small><button classList={{ on: tab() === k }} title="Bar styles, columns and the look of the Gantt chart (opens the Gantt)" onClick={() => openCtx("format")}>{tx(l)}</button></div>
+          : <button classList={{ on: tab() === k }} onClick={() => setTab(k)}>{tx(l)}</button>}</For>
       <button class="ribmin" title={ribbonMin() ? "Pin the ribbon (Ctrl+F1)" : "Collapse the ribbon to its tab names, for more room (Ctrl+F1)"} onClick={toggleRibbon}><svg viewBox="0 0 12 12" width="12" height="12"><path d={ribbonMin() ? "M2 4.5 6 8.5 10 4.5" : "M2 7.5 6 3.5 10 7.5"} fill="none" stroke="currentColor" stroke-width="1.8" /></svg></button>
     </nav>
   </header>
@@ -220,10 +222,10 @@ const styleGallery = (e: MouseEvent, apply: (st: string) => void) => {
     return (
       <div class="cpov" onMouseDown={ev => ev.target === ev.currentTarget && closeDialog()}>
         <div class="sgal" ref={el} style={{ left: `${b.left}px`, top: `${b.bottom + 2}px` }}>
-          <For each={STYLE_SECTIONS}>{([title, list]) => <section><small>{title}</small><div>
-            <For each={list}>{([l, st]) => <button class="cst" style={F.css(st)} title={l} onClick={() => { closeDialog(); apply(st); }}>{l}</button>}</For></div></section>}</For>
+          <For each={STYLE_SECTIONS}>{([title, list]) => <section><small>{tx(title)}</small><div>
+            <For each={list}>{([l, st]) => <button class="cst" style={F.css(st)} title={tx(l)} onClick={() => { closeDialog(); apply(st); }}>{tx(l)}</button>}</For></div></section>}</For>
           <section><small>Numbers</small><div>
-            <For each={[["Comma", "#,##0.00"], ["Whole", "#,##0"], ["Currency", "money"], ["Percent", '0"%"'], ["Date", "date"]]}>{([l, f]) => <button class="cst num" onClick={() => { closeDialog(); sheetApi()?.setFmt(f); }}>{l}</button>}</For></div></section>
+            <For each={[["Comma", "#,##0.00"], ["Whole", "#,##0"], ["Currency", "money"], ["Percent", '0"%"'], ["Date", "date"]]}>{([l, f]) => <button class="cst num" onClick={() => { closeDialog(); sheetApi()?.setFmt(f); }}>{tx(l)}</button>}</For></div></section>
         </div>
       </div>
     );
@@ -383,6 +385,9 @@ export const Ribbon = () => (
       </G>
       <G l="Zoom" h="zoom"><B big i="zin" l="Timescale" dd={e => openMenu(e, zoomMenu())} /><S><B i="zin" l="Zoom In" run={C.zoomIn} /><B i="zout" l="Zoom Out" run={C.zoomOut} /><B i="fit" l="Entire Project" run={C.fit} /></S><S><B i="cal" l="Today" title="Go to Today: scroll the chart to today" run={C.today} /></S></G>
       <G l="Split View" h="split"><S><B i="detail" l="Details" run={C.details} on={details()} /><B i="tl" l="Timeline" run={C.timelineBar} on={timeline()} /></S></G>
+      <G l="Language" h="language"><S><LangPick value={opts().lang || "en"} title="The language of the menus, dialogs and messages (also in File › Options)" set={v => setLanguage({ lang: v })} />
+        <label class="chk" title="Column names and scheduling terms (Total Float, SNET, SPI…) in this language too"><input type="checkbox" checked={!!opts().langTerms} onChange={e => setLanguage({ langTerms: e.currentTarget.checked })} />Terms too</label>
+        <label class="chk" title="Month and day names in this language (Dec or 12月); the date format stays"><input type="checkbox" checked={!!opts().langDates} onChange={e => setLanguage({ langDates: e.currentTarget.checked })} />Month names</label></S></G>
     </Show>
     <Show when={tab() === "sheet"}><SheetCells /><SheetPageTab /></Show>
     <Show when={tab() === "chart"}><ChartDesign /></Show>
@@ -394,7 +399,7 @@ export const Ribbon = () => (
         <button class="rb fb" title="Increase Decimal: show percentages with one more decimal place (up to 2), so 0.01 % of progress shows" disabled={(P().pct_decimals ?? 0) >= 2} onClick={() => act({ ProjectSet: { field: "pct_decimals", value: Math.min(2, (P().pct_decimals ?? 0) + 1) } })}>.0+</button><button class="rb fb" title="Decrease Decimal" disabled={!(P().pct_decimals ?? 0)} onClick={() => act({ ProjectSet: { field: "pct_decimals", value: Math.max(0, (P().pct_decimals ?? 0) - 1) } })}>.0−</button></div></div></G>
       <G l="Bar Styles" h="barstyles"><S><label class="chk"><input type="checkbox" checked={showCrit()} onChange={e => setShowCrit(e.currentTarget.checked)} />Critical Tasks</label><label class="chk"><input type="checkbox" checked={showSlack()} onChange={e => setShowSlack(e.currentTarget.checked)} />Slack</label><label class="chk"><input type="checkbox" checked={showLate()} onChange={e => setShowLate(e.currentTarget.checked)} />Late Tasks</label></S>
         <B big i="base" l="Baseline" dd={e => openMenu(e, baselineMenu())} on={showBase()} /></G>
-      <G l="Gantt Chart Style" h="ganttstyle"><div class="swatches"><For each={STYLES}>{st => <button class="swatch" classList={{ on: gstyle().name === st.name }} title={st.name} onClick={() => act({ Ui: { key: "gantt", value: { ...st, grid: gstyle().grid } } })}><i style={{ background: st.sum }} /><i style={{ background: st.fill, border: `1px solid ${st.edge}` }} /><i style={{ background: st.cfill, border: `1px solid ${st.crit}` }} /></button>}</For></div></G>
+      <G l="Gantt Chart Style" h="ganttstyle"><div class="swatches"><For each={STYLES}>{st => <button class="swatch" classList={{ on: gstyle().name === st.name }} title={tx(st.name)} onClick={() => act({ Ui: { key: "gantt", value: { ...st, grid: gstyle().grid } } })}><i style={{ background: st.sum }} /><i style={{ background: st.fill, border: `1px solid ${st.edge}` }} /><i style={{ background: st.cfill, border: `1px solid ${st.crit}` }} /></button>}</For></div></G>
       <G l="Show/Hide" h="showhide"><S><label class="chk"><input type="checkbox" checked={projSum()} onChange={e => setProjSum(e.currentTarget.checked)} />Project Summary Task</label><label class="chk"><input type="checkbox" checked={!hideSum()} onChange={e => setHideSum(!e.currentTarget.checked)} />Summary Tasks</label><label class="chk"><input type="checkbox" checked={showLabels()} onChange={e => setShowLabels(e.currentTarget.checked)} />Bar Labels</label><Show when={P().subplans?.length}><label class="chk" title="A master plan: show its subplans under its tasks (read-only; double-click one to open it)"><input type="checkbox" checked={showSubs()} onChange={e => setShowSubs(e.currentTarget.checked)} />Subplans</label></Show></S></G>
     </Show>
     <Show when={tab() === "help"}>

@@ -1,5 +1,6 @@
 // Delay Analysis: the methods the plan's data allows, as-planned against as-built, and windows
 // between snapshots. The engine measures (crates/core/src/delay.rs); this page only shows it.
+import { tx } from "./i18n";
 import { For, Show, createResource, createSignal } from "solid-js";
 import { call, tick, toast, setView, act, P, grid, openDialog } from "./store";
 import { fmtDay } from "./api";
@@ -86,7 +87,7 @@ export const DelayView = () => {
       <Show when={data()}>{d => <>
         <div class="panel methods"><h2>What the plan holds</h2>
           <p class="muted">{d().available.baseline} tasks with a baseline · {d().available.actuals} started · {d().available.snapshots} snapshots{d().available.status ? ` · status date ${iso(d().available.status!)}` : ""}. Each method runs on the data it needs; the figures measure what moved, not who is responsible.</p>
-          <div class="mgrid"><For each={d().available.methods}>{m => <div class="mcard" classList={{ ok: m.ok }}><b>{m.name}</b><span class="pill" classList={{ ok: m.ok }}>{m.ok ? "Can run" : "Not yet"}</span><p class="muted">{m.needs}</p><p>{m.why}</p></div>}</For></div>
+          <div class="mgrid"><For each={d().available.methods}>{m => <div class="mcard" classList={{ ok: m.ok }}><b>{tx(m.name)}</b><span class="pill" classList={{ ok: m.ok }}>{m.ok ? "Can run" : "Not yet"}</span><p class="muted">{tx(m.needs)}</p><p>{tx(m.why)}</p></div>}</For></div>
         </div>
         <Show when={tab() === "apab"}>
           <Show when={d().apab} fallback={<p class="empty">Save a baseline on the plan as agreed (Progress › Set Baseline) to compare against it.</p>}>{a => {

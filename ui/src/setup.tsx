@@ -1,5 +1,6 @@
 // Project Setup: a step-by-step page (sidebar › Setup), shown first for new plans. Each step holds the
 // settings of one part of the plan, laid out like File › Options; the last step finishes the setup.
+import { dayName, tx } from "./i18n";
 import { For, Show, createSignal, JSX } from "solid-js";
 import { act, call, grid, P, refresh, setSetupOpen, toast, opts } from "./store";
 import { Calendar } from "./api";
@@ -61,11 +62,11 @@ export const Setup = () => {
     if (names.length) toast(`${names.length} resources added.`, true);
     setRes(""); setStep(step() + 1);
   };
-  const workDays = () => (cal()?.week ?? []).map((d, k) => (d.length ? DAYS[k] : "")).filter(Boolean);
+  const workDays = () => (cal()?.week ?? []).map((d, k) => (d.length ? dayName(k) : "")).filter(Boolean);
   return (
     <aside class="setup">
       <header><b>Project Setup</b><Help k="setup" /><span class="muted small">Step {step() + 1} of {STEPS.length}</span><button class="x" title="Close (reopen it from the Setup icon in the sidebar)" onClick={() => setSetupOpen(false)}>×</button></header>
-      <ol class="steps"><For each={STEPS}>{(s, k) => <li classList={{ on: k() === step(), done: k() < step() }} onClick={() => setStep(k())}>{s}</li>}</For></ol>
+      <ol class="steps"><For each={STEPS}>{(s, k) => <li classList={{ on: k() === step(), done: k() < step() }} onClick={() => setStep(k())}>{tx(s)}</li>}</For></ol>
       <div class="sbody">
         <Show when={step() === 0}>
           <h3>Project</h3><p class="muted">What the project is. Everything can be changed later in Project › Project Information.</p>
@@ -82,7 +83,7 @@ export const Setup = () => {
         <Show when={step() === 1}>
           <h3>Calendar</h3><p class="muted">When work happens. Choose the working days and hours here; holidays and shutdowns are exceptions.</p>
           <Opt l="Project calendar" hint="Tasks follow it unless they have their own."><select value={p().calendar} onChange={e => proj({ calendar: e.currentTarget.value })}><For each={p().calendars}>{c => <option>{c.name}</option>}</For></select></Opt>
-          <Opt l="Working days" hint={`${workDays().length} days a week: ${workDays().join(", ")}.`}><span class="days"><For each={DAYS}>{(d, k) => <button classList={{ on: !!cal()?.week[k()]?.length }} onClick={() => toggleDay(k())}>{d}</button>}</For></span></Opt>
+          <Opt l="Working days" hint={`${workDays().length} days a week: ${workDays().join(", ")}.`}><span class="days"><For each={DAYS}>{(_, k) => <button classList={{ on: !!cal()?.week[k()]?.length }} onClick={() => toggleDay(k())}>{dayName(k())}</button>}</For></span></Opt>
           <Opt l="Working hours" hint={`${hm(span().from)} to ${hm(span().to)}${span().lunch ? `, ${span().lunch} min break` : ""}: ${p().day_min / 60} hours a day.`}>
             <span class="inline"><input type="time" value={hm(span().from)} onChange={e => setHours(mins(e.currentTarget.value), span().to, span().lunch)} /> to <input type="time" value={hm(span().to)} onChange={e => setHours(span().from, mins(e.currentTarget.value), span().lunch)} />
               <select value={String(span().lunch)} onChange={e => setHours(span().from, span().to, +e.currentTarget.value)}><option value="0">No break</option><option value="30">30 min break</option><option value="60">1 hour break</option></select></span></Opt>

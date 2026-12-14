@@ -1,4 +1,5 @@
 // Dialogs: information, settings and editors.
+import { monName, term, tx } from "./i18n";
 import { For, Show, createSignal, createMemo, createEffect, createResource, Index, JSX, onCleanup } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { Calendar, CustomDef, Filter, Rule, Out, iso, dateDay, invoke, LevelPreview, fmtAt, Changes, Trend, fmtDay } from "./api";
@@ -11,7 +12,7 @@ import { TaskTab, useInfo, TABS } from "./details";
 const KINDS = ["text", "number", "flag", "date", "cost", "duration", "start", "finish", "outline"];
 const COUNT: Record<string, number> = { text: 30, number: 20, flag: 20, date: 10, cost: 10, duration: 10, start: 10, finish: 10, outline: 10 };
 const TESTS = ["equals", "does not equal", "is greater than", "is greater than or equal to", "is less than", "is less than or equal to", "is within", "is not within", "contains", "does not contain", "contains exactly"];
-const fieldOpts = () => fields().task.map(f => [f.key, f.name] as [string, string]);
+const fieldOpts = () => fields().task.map(f => [f.key, term(f.name)] as [string, string]);
 
 // ---------- Task Information ----------
 export const taskInfo = (uid: number, start = "general") => openDialog(() => {
@@ -36,7 +37,7 @@ export const inspect = (uid?: number) => uid && openDialog(() => {
     <Dialog title="Inspect task: all fields" wide>
       <input class="find" placeholder="Find a field" value={find()} onInput={e => setFind(e.currentTarget.value)} />
       <div class="fieldlist"><Show when={info()}>{i => <table class="tbl"><tbody>
-        <For each={i().fields.filter(f => (f[3] || find()) && (f[1] + f[2]).toLowerCase().includes(find().toLowerCase()))}>{f => <tr><td class="muted">{f[2]}</td><td>{f[1]}</td><td><b>{f[3]}</b></td></tr>}</For>
+        <For each={i().fields.filter(f => (f[3] || find()) && (f[1] + f[2]).toLowerCase().includes(find().toLowerCase()))}>{f => <tr><td class="muted">{tx(f[2])}</td><td>{term(f[1])}</td><td><b>{f[3]}</b></td></tr>}</For>
       </tbody></table>}</Show></div>
     </Dialog>
   );
@@ -179,7 +180,7 @@ export const calendars = (start?: string) => openDialog(() => {
       </div>
       <h4>Weather (Schedule Risk)</h4>
       <p class="muted">The share of working days lost to weather in each month. The plan's dates do not change; in each Schedule Risk run every working day on this calendar is lost with its month's chance.</p>
-      <table class="tbl weather"><thead><tr><For each={["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]}>{m => <th class="r">{m}</th>}</For></tr></thead><tbody><tr>
+      <table class="tbl weather"><thead><tr><For each={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}>{m => <th class="r">{monName(m)}</th>}</For></tr></thead><tbody><tr>
         <For each={Array.from({ length: 12 }, (_, k) => k)}>{k => <td><input type="number" min="0" max="100" step="5" style={{ width: "52px" }} placeholder="0" value={draft.weather?.[k] || ""}
           onChange={e => { const w = [...(draft.weather?.length === 12 ? draft.weather : Array(12).fill(0))]; w[k] = Math.min(100, Math.max(0, +e.currentTarget.value || 0)); setDraft("weather", w.some(x => x > 0) ? w : []); }} />%</td>}</For>
       </tr></tbody></table>
@@ -272,7 +273,7 @@ export const updateProject = () => openDialog(() => {
         <Row label="Action"><Pick value={mode()} set={x => setMode(x as "status" | "progress" | "reschedule")} options={[["status", "Only move the status date"], ["progress", "Mark work as complete through the date (as planned)"], ["reschedule", "Reschedule unfinished work to start after the date"]]} /></Row>
       </div>
       <Show when={mode() === "status" && (gn() ?? 1) > 1}><div class="form"><Row label=""><Check label={`Also the project's other open plans (${(gn() ?? 1) - 1} more: master and subplans)`} value={subs()} set={setSubs} /></Row></div></Show>
-      <p classList={{ muted: mode() === "status", warn: mode() === "progress" && !!pv()?.progress }}>{what()}</p>
+      <p classList={{ muted: mode() === "status", warn: mode() === "progress" && !!pv()?.progress }}>{tx(what())}</p>
     </Dialog>
   );
 });
@@ -354,7 +355,7 @@ export const columnsDialog = () => openDialog(() => {
     <Dialog title={`Columns: ${table()} table`} wide help="columns" ok={() => { if (!list.some(c => c[1] > 0)) { toast("Keep at least one column shown."); return false; } saveAll(list.map(c => [c[0], c[1]])); }}>
       <div class="coldlg">
         <div><b>Available fields</b><input class="find" placeholder="Search" value={find()} onInput={e => setFind(e.currentTarget.value)} />
-          <div class="fieldlist"><table class="tbl"><tbody><For each={avail().slice(0, 300)}>{f => <tr class="link" onDblClick={() => setList(list.length, [f.key, 90])}><td>{nameOf(f.key)}</td><td class="muted">{f.group}</td><td><button class="btn sm" onClick={() => { setList(list.length, [f.key, 90]); setPick(list.length - 1); }}>Add ›</button></td></tr>}</For></tbody></table></div></div>
+          <div class="fieldlist"><table class="tbl"><tbody><For each={avail().slice(0, 300)}>{f => <tr class="link" onDblClick={() => setList(list.length, [f.key, 90])}><td>{term(nameOf(f.key))}</td><td class="muted">{tx(f.group)}</td><td><button class="btn sm" onClick={() => { setList(list.length, [f.key, 90]); setPick(list.length - 1); }}>Add ›</button></td></tr>}</For></tbody></table></div></div>
         <div><b>Columns in this table</b>
           <div class="fieldlist"><table class="tbl"><thead><tr><th>Show</th><th>Column</th><th>Width</th><th /></tr></thead><tbody>
             <For each={list}>{(c, i) => <tr classList={{ on: pick() === i() }} onClick={() => setPick(i())}>
@@ -378,7 +379,7 @@ export const insertColumn = (run?: (key: string) => void) => openDialog(() => {
   return (
     <Dialog title="Insert Column">
       <input class="find" placeholder={`Search ${fields().task.length} fields`} value={find()} onInput={e => setFind(e.currentTarget.value)} />
-      <div class="fieldlist"><table class="tbl"><tbody><For each={list().slice(0, 300)}>{([k, n, g]) => <tr class="link" onClick={() => add(k)}><td>{n}</td><td class="muted">{g}</td></tr>}</For></tbody></table></div>
+      <div class="fieldlist"><table class="tbl"><tbody><For each={list().slice(0, 300)}>{([k, n, g]) => <tr class="link" onClick={() => add(k)}><td>{term(n)}</td><td class="muted">{tx(g)}</td></tr>}</For></tbody></table></div>
     </Dialog>
   );
 });
@@ -635,9 +636,9 @@ const changesDialog = (title: string, name: string, ch: Changes, legend: string,
     const exp = async () => { const p = await call<string | null>("export_changes", { items: shown(), title: `Changes against ${name}: project finish ${day(ch.finish[0])} → ${day(ch.finish[1])} (${ch.finish_var})` }); if (p) toast(`Saved to ${p}`, true); };
     return <Dialog title={title} wide cancel="Close" extra={<>{extra?.()}<button class="btn" onClick={toggle}>{on() ? "Hide ghost bars" : "Show ghost bars"}</button><button class="btn" onClick={exp}>Export…</button></>}>
       <p class="muted">Project finish <b>{day(ch.finish[0])}</b> → <b>{day(ch.finish[1])}</b> ({ch.finish_var}). {ch.items.length} changes. {legend}</p>
-      <div class="chips"><button class="chip" classList={{ on: !kind() }} onClick={() => setKind("")}>All {ch.items.length}</button><For each={ch.counts}>{([k, n]) => <button class="chip" classList={{ on: kind() === k }} onClick={() => setKind(k)}>{k} {n}</button>}</For></div>
+      <div class="chips"><button class="chip" classList={{ on: !kind() }} onClick={() => setKind("")}>All {ch.items.length}</button><For each={ch.counts}>{([k, n]) => <button class="chip" classList={{ on: kind() === k }} onClick={() => setKind(k)}>{tx(k)} {n}</button>}</For></div>
       <div class="fieldlist"><table class="tbl"><thead><tr><th>Change</th><th>ID</th><th>Task</th><th>Was</th><th>Now</th></tr></thead>
-        <tbody><For each={shown().slice(0, 2000)}>{c => <tr><td><span class="pill" classList={{ ok: c.kind === "Added", err: c.kind === "Deleted" || c.kind === "Link deleted", warn: c.kind.startsWith("Link") || c.kind === "Duration" || c.kind === "Constraint" }}>{c.kind}</span></td>
+        <tbody><For each={shown().slice(0, 2000)}>{c => <tr><td><span class="pill" classList={{ ok: c.kind === "Added", err: c.kind === "Deleted" || c.kind === "Link deleted", warn: c.kind.startsWith("Link") || c.kind === "Duration" || c.kind === "Constraint" }}>{tx(c.kind)}</span></td>
           <td>{c.id}</td><td>{c.name}</td><td class="muted">{c.was || "—"}</td><td>{c.now || "—"}</td></tr>}</For></tbody></table></div>
       <Show when={shown().length > 2000}><p class="muted">The first 2,000 are shown; Export… writes them all.</p></Show>
     </Dialog>;
@@ -792,13 +793,13 @@ export const glossary = () => openDialog(() => {
   return (
     <Dialog title="Glossary" wide>
       <input class="find" placeholder="Search terms" value={q()} onInput={e => setQ(e.currentTarget.value)} />
-      <div class="gloss"><For each={GLOSSARY}>{([h, list]) => { const f = () => list.filter(x => (x[0] + x[1]).toLowerCase().includes(q().toLowerCase())); return <Show when={f().length}><h4>{h}</h4><dl><For each={f()}>{([t, d]) => <><dt>{t}</dt><dd>{d}</dd></>}</For></dl></Show>; }}</For></div>
+      <div class="gloss"><For each={GLOSSARY}>{([h, list]) => { const f = () => list.filter(x => (x[0] + x[1] + tx(x[0]) + tx(x[1])).toLowerCase().includes(q().toLowerCase())); return <Show when={f().length}><h4>{tx(h)}</h4><dl><For each={f()}>{([t, d]) => <><dt>{tx(t) !== t ? `${tx(t)} (${t})` : t}</dt><dd>{tx(d)}</dd></>}</For></dl></Show>; }}</For></div>
     </Dialog>
   );
 });
 export const shortcuts = () => openDialog(() => (
   <Dialog title="Keyboard Shortcuts">
-    <div class="keycols"><For each={SHORTCUTS}>{([h, list]) => <div><h4>{h}</h4><table class="keys"><tbody><For each={list}>{([k, v]) => <tr><td>{k}</td><td>{v}</td></tr>}</For></tbody></table></div>}</For></div>
+    <div class="keycols"><For each={SHORTCUTS}>{([h, list]) => <div><h4>{tx(h)}</h4><table class="keys"><tbody><For each={list}>{([k, v]) => <tr><td>{tx(k)}</td><td>{tx(v)}</td></tr>}</For></tbody></table></div>}</For></div>
   </Dialog>
 ));
 const SHORTCUTS: [string, [string, string][]][] = [
