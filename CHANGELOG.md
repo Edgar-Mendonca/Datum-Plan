@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.0 — 2026-12-14
+
+- **The window in five languages:** English, 简体中文 (Simplified Chinese), 日本語, Français and Español. English stays the default.
+- **Choose it** in File › Options › Language, or with the quick switch on the View tab; the window changes at once, without restarting, and remembers the choice. On first start, when Windows uses one of these languages, Datum Plan asks once whether to use it and never switches by itself.
+- **Mixed by default:** the ribbon, sidebar, menus, dialogs, messages and Help follow the language; column names, scheduling terms and codes (Total Float, Baseline Start, SNET, FS, SPI…) and your own data stay in English, and a column heading's tip gives its meaning in your language. **Terms too** translates them as well.
+- **Month and day names** in the chosen language are a separate switch (off by default); date formats never change.
+- **Prints and PDFs** stay in English unless Print › Language of the pages chooses another.
+- The translations are new: corrections are welcome and will come in the next releases (0.12.x).
+
 ## 0.11.37 — 2026-12-13
 
 - **Selecting rows in the registers** (procurement, documents and the other register sheets): a Shift-click on a row number could select one row too few, and a Ctrl-click one too many. Selecting rows adds buttons to the register's toolbar; in a narrower window, or with wider fonts, the toolbar then wrapped onto a second line and moved the rows under the mouse while the button was still down, which counted as dragging into the next row. A drag now starts only once the mouse really moves.
