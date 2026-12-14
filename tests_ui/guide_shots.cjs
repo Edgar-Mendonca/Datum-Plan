@@ -66,7 +66,7 @@ const srv = http.createServer((q, r) => {
     }
   }, marks);
   /** `clip`: only part of the window (x, y, width, height), or a selector to frame with a margin. */
-  const README = process.env.README ? { window: "gantt", tracking: "tracking", network: "network", risk: "risk", dashboards: "dashboards", sheets: "sheets", scurve: "scurve", lookahead: "lookahead" } : null;
+  const README = process.env.README ? { window: "gantt", tracking: "tracking", network: "network", risk: "risk", dashboards: "dashboards", sheets: "sheets", scurve: "scurve", lookahead: "lookahead", "manpower-package": "manpower", hse: "hse", "progress-report": "progress" } : null;
   if (README) await p.addStyleTag({ content: ".toast, .toasts { display: none !important }" });
   const shot = async (name, marks = [], clip) => {
     if (README && !README[name]) return;
@@ -150,6 +150,14 @@ const srv = http.createServer((q, r) => {
     await side("HSE");
     await p.evaluate(() => { const t = document.querySelector("#toast"); if (t) t.style.display = "none"; });
     await shot("hse", [[".page .kpis", 1], [".hsepyr", 2], [".page .ptools .hseopt", 3, 0]]);
+  }
+  // The README: the window in another language (the menus follow it; column names stay English).
+  if (README) {
+    // File › Options › Language (the ribbon may fold its Language group at this width)
+    const lang = async l => { await p.click(".tabs .file"); await wait(400); await p.click(".bs aside >> text=Options"); await wait(400);
+      await p.selectOption(".options .langpick", l); await wait(500); await p.click(".bs aside .back"); await wait(500); };
+    await side("Gantt"); await lang("zh-CN");
+    await p.screenshot({ path: path.join(__dirname, "../docs/images/languages.png") }); console.log("shot languages");
   }
   // 8. The tutorial example with its note (dump tutorial > tests_ui/tutorial_fixture.json).
   const tut = path.join(__dirname, "tutorial_fixture.json");
