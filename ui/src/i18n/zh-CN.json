@@ -4825,7 +4825,12 @@
   "▏ deadline or contract date": "▏ 期限或合同日期",
   "▾ lists: Settings › Lists": "▾ 列表：设置 › 列表",
   "● Unsaved": "● 未保存",
-  "✦ AI Link on": "✦ AI 链接已开启"
+  "✦ AI Link on": "✦ AI 链接已开启",
+  "Late (beside the ID)": "延误（ID 旁）",
+  "Manual": "手动",
+  "Manually scheduled (beside the ID)": "手动计划（ID 旁）",
+  "Row marks beside the ID (late, manual, waits for another plan)": "在 ID 旁显示行标记（延误、手动、等待其他计划）",
+  "Waits for a task in another plan (beside the ID)": "等待其他计划中的任务（ID 旁）"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "“{0}”不是约束类型。请尝试 As Soon As Possible 或 SNET。",

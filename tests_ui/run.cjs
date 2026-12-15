@@ -410,6 +410,16 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.keyboard.press("Control+p"); await p.waitForTimeout(500);
   const linkPaths = await p.$$eval(".pprev svg path[fill='none']", ps => ps.filter(x => /^M[\d.]+ [\d.]+H/.test(x.getAttribute("d") ?? "")).length);
   check("printed Gantt shows the links between tasks", linkPaths > 5, String(linkPaths));
+  // 0.12.4: the marks beside the ID print too (late, manual, waits for another plan), with their legend; Task Mode can be chosen.
+  { const onScreen = await p.$$eval(".gbody .idc .ind", e => e.map(x => x.textContent.trim()).filter(Boolean));
+    const printed = await p.$$eval(".pprev svg tspan", e => e.map(x => x.textContent.trim()).filter(t => ["!", "✎", "⇠"].includes(t)));
+    const leg = (await p.textContent(".pprev")) ?? "";
+    await p.click(".pset button:text-is('View')"); await p.waitForTimeout(200);
+    await p.click(".pset label:has-text('Choose columns')"); await p.waitForTimeout(200);
+    const mode = ((await p.textContent(".pset")) ?? "").includes("Task Mode");
+    await p.click(".pset label:has-text('All columns of the table')"); await p.waitForTimeout(150);
+    await p.click(".pset button:text-is('Page')"); await p.waitForTimeout(150);
+    check("the marks beside the ID print with their legend, and Task Mode can be chosen for printing", onScreen.length > 0 && printed.length > 0 && /beside the ID/.test(leg) && mode, JSON.stringify({ onScreen: onScreen.slice(0, 5), printed: printed.slice(0, 5), mode })); }
   await p.click(".bs aside .back"); await p.waitForTimeout(200);
   const dc = await cellBox(2, 3); await p.mouse.click(dc.x, dc.y); await p.waitForTimeout(150);
   check("a date cell offers a date picker", !!(await p.$(".gdate .dbtn input[type=date]")));

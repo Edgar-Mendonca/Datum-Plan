@@ -4825,7 +4825,12 @@
   "▏ deadline or contract date": "▏ fecha límite o fecha del contrato",
   "▾ lists: Settings › Lists": "▾ listas: Configuración › Listas",
   "● Unsaved": "● Sin guardar",
-  "✦ AI Link on": "✦ Vínculo IA activado"
+  "✦ AI Link on": "✦ Vínculo IA activado",
+  "Late (beside the ID)": "Retrasada (junto al ID)",
+  "Manual": "Manual",
+  "Manually scheduled (beside the ID)": "Programada manualmente (junto al ID)",
+  "Row marks beside the ID (late, manual, waits for another plan)": "Marcas de fila junto al ID (retraso, manual, espera otro plan)",
+  "Waits for a task in another plan (beside the ID)": "Espera una tarea de otro plan (junto al ID)"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "«{0}» no es un tipo de restricción. Pruebe As Soon As Possible o SNET.",

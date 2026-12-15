@@ -4825,7 +4825,12 @@
   "▏ deadline or contract date": "▏ 期限または契約日",
   "▾ lists: Settings › Lists": "▾ リスト: 設定 › リスト",
   "● Unsaved": "● 未保存",
-  "✦ AI Link on": "✦ AI リンク オン"
+  "✦ AI Link on": "✦ AI リンク オン",
+  "Late (beside the ID)": "遅延（ID の横）",
+  "Manual": "手動",
+  "Manually scheduled (beside the ID)": "手動スケジュール（ID の横）",
+  "Row marks beside the ID (late, manual, waits for another plan)": "ID の横に行マークを表示（遅延、手動、他の計画を待つ）",
+  "Waits for a task in another plan (beside the ID)": "他の計画のタスクを待つ（ID の横）"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "「{0}」は制約の種類ではありません。As Soon As Possible や SNET を使ってください。",

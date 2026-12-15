@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.4 — 2026-12-15
+
+- **The marks beside the row numbers print.** Late (**!**), manually scheduled (**✎**) and waits for a task in another plan (**⇠**) now print beside each row's ID, as the window shows them, and the legend at the foot of the page explains each one used. **File › Print › Row marks beside the ID** turns them off.
+- **Task Mode can be printed:** it is offered under **Print › Choose columns** and prints as Auto or Manual (the table's own columns still print as before when all columns are chosen).
+- For each task's full state on paper, add the **Indicators** column (View › Indicators › Add the Indicators column): its symbols print with their legend.
+
 ## 0.12.3 — 2026-12-14
 
 - **Update Links now brings the packages' progress into an open master.** In 0.12.1 and 0.12.2 the window worked the progress out but applied only the links' dates to the open plans, so a master kept its old % complete and Update Links said "All links are up to date" while the tab still showed the update mark. The % complete, actual start and finish, the work each row stands for and its planned % now come across, and the message counts them.

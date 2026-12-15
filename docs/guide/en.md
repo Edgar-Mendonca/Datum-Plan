@@ -180,7 +180,7 @@ Add the **Indicators** column (**View › Indicators › Add the Indicators colu
 - **Logic:** critical, negative float, out of sequence, open end, driven by another plan.
 - **Task and content:** manually scheduled, inactive, milestone, level of effort, split, notes, documents, steps, risks, a flag field ticked, an over-allocated person.
 
-**View › Indicators** lists every symbol with its meaning: untick one to leave it out of the column (kept with the plan), or click **Show** to see only the tasks that have it. The ▾ on the column's heading filters by indicator too. A printout with the column lists the symbols it uses in the legend at the foot of the page. Point at a symbol to read its name.
+**View › Indicators** lists every symbol with its meaning: untick one to leave it out of the column (kept with the plan), or click **Show** to see only the tasks that have it. The ▾ on the column's heading filters by indicator too. A printout with the column lists the symbols it uses in the legend at the foot of the page. Point at a symbol to read its name. The marks beside the row numbers (**!** late, **✎** manually scheduled, **⇠** waits for a task in another plan) print beside the ID too, with their meaning in the legend (**File › Print › Row marks beside the ID**), and **Task Mode** can be chosen for printing under **Choose columns** (it prints as Auto or Manual).
 
 ### Check the schedule
 

@@ -23,6 +23,10 @@ import { Pick, Check, Seg } from "./ui";
 /** Paper sizes in millimetres (portrait). */
 export const PAPERS: [string, number, number][] = [["A4", 210, 297], ["A3", 297, 420], ["A5", 148, 210], ["A2", 420, 594], ["A1", 594, 841], ["Letter", 215.9, 279.4], ["Legal", 215.9, 355.6], ["Tabloid", 279.4, 431.8]];
 const MM = 96 / 25.4, SCALE_H = 34, IDW = 30;
+/** The marks the window shows beside a row's ID: symbol, colour, meaning in the legend. */
+const MARKS = { late: ["!", "#C0392B", "Late (beside the ID)"], manual: ["✎", "#55606E", "Manually scheduled (beside the ID)"], ext: ["⇠", "#7A4FC4", "Waits for a task in another plan (beside the ID)"] } as const;
+type Mark = keyof typeof MARKS;
+const rowMark = (r: Row): Mark[] => r.uid > 0 ? ([r.late && "late", r.manual && "manual", r.ext?.length && "ext"].filter(Boolean) as Mark[]) : [];
 type Slots = [string, string, string];
 /** A picture in the header: the company logo ("@company"), the client logo ("@client") or a picture, at a height in px. */
 type Pic = { v: string; h: number };
@@ -32,7 +36,7 @@ export type PageSetup = {
   font: number; rowH: number; fitCols: boolean; wrap: boolean; notes: boolean;
   /** Gantt text: columns as wide as their text; sizes (px) by row type and for chosen rows (task uid). */
   fitText: boolean; kindPx: { top?: number; sum?: number; task?: number; ms?: number }; rowPx: Record<string, number>;
-  header: Slots; footer: Slots; legend: "every" | "last" | "none"; legendText: string; clientLogo: string; grid: boolean; idCol: boolean;
+  header: Slots; footer: Slots; legend: "every" | "last" | "none"; legendText: string; clientLogo: string; grid: boolean; idCol: boolean; rowMarks: boolean;
   /** Header & footer: "simple" (pictures, title, footer choices) or "codes" (the three boxes with &[codes]). */
   hf: "simple" | "codes"; pics: [Pic[], Pic[], Pic[]]; titleOn: boolean; title: string; titleSize: number; subtitle: string;
   fPrinted: boolean; fTime: boolean; fPage: boolean; fStatus: boolean; fCompany: boolean; fRev: string; fText: string;
@@ -45,7 +49,7 @@ export const CODES: [string, string][] = [["&[Page]", "Page number"], ["&[Pages]
   ["&[Manager]", "Manager"], ["&[Status]", "Status date"], ["&[Start]", "Project start"], ["&[Finish]", "Project finish"], ["&[Logo]", "Company logo"], ["&[Client Logo]", "Client logo"]];
 const defaults = (): PageSetup => ({
   paper: opts().paper || "A4", landscape: opts().landscape !== false, margins: [12, 10, 12, 10], scale: 100, fit: 1, range: "all", from: "", to: "", pages: "", colKeys: null, repeat: true, unit: "auto", font: 10, rowH: 18, fitCols: false, wrap: false, notes: false, fitText: true, kindPx: {}, rowPx: {},
-  header: OLD_HEAD, footer: OLD_FOOT, legend: "every", legendText: "&[Project]\nStart &[Start] · Finish &[Finish]\nStatus date: &[Status]", clientLogo: "", grid: true, idCol: true,
+  header: OLD_HEAD, footer: OLD_FOOT, legend: "every", legendText: "&[Project]\nStart &[Start] · Finish &[Finish]\nStatus date: &[Status]", clientLogo: "", grid: true, idCol: true, rowMarks: true,
   hf: "simple", pics: [[{ v: "@company", h: 40 }], [], []], titleOn: true, title: "", titleSize: 16, subtitle: "", fPrinted: true, fTime: false, fPage: true, fStatus: false, fCompany: false, fRev: "", fText: "", subs: "shown", lang: "en",
 });
 const OLD_HEAD: Slots = ["&[Logo]", "&[Project]", "&[Client Logo]"], OLD_FOOT: Slots = ["Printed &[Date]", "Page &[Page] of &[Pages]", "&[Company]"];
@@ -147,7 +151,7 @@ const layout = createMemo(() => {
   const W0 = (pw - ps.margins[1] - ps.margins[3]) * MM, H0 = (ph - ps.margins[0] - ps.margins[2]) * MM;
   let k = ps.fit > 0 ? 1 : ps.scale / 100, W = W0 / k, H = H0 / k;
   const hH = headH(), fH = footH(), legH = ps.legend === "none" ? 0 : 58;
-  const byKey = new Map(g.cols.map((c, j) => [c.key, { c, j }])), idw = ps.idCol ? IDW : 0;
+  const byKey = new Map(g.cols.map((c, j) => [c.key, { c, j }])), idw = ps.idCol ? IDW + (ps.rowMarks !== false && g.rows.some(rowMark) ? 12 : 0) : 0;
   const keys = ps.colKeys ?? g.cols.map(c => c.key).filter(x => x !== "mode");
   let colsP = keys.flatMap(key => { const x = byKey.get(key); return x ? [{ ...x, w: cols().find(c => c[0] === key)?.[1] ?? 90 }] : []; });
   let fs = ps.font;
@@ -258,13 +262,16 @@ const Strip = (p: { a: number; b: number; dx: number; r0: number; rows: Row[]; y
     <svg x={p.dx} y={0} width={w} height={p.bodyH} viewBox={`${p.a} 0 ${w} ${p.bodyH}`} overflow="hidden">
       <Show when={p.a < L.TW}>
         <rect x={0} y={0} width={L.TW} height={SH} fill="#EAF0F8" />
-        {L.idw > 0 && <><text x={IDW / 2} y={SH - SH * 0.3} font-size={String(fs - 0.5)} font-weight="600" text-anchor="middle" fill="#0C1A2B">ID</text><For each={p.rows}>{(r, i) => <text x={IDW / 2} y={p.ys[i()] + p.hs[i()] / 2 + L.zs[p.r0 + i()] * 0.35} font-size={String(Math.min(fs, L.zs[p.r0 + i()]) - 0.5)} text-anchor="middle" fill="#55606E">{r.uid > 0 ? r.id : ""}</text>}</For></>}
+        {L.idw > 0 && <><text x={IDW / 2} y={SH - SH * 0.3} font-size={String(fs - 0.5)} font-weight="600" text-anchor="middle" fill="#0C1A2B">ID</text><For each={p.rows}>{(r, i) => <text x={IDW / 2} y={p.ys[i()] + p.hs[i()] / 2 + L.zs[p.r0 + i()] * 0.35} font-size={String(Math.min(fs, L.zs[p.r0 + i()]) - 0.5)} text-anchor="middle" fill="#55606E">{r.uid > 0 ? r.id : ""}</text>}</For>
+          {/* The row marks beside the ID, as the window shows them: late, manually scheduled, waits for another plan. */}
+          <Show when={L.idw > IDW}><For each={p.rows}>{(r, i) => <text x={IDW - 1} y={p.ys[i()] + p.hs[i()] / 2 + L.zs[p.r0 + i()] * 0.35} font-size={String(Math.min(fs, L.zs[p.r0 + i()]) - 0.5)} font-weight="700">
+            <For each={rowMark(r)}>{m => <tspan fill={MARKS[m][1]}>{MARKS[m][0]}</tspan>}</For></text>}</For></Show></>}
         <For each={visCols()}>{c => (
           <svg x={c.x} y={0} width={c.w} height={p.bodyH} overflow="hidden">
             {(() => { const hl = textW(c.c.name, fs - 0.5) > c.w - 8 ? wrapText(c.c.name, c.w - 8, fs - 0.5).slice(0, 2) : [c.c.name];
               return <text x={4} y={SH - SH * 0.3 - (hl.length - 1) * (fs - 0.5) * 1.15} font-size={String(fs - 0.5)} font-weight="600" fill="#0C1A2B"><For each={hl}>{(l, m) => <tspan x={4} dy={m() ? (fs - 0.5) * 1.15 : 0}>{l}</tspan>}</For></text>; })()}
             <For each={p.rows}>{(r, i) => {
-              const rs = F.rowStyles(r), f = F.parse([rs["*"], rs[c.c.key]].filter(Boolean).join(";")), ind = c.c.key === "name" ? r.lvl * 10 : 0, t = r.cells[c.j] ?? "", n = p.r0 + i(), z = L.over[n] ? L.zs[n] : f.z ? f.z * 0.85 * L.zk : L.zs[n];
+              const rs = F.rowStyles(r), f = F.parse([rs["*"], rs[c.c.key]].filter(Boolean).join(";")), ind = c.c.key === "name" ? r.lvl * 10 : 0, raw = r.cells[c.j] ?? "", t = c.c.key === "mode" ? (raw ? (/^Manual/i.test(raw) ? tx("Manual") : tx("Auto")) : "") : raw, n = p.r0 + i(), z = L.over[n] ? L.zs[n] : f.z ? f.z * 0.85 * L.zk : L.zs[n];
               const al = f.a || (RIGHT.includes(c.c.kind) ? "r" : ""), y = p.ys[i()], h = p.hs[i()], lines = L.lines[n]?.[L.colsP.findIndex(x => x.c.key === c.c.key)] ?? null, two = !!lines && lines.length > 1;
               if (c.c.key === "indicators") return <g>{f.f && <rect x={0} y={y} width={c.w} height={h} fill={f.f} />}
                 <For each={shownInd(t)}>{(n, m) => <svg x={4 + m() * (z + 2)} y={y + (h - z) / 2} width={z} height={z} viewBox="0 0 16 16" innerHTML={INDICATORS.find(x => x[0] === n)?.[3] ?? ""} />}</For></g>;
@@ -336,6 +343,9 @@ const GanttLegend = () => {
     ...(() => { const k = (layout()?.colsP ?? []).findIndex(x => x.c.key === "indicators"); if (k < 0) return []; const j = layout()!.colsP[k].j;
       const used = new Set(rows.flatMap(r => shownInd(r.cells[j] ?? "")));
       return INDICATORS.filter(x => used.has(x[0])).map(x => [x[0], <svg x="6" y="0" width="13" height="13" viewBox="0 0 16 16" innerHTML={x[3]} />] as It); })(),
+    // The row marks printed beside the ID, each once.
+    ...(() => { if ((layout()?.idw ?? 0) <= IDW) return []; const used = new Set(rows.flatMap(rowMark));
+      return (Object.keys(MARKS) as Mark[]).filter(m => used.has(m)).map(m => [MARKS[m][2], <text x="13" y="11" font-size="12" font-weight="700" text-anchor="middle" fill={MARKS[m][1]}>{MARKS[m][0]}</text>] as It); })(),
     ...(out()?.summary.status_day ? [["Status date", <line x1="13" x2="13" y1="0" y2="13" stroke="#2E9D57" stroke-dasharray="3 2" />] as It] : []),
   ];
   const per = Math.ceil(items.length / 2), W = 132;
@@ -760,7 +770,7 @@ export const PrintPage = () => {
   load(); loadNotes();
   createEffect(() => loadLang(ps.lang || "en"));
   const [tab, setTab] = createSignal("page"), [zoomP, setZoomP] = createSignal(0.55);
-  const tableKeys = () => grid().cols.map(c => c.key).filter(k => k !== "mode");
+  const tableKeys = () => grid().cols.map(c => c.key);
   onCleanup(save);
   // A paper chosen for one print (the Task Board's A3) goes back to the plan's when File › Print closes,
   // before the setup is saved (cleanups run last first).
@@ -831,6 +841,7 @@ export const PrintPage = () => {
               <Check label="Print task notes on the last pages" value={ps.notes} set={v => { setPs("notes", v); loadNotes(); }} />
               <p class="muted">Text size, row sizes and wrapping: <button class="link" onClick={() => setTab("text")}>Text</button>.</p>
               <Check label="Show the ID column" value={ps.idCol} set={v => setPs("idCol", v)} />
+              <Check label="Row marks beside the ID (late, manual, waits for another plan)" value={ps.rowMarks !== false} set={v => setPs("rowMarks", v)} />
               <Check label="Gridlines between rows" value={ps.grid} set={v => setPs("grid", v)} />
               <label class="pl">Timescale</label><Pick value={ps.unit} set={v => setPs("unit", v)} options={[["auto", "Automatic"], ["day", "Days"], ["week", "Weeks"], ["month", "Months"], ["quarter", "Quarters"]]} />
             </Show>
