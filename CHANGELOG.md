@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.5 — 2026-12-15
+
+- **Prints show what the screen shows**, each with its own switch under **File › Print › View**:
+  - **Links to other plans on the bars:** the purple labels of the Gantt's links to other plans ("Plan › ID task", "+N" for more) print beside the bars, with the dashed lead-in, after the bar when there is no room before it, and "→ …" for the plans that wait for a task.
+  - **Cells as on screen:** % complete prints with its bar or fill and unfavourable values (negative variance, late, SPI/CPI under 1) in red, text or cell, as File › Options sets them.
+  - **Row marks beside the ID** now include **⇢** (another plan waits for this task), next to ⇠, ! and ✎.
+- **Task Mode prints as Auto or Manual** on one line (it wrapped as "Auto Schedu…").
+- The legend's columns are as wide as their labels, so long ones no longer run into the next.
+
 ## 0.12.4 — 2026-12-15
 
 - **The marks beside the row numbers print.** Late (**!**), manually scheduled (**✎**) and waits for a task in another plan (**⇠**) now print beside each row's ID, as the window shows them, and the legend at the foot of the page explains each one used. **File › Print › Row marks beside the ID** turns them off.

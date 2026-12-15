@@ -21,13 +21,13 @@ export const RH = 20;
 const IDW = 44, LH = 15, MAXL = 4;
 const { projectRow, rowCss } = F;
 /** Percent columns drawn as a bar or a filled cell (File › Options › Task sheet). */
-const PCTS = new Set(["pct", "phys", "workpct"]);
+export const PCTS = new Set(["pct", "phys", "workpct"]);
 /** Kinds of column with ▲▼ steps. */
 const STEPS = new Set(["Dur", "Num", "Int", "Cost"]);
 /** Unfavourable values: behind or short below zero, late or over above zero, indices under 1. */
 const LOW = new Set(["pctvar", "tf", "ff", "project_finish_var", "sv", "cv", "vac"]), HIGH = new Set(["vstart", "vfinish", "vdur", "vcost", "vwork"]), IDX = new Set(["spi", "cpi"]);
 const num = (t: string) => { const v = parseFloat(t.replace(/[^\d.-]/g, "")); return t.trim().startsWith("(") ? -Math.abs(v) : v; };
-const bad = (k: string, t = "") => {
+export const bad = (k: string, t = "") => {
   if (!t || !(LOW.has(k) || HIGH.has(k) || IDX.has(k))) return false;
   const v = num(t);
   return !isNaN(v) && (LOW.has(k) ? v < 0 : HIGH.has(k) ? v > 0 : v < 1);

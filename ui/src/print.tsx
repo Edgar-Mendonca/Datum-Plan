@@ -8,6 +8,7 @@ import { Portal } from "solid-js/web";
 import { createStore } from "solid-js/store";
 import { Row, Net, Usage, SheetOut, Grid, fmtDay, iso, dateDay, dayDate, invoke } from "./api";
 import { grid, out, opts, P, act, cols, zoom, call, view, toast, query, tick, sel } from "./store";
+import { PCTS, bad } from "./grid";
 import { NetDraw, netSize, netBox, setNetBox, netSums, netWbs, loadNet, NET_COLS, RES_COLS, fmtB } from "./views";
 import { sheetK } from "./sheetlayout";
 import { picData } from "./pictures";
@@ -24,9 +25,13 @@ import { Pick, Check, Seg } from "./ui";
 export const PAPERS: [string, number, number][] = [["A4", 210, 297], ["A3", 297, 420], ["A5", 148, 210], ["A2", 420, 594], ["A1", 594, 841], ["Letter", 215.9, 279.4], ["Legal", 215.9, 355.6], ["Tabloid", 279.4, 431.8]];
 const MM = 96 / 25.4, SCALE_H = 34, IDW = 30;
 /** The marks the window shows beside a row's ID: symbol, colour, meaning in the legend. */
-const MARKS = { late: ["!", "#C0392B", "Late (beside the ID)"], manual: ["✎", "#55606E", "Manually scheduled (beside the ID)"], ext: ["⇠", "#7A4FC4", "Waits for a task in another plan (beside the ID)"] } as const;
+const MARKS = { late: ["!", "#C0392B", "Late (beside the ID)"], manual: ["✎", "#55606E", "Manually scheduled (beside the ID)"], ext: ["⇠", "#7A4FC4", "Waits for another plan (beside the ID)"], out: ["⇢", "#7A4FC4", "Another plan waits for it (beside the ID)"] } as const;
 type Mark = keyof typeof MARKS;
-const rowMark = (r: Row): Mark[] => r.uid > 0 ? ([r.late && "late", r.manual && "manual", r.ext?.length && "ext"].filter(Boolean) as Mark[]) : [];
+const rowMark = (r: Row): Mark[] => r.uid > 0 ? ([r.late && "late", r.manual && "manual", r.ext?.length && "ext", r.ext_out?.length && "out"].filter(Boolean) as Mark[]) : [];
+/** A cell's printed text: Task Mode as Auto or Manual (on one line), the rest as the table shows it. */
+const cellText = (key: string, raw: string) => key === "mode" ? (raw ? (/^Manual/i.test(raw) ? tx("Manual") : tx("Auto")) : "") : raw;
+/** A link to another plan as the Gantt labels it: "Plan › ID Task (FS)" shortened, "+N" for the others. */
+const extText = (l: string[], out: boolean) => { const s = l[0].replace(/ \([A-Z]{2}[^)]*\)$/, ""), t = s.length > 42 ? `${s.slice(0, 41)}…` : s; return `${out ? "→ " : ""}${t}${l.length > 1 ? ` +${l.length - 1}` : ""}`; };
 type Slots = [string, string, string];
 /** A picture in the header: the company logo ("@company"), the client logo ("@client") or a picture, at a height in px. */
 type Pic = { v: string; h: number };
@@ -36,7 +41,7 @@ export type PageSetup = {
   font: number; rowH: number; fitCols: boolean; wrap: boolean; notes: boolean;
   /** Gantt text: columns as wide as their text; sizes (px) by row type and for chosen rows (task uid). */
   fitText: boolean; kindPx: { top?: number; sum?: number; task?: number; ms?: number }; rowPx: Record<string, number>;
-  header: Slots; footer: Slots; legend: "every" | "last" | "none"; legendText: string; clientLogo: string; grid: boolean; idCol: boolean; rowMarks: boolean;
+  header: Slots; footer: Slots; legend: "every" | "last" | "none"; legendText: string; clientLogo: string; grid: boolean; idCol: boolean; rowMarks: boolean; extLabels: boolean; cellLook: boolean;
   /** Header & footer: "simple" (pictures, title, footer choices) or "codes" (the three boxes with &[codes]). */
   hf: "simple" | "codes"; pics: [Pic[], Pic[], Pic[]]; titleOn: boolean; title: string; titleSize: number; subtitle: string;
   fPrinted: boolean; fTime: boolean; fPage: boolean; fStatus: boolean; fCompany: boolean; fRev: string; fText: string;
@@ -49,7 +54,7 @@ export const CODES: [string, string][] = [["&[Page]", "Page number"], ["&[Pages]
   ["&[Manager]", "Manager"], ["&[Status]", "Status date"], ["&[Start]", "Project start"], ["&[Finish]", "Project finish"], ["&[Logo]", "Company logo"], ["&[Client Logo]", "Client logo"]];
 const defaults = (): PageSetup => ({
   paper: opts().paper || "A4", landscape: opts().landscape !== false, margins: [12, 10, 12, 10], scale: 100, fit: 1, range: "all", from: "", to: "", pages: "", colKeys: null, repeat: true, unit: "auto", font: 10, rowH: 18, fitCols: false, wrap: false, notes: false, fitText: true, kindPx: {}, rowPx: {},
-  header: OLD_HEAD, footer: OLD_FOOT, legend: "every", legendText: "&[Project]\nStart &[Start] · Finish &[Finish]\nStatus date: &[Status]", clientLogo: "", grid: true, idCol: true, rowMarks: true,
+  header: OLD_HEAD, footer: OLD_FOOT, legend: "every", legendText: "&[Project]\nStart &[Start] · Finish &[Finish]\nStatus date: &[Status]", clientLogo: "", grid: true, idCol: true, rowMarks: true, extLabels: true, cellLook: true,
   hf: "simple", pics: [[{ v: "@company", h: 40 }], [], []], titleOn: true, title: "", titleSize: 16, subtitle: "", fPrinted: true, fTime: false, fPage: true, fStatus: false, fCompany: false, fRev: "", fText: "", subs: "shown", lang: "en",
 });
 const OLD_HEAD: Slots = ["&[Logo]", "&[Project]", "&[Client Logo]"], OLD_FOOT: Slots = ["Printed &[Date]", "Page &[Page] of &[Pages]", "&[Company]"];
@@ -195,7 +200,7 @@ const layout = createMemo(() => {
   const RH = ps.rowH, ni = nameAt >= 0 ? colsP[nameAt] : null, SH = Math.max(SCALE_H, Math.round(fs * 3.4));
   // Rows grow with their text; a long name wraps onto up to three lines.
   const lines = g.rows.map((r, i) => colsP.map(c => {
-    const name = c.c.key === "name", t = name ? r.name : r.cells[c.j] ?? "", ind = name ? r.lvl * 10 : 0;
+    const name = c.c.key === "name", t = name ? r.name : cellText(c.c.key, r.cells[c.j] ?? ""), ind = name ? r.lvl * 10 : 0;
     if (!(name ? wrapOn && ni : ps.wrap && !RIGHT.includes(c.c.kind)) || !t || textW(t, zs[i]) + ind <= c.w - 8) return null;
     const l = wrapText(t, c.w - 8 - ind, zs[i]); return l.length > 1 ? l : null;
   }));
@@ -271,12 +276,17 @@ const Strip = (p: { a: number; b: number; dx: number; r0: number; rows: Row[]; y
             {(() => { const hl = textW(c.c.name, fs - 0.5) > c.w - 8 ? wrapText(c.c.name, c.w - 8, fs - 0.5).slice(0, 2) : [c.c.name];
               return <text x={4} y={SH - SH * 0.3 - (hl.length - 1) * (fs - 0.5) * 1.15} font-size={String(fs - 0.5)} font-weight="600" fill="#0C1A2B"><For each={hl}>{(l, m) => <tspan x={4} dy={m() ? (fs - 0.5) * 1.15 : 0}>{l}</tspan>}</For></text>; })()}
             <For each={p.rows}>{(r, i) => {
-              const rs = F.rowStyles(r), f = F.parse([rs["*"], rs[c.c.key]].filter(Boolean).join(";")), ind = c.c.key === "name" ? r.lvl * 10 : 0, raw = r.cells[c.j] ?? "", t = c.c.key === "mode" ? (raw ? (/^Manual/i.test(raw) ? tx("Manual") : tx("Auto")) : "") : raw, n = p.r0 + i(), z = L.over[n] ? L.zs[n] : f.z ? f.z * 0.85 * L.zk : L.zs[n];
+              const rs = F.rowStyles(r), f = F.parse([rs["*"], rs[c.c.key]].filter(Boolean).join(";")), ind = c.c.key === "name" ? r.lvl * 10 : 0, t = cellText(c.c.key, r.cells[c.j] ?? ""), n = p.r0 + i(), z = L.over[n] ? L.zs[n] : f.z ? f.z * 0.85 * L.zk : L.zs[n];
               const al = f.a || (RIGHT.includes(c.c.kind) ? "r" : ""), y = p.ys[i()], h = p.hs[i()], lines = L.lines[n]?.[L.colsP.findIndex(x => x.c.key === c.c.key)] ?? null, two = !!lines && lines.length > 1;
               if (c.c.key === "indicators") return <g>{f.f && <rect x={0} y={y} width={c.w} height={h} fill={f.f} />}
                 <For each={shownInd(t)}>{(n, m) => <svg x={4 + m() * (z + 2)} y={y + (h - z) / 2} width={z} height={z} viewBox="0 0 16 16" innerHTML={INDICATORS.find(x => x[0] === n)?.[3] ?? ""} />}</For></g>;
+              // The cell's look as on screen (File › Options): % complete as a bar or a fill, unfavourable values in red.
+              const look = ps.cellLook !== false, pct = look && PCTS.has(c.c.key) && r.kind !== "group" && (opts().pctStyle ?? "bar") !== "num" && !!t ? Math.min(100, Math.max(0, parseFloat(t) || 0)) : -1;
+              const neg = look && !!opts().negRed && bad(c.c.key, t);
               return <g>{f.f && <rect x={0} y={y} width={c.w} height={h} fill={f.f} />}
-                <text x={al === "r" ? c.w - 4 : al === "c" ? c.w / 2 : 4 + ind} y={y + (two ? 0 : h / 2 + z * 0.35)} font-size={String(z)} text-anchor={al === "r" ? "end" : al === "c" ? "middle" : "start"} fill={f.c || (r.kind === "subplan" ? "#4C2A99" : r.off || r.sub ? "#7A8594" : "#1B2733")}
+                {neg && opts().negRed === "cell" && <rect x={0} y={y} width={c.w} height={h} fill="#FBE3E3" />}
+                {pct >= 0 && (opts().pctStyle === "fill" ? <rect x={0} y={y + 1} width={c.w * pct / 100} height={h - 2} fill="#CFE0F7" /> : <rect x={2} y={y + h - 4} width={(c.w - 4) * pct / 100} height={2.4} rx={1} fill="#5B9BE6" />)}
+                <text x={al === "r" ? c.w - 4 : al === "c" ? c.w / 2 : 4 + ind} y={y + (two ? 0 : h / 2 + z * 0.35)} font-size={String(z)} text-anchor={al === "r" ? "end" : al === "c" ? "middle" : "start"} fill={neg ? "#C0392B" : f.c || (r.kind === "subplan" ? "#4C2A99" : r.off || r.sub ? "#7A8594" : "#1B2733")}
                   style={{ ...(f.n ? { "font-family": `'${f.n}', sans-serif` } : {}), "font-weight": f.b || r.kind !== "task" ? 600 : 400, "font-style": f.i || (r.sub && r.kind !== "subplan") ? "italic" : "normal", "text-decoration": [f.u && "underline", f.s && "line-through"].filter(Boolean).join(" ") || "none" }}>
                   {two ? <For each={lines!}>{(l, m) => <tspan x={al === "r" ? c.w - 4 : al === "c" ? c.w / 2 : 4 + ind} dy={m() ? z * 1.2 : (h - lines!.length * z * 1.2) / 2 + z * 0.95}>{l}</tspan>}</For> : t}</text></g>;
             }}</For>
@@ -303,6 +313,21 @@ const Strip = (p: { a: number; b: number; dx: number; r0: number; rows: Row[]; y
             return <g><path d={pts} fill="none" stroke={col} stroke-width=".8" /><path d={`M${tx} ${y2}l${-inn * 4} -2.6v5.2z`} fill={col} /></g>;
           }}</For>}</For>
           <For each={p.rows}>{(r, i) => <Bar r={r} y={p.ys[i()]} h={p.hs[i()]} z={L.zs[p.r0 + i()]} />}</For>
+          {/* Links to other plans, as the Gantt labels them: a dashed lead-in and the other task before a bar
+              (after it, "⇠ …", when there is no room before), and "→ …" for the plans that wait for it. */}
+          <Show when={ps.extLabels !== false}><For each={p.rows}>{(r, i) => {
+            if (r.uid <= 0 || !(r.ext?.length || r.ext_out?.length)) return null;
+            const y = p.ys[i()] + p.hs[i()] / 2, z = Math.max(5.5, L.zs[p.r0 + i()] - 1.5), x0 = r.ms ? C(r.bar.s) - 6 : C(r.bar.s), x1 = r.ms ? C(r.bar.s) + 6 : C(r.bar.f);
+            const col = r.ext_moved ? "#D97706" : "#7A4FC4", tin = r.ext?.length ? extText(r.ext, false) : "", before = !!tin && x0 - 22 - textW(tin, z) > 2;
+            let after = x1 + (r.ms ? 9 + textW(fmtDay(r.bar.s), z + 1.5) + 6 : 4 + (barLabel(r) ? textW(barLabel(r), z + 1.5) * 0.9 + 8 : 0));
+            const parts: [string, string][] = [];
+            if (tin && !before) parts.push([`⇠ ${tin}`, col]);
+            if (r.ext_out?.length) parts.push([extText(r.ext_out, true), "#7A4FC4"]);
+            return <g font-size={String(z)}>
+              {tin && <><line x1={x0 - 16} x2={x0 - 3} y1={y} y2={y} stroke={col} stroke-width=".8" stroke-dasharray="3 2" /><path d={`M${x0 - 1} ${y}l-3.5 -2.2v4.4z`} fill={col} /></>}
+              {before && <text x={x0 - 19} y={y + z * 0.35} text-anchor="end" fill={col}>{tin}</text>}
+              <For each={parts}>{([t, c]) => { const x = after; after += textW(t, z) + 8; return <text x={x} y={y + z * 0.35} fill={c}>{t}</text>; }}</For>
+            </g>; }}</For></Show>
           {out()!.summary.status_day && <line x1={C(out()!.summary.status_day!)} x2={C(out()!.summary.status_day!)} y1={SH} y2={p.bodyH} stroke="#2E9D57" stroke-dasharray="4 3" stroke-width=".8" />}
         </svg>
       </Show>
@@ -343,15 +368,18 @@ const GanttLegend = () => {
     ...(() => { const k = (layout()?.colsP ?? []).findIndex(x => x.c.key === "indicators"); if (k < 0) return []; const j = layout()!.colsP[k].j;
       const used = new Set(rows.flatMap(r => shownInd(r.cells[j] ?? "")));
       return INDICATORS.filter(x => used.has(x[0])).map(x => [x[0], <svg x="6" y="0" width="13" height="13" viewBox="0 0 16 16" innerHTML={x[3]} />] as It); })(),
+    ...(ps.extLabels !== false && rows.some(r => r.uid > 0 && (r.ext?.length || r.ext_out?.length)) ? [["Link to another plan", <g stroke="#7A4FC4" fill="#7A4FC4"><line x1="0" x2="20" y1="6.5" y2="6.5" stroke-width=".8" stroke-dasharray="3 2" /><path d="M24 6.5l-3.5-2.2v4.4z" stroke="none" /></g>] as It] : []),
     // The row marks printed beside the ID, each once.
     ...(() => { if ((layout()?.idw ?? 0) <= IDW) return []; const used = new Set(rows.flatMap(rowMark));
       return (Object.keys(MARKS) as Mark[]).filter(m => used.has(m)).map(m => [MARKS[m][2], <text x="13" y="11" font-size="12" font-weight="700" text-anchor="middle" fill={MARKS[m][1]}>{MARKS[m][0]}</text>] as It); })(),
     ...(out()?.summary.status_day ? [["Status date", <line x1="13" x2="13" y1="0" y2="13" stroke="#2E9D57" stroke-dasharray="3 2" />] as It] : []),
   ];
-  const per = Math.ceil(items.length / 2), W = 132;
+  // Two items a column, each column as wide as its longer label (at least 132 px).
+  const per = Math.ceil(items.length / 2), cw = Array.from({ length: per }, (_, c) => Math.max(132, ...items.slice(c * 2, c * 2 + 2).map(x => textW(tx(x[0]), 9.5) * 0.92 + 42)));
+  const cx = cw.map((_, c) => cw.slice(0, c).reduce((a, b) => a + b, 0)), W = cw.reduce((a, b) => a + b, 0);
   return (
-    <svg width={per * W} height="44" viewBox={`0 0 ${per * W} 44`} font-size="9.5" fill="#1B2733" font-family="'IBM Plex Sans', 'Segoe UI', sans-serif">
-      <For each={items}>{([t, mark], k) => <g transform={`translate(${Math.floor(k() / 2) * W + 4},${(k() % 2) * 20 + 5})`}>{mark}<text x="32" y="10">{tx(t)}</text></g>}</For>
+    <svg width={W} height="44" viewBox={`0 0 ${W} 44`} font-size="9.5" fill="#1B2733" font-family="'IBM Plex Sans', 'Segoe UI', sans-serif">
+      <For each={items}>{([t, mark], k) => <g transform={`translate(${cx[Math.floor(k() / 2)] + 4},${(k() % 2) * 20 + 5})`}>{mark}<text x="32" y="10">{tx(t)}</text></g>}</For>
     </svg>);
 };
 
@@ -842,6 +870,8 @@ export const PrintPage = () => {
               <p class="muted">Text size, row sizes and wrapping: <button class="link" onClick={() => setTab("text")}>Text</button>.</p>
               <Check label="Show the ID column" value={ps.idCol} set={v => setPs("idCol", v)} />
               <Check label="Row marks beside the ID (late, manual, waits for another plan)" value={ps.rowMarks !== false} set={v => setPs("rowMarks", v)} />
+              <Check label="Links to other plans on the bars" value={ps.extLabels !== false} set={v => setPs("extLabels", v)} />
+              <Check label="Cells as on screen (% complete bars, unfavourable values in red)" value={ps.cellLook !== false} set={v => setPs("cellLook", v)} />
               <Check label="Gridlines between rows" value={ps.grid} set={v => setPs("grid", v)} />
               <label class="pl">Timescale</label><Pick value={ps.unit} set={v => setPs("unit", v)} options={[["auto", "Automatic"], ["day", "Days"], ["week", "Weeks"], ["month", "Months"], ["quarter", "Quarters"]]} />
             </Show>
