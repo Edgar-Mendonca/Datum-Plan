@@ -319,7 +319,7 @@ You can also type a **Quantity** and an **Installed Quantity** (insert those col
 
 ![The Dashboard.](img/dashboard.png)
 
-1. **The key figures:** actual and planned progress and their difference, the forecast finish, SPI and CPI, **SPI(t)** and the finish at the current pace (earned schedule), cost, late tasks, tasks complete and critical tasks. Green is good, red needs attention.
+1. **The key figures:** actual and planned progress and their difference, the forecast finish, SPI and CPI, **SPI(t)** and the finish at the current pace (earned schedule), cost, late tasks, tasks complete and critical tasks. A plan without costs shows **SPI (progress)** instead: % complete ÷ planned % at the status date (above 1 is ahead). Green is good, red needs attention.
 
 Below them, the **project S-curve** across the whole width, then progress per period, progress by phase, cost and earned value, and manpower, side by side and filling each row, then milestones and late tasks.
 
@@ -350,7 +350,7 @@ Make the dashboard your client or manager wants, as many as you like; they are s
 
 1. **Earned schedule.** SPI(t) compares when the plan expected today's progress with today: 0.92 means 92% of planned speed. **Earned schedule 23 of 25 days** means the progress made in 25 working days was planned for 23, so the project is 2 days behind, and **Finish at this pace** projects the finish date.
 
-The S-curve is drawn as in a progress report: light bars show the progress planned and achieved in each week or month (left axis), and the curves show the cumulative planned and actual progress (right axis, 0 to 100 %). The actual curve follows the progress you stored at each **Close period**. The forecast (dashed) shows from the status date once it leaves the plan's curve. Under the centred title are the data date and the planned and actual % on that date; the legend is below. You can weight progress by duration, cost, hours or physical % complete.
+The S-curve is drawn as in a progress report: light bars show the progress planned and achieved in each week or month (left axis; the period that holds the status date shows its actual progress up to that date, labelled "to" the date), and the curves show the cumulative planned and actual progress (right axis, 0 to 100 %). The actual curve follows the progress you stored at each **Close period**. The forecast (dashed) shows from the status date once it leaves the plan's curve. Under the centred title are the data date and the planned and actual % on that date; the legend is below. You can weight progress by duration, cost, hours or physical % complete.
 
 **Format** (top right of the S-curve) sets how every S-curve in the plan looks: **Bars and curves** or **Curves only**, your own title (for example "Weekly S-curve: Planned vs Actual"), the data-date line under it, which bars to show, when to draw the forecast, the legend above or below, smooth curves, the status-date line, slanted dates, and the five colours. **Reset** brings the standard look back. The choice is saved with the plan, and **Copy**, **PNG** and print use it.
 

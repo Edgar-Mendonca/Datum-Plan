@@ -3643,6 +3643,7 @@
   "Summary Task": "サマリー タスク",
   "Summary Tasks": "サマリー タスク",
   "Summary and milestone": "サマリーとマイルストーン",
+  "Summary progress": "サマリーの進捗",
   "Summary rows": "サマリー行",
   "Summary task": "サマリー タスク",
   "Summary tasks": "サマリー タスク",
@@ -4663,6 +4664,7 @@
   "the {0} not open yet": "まだ開いていない {0} 件",
   "them": "それら",
   "this plan": "この計画",
+  "to": "〜",
   "to resubmit": "再提出待ち",
   "to type a person's hours on each day of a task.": "でタスクの各日の人の時間を入力します。",
   "took a subplan out of the project": "サブ計画をプロジェクトから外しました",
@@ -4834,7 +4836,7 @@
   "▾ lists: Settings › Lists": "▾ リスト: 設定 › リスト",
   "● Unsaved": "● 未保存",
   "✦ AI Link on": "✦ AI リンク オン",
-  "Summary progress": "サマリーの進捗"
+  "SPI (progress)": "SPI（進捗ベース）"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "「{0}」は制約の種類ではありません。As Soon As Possible や SNET を使ってください。",

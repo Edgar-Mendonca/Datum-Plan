@@ -3643,6 +3643,7 @@
   "Summary Task": "Tarea de resumen",
   "Summary Tasks": "Tareas de resumen",
   "Summary and milestone": "Resumen e hito",
+  "Summary progress": "Avance del resumen",
   "Summary rows": "Filas de resumen",
   "Summary task": "Tarea de resumen",
   "Summary tasks": "Tareas de resumen",
@@ -4663,6 +4664,7 @@
   "the {0} not open yet": "los {0} aún sin abrir",
   "them": "borrarlos",
   "this plan": "este plan",
+  "to": "al",
   "to resubmit": "por volver a presentar",
   "to type a person's hours on each day of a task.": "para escribir las horas de una persona cada día de una tarea.",
   "took a subplan out of the project": "sacó un subplan del proyecto",
@@ -4834,7 +4836,7 @@
   "▾ lists: Settings › Lists": "▾ listas: Configuración › Listas",
   "● Unsaved": "● Sin guardar",
   "✦ AI Link on": "✦ Vínculo IA activado",
-  "Summary progress": "Avance del resumen"
+  "SPI (progress)": "SPI (avance)"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "«{0}» no es un tipo de restricción. Pruebe As Soon As Possible o SNET.",

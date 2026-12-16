@@ -3643,6 +3643,7 @@
   "Summary Task": "摘要任务",
   "Summary Tasks": "摘要任务",
   "Summary and milestone": "摘要和里程碑",
+  "Summary progress": "摘要任务进度",
   "Summary rows": "摘要行",
   "Summary task": "摘要任务",
   "Summary tasks": "摘要任务",
@@ -4663,6 +4664,7 @@
   "the {0} not open yet": "尚未打开的 {0} 个",
   "them": "它们",
   "this plan": "此计划",
+  "to": "截至",
   "to resubmit": "待重新提交",
   "to type a person's hours on each day of a task.": "以输入某人在任务每一天的工时。",
   "took a subplan out of the project": "将一个子计划移出项目",
@@ -4834,7 +4836,7 @@
   "▾ lists: Settings › Lists": "▾ 列表：设置 › 列表",
   "● Unsaved": "● 未保存",
   "✦ AI Link on": "✦ AI 链接已开启",
-  "Summary progress": "摘要任务进度"
+  "SPI (progress)": "SPI（按进度）"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "“{0}”不是约束类型。请尝试 As Soon As Possible 或 SNET。",

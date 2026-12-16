@@ -429,6 +429,8 @@ pub struct Summary {
     pub ev: String,
     pub ac: String,
     pub spi: Option<f64>,
+    /// The SPI is % complete ÷ planned % (the plan has no costs to earn value from).
+    pub spi_progress: bool,
     pub cpi: Option<f64>,
     pub tasks: usize,
     pub done: usize,
@@ -459,6 +461,10 @@ impl Calc<'_> {
         }).collect();
         off_days.sort_unstable();
         let cur = &p.currency;
+        let pct = if dur > 0.0 { leaves.iter().map(|&i| p.tasks[i].pct * p.tasks[i].weight() as f64).sum::<f64>() / dur }
+            else if leaves.is_empty() { 0.0 } else { leaves.iter().map(|&i| p.tasks[i].pct).sum::<f64>() / leaves.len() as f64 };
+        // Without costs there is no earned value: at a status date, % complete against planned % stands in.
+        let planned = if pv > 0.0 || p.status.is_none() { 0.0 } else { crate::sheet::planned_pct(self) };
         let between = |a: i64, b: i64| if b >= a { s.cals[pc].between(a, b) } else { -s.cals[pc].between(b, a) };
         Summary {
             name: p.name.clone(), start: df(s.start), finish: df((s.finish - 1).max(s.start)), s: day(s.start), f: day(s.finish),
@@ -467,13 +473,12 @@ impl Calc<'_> {
             measured_at: if p.status.is_some() { String::new() } else { self.progress_date().format(&self.fmt).to_string() },
             dur: crate::parse::fmt_dur(s.cals[pc].between(s.start, s.finish), Unit::D, p.day_min),
             // Weighted by duration; a plan of milestones only takes the plain average (as summary rows do).
-            pct: if dur > 0.0 { leaves.iter().map(|&i| p.tasks[i].pct * p.tasks[i].weight() as f64).sum::<f64>() / dur }
-                else if leaves.is_empty() { 0.0 } else { leaves.iter().map(|&i| p.tasks[i].pct).sum::<f64>() / leaves.len() as f64 },
+            pct,
             work: format!("{} hrs", (tot(&self.l.work) / 60.0).round() + 0.0), cost: fields::money(tot(&self.l.cost), cur),
             bl_finish: bl_end.map(|b| df(b - 1)).unwrap_or_default(),
             var_finish: bl_end.map(|b| crate::parse::fmt_dur(between(b, s.finish), Unit::D, p.day_min)).unwrap_or_default(),
             pv: fields::money(pv, cur), ev: fields::money(ev, cur), ac: fields::money(ac, cur),
-            spi: (pv > 0.0).then(|| ev / pv), cpi: (ac > 0.0).then(|| ev / ac),
+            spi: if pv > 0.0 { Some(ev / pv) } else { (planned > 0.0).then(|| pct / planned) }, spi_progress: pv <= 0.0 && planned > 0.0, cpi: (ac > 0.0).then(|| ev / ac),
             tasks: leaves.len(), done: leaves.iter().filter(|&&i| p.tasks[i].pct == 100.0).count(),
             late: leaves.iter().filter(|&&i| self.val(i, "late").truth()).count(),
             critical: leaves.iter().filter(|&&i| s.critical(p, i)).count(),

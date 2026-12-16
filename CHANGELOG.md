@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.7 — 2026-12-16
+
+- **The month under way shows its actual progress.** On the S-curve's bars (dashboard, S-Curves view, Progress per period), the period that holds the status date had a planned bar but no actual one, because its actual is only known at the period's end. Its actual bar now shows the progress made up to the status date, and its label says so ("Dec 2026 (to 11 Dec)"). The planned bar stays the whole period's plan.
+
+- **The dashboard adds up as the table does.** With linked plans (0.12.2) a master row that mirrors a package weighs the work that package holds and shows its planned %, but the dashboard, the S-curves and the period report still weighed it by its own length, spread its plan evenly and read each row's % rounded to whole numbers, so their actual and planned % could differ from the project row (for example 5.17 % against 6.03 %). They now use the same weights, planned % and exact % complete as the table.
+- **SPI without costs.** SPI came only from earned value, which needs costs, so a plan with no costs showed an empty SPI card. Such a plan now shows **SPI (progress)**: % complete ÷ planned % at the status date (6.03 % against 5.39 % planned is 1.12, ahead). Plans with costs keep the earned-value SPI. Portfolio cards weigh their plans the same way.
+
 ## 0.12.6 — 2026-12-16
 
 - **Summary bars print their progress:** the thin green line under a summary (and the project and subplan bars) that shows how much is complete now prints as on screen, with "Summary progress" in the legend.

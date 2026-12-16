@@ -3643,6 +3643,7 @@
   "Summary Task": "Tâche récapitulative",
   "Summary Tasks": "Tâches récapitulatives",
   "Summary and milestone": "Récapitulative et jalon",
+  "Summary progress": "Avancement du récapitulatif",
   "Summary rows": "Lignes récapitulatives",
   "Summary task": "Tâche récapitulative",
   "Summary tasks": "Tâches récapitulatives",
@@ -4663,6 +4664,7 @@
   "the {0} not open yet": "les {0} pas encore ouverts",
   "them": "les",
   "this plan": "ce planning",
+  "to": "au",
   "to resubmit": "à resoumettre",
   "to type a person's hours on each day of a task.": "pour saisir les heures d'une personne chaque jour d'une tâche.",
   "took a subplan out of the project": "a retiré un sous-planning du projet",
@@ -4834,7 +4836,7 @@
   "▾ lists: Settings › Lists": "▾ listes : Réglages › Listes",
   "● Unsaved": "● Non enregistré",
   "✦ AI Link on": "✦ Lien IA activé",
-  "Summary progress": "Avancement du récapitulatif"
+  "SPI (progress)": "SPI (avancement)"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "« {0} » n'est pas un type de contrainte. Essayez As Soon As Possible ou SNET.",

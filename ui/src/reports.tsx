@@ -75,6 +75,16 @@ export const Tools = (p: { title: string; help?: string; children?: JSX.Element 
 
 /** S-curve chart from engine data: planned, actual and forecast cumulative %. */
 /** The curve without its status-date point (for per-period figures). */
+/** The periods only, with the period under way when the status date falls inside it: its actual is the
+ *  progress up to the status date (it has no period-end actual yet). `cur` is that period's index. */
+export const periodsToDate = (c: SCurve): SCurve & { cur: number } => {
+  const k = c.status_at, pc = periodsOnly(c);
+  if (k === null || k === undefined) return { ...pc, cur: -1 };
+  const j = pc.days.findIndex(d => d > c.days[k]);
+  if (j < 1 || pc.actual[j] !== null || pc.actual[j - 1] === null) return { ...pc, cur: -1 };
+  const actual = pc.actual.slice(); actual[j] = c.actual[k];
+  return { ...pc, actual, cur: j };
+};
 export const periodsOnly = (c: SCurve): SCurve => { const k = c.status_at; if (k === null || k === undefined) return c; const cut = <T,>(v: T[]) => v.filter((_, i) => i !== k); return { ...c, days: cut(c.days), planned: cut(c.planned), actual: cut(c.actual), forecast: cut(c.forecast), status_at: null }; };
 /** How the plan's S-curves look (Format in the chart's corner), kept with the plan. "report": the
  *  progress of each period as bars on the left axis and the cumulative curves on the right, the data
@@ -149,8 +159,10 @@ export const SCurveChart = (p: { c: SCurve; unit: string; title?: string; size?:
       datasets={[line("Planned", conv(p.c.planned), o().cp), line("Actual", conv(p.c.actual), o().ca, undefined, true), ...(showFc() ? [line("Forecast", fcData(), o().cf, [6, 4])] : [])]} />
   );
   const report = () => {
-    const c = p.c, pc = periodsOnly(c), pd = pc.days;
-    const mids = pd.slice(1).map((d, i) => (pd[i] + d) / 2), labs = pd.slice(1).map(d => label(d, p.unit));
+    const c = p.c, pc = periodsToDate(c), pd = pc.days;
+    // the period under way is labelled with the status date its actual runs to
+    const to = (i: number) => (i + 1 === pc.cur && c.status_at !== null && c.status_at !== undefined ? ` (${tx("to")} ${fmtDay(c.days[c.status_at])})` : "");
+    const mids = pd.slice(1).map((d, i) => (pd[i] + d) / 2), labs = pd.slice(1).map((d, i) => label(d, p.unit) + to(i));
     const per = (v: (number | null)[]) => { const w = conv(v); return mids.map((x, i) => ({ x, y: w[i + 1] === null || w[i] === null ? null : (w[i + 1] as number) - (w[i] as number), t: labs[i] })); };
     const pts = (v: (number | null)[]) => { const w = conv(v); return c.days.map((x, i) => ({ x, y: w[i] })); };
     const bars = o().pbars || o().abars, ax = bars ? "y2" : "y";
@@ -173,11 +185,11 @@ export const SCurveChart = (p: { c: SCurve; unit: string; title?: string; size?:
 };
 /** Progress per period (not cumulative): planned vs actual bars. */
 export const PeriodBars = (p0: { c: SCurve; unit: string; last?: number; size?: "fill"; bare?: boolean }) => {
-  const p = { get c() { return periodsOnly(p0.c); }, get unit() { return p0.unit; }, get last() { return p0.last; }, get size() { return p0.size; }, get bare() { return p0.bare; } };
+  const p = { get c() { return periodsToDate(p0.c); }, get unit() { return p0.unit; }, get last() { return p0.last; }, get size() { return p0.size; }, get bare() { return p0.bare; } };
   const n = () => p.c.days.length;
   const from = () => Math.max(1, n() - (p.last ?? 24));
   const delta = (v: (number | null)[]) => v.slice(from()).map((x, i) => (x === null || v[from() + i - 1] === null ? null : x - (v[from() + i - 1] as number)));
-  return <ChartBox title={`Progress per ${p.unit}`} type="bar" fmt="pct" y="Progress in period" size={p.size} bare={p.bare} days={p.c.days.slice(from())} labels={p.c.days.slice(from()).map(d => label(d, p.unit))}
+  return <ChartBox title={`Progress per ${p.unit}`} type="bar" fmt="pct" y="Progress in period" size={p.size} bare={p.bare} days={p.c.days.slice(from())} labels={p.c.days.slice(from()).map((d, i) => label(d, p.unit) + (from() + i === p.c.cur && p0.c.status_at != null ? ` (${tx("to")} ${fmtDay(p0.c.days[p0.c.status_at])})` : ""))}
     datasets={[bar("Planned", delta(p.c.planned), scOpts().style === "report" ? scOpts().bp : COL.grey), bar("Actual", delta(p.c.actual), scOpts().style === "report" ? scOpts().ba : COL.blue)]} />;
 };
 
@@ -206,7 +218,7 @@ const ProjectDashboard = () => {
   const cost = () => !!curve() && (some(curve()!.planned) || some(curve()!.actual) || some(curve()!.forecast));
   const CARDS: [string, string, () => boolean][] = [
     ["actual", "Actual progress", () => true], ["planned", "Planned progress", () => !!rep()], ["variance", "Variance", () => !!rep()],
-    ["finish", "Forecast finish", () => true], ["spi", "SPI", () => s().spi !== null], ["es", "Earned schedule", () => s().spi !== null],
+    ["finish", "Forecast finish", () => true], ["spi", "SPI", () => s().spi !== null], ["es", "Earned schedule", () => s().spi !== null && !s().spi_progress],
     ["cpi", "CPI", () => s().cpi !== null], ["cost", "Forecast cost", cost], ["late", "Late tasks", () => true], ["done", "Tasks complete", () => true], ["critical", "Critical tasks", () => true],
     ["scurve", "Project S-curve", () => true], ["period", "Progress per period", () => true], ["phase", "Progress by phase", () => !!rep()?.wbs.length],
     ["evm", "Cost and earned value", cost], ["manpower", "Manpower histogram", () => !!use()?.rows.some(x => some(x.vals))],
@@ -225,7 +237,7 @@ const ProjectDashboard = () => {
         <Show when={on("planned")}><Kpi v={pct(rep()?.planned ?? 0)} l="Planned progress" d={rep() ? rep()!.planned - rep()!.planned_prev : undefined} unit="%" /></Show>
         <Show when={on("variance")}><Kpi v={rep() ? pctDiff(rep()!.actual - rep()!.planned) : ""} l="Variance (actual − planned)" bad={!!rep() && rep()!.actual < rep()!.planned - 0.5} good={!!rep() && rep()!.actual >= rep()!.planned} /></Show>
         <Show when={on("finish")}><Kpi v={s().finish} l={`Forecast finish${s().var_finish ? ` (${s().var_finish} vs baseline)` : ""}`} /></Show>
-        <Show when={on("spi")}><Kpi v={s().spi?.toFixed(2) ?? ""} l="SPI" bad={s().spi !== null && s().spi! < 0.95} good={s().spi !== null && s().spi! >= 1} /></Show>
+        <Show when={on("spi")}><Kpi v={s().spi?.toFixed(2) ?? ""} l={s().spi_progress ? "SPI (progress)" : "SPI"} bad={s().spi !== null && s().spi! < 0.95} good={s().spi !== null && s().spi! >= 1} /></Show>
         <Show when={on("es")}><EsKpis /></Show>
         <Show when={on("cpi")}><Kpi v={s().cpi?.toFixed(2) ?? ""} l="CPI" bad={s().cpi !== null && s().cpi! < 0.95} good={s().cpi !== null && s().cpi! >= 1} /></Show>
         <Show when={on("cost")}><Kpi v={cost() ? s().cost : ""} l="Forecast cost" /></Show>
@@ -327,7 +339,7 @@ export const Progress = () => {
           <Kpi v={pct(x().planned - x().planned_prev)} l={`Planned this ${kind()}`} />
           <Kpi v={pct(x().actual - x().planned)} l="Variance (cumulative)" bad={x().actual < x().planned - 0.5} good={x().actual >= x().planned} />
           <Kpi v={x().finish} l={`Forecast finish${x().finish_var ? ` (${x().finish_var})` : ""}`} />
-          <Kpi v={x().spi?.toFixed(2) ?? "—"} l="SPI" bad={(x().spi ?? 1) < 0.95} /><Kpi v={x().cpi?.toFixed(2) ?? "—"} l="CPI" bad={(x().cpi ?? 1) < 0.95} />
+          <Kpi v={x().spi?.toFixed(2) ?? "—"} l={x().spi_progress ? "SPI (progress)" : "SPI"} bad={(x().spi ?? 1) < 0.95} /><Kpi v={x().cpi?.toFixed(2) ?? "—"} l="CPI" bad={(x().cpi ?? 1) < 0.95} />
           <Kpi v={x().completed.length} l={`Finished this ${kind()}`} /><Kpi v={x().late} l="Late tasks" bad={x().late > 0} />
         </div>
         <div class="charts">
@@ -416,7 +428,7 @@ const Report = (p: { kind: string; back: () => void }) => {
       <Brand title={name()} />
       <div class="kpis">
         <Kpi v={`${Math.round(s().pct)}%`} l="Complete" /><Kpi v={s().finish} l="Finish" /><Kpi v={s().var_finish || "—"} l="Finish variance" />
-        <Kpi v={s().cost} l="Cost" /><Kpi v={s().spi?.toFixed(2) ?? "—"} l="SPI" bad={(s().spi ?? 1) < 0.95} /><Kpi v={s().cpi?.toFixed(2) ?? "—"} l="CPI" bad={(s().cpi ?? 1) < 0.95} /><Kpi v={s().late} l="Late tasks" bad={s().late > 0} />
+        <Kpi v={s().cost} l="Cost" /><Kpi v={s().spi?.toFixed(2) ?? "—"} l={s().spi_progress ? "SPI (progress)" : "SPI"} bad={(s().spi ?? 1) < 0.95} /><Kpi v={s().cpi?.toFixed(2) ?? "—"} l="CPI" bad={(s().cpi ?? 1) < 0.95} /><Kpi v={s().late} l="Late tasks" bad={s().late > 0} />
       </div>
       <Show when={(p.kind === "ev" || p.kind === "cost") && curve()}>{cv => {
         const c = cv();

@@ -290,7 +290,8 @@ pub(crate) fn weights(c: &Calc, how: &str) -> (Vec<f64>, String) {
         match how {
             "cost" => p.tasks[i].bls.get(&0).map_or(c.l.cost[i], |b| b.cost),
             "work" => c.l.work[i],
-            _ => p.tasks[i].dur.max(1) as f64,
+            // by duration: a task that mirrors one in another plan weighs the work that one holds (as the table adds up)
+            _ => p.tasks[i].weight().max(1) as f64,
         }
     }).collect();
     if how != "duration" && w.iter().sum::<f64>() <= 0.0 { weights(c, "duration") } else { (w, how.into()) }
@@ -336,9 +337,10 @@ pub(crate) fn progress_at(c: &Calc, i: usize, t: i64, h: &[Vec<(i64, f64)>]) -> 
     let task = &p.tasks[i];
     let cal = &s.cals[s.ci[i]];
     let (bs, bf) = task.bls.get(&0).map_or((s.es[i], s.ef[i]), |b| (b.start, b.finish));
-    let planned = share(cal, bs, bf, t);
     let dd = c.progress_at();
-    let done = if task.pct_type == crate::model::PctType::Physical { task.phys } else { c.pct[i] } as f64 / 100.0;
+    // A task that mirrors one in another plan: at the status date, that plan's own planned % (as the table shows it).
+    let planned = match task.planned_from_link() { Some(x) if t == dd => x / 100.0, _ => share(cal, bs, bf, t) };
+    let done = if task.pct_type == crate::model::PctType::Physical { task.phys as f64 } else { c.pctf[i] } / 100.0;
     let a0 = task.act_start.map_or(s.es[i], crate::cal::at);
     let a1 = task.act_finish.map_or(dd, |d| crate::cal::at(d) + DAY).max(a0 + 1);
     let actual = if done == 0.0 && h[i].iter().all(|x| x.1 == 0.0) { 0.0 } else if h[i].is_empty() { done * share(cal, a0, a1, t.min(dd)) } else {
@@ -436,6 +438,7 @@ pub struct PeriodReport {
     pub baseline_finish: String,
     pub finish_var: String,
     pub spi: Option<f64>,
+    pub spi_progress: bool,
     pub cpi: Option<f64>,
     pub cost: String,
     pub critical: usize,
@@ -482,7 +485,7 @@ pub fn period_report(c: &Calc, kind: &str, end: Option<i64>) -> PeriodReport {
     r.finish = sum.finish.clone();
     r.baseline_finish = sum.bl_finish.clone();
     r.finish_var = sum.var_finish.clone();
-    (r.spi, r.cpi, r.cost, r.critical, r.late) = (sum.spi, sum.cpi, sum.cost.clone(), sum.critical, sum.late);
+    (r.spi, r.spi_progress, r.cpi, r.cost, r.critical, r.late) = (sum.spi, sum.spi_progress, sum.cpi, sum.cost.clone(), sum.critical, sum.late);
     for &i in &leaves {
         let t = &p.tasks[i];
         if within(t.act_finish, prev, to) {

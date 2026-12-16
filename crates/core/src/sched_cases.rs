@@ -435,6 +435,12 @@ fn a_master_adds_up_as_its_packages() {
     assert!((cm.pctf[0] - cp.pctf[top]).abs() < 0.01, "master {} package {}", cm.pctf[0], cp.pctf[top]);
     assert!((cm.planned_share(0) - cp.planned_share(top)).abs() < 0.05, "planned: master {} package {}", cm.planned_share(0), cp.planned_share(top));
     assert!((cm.planned_share(1) - cp.planned_share(eng)).abs() < 0.05);
+    // the dashboard reads the same (0.12.7): its S-curve at the status date, and an SPI from progress when there are no costs
+    let (sc, sm) = (crate::report::scurve(&cm, "week", "duration", None), cm.summary());
+    let k = sc.status_at.or_else(|| sc.days.iter().position(|&d| d == sc.status_day)).expect("a point at the status date");
+    assert!((sc.actual[k].unwrap() - cm.pctf[0]).abs() < 0.05, "curve {:?} table {}", sc.actual[k], cm.pctf[0]);
+    assert!((sc.planned[k] - cm.planned_share(0)).abs() < 0.05, "curve {} table {}", sc.planned[k], cm.planned_share(0));
+    assert!(sm.spi_progress && (sm.spi.unwrap() - sm.pct / crate::sheet::planned_pct(&cm)).abs() < 1e-9, "{:?}", sm.spi);
     // progress alone moves in the package: the master's link says it needs an update
     plans[1].1.tasks[eng + 3].pct = 40.0;
     let st = crate::links::states_in(&plans[0].1, "D:/P/Master.dplan", &plans);
