@@ -254,8 +254,10 @@ const Strip = (p: { a: number; b: number; dx: number; r0: number; rows: Row[]; y
     const B = q.r.bar, y = q.y + (q.h - 18) / 2, lz = Math.max(9, q.z * 0.9), crit = q.r.crit, x1 = C(B.s), x2 = C(B.f);
     if (B.f < t0 - 2 || B.s > t1 + 2) return null;
     if (q.r.ms) return <g opacity={q.r.sub ? 0.6 : 1}><path d={`M${x1} ${y + 3}l6 6l-6 6l-6-6z`} fill={crit ? st.crit : st.sum} /><text x={x1 + 9} y={y + 9 + lz * 0.4} font-size={String(lz)} fill="#333">{fmtDay(B.s)}</text></g>;
-    if (q.r.kind === "subplan") return <g fill="#6D3FC8"><rect x={x1} y={y + 5} width={Math.max(1, x2 - x1)} height={4} /><path d={`M${x1} ${y + 5}h5l-5 8z`} /><path d={`M${x2} ${y + 5}h-5l5 8z`} /></g>;
-    if (q.r.kind === "summary" || q.r.kind === "project") return <g fill={st.sum} opacity={q.r.sub ? 0.6 : 1}><rect x={x1} y={y + 5} width={Math.max(1, x2 - x1)} height={4} /><path d={`M${x1} ${y + 5}h5l-5 8z`} /><path d={`M${x2} ${y + 5}h-5l5 8z`} /></g>;
+    // A summary's progress: the thin green line under its bar, as on screen.
+    const sumDone = B.pct > 0 && <rect x={x1} y={y + 9} width={Math.max(0, (x2 - x1) * Math.min(100, B.pct) / 100)} height={2} fill="#2E9D57" />;
+    if (q.r.kind === "subplan") return <g fill="#6D3FC8"><rect x={x1} y={y + 5} width={Math.max(1, x2 - x1)} height={4} /><path d={`M${x1} ${y + 5}h5l-5 8z`} /><path d={`M${x2} ${y + 5}h-5l5 8z`} />{sumDone}</g>;
+    if (q.r.kind === "summary" || q.r.kind === "project") return <g fill={st.sum} opacity={q.r.sub ? 0.6 : 1}><rect x={x1} y={y + 5} width={Math.max(1, x2 - x1)} height={4} /><path d={`M${x1} ${y + 5}h5l-5 8z`} /><path d={`M${x2} ${y + 5}h-5l5 8z`} />{sumDone}</g>;
     const done = C(B.s + (B.f - B.s) * B.pct / 100);
     return <g opacity={q.r.sub ? 0.6 : 1}>{B.bs !== null && B.bs !== undefined && B.bf !== null && B.bf !== undefined && <rect x={C(B.bs)} y={y + 15} width={Math.max(1.5, C(B.bf) - C(B.bs))} height={3} fill="#AEB7C4" />}
       {B.dl !== null && B.dl !== undefined && <g fill="#2E9D57"><path d={`M${C(B.dl) - 4} ${y}h8l-4 6z`} /><rect x={C(B.dl) - 0.5} y={y + 4} width={1} height={12} /></g>}
@@ -360,6 +362,7 @@ const GanttLegend = () => {
     ...(rows.some(r => r.ms && !r.crit) ? [["Milestone", <path d="M13 0l6 6.5l-6 6.5l-6-6.5z" fill={st.sum} />] as It] : []),
     ...(rows.some(r => r.ms && r.crit) ? [["Critical milestone", <path d="M13 0l6 6.5l-6 6.5l-6-6.5z" fill={st.crit} />] as It] : []),
     ...(rows.some(r => r.kind === "summary" || r.kind === "project") ? [["Summary", <g fill={st.sum}><rect x="0" y="2" width="26" height="4" /><path d="M0 2h5l-5 8z" /><path d="M26 2h-5l5 8z" /></g>] as It] : []),
+    ...(rows.some(r => (r.kind === "summary" || r.kind === "project" || r.kind === "subplan") && r.bar.pct > 0) ? [["Summary progress", <g><rect x="0" y="2" width="26" height="4" fill={st.sum} /><rect x="0" y="6" width="15" height="2" fill="#2E9D57" /></g>] as It] : []),
     ...(rows.some(r => r.kind === "subplan") ? [["Subplan", <g fill="#6D3FC8"><rect x="0" y="2" width="26" height="4" /><path d="M0 2h5l-5 8z" /><path d="M26 2h-5l5 8z" /></g>] as It] : []),
     ...(rows.some(r => r.bar.bs !== null && r.bar.bs !== undefined) ? [["Baseline", <rect x="0" y="5" width="26" height="4" fill="#AEB7C4" />] as It] : []),
     ...(rows.some(r => r.bar.dl !== null && r.bar.dl !== undefined) ? [["Deadline", <g fill="#2E9D57"><path d="M9 0h8l-4 6z" /><rect x="12.5" y="4" width="1" height="9" /></g>] as It] : []),

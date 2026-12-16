@@ -613,6 +613,7 @@
   "And/Or": "与/或",
   "Annual leave": "年假",
   "Another AI app on this computer that can use local MCP servers (tools): add a server with this command and the argument": "本机上能够使用本地 MCP 服务器（工具）的其他 AI 应用：使用此命令和参数添加服务器",
+  "Another plan waits for it (beside the ID)": "其他计划在等待它（ID 旁）",
   "Another plan waits for this task:\n{0}\n(click: go to it)": "另一个计划在等待此任务：\n{0}\n（单击：转到该处）",
   "Any value": "任何值",
   "Anything left unprotected (a milestone with nothing before it, a chain with no safety) and any buffer that runs past the start of a later phase held by a date is listed under Check.": "任何未受保护的内容（之前什么都没有的里程碑、没有安全余量的链），以及任何越过某个由日期限定的后续阶段开始的缓冲，都会列在“检查”下。",
@@ -4213,6 +4214,7 @@
   "Waits for": "等待",
   "Waits for a task in another plan (a link between plans).": "等待另一个计划中的任务（计划之间的链接）。",
   "Waits for a task in another plan:\n{0}{1}\n(click: go to it, edit or update)": "等待另一个计划中的任务：\n{0}{1}\n（单击：转到该处、编辑或更新）",
+  "Waits for another plan (beside the ID)": "等待其他计划（ID 旁）",
   "Wales": "威尔士",
   "Warn: ask, then allow it": "警告：询问后允许",
   "Warning Text": "警告文本",
@@ -4832,8 +4834,7 @@
   "▾ lists: Settings › Lists": "▾ 列表：设置 › 列表",
   "● Unsaved": "● 未保存",
   "✦ AI Link on": "✦ AI 链接已开启",
-  "Another plan waits for it (beside the ID)": "其他计划在等待它（ID 旁）",
-  "Waits for another plan (beside the ID)": "等待其他计划（ID 旁）"
+  "Summary progress": "摘要任务进度"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "“{0}”不是约束类型。请尝试 As Soon As Possible 或 SNET。",

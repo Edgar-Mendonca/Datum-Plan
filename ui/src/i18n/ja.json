@@ -613,6 +613,7 @@
   "And/Or": "And/Or",
   "Annual leave": "年次休暇",
   "Another AI app on this computer that can use local MCP servers (tools): add a server with this command and the argument": "このコンピューター上でローカル MCP サーバー (ツール) を使える別の AI アプリ: このコマンドと引数でサーバーを追加します",
+  "Another plan waits for it (beside the ID)": "他の計画が待っている（ID の横）",
   "Another plan waits for this task:\n{0}\n(click: go to it)": "別の計画がこのタスクを待っています:\n{0}\n(クリック: そこへ移動)",
   "Any value": "すべての値",
   "Anything left unprotected (a milestone with nothing before it, a chain with no safety) and any buffer that runs past the start of a later phase held by a date is listed under Check.": "保護されていないもの (前に何もないマイルストーン、余裕のないチェーン) や、日付で固定された後のフェーズの開始を越えるバッファーは [確認] に一覧表示されます。",
@@ -4213,6 +4214,7 @@
   "Waits for": "待っているもの",
   "Waits for a task in another plan (a link between plans).": "別の計画のタスクを待っています (計画間のリンク)。",
   "Waits for a task in another plan:\n{0}{1}\n(click: go to it, edit or update)": "別の計画のタスクを待っています:\n{0}{1}\n(クリック: 移動、編集、更新)",
+  "Waits for another plan (beside the ID)": "他の計画を待つ（ID の横）",
   "Wales": "ウェールズ",
   "Warn: ask, then allow it": "注意: 確認してから許可する",
   "Warning Text": "警告文",
@@ -4832,8 +4834,7 @@
   "▾ lists: Settings › Lists": "▾ リスト: 設定 › リスト",
   "● Unsaved": "● 未保存",
   "✦ AI Link on": "✦ AI リンク オン",
-  "Another plan waits for it (beside the ID)": "他の計画が待っている（ID の横）",
-  "Waits for another plan (beside the ID)": "他の計画を待つ（ID の横）"
+  "Summary progress": "サマリーの進捗"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "「{0}」は制約の種類ではありません。As Soon As Possible や SNET を使ってください。",

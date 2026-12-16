@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.6 — 2026-12-16
+
+- **Summary bars print their progress:** the thin green line under a summary (and the project and subplan bars) that shows how much is complete now prints as on screen, with "Summary progress" in the legend.
+
 ## 0.12.5 — 2026-12-15
 
 - **Prints show what the screen shows**, each with its own switch under **File › Print › View**:

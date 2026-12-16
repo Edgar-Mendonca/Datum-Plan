@@ -613,6 +613,7 @@
   "And/Or": "Et/Ou",
   "Annual leave": "Congés annuels",
   "Another AI app on this computer that can use local MCP servers (tools): add a server with this command and the argument": "Une autre application d'IA sur cet ordinateur qui peut utiliser des serveurs MCP locaux (outils) : ajoutez un serveur avec cette commande et l'argument",
+  "Another plan waits for it (beside the ID)": "Un autre planning l'attend (à côté de l'ID)",
   "Another plan waits for this task:\n{0}\n(click: go to it)": "Un autre planning attend cette tâche :\n{0}\n(clic : y aller)",
   "Any value": "Toute valeur",
   "Anything left unprotected (a milestone with nothing before it, a chain with no safety) and any buffer that runs past the start of a later phase held by a date is listed under Check.": "Tout ce qui reste sans protection (un jalon sans rien avant, une chaîne sans sécurité) et tout tampon qui dépasse le début d'une phase ultérieure tenue par une date est listé sous Vérifier.",
@@ -4213,6 +4214,7 @@
   "Waits for": "Attend",
   "Waits for a task in another plan (a link between plans).": "Attend une tâche d'un autre planning (un lien entre plannings).",
   "Waits for a task in another plan:\n{0}{1}\n(click: go to it, edit or update)": "Attend une tâche d'un autre planning :\n{0}{1}\n(clic : y aller, modifier ou mettre à jour)",
+  "Waits for another plan (beside the ID)": "Attend un autre planning (à côté de l'ID)",
   "Wales": "Pays de Galles",
   "Warn: ask, then allow it": "Avertissement : demander, puis l'autoriser",
   "Warning Text": "Avertissement",
@@ -4832,8 +4834,7 @@
   "▾ lists: Settings › Lists": "▾ listes : Réglages › Listes",
   "● Unsaved": "● Non enregistré",
   "✦ AI Link on": "✦ Lien IA activé",
-  "Another plan waits for it (beside the ID)": "Un autre planning l'attend (à côté de l'ID)",
-  "Waits for another plan (beside the ID)": "Attend un autre planning (à côté de l'ID)"
+  "Summary progress": "Avancement du récapitulatif"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "« {0} » n'est pas un type de contrainte. Essayez As Soon As Possible ou SNET.",

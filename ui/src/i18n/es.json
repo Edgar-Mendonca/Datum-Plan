@@ -613,6 +613,7 @@
   "And/Or": "Y/O",
   "Annual leave": "Vacaciones anuales",
   "Another AI app on this computer that can use local MCP servers (tools): add a server with this command and the argument": "Otra aplicación de IA en este equipo que pueda usar servidores MCP locales (herramientas): agregue un servidor con esta orden y el argumento",
+  "Another plan waits for it (beside the ID)": "Otro plan la espera (junto al ID)",
   "Another plan waits for this task:\n{0}\n(click: go to it)": "Otro plan espera esta tarea:\n{0}\n(clic: ir a ella)",
   "Any value": "Cualquier valor",
   "Anything left unprotected (a milestone with nothing before it, a chain with no safety) and any buffer that runs past the start of a later phase held by a date is listed under Check.": "Todo lo que queda sin proteger (un hito sin nada antes, una cadena sin seguridad) y cualquier colchón que pase el comienzo de una fase posterior sujeta a una fecha se lista en Comprobar.",
@@ -4213,6 +4214,7 @@
   "Waits for": "Espera",
   "Waits for a task in another plan (a link between plans).": "Espera una tarea de otro plan (un vínculo entre planes).",
   "Waits for a task in another plan:\n{0}{1}\n(click: go to it, edit or update)": "Espera una tarea de otro plan:\n{0}{1}\n(clic: ir a ella, editar o actualizar)",
+  "Waits for another plan (beside the ID)": "Espera otro plan (junto al ID)",
   "Wales": "Gales",
   "Warn: ask, then allow it": "Advertencia: preguntar y luego permitirlo",
   "Warning Text": "Texto de advertencia",
@@ -4832,8 +4834,7 @@
   "▾ lists: Settings › Lists": "▾ listas: Configuración › Listas",
   "● Unsaved": "● Sin guardar",
   "✦ AI Link on": "✦ Vínculo IA activado",
-  "Another plan waits for it (beside the ID)": "Otro plan la espera (junto al ID)",
-  "Waits for another plan (beside the ID)": "Espera otro plan (junto al ID)"
+  "Summary progress": "Avance del resumen"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "«{0}» no es un tipo de restricción. Pruebe As Soon As Possible o SNET.",
