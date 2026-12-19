@@ -14,6 +14,7 @@ import { sheetK } from "./sheetlayout";
 import { picData } from "./pictures";
 import { FlagText } from "./flags";
 import { condLooks, lookCss } from "./condfmt";
+import { liveTables, tableStyle } from "./sheetvis";
 import { sheetRowH, fitBox } from "./sheetlayout";
 import type { SheetPage } from "./api";
 import { gstyle, floorU, nextU, label, off, Unit, barLabel } from "./gantt";
@@ -500,6 +501,9 @@ const [vdata] = createResource(() => (pkind() === "gantt" || pkind() === "flow" 
       rows: rows.map(r => ({ c: [String(r + 1), ...cs.map(c => cells.get(col(c) + (r + 1))?.[2] ?? "")], st: [undefined, ...cs.map(c => { const a1 = col(c) + (r + 1); return [cells.get(a1)?.[3] ? "a:r" : "", st[a1] ?? ""].filter(Boolean).join(";"); })] })) });
     // A chart sheet prints its chart alone: no headings, no gridlines.
     if (sh.chartsheet) Object.assign(t, { bare: true, grid: false });
+    // Tables and tick boxes, as on screen.
+    const tl = liveTables(sh, a => !!cells.get(a)?.[2]);
+    t.rows.forEach((row, i) => cs.forEach((c, j) => { const a1 = col(c) + (rows[i] + 1), ts = tableStyle(tl, rows[i], c); if (ts) row.st![j + 1] = [ts, row.st![j + 1]].filter(Boolean).join(";"); if (sh.fmt?.[a1] === "check" && /^(TRUE|FALSE)$/i.test(row.c[j + 1])) row.c[j + 1] = /^TRUE$/i.test(row.c[j + 1]) ? "☑" : "☐"; }));
     // Conditional formatting, as on screen.
     const lk = condLooks(sh, cells as Map<string, [string, string, string, boolean, number | null]>, sv?.cond);
     t.rows.forEach((row, i) => cs.forEach((c, j) => { const l = lk.get(col(c) + (rows[i] + 1)); if (l) row.st![j + 1] = [row.st![j + 1], l.st, l.bg && `f:${l.bg}`].filter(Boolean).join(";"); if (l?.bar) (t.bars ??= new Map()).set(`${i},${j + 1}`, l.bar); }));

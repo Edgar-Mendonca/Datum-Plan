@@ -574,7 +574,7 @@ A plan with no sheets yet offers **starter sheets**, each built from the plan wi
 
 ### Format and print a sheet: Sheet Tools
 
-When you open **Sheets**, the ribbon opens on **Home**; **Sheet Format** is beside it. While Sheets is open, Home is a spreadsheet's own (no task commands, and Gantt Format is hidden): Clipboard, Font, Alignment, **Number**, **Styles** (Conditional formatting, Cell Styles), **Cells** (Insert, Delete, Format), Editing and **Plan** (Plan Data).
+When you open **Sheets**, the ribbon opens on **Home**; **Sheet Format** is beside it. While Sheets is open, Home is a spreadsheet's own (no task commands, and Gantt Format is hidden): Clipboard, Font, Alignment, **Number**, **Styles** (Conditional Formatting, Format as Table, Cell Styles), **Cells** (Insert, Delete, Format), Editing and **Plan** (Plan Data).
 
 The groups Home shares with the task sheet:
 
@@ -589,8 +589,8 @@ The groups Home shares with the task sheet:
 - **Number:** the number format list, currency, percent, comma style and decimals.
 - **Look:** **Conditional** formatting and **Cell Styles**, the whole gallery: good, bad and neutral, data and checks, titles and headings, accents at 20, 40, 60 % and full, and number styles.
 - **Rows & Columns:** **Insert** and **Delete** (rows, columns, sheets, or cells shifted right, left, down or up); **Size** for row height, column width, AutoFit, **Hide** and **Unhide** rows or columns, **Format Cells…** and the tab. A double line marks where rows or columns are hidden. Hidden rows and columns don't print, and stay hidden in an exported workbook.
-- **Data:** **Filter**, **Drop-down List** and **Note** (below).
-- **Insert:** **Picture** places a logo from the plan's pictures at the selected cell; **AutoSum** (the arrow: Average, Count, Max and Min), Function, Plan Data and Workbook….
+- **Data:** **Filter**, **Drop-down List** and **Note** (below), **Names**, and **Auditing** (Trace Precedents, Trace Dependents, Remove Arrows, Show Formulas; below). **Size** also has **Group** and **Checkbox**.
+- **Insert:** **Chart** (its arrow also holds **Sparklines**); **Picture** places a logo from the plan's pictures at the selected cell; **AutoSum** (the arrow: Average, Count, Max and Min), Function, Plan Data and Workbook….
 - **Views:** **Normal** (the cells), **Page Layout** (the pages exactly as they will print, with the header and footer) and **Page Breaks** (each printed page over the cells, with its number). The same three are at the bottom right, by the sheet tabs. **Freeze Panes** is here too.
 - **Page Setup:** size, orientation and margins (Normal, Narrow, Wide, None or your own); **Print Area** (only the selected cells print), **Titles** (the selected rows print at the top of every page, also when they are above the print area) and **Breaks** (**Insert Page Break** starts a new page above the selected cell's row and left of its column; or only at the row or the column; **Reset All Page Breaks**); fit to so many pages wide and tall, or a scale. Each sheet keeps its own setup; the plan's stays as it is.
 - **Print:** **Print Options** (header and footer, gridlines, row and column labels, centre on page), **Print Preview** (File › Print, where the same choices sit at the top) and **Save as Workbook**.
@@ -604,6 +604,11 @@ The groups Home shares with the task sheet:
 - **Filter** ([[Ctrl+Shift+L]]) puts a button on each heading of the list around the cell. A button sorts, ticks the values to show (with a search box and blanks), or sets a condition: equals, greater than, between, contains, begins or ends with, blank, top N, above or below average. **Clear Filter** shows every row again. Copy, Clear and formatting skip the rows the filter hides. The filter goes into an exported workbook and comes back.
 - **Data Validation…:** what a cell may hold. A **list** (the values typed in or read from cells, also on another sheet, for example `Lists!A1:A9`; an arrow shows on the cell and [[Alt+Down]] opens it), a **whole number**, **decimal**, **date**, **time** or **text length** between, above or below limits (values or cells), or a **custom** formula that must be TRUE, written for the first cell (`=AND(A2>0,A2<=B2)`). Limits, list sources and conditional formats that point at cells follow them when rows, columns or cells move. An optional message shows while the cell is selected; a wrong value is refused (**Stop**) or asked about (**Warn**). **Circle Invalid Data** rings the cells that already break their rules.
 - **Remove Duplicates…** (Home › Sort) removes repeated rows, comparing the columns you choose.
+- **Format as Table** (Home › Styles): pick a colour and the selection, or the block of filled cells around the cursor, becomes a table: the headings in the accent colour, banded rows and filter buttons. Type in the row under it or the column at its right and the table grows. On a table the same menu turns on a **Total Row** (SUBTOTAL under each column of numbers, "Total" under the first), banded rows and filter buttons, or **Converts it to a Range**. Plan Data lists come out as tables and grow with what the plan lists.
+- **Checkbox** (Sheet Format › Rows & Columns › Size): the selected cells show TRUE and FALSE as tick boxes; a click ticks or unticks. Formulas read them as TRUE and FALSE.
+- **Sparklines** (Insert › Chart ▾ › Sparklines: line, column or win/loss): select the cells for them, and each shows a small chart of its row (or column) of the data range; the numbers just left of the cells are suggested.
+- **Group** ([[Alt+Shift+→]], [[Alt+Shift+←]] to ungroup) outlines the selected rows, or whole columns: a band left of the row numbers (above the letters for columns) shows a bracket over each group with **−** to hide its detail and **+** to show it again, and the level buttons **1**, **2**, **3** show the outline down to that level. Up to seven levels.
+- **Auditing** (Sheet Format › Data): **Trace Precedents** draws blue arrows from the cells the selected cell's formula reads (a box round a range; a sheet symbol for another sheet or a table), **Trace Dependents** arrows to the formulas that read it, **Remove Arrows** clears them. **Show Formulas** ([[Ctrl+`]]) shows what was typed in each cell instead of its result.
 - **Find All** lists every match to click through; **Look in** chooses the values shown or the formulas typed, and **Every sheet** searches all the tabs.
 - **Totals of the selection:** select two or more cells and the bar by the sheet tabs shows their **Average**, **Count** and **Sum** (hidden and filtered rows left out).
 - **Copy to a document:** copied cells paste into Word or an e-mail as a table, with their fonts, fills, widths and merges, and into a spreadsheet program as cells.
@@ -626,7 +631,7 @@ Keys: [[Ctrl+Arrow]] goes to the edge of the data, [[Ctrl+Home]] to A1, [[Ctrl+E
 
 ### Charts
 
-Select the cells to chart, such as a column of dates or labels and one or more columns of numbers with their headings, then **Sheet Tools › Insert › Chart** (the arrow picks column, bar, line, area, scatter, pie or doughnut). The chart sits on the sheet beside the cells: drag it to move it, drag its edges or corner to size it, and **Delete** removes it. It reads its cells live, so it changes as the plan and the sheet do, and it follows inserted rows and renamed sheets.
+Select the cells to chart, such as a column of dates or labels and one or more columns of numbers with their headings, then **Sheet Tools › Insert › Chart** (the arrow picks column, bar, line, area, scatter, pie or doughnut, or one of the charts below). The chart sits on the sheet beside the cells: drag it to move it, drag its edges or corner to size it, and **Delete** removes it. It reads its cells live, so it changes as the plan and the sheet do, and it follows inserted rows and renamed sheets.
 
 Work on a chart as in a spreadsheet:
 - **Point** at the chart to see the values there at once: the month (or label) and every series' value, each in its colour.
@@ -656,9 +661,19 @@ Beside a selected chart are four buttons (nothing covers the chart itself):
 
 Click a selected series again to select **one bar or point**: right-click › **Point Colour** gives it its own colour (Format shows it too, with **As the series**). Dates a month apart read as months (Jun-27) unless the axis has its own number format; **Axes › Label angle** (level, slanted, upright) and **Label every** set how the labels sit. **Data table** (Chart Elements or Format) writes each series' values under its category, with its colour key. For data labels, **Labels show** picks the value, the series name, the category or both, and **Label position** puts them outside or inside the end, in the centre or at the base (above, below or centred on a line).
 
+Six more kinds, laid out by the engine from the cells:
+- **Waterfall:** each value rises (green) or falls (red) from the running total; a **total** (blue) stands from zero at its own value. A last label such as Total or End is a total at once; right-click a bar › **Set as Total**, or list the totals in Format › Chart.
+- **Pareto:** the categories largest first, with the running share of the total as a line on a 0–100 % axis.
+- **Histogram:** the values counted in bins of a round width (**Bins** in Format › Chart, or automatic).
+- **Box and Whisker:** a box per series from the first to the third quartile, the median line, the mean (+), whiskers to the last value within 1.5 × the box, and the values beyond as dots.
+- **Funnel:** each stage as a bar centred under the one before, with its share of the first.
+- **Treemap:** a rectangle per category, its area its value.
+
+A **trendline** on a column, bar, line, area or scatter chart is **Linear**, **Exponential** or a **Moving average** over a number of points (Format › Series).
+
 **Format Chart** (double-click, **Format**, or right-click › Format):
 - **Chart:** type, stacking (side by side, stacked, 100 %), title, legend, text size, data labels, the gap between bars, the chart and plot area colours, size, and the category cells.
-- **Series:** each series' name (typed, or =B1 read from a cell), its cells, how it is drawn in a combined chart (columns, line or area), the secondary axis on the right, colour, line width, dashes, markers, smooth lines, data labels and a linear trend line. Add, remove and reorder series.
+- **Series:** each series' name (typed, or =B1 read from a cell), its cells, how it is drawn in a combined chart (columns, line or area), the secondary axis on the right, colour, line width, dashes, markers, smooth lines, data labels and a trendline. Add, remove and reorder series.
 - **Axes:** titles, minimum, maximum, the step between gridlines, the number format (0 %, #,##0, dd-mmm-yy or your own code), gridlines, and hiding an axis.
 - **Style:** save a chart's look as a template under a name and give it to any chart, in any plan, in one click (for example the S-curve style your client expects).
 
@@ -670,7 +685,9 @@ Select the cells, then Sheet Format › Look › **Conditional**:
 
 - **Highlight Cells:** greater than, less than, between, equal to, text that contains, a date occurring (before today, today, this week, in the next 7 days, this month and more), blank cells, duplicate values;
 - **Top and Bottom:** top 10, bottom 10, above or below average;
-- **Data Bars** in six colours, and **Colour Scales** (green to red, red to green, white to green and more).
+- **Data Bars** in six colours, and **Colour Scales** in soft tints (green to red through white, white to green, blue to red and more);
+- **Icon Sets:** arrows, traffic lights or flags; the top third of the range gets the high icon (green), the bottom third the low one (red);
+- **Date Bars (Gantt)…:** name the Start and Finish columns, and each selected row draws a bar between its two dates on one time scale: a small Gantt chart beside the list.
 
 **New Rule…** sets any rule by hand: the cells, the condition, the value and the look. **Manage Rules…** lists the sheet's rules in order; for each cell the first rule that matches gives its look, and data bars and colour scales show with it. The looks change as the values do, print, and go into an exported workbook as its own conditional formats.
 
@@ -688,7 +705,10 @@ Select the cells, then Sheet Format › Look › **Conditional**:
 - **Share the sheets:** Sheet Format › Print › **Save as Workbook** writes the sheets as a workbook, with:
   - real numbers and dates, formulas with their last results, and number formats;
   - styles, merged cells, sizes, pictures, frozen panes, tab colours and each sheet's page setup;
-  - notes, filters and drop-down lists.
+  - notes, filters and drop-down lists;
+  - tables, sparklines, tick boxes, row and column groups, icon sets and trendlines as the workbook's own.
+
+  Date bars have no workbook equivalent and are left out; waterfall, Pareto, histogram, box and treemap charts go as column charts of the same cells, a funnel as a bar chart.
 
   Formulas that read the plan (Tasks[Finish], ProjectFinish) keep working: the plan's data goes on hidden sheets in the same workbook. **File › Export › Workbook (.xlsx)** writes the task table as well.
 - **Country flags** show in a spreadsheet program as the country's name. A hidden "DatumPlan" sheet remembers which cells are flags (and which pictures are placed in cells), so the workbook opens in Datum Plan with its flags again.

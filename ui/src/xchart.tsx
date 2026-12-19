@@ -8,13 +8,14 @@ import { render } from "solid-js/web";
 import { P } from "./store";
 import { money, fmtDay } from "./api";
 import { PALETTE, themed, inkFor } from "./palette";
+import { SPECIAL, ShapeChart } from "./xshape";
 export { PALETTE };
 
 export type Axis = { title?: string; min?: number | null; max?: number | null; major?: number | null; fmt?: string; grid?: boolean; hide?: boolean; angle?: number | null; every?: number };
-export type Series = { name: string; vals: string; kind?: string; y2?: boolean; color?: string; width?: number; dash?: string; marker?: string; smooth?: boolean; labels?: boolean; trend?: string; hide?: boolean; pts?: { i: number; color: string }[]; lpos?: string; lwhat?: string;
+export type Series = { name: string; vals: string; kind?: string; y2?: boolean; color?: string; width?: number; dash?: string; marker?: string; smooth?: boolean; labels?: boolean; trend?: string; period?: number; hide?: boolean; pts?: { i: number; color: string }[]; lpos?: string; lwhat?: string;
   /** In the window only: a soft fill under a line, and a pie's own slice colours. */
   fill?: boolean; colors?: string[] };
-export type ChartDef = { id: number; cell: string; w: number; h: number; kind: string; stack?: string; cats: string; series: Series[]; title?: string; legend?: string; labels?: boolean; font?: number; x?: Axis; y?: Axis; y2?: Axis; bg?: string; plot?: string; gap?: number; skip?: number[]; table?: boolean; empty?: string; dx?: number; dy?: number;
+export type ChartDef = { id: number; cell: string; w: number; h: number; kind: string; stack?: string; cats: string; series: Series[]; title?: string; legend?: string; labels?: boolean; font?: number; x?: Axis; y?: Axis; y2?: Axis; bg?: string; plot?: string; gap?: number; skip?: number[]; table?: boolean; empty?: string; dx?: number; dy?: number; bins?: number; totals?: number[];
   /** In the window's views only: a subtitle, the status date's line, the last value at each line's end,
    *  rounded bars, a time axis (x by date, ticks named), and no "no data" text. */
   subtitle?: string; marker?: { at: number; label: string } | null; ends?: boolean; radius?: number; quiet?: boolean;
@@ -27,13 +28,16 @@ export type ChartDef = { id: number; cell: string; w: number; h: number; kind: s
   hline?: { at: number; label: string } };
 export type ChartData = { cats: string[]; xs: (number | null)[]; cat_fmt: string; names: string[]; vals: (number | null)[][]; fmts: string[];
   /** On a time axis: each series' own x (days), and the text of each point's tooltip. */
-  sx?: (number | null)[][]; tips?: (string | undefined)[][] };
+  sx?: (number | null)[][]; tips?: (string | undefined)[][];
+  /** From the engine: a special kind's layout, and each series' trendline as points (x: category place or scatter x). */
+  shape?: { steps?: [number, number, number][]; boxes?: number[][]; outliers?: number[][]; share?: number[]; rects?: number[][] }; trend?: [number, number][][] };
 
-export const KINDS: [string, string][] = [["column", "Column"], ["bar", "Bar"], ["line", "Line"], ["area", "Area"], ["scatter", "Scatter (X Y)"], ["pie", "Pie"], ["doughnut", "Doughnut"]];
+export const KINDS: [string, string][] = [["column", "Column"], ["bar", "Bar"], ["line", "Line"], ["area", "Area"], ["scatter", "Scatter (X Y)"], ["pie", "Pie"], ["doughnut", "Doughnut"],
+  ["waterfall", "Waterfall"], ["pareto", "Pareto"], ["histogram", "Histogram"], ["box", "Box and Whisker"], ["funnel", "Funnel"], ["treemap", "Treemap"]];
 const FONT = "'IBM Plex Sans', 'Segoe UI', sans-serif";
 
 let mctx: CanvasRenderingContext2D | null | undefined;
-const tw = (t: string, px: number, bold = false) => { if (mctx === undefined) mctx = document.createElement("canvas").getContext("2d"); if (!mctx) return t.length * px * 0.55; mctx.font = `${bold ? 600 : 400} ${px}px ${FONT}`; return mctx.measureText(t).width; };
+export const tw = (t: string, px: number, bold = false) => { if (mctx === undefined) mctx = document.createElement("canvas").getContext("2d"); if (!mctx) return t.length * px * 0.55; mctx.font = `${bold ? 600 : 400} ${px}px ${FONT}`; return mctx.measureText(t).width; };
 
 // ---------- number formats (the common spreadsheet codes) ----------
 const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -126,6 +130,7 @@ type Tip = { head: string; rows: { col: string; name: string; val: string }[]; g
 /** A chart as SVG at `w` × `h` px. In the window (`hover`, the default) moving over it shows the
  *  values at that place, and `sel` outlines the selected part. */
 export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; hover?: boolean; sel?: string }): JSX.Element => {
+  if (SPECIAL.includes(p.c.kind)) return ShapeChart(p);
   // The chart's filter: hidden series and skipped categories are left out (colours stay with their series).
   const d0 = p.d ?? { cats: [], xs: [], cat_fmt: "", names: [], vals: [], fmts: [] }, keep = p.c.series.map((_, i) => i).filter(i => !p.c.series[i].hide);
   const skip = new Set(p.c.skip ?? []), cut = <T,>(a: T[] | undefined) => (skip.size && a ? a.filter((_, j) => !skip.has(j)) : a);
@@ -135,7 +140,7 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
   const n0 = Math.max(d0.cats.length, ...d0.vals.map(v => v.length), 0), jmap = Array.from({ length: n0 }, (_, j) => j).filter(j => !skip.has(j)), jo = (j: number) => jmap[j] ?? j;
   const z0 = p.c.empty === "zero" && !p.c.time;
   const d: ChartData = { ...d0, cats: cut(d0.cats)!, xs: cut(d0.xs)!, names: keep.map(i => d0.names[i]), fmts: keep.map(i => d0.fmts[i]), vals: keep.map(i => cut((d0.vals[i] ?? []).map(v => (v === null && z0 ? 0 : v)))!),
-    sx: d0.sx && keep.map(i => cut(d0.sx![i] ?? [])!), tips: d0.tips && keep.map(i => cut(d0.tips![i] ?? [])!) };
+    sx: d0.sx && keep.map(i => cut(d0.sx![i] ?? [])!), tips: d0.tips && keep.map(i => cut(d0.tips![i] ?? [])!), trend: d0.trend && keep.map(i => d0.trend![i] ?? []) };
   const sp = (i: number) => `s${keep[i]}`;
   const fs = c.font || 11, W = p.w, H = p.h;
   const time = c.time, sxOf = (i: number, j: number) => (time ? d.sx?.[i]?.[j] ?? d.xs[j] ?? null : null);
@@ -432,10 +437,17 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
     if (c.ends) { let j = pts.length - 1; while (j >= 0 && !pts[j]) j--; if (j >= 0) { let y = pts[j]![1]; while (endsAt.some(u => Math.abs(u - y) < fs * 1.2)) y -= fs * 1.2; endsAt.push(y); labels.push(text(pts[j]![0] + 6, y, fmtV(i, val(i, j)!), { bold: true, color: view ? TITLE : col }));
       if (view && !ser.dash && !mk) over.push(<circle cx={pts[j]![0]} cy={pts[j]![1]} r="3.5" style={{ fill: col, stroke: BG }} stroke-width="1.5" pointer-events="none" />); } }
   });
-  // Linear trend lines (least squares over the points shown).
+  // Trendlines: the engine's points (linear, exponential, moving average), or a linear fit worked out here (the window's own charts).
   c.series.forEach((ser, i) => {
+    const s = sc(i); if (!s || !ser.trend) return;
+    const tp = d.trend?.[i];
+    if (tp?.length) {
+      const X = (x: number) => (scatter && xsc ? pl + ((x - xsc.mn) / (xsc.mx - xsc.mn)) * (pr - pl) : catAt(x));
+      const path = tp.map(([x, y], k) => { const [a, b] = horiz ? [pos(y, s), X(x)] : [X(x), pos(y, s)]; return `${k ? "L" : "M"}${a.toFixed(1)} ${b.toFixed(1)}`; }).join("");
+      over.push(<path d={path} fill="none" style={{ stroke: colorOf(c, i) }} stroke-width="1.5" stroke-dasharray="6 4" opacity=".85" pointer-events="none" />);
+      return;
+    }
     if (ser.trend !== "linear") return;
-    const s = sc(i); if (!s) return;
     const P: [number, number][] = []; for (let j = 0; j < len(i); j++) { const v = val(i, j); const x = time ? sxOf(i, j) : scatter ? xs[j] : j; if (v !== null && x !== null && isFinite(x)) P.push([x, v]); }
     if (P.length < 2) return;
     const mx = P.reduce((a, q) => a + q[0], 0) / P.length, my = P.reduce((a, q) => a + q[1], 0) / P.length, sxx = P.reduce((a, q) => a + (q[0] - mx) ** 2, 0);
@@ -566,5 +578,7 @@ export const chartFrom = (sheet: string, r0: number, c0: number, r1: number, c1:
     id: 0, cell: "", w: 560, h: 320, kind, cats: catCol >= 0 ? `${a1(d0, catCol)}:${a1(r1, catCol)}` : "",
     series: cols.map((c, i) => ({ name: hasHead ? `=${a1(r0, c)}` : `Series ${i + 1}`, vals: `${a1(d0, c)}:${a1(r1, c)}`, color: PALETTE[i % PALETTE.length] })),
     title: heads.length && heads.length <= 3 ? heads.join(", ") : "", legend: "bottom", x: {}, y: { grid: true }, y2: {}, gap: 150,
+    // A waterfall's last bar is its total when its label says so (Total, End, Net, Final).
+    ...(kind === "waterfall" && catCol >= 0 && /total|end|net|final|closing/i.test(cells(a1(r1, catCol))) ? { totals: [r1 - d0] } : {}),
   };
 };

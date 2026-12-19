@@ -5,6 +5,8 @@ use serde::Deserialize;
 use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}};
 
 #[derive(Debug, Clone, Deserialize)]
+// A sheet tab travels whole in `Sheet` (it carries its tables, sparklines and outlines too); edits are rare enough not to box it.
+#[allow(clippy::large_enum_variant)]
 pub enum Op {
     Insert { at: usize, name: String, ms: bool },
     /// New tasks from (field, value) pairs, such as pasted spreadsheet rows.
@@ -150,6 +152,14 @@ pub enum Op {
     SheetCharts { k: usize, charts: Vec<SheetChart> },
     /// Adds a starter sheet built from the plan (`sheetstart::STARTERS`: weekly, procurement, cost, lookahead).
     SheetStarter { kind: String },
+    /// Formats `range` of tab k as a table (`total`: with a total row; `style`: its accent), or changes the
+    /// table that starts there (adds or takes off its total row, its style), or (`remove`) turns it back
+    /// into plain cells.
+    /// `nofilter`: a new table without filter buttons (a live list from the plan).
+    SheetTable { k: usize, range: String, #[serde(default)] total: bool, #[serde(default)] style: String, #[serde(default)] remove: bool, #[serde(default)] nofilter: bool },
+    /// Outlines rows (or `cols`) from..=to of tab k: act "group", "ungroup", "collapse", "expand" or "level"
+    /// (show the lines above `level`, as a level button does).
+    SheetOutline { k: usize, #[serde(default)] cols: bool, from: u32, #[serde(default)] to: u32, act: String, #[serde(default)] level: u8 },
     /// Sets notes on cells of tab k (empty text deletes the note).
     SheetNotes { k: usize, cells: Vec<(String, String)> },
     /// Inserts (or with `del` deletes) the cells of `range` on tab k: the cells below (`down`) or to the
@@ -534,6 +544,8 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::SheetImages { .. } => "Edit picture".into(),
         Op::SheetNotes { .. } => "Edit note".into(),
         Op::SheetStarter { .. } => "Starter sheet".into(),
+        Op::SheetTable { remove, .. } => if *remove { "Convert to range".into() } else { "Format as table".into() },
+        Op::SheetOutline { act, .. } => if act == "group" || act == "ungroup" { "Group".into() } else { "Show or hide detail".into() },
         Op::Names { .. } => "Defined names".into(),
         Op::Credit { .. } | Op::ApplyCredit { .. } => "Rules of credit".into(),
         Op::PoolTake { .. } => "Resource pool".into(),
@@ -1654,6 +1666,15 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             s.cond = std::mem::take(&mut s.cond).into_iter().filter_map(|mut c| { c.range = moved_range(&c.range)?; Some(c) }).collect();
             // Drop-down lists and the AutoFilter too (a filtered column moves with its cells; a deleted one goes).
             s.valid = std::mem::take(&mut s.valid).into_iter().filter_map(|mut v| { v.range = moved_range(&v.range)?; Some(v) }).collect();
+            // Tables, sparklines (and a source on this tab), outline levels and date bars' columns follow too.
+            s.tables = std::mem::take(&mut s.tables).into_iter().filter_map(|mut t| { t.range = moved_range(&t.range)?; Some(t) }).collect();
+            s.sparks = std::mem::take(&mut s.sparks).into_iter().filter_map(|mut x| { x.cell = moved_range(&x.cell)?; if !x.src.contains('!') { x.src = moved_range(&x.src)?; } Some(x) }).collect();
+            let lv = if cols { &mut s.col_levels } else { &mut s.row_levels };
+            *lv = std::mem::take(lv).into_iter().filter_map(|(x, l)| if x < at { Some((x, l)) } else if count > 0 { Some((x.saturating_add(n), l)) } else if x >= at.saturating_add(n) { Some((x - n, l)) } else { None }).collect();
+            if cols {
+                let letter = |x: &str| gridcraft_core::CellRef::parse(&format!("{x}1")).and_then(|r| edge(r.col, false)).map(crate::sheet::col_name);
+                for c in s.cond.iter_mut().filter(|c| c.op == "datebar") { if let (Some(a), Some(b)) = (letter(&c.a), letter(&c.b)) { (c.a, c.b) = (a, b) } }
+            }
             s.filter = s.filter.take().and_then(|mut f| {
                 f.range = moved_range(&f.range)?;
                 if cols { f.cols.retain_mut(|x| match x.col { c if c < at => true, c if count > 0 => { x.col = c.saturating_add(n); true } c if c >= at.saturating_add(n) => { x.col = c - n; true } _ => false }); }
@@ -1681,6 +1702,7 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
         }
         Op::SheetCells { k, cells, fmt } => {
             let s = p.sheets.get_mut(k).ok_or("That sheet does not exist.")?;
+            let typed: Vec<(String, String)> = if fmt.is_none() && !s.tables.is_empty() { cells.iter().map(|(a, v)| (a.to_uppercase(), v.clone())).collect() } else { vec![] };
             for (a1, v) in cells {
                 let a1 = a1.to_uppercase();
                 if let Some(f) = &fmt {
@@ -1689,6 +1711,7 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
                 }
                 if v.is_empty() { s.cells.remove(&a1); } else { s.cells.insert(a1, v); }
             }
+            if fmt.is_none() && !s.tables.is_empty() { crate::sheetvis::grow_tables(s, &typed); }
         }
         Op::Style { cells } => for (uid, key, v) in cells {
             let i = p.idx(uid).ok_or("That task no longer exists.")?;
@@ -1776,6 +1799,54 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             let s = p.sheets.remove(from);
             p.sheets.insert(to, s);
         }
+        Op::SheetTable { k, range, total, style, remove, nofilter } => {
+            let s = p.sheets.get_mut(k).ok_or("That sheet does not exist.")?;
+            let (r0, c0, _, _) = crate::model::sheet_range(&range).ok_or("Choose the cells of the table.")?;
+            let a1 = |r: u32, c: u32| format!("{}{}", crate::sheet::col_name(c), r + 1);
+            match s.tables.iter().position(|t| crate::model::sheet_range(&t.range).is_some_and(|g| (g.0, g.1) == (r0, c0))) {
+                Some(i) if remove => {
+                    s.tables.remove(i);
+                    if s.filter.as_ref().and_then(|f| crate::model::sheet_range(&f.range)).is_some_and(|g| (g.0, g.1) == (r0, c0)) { s.filter = None }
+                }
+                Some(i) => {
+                    let (_, _, r1, c1) = crate::model::sheet_range(&s.tables[i].range).unwrap_or_default();
+                    s.tables[i].style = style;
+                    if total != s.tables[i].total {
+                        if total {
+                            // The total row goes under the table: SUBTOTAL under each column of numbers.
+                            let num = (c0..=c1).map(|c| (r0 + 1..=r1).any(|r| s.cells.get(&a1(r, c)).is_some_and(|v| v.starts_with('=') || v.trim().trim_end_matches('%').replace([',', '$'], "").parse::<f64>().is_ok()))).collect::<Vec<_>>();
+                            if (c0..=c1).any(|c| s.cells.contains_key(&a1(r1 + 1, c))) { return Err("The row under the table has cells in it: clear it for the total row.".into()) }
+                            let mut t = s.tables[i].clone();
+                            t.range = format!("{}:{}", a1(r0, c0), a1(r1, c1));
+                            let (nt, cells) = crate::sheetvis::new_table(&SheetData { tables: vec![], ..Default::default() }, &t.range, true, &num, &t.style)?;
+                            for (a, v) in cells { s.cells.insert(a, v); }
+                            s.tables[i].range = nt.range;
+                        } else {
+                            for c in c0..=c1 { s.cells.remove(&a1(r1, c)); }
+                            s.tables[i].range = format!("{}:{}", a1(r0, c0), a1(r1 - 1, c1));
+                        }
+                        s.tables[i].total = total;
+                    }
+                }
+                None if remove => return Err("There is no table here.".into()),
+                None => {
+                    let (_, _, r1, c1) = crate::model::sheet_range(&range).unwrap_or_default();
+                    let num = (c0..=c1).map(|c| (r0 + 1..=r1).any(|r| s.cells.get(&a1(r, c)).is_some_and(|v| v.starts_with('=') || v.trim().trim_end_matches('%').replace([',', '$'], "").parse::<f64>().is_ok()))).collect::<Vec<_>>();
+                    if total && (c0..=c1).any(|c| s.cells.contains_key(&a1(r1 + 1, c))) { return Err("The row under the table has cells in it: clear it for the total row.".into()) }
+                    let (mut t, cells) = crate::sheetvis::new_table(s, &range, total, &num, &style)?;
+                    for (a, v) in cells { s.cells.insert(a, v); }
+                    // Its filter buttons are the sheet's AutoFilter (over its rows, not the total).
+                    if nofilter { t.nofilter = true } else { s.filter = Some(crate::model::SheetFilter { range: format!("{}:{}", a1(r0, c0), a1(r1, c1)), cols: vec![] }); }
+                    s.tables.push(t);
+                }
+            }
+            p.normalize();
+        }
+        Op::SheetOutline { k, cols, from, to, act, level } => {
+            let s = p.sheets.get_mut(k).ok_or("That sheet does not exist.")?;
+            let (levels, hidden) = if cols { (&mut s.col_levels, &mut s.hide_cols) } else { (&mut s.row_levels, &mut s.hide_rows) };
+            crate::sheetvis::outline(levels, hidden, &act, from, to.max(from), level)?;
+        }
         Op::SheetStarter { kind } => {
             let s = crate::sheetstart::starter(&kind, p).ok_or("There is no such starter sheet.")?;
             rules_ok(&s)?;
@@ -1844,6 +1915,8 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             };
             s.cond = std::mem::take(&mut s.cond).into_iter().filter_map(|mut c| { c.range = moved(&c.range)?; Some(c) }).collect();
             s.valid = std::mem::take(&mut s.valid).into_iter().filter_map(|mut v| { v.range = moved(&v.range)?; Some(v) }).collect();
+            s.tables = std::mem::take(&mut s.tables).into_iter().filter_map(|mut t| { t.range = moved(&t.range)?; Some(t) }).collect();
+            s.sparks = std::mem::take(&mut s.sparks).into_iter().filter_map(|mut x| { x.cell = moved(&x.cell)?; if !x.src.contains('!') { x.src = moved(&x.src)?; } Some(x) }).collect();
             s.filter = s.filter.take().and_then(|mut f| {
                 let (old, new) = (crate::model::sheet_range(&f.range)?, moved(&f.range)?);
                 if old != crate::model::sheet_range(&new)? {

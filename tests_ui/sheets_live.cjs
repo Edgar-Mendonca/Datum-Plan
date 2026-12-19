@@ -30,7 +30,7 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
   await p.addInitScript(([f, port]) => {
     const opts = { dateFmt: "%d-%b-%y", autosave: 0, beta: false, currency: { code: "USD", symbol: "$", decimals: 2, after: false }, company: "", logo: "", workspace: "", setupPanel: false, theme: "light" };
     const m = { ...f, options: opts, startup_file: null, recovery: null, check_update: null, templates: [], recent: [], version: "test", resources: [], checks: { checks: [], score: { score: 100, grade: "Good", parts: [] }, trend: [] }, task_info: null };
-    const live = ["sheet_view", "sheet_check", "formula_shift", "sheet_catalog"];
+    const live = ["sheet_view", "sheet_check", "formula_shift", "sheet_catalog", "sheet_trace", "sheet_charts"];
     const bridge = async (c, a) => { const r = await fetch(`http://127.0.0.1:${port}/`, { method: "POST", body: JSON.stringify({ c, a }) }); const j = await r.json(); if (j.err) throw j.err; return j.ok; };
     window.__calls = [];
     window.__TAURI__ = { core: { invoke: async (c, a) => {
@@ -65,7 +65,6 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
   const T = async (name, fn) => { if (only && !only.test(name)) return; try { await fn(); } catch (e) { check(name, false, `threw: ${e.message ?? e}`); } };
 
   await open("Sheet1");
-
   // ---------- 1. Typing and editing ----------
   await T("1a type, Enter moves down, the engine stores it", async () => {
     await type(0, 0, "Pump");
@@ -315,7 +314,7 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
   await T("CF status colours", async () => {
     await type(52, 1, "Late"); await type(53, 1, "At risk");
     await sel(51, 1, 53, 1);
-    await rb("Conditional formatting: colour cells by their values, data bars, colour scales");
+    await rb("Conditional formatting: colour cells by their values, data bars, colour scales, icon sets, date bars");
     await p.click(".menu button:has-text('Highlight Cells')"); await p.waitForTimeout(200);
     await p.click(".menu button:has-text('Equal To…')"); await p.waitForTimeout(300);
     const inp = await p.$$(".dlg input");
@@ -518,6 +517,90 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
     check("SP2 typing a value in a 2,000-row sheet stays quick (under 1.5 s with the recalculation)", ms2 < 1500 && (await grid("C101")) === "100", `${ms2} ms, C101=${await grid("C101")}`);
   });
 
+  await T("VZ tables, in-cell visuals, outlines, auditing", async () => {
+    await p.click(".sheettabs .sadd"); await p.waitForTimeout(400);
+    const rows = [["Item", "Cost", "Done", "Start", "Finish", "Q1", "Q2", "Q3"], ["Pump", "100", "", "01-Nov-26", "10-Nov-26", "3", "5", "4"], ["Valve", "40", "", "05-Nov-26", "20-Nov-26", "6", "2", "-1"], ["Pipe", "60", "", "12-Nov-26", "30-Nov-26", "1", "4", "9"]];
+    for (const [r, row] of rows.entries()) for (const [c, v] of row.entries()) if (v) await type(r, c, v, "Tab");
+    await p.waitForTimeout(300);
+    // Format as Table from one cell: the block of filled cells around it.
+    await click(1, 1);
+    await rb("Headings in the accent, banded rows, filter buttons and a total row; the table grows as you type under it");
+    await p.click(".menu button:has-text('Blue table')"); await p.waitForTimeout(500);
+    let sh = await sheetOf();
+    const head = await p.evaluate(() => { const row = [...document.querySelectorAll(".sheetgrid .gbody .row")].find(x => x.querySelector(".rowh")?.firstChild?.textContent?.trim() === "1"); const c = row && getComputedStyle(row.children[1]); return c ? [c.backgroundColor, c.color].join("|") : ""; });
+    check("VZ1 Format as Table makes a table of the filled block, headings in the accent, filter buttons on", sh.tables?.[0]?.range === "A1:H4" && sh.filter?.range === "A1:H4" && /rgb\(11, 92, 173\)/.test(head) && /255, 255, 255/.test(head), JSON.stringify([sh.tables, sh.filter, head]));
+    await type(4, 0, "Flange");
+    sh = await sheetOf();
+    check("VZ2 typing under the table makes it grow (and its filter)", sh.tables?.[0]?.range === "A1:H5" && sh.filter?.range === "A1:H5", JSON.stringify([sh.tables?.[0], sh.filter]));
+    await click(1, 1);
+    await rb("Headings in the accent, banded rows, filter buttons and a total row; the table grows as you type under it");
+    await p.click(".menu button:has-text('Total Row')"); await p.waitForTimeout(500);
+    check("VZ3 Total Row adds SUBTOTAL under the numbers and Total under the first column", (await input("B6")) === "=SUBTOTAL(109,B2:B5)" && (await input("A6")) === "Total" && (await shown("B6")) === "200", `${await input("B6")} ${await shown("B6")}`);
+    // Tick boxes.
+    await sel(1, 2, 3, 2);
+    await rb("Size"); await p.click(".menu button:has-text('Checkbox')");
+    await p.waitForTimeout(400);
+    const boxes = await p.$$(".sheetgrid .cbox");
+    check("VZ4 Checkbox puts tick boxes (FALSE) in the cells", boxes.length === 3 && (await input("C2")) === "FALSE" && (await sheetOf()).fmt?.C2 === "check", `${boxes.length} ${await input("C2")}`);
+    if (boxes[0]) { await boxes[0].click(); await p.waitForTimeout(400); }
+    check("VZ5 a click on a tick box turns it to TRUE", (await input("C2")) === "TRUE" && !!(await p.$(".sheetgrid .cbox.on")), await input("C2"));
+    // Sparklines next to Q1:Q3.
+    await sel(1, 8, 3, 8);
+    await rb("Chart options"); await p.hover(".menu button:has-text('Sparklines')"); await p.waitForTimeout(200);
+    await p.locator(".menu").last().locator("button:has-text('Line')").first().click(); await p.waitForTimeout(300);
+    const guess = await p.$eval(".dlg input", i => i.value).catch(() => "");
+    await p.click(".dlg button:has-text('OK')"); await p.waitForTimeout(500);
+    const sp = await p.$$(".sheetgrid .spark");
+    check("VZ6 Sparklines guess the numbers on the left and draw one per row", guess === "F2:H4" && sp.length === 3 && (await sheetOf()).sparks?.[0]?.src === "F2:H4", `${guess} ${sp.length}`);
+    // Icon set and date bars from the Conditional menu.
+    await sel(1, 1, 4, 1);
+    await rb("Conditional formatting: colour cells by their values, data bars, colour scales, icon sets, date bars");
+    await p.hover(".menu button:has-text('Icon Sets')"); await p.waitForTimeout(200);
+    await p.click(".menu button:has-text('Traffic lights')"); await p.waitForTimeout(400);
+    check("VZ7 an icon set draws a status dot in each number cell", (await p.$$(".sheetgrid .c .cficon")).length === 3, String((await p.$$(".sheetgrid .c .cficon")).length));
+    await sel(1, 9, 4, 9);
+    await rb("Conditional formatting: colour cells by their values, data bars, colour scales, icon sets, date bars");
+    await p.click(".menu button:has-text('Date Bars (Gantt)…')"); await p.waitForTimeout(200);
+    const ins = await p.$$(".dlg input"); await ins[0].fill("D"); await ins[1].fill("E");
+    await p.click(".dlg button:has-text('OK')"); await p.waitForTimeout(400);
+    const bar = await p.evaluate(() => { const row = [...document.querySelectorAll(".sheetgrid .gbody .row")].find(x => x.querySelector(".rowh")?.firstChild?.textContent?.trim() === "3"); return row ? getComputedStyle(row.children[10]).backgroundImage : ""; });
+    check("VZ8 Date Bars draw a bar between each row's Start and Finish", /linear-gradient/.test(bar) && (await sheetOf()).cond?.some(r => r.op === "datebar" && r.a === "D" && r.b === "E"), bar.slice(0, 120));
+    // Show Formulas and Trace Precedents.
+    await p.keyboard.press("Escape");
+    await click(5, 1); await p.keyboard.press("Control+Backquote"); await p.waitForTimeout(250);
+    check("VZ9 Ctrl+` shows the formulas in the cells", (await grid("B6")) === "=SUBTOTAL(109,B2:B5)", await grid("B6"));
+    await p.keyboard.press("Control+Backquote"); await p.waitForTimeout(250);
+    check("VZ10 Ctrl+` again shows the results", (await grid("B6")) === "200", await grid("B6"));
+    await click(5, 1);
+    await rb("Formula auditing: trace the cells a formula reads or the formulas that read a cell, with arrows; show the formulas"); await p.click(".menu button:has-text('Trace Precedents')");
+    await p.waitForTimeout(400);
+    check("VZ11 Trace Precedents draws an arrow from B2:B5 to the total", (await p.$$(".sheetgrid .traces line")).length === 1 && (await p.$$(".sheetgrid .traces rect")).length >= 1);
+    await click(1, 1);
+    await rb("Formula auditing: trace the cells a formula reads or the formulas that read a cell, with arrows; show the formulas"); await p.click(".menu button:has-text('Trace Dependents')");
+    await p.waitForTimeout(400);
+    check("VZ12 Trace Dependents adds an arrow to the total", (await p.$$(".sheetgrid .traces line")).length === 2);
+    await rb("Formula auditing: trace the cells a formula reads or the formulas that read a cell, with arrows; show the formulas"); await p.click(".menu button:has-text('Remove Arrows')"); await p.waitForTimeout(200);
+    check("VZ13 Remove Arrows clears them", !(await p.$(".sheetgrid .traces")));
+    // Group rows 2–5 and collapse them with the outline band.
+    await sel(1, 0, 4, 0); await p.keyboard.press("Alt+Shift+ArrowRight"); await p.waitForTimeout(500);
+    sh = await sheetOf();
+    check("VZ14 Alt+Shift+→ groups the rows and the outline band shows", JSON.stringify(sh.row_levels) === JSON.stringify({ 1: 1, 2: 1, 3: 1, 4: 1 }) && !!(await p.$(".olband.rows .olbtn")), JSON.stringify(sh.row_levels));
+    await p.click(".olband.rows .olbtn"); await p.waitForTimeout(500);
+    sh = await sheetOf();
+    check("VZ15 − hides the group's rows and turns into +", JSON.stringify(sh.hide_rows) === "[1,2,3,4]" && (await p.$eval(".olband.rows .olbtn", b => b.textContent)) === "+", JSON.stringify(sh.hide_rows));
+    await p.click(".olband.rows .ollevels button:text-is('2')"); await p.waitForTimeout(500);
+    check("VZ16 level 2 shows the detail again", ((await sheetOf()).hide_rows ?? []).length === 0);
+    // Charts of the new kinds draw from the engine's layout.
+    const kinds = {};
+    for (const k of ["waterfall", "pareto", "histogram", "box", "funnel", "treemap"]) {
+      const k0 = await p.evaluate(() => [...document.querySelectorAll(".sheettabs button")].findIndex(b => b.classList.contains("on")));
+      const ch = { id: 0, cell: "K8", w: 420, h: 260, kind: k, cats: "A2:A5", series: [{ name: "Cost", vals: "B2:B5" }], title: k, x: {}, y: { grid: true }, y2: {} };
+      await p.evaluate(([k0, ch]) => window.__TAURI__.core.invoke("apply", { op: { SheetCharts: { k: k0, charts: [ch] } } }), [k0, ch]);
+      const d = await call("sheet_charts", { k: k0 });
+      kinds[k] = !!d[0] && (k === "pareto" ? d[0].vals[1]?.[2] === 1 && d[0].cats[0] === "Pump" : k === "histogram" ? d[0].vals[0].reduce((a, b) => a + b, 0) === 3 : !!d[0].shape);
+    }
+    check("VZ17 waterfall, Pareto, histogram, box, funnel and treemap get their layout from the engine", Object.values(kinds).every(Boolean), JSON.stringify(kinds));
+  });
   await T("TO tab overflow", async () => {
     for (let i = 0; i < 24; i++) { await p.click(".sheettabs .sadd"); await p.waitForTimeout(60); }
     await p.waitForTimeout(300);

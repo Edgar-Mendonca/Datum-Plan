@@ -350,6 +350,9 @@ pub struct SheetOut {
     /// Cells whose formula was stopped because it took too long to work out (they show #CALC!).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub stopped: Vec<String>,
+    /// Sparklines: each cell that shows one, its kind and colour, and the values it draws.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sparks: Vec<(String, String, String, Vec<Option<f64>>)>,
 }
 
 /// The plan's date format as a spreadsheet number format code (`%d-%b-%y` → `dd-mmm-yy`).
@@ -655,7 +658,7 @@ fn show(v: &Value, fmt: &str, input: &str, auto: &Dates, k: Option<usize>, sys: 
     let c = auto.c;
     let code = match (v, fmt) {
         (Value::Number(n), "money") => return (money(*n, &c.p.currency), true),
-        (_, "flag") => return (v.display(), false),
+        (_, "flag" | "check") => return (v.display(), false),
         (_, "") if input.starts_with('=') && !matches!(v, Value::Number(_)) => "General".into(),
         (_, "") => match auto.code(k, input) {
             // A formula's date with nothing in it (a lookup of an empty plan date) shows blank.
@@ -870,7 +873,11 @@ pub(crate) fn engine_formula(c: &Calc, cols: &[(String, String)], f: &str) -> St
 /// What a chart shows, read from its ranges: the categories (text as shown, and the number behind
 /// each, for dates and scatter charts), their format, and per series its name, values and format.
 #[derive(Serialize, Debug, Default, Clone, PartialEq)]
-pub struct ChartData { pub cats: Vec<String>, pub xs: Vec<Option<f64>>, pub cat_fmt: String, pub names: Vec<String>, pub vals: Vec<Vec<Option<f64>>>, pub fmts: Vec<String> }
+pub struct ChartData { pub cats: Vec<String>, pub xs: Vec<Option<f64>>, pub cat_fmt: String, pub names: Vec<String>, pub vals: Vec<Vec<Option<f64>>>, pub fmts: Vec<String>,
+    /// The layout of a waterfall, box plot, funnel or treemap (see `chartx`).
+    #[serde(skip_serializing_if = "Option::is_none")] pub shape: Option<crate::chartx::Shape>,
+    /// Each series' trendline as points (x: the category's place, or the scatter x); empty for none.
+    #[serde(skip_serializing_if = "Vec::is_empty")] pub trend: Vec<Vec<(f64, f64)>> }
 
 /// The data of every chart on sheet `k` (in order). A range without a sheet name reads sheet `k`;
 /// a two-dimensional range is read row by row. At most 500 points per range.
@@ -899,6 +906,7 @@ pub(crate) fn charts_with(c: &Calc, k: usize, ev: &mut Eval) -> Vec<ChartData> {
             d.vals.push(v.iter().map(|x| x.1).collect());
             d.names.push(if se.name.starts_with('=') { nm.first().map(|x| x.0.clone()).unwrap_or_default() } else if se.name.is_empty() { format!("Series {}", j + 1) } else { se.name.clone() });
         }
+        crate::chartx::apply(ch, &mut d);
         d
     }).collect()
 }
@@ -1036,7 +1044,18 @@ pub(crate) fn view_in(c: &Calc, wb: &Workbook, k: usize, stopped: Vec<String>) -
             [one(&r.a), one(&r.b)]
         }).collect()
     } else { vec![] };
-    Some(SheetOut { name: s.name.clone(), rows, cols, cells, filtered, lists, links, invalid, cond, stopped })
+    // Sparklines: each cell's row (or column) of the source, read from its sheet.
+    let mut sparks = vec![];
+    for x in &s.sparks {
+        let src = x.src.trim().trim_start_matches('=');
+        let (tab, r) = match src.rsplit_once('!') { Some((t, r)) => (wb.sheet_index(&t.trim_matches('\'').replace("''", "'")), r), None => (Some(k + BUILT_IN), src) };
+        let (Some(sh2), Some(loc), Some(from)) = (tab.and_then(|t| wb.sheet(t)), crate::model::sheet_range(&x.cell), crate::model::sheet_range(&r.replace('$', ""))) else { continue };
+        for ((r, c), list) in crate::sheetvis::spark_cells(loc, from) {
+            let num = |(r, c): (u32, u32)| match sh2.value(CellRef::new(r, c)) { Value::Number(n) if n.is_finite() => Some(n), _ => None };
+            if sparks.len() < 5_000 { sparks.push((format!("{}{}", col_name(c), r + 1), x.kind.clone(), x.color.clone(), list.into_iter().map(num).collect())); }
+        }
+    }
+    Some(SheetOut { name: s.name.clone(), rows, cols, cells, filtered, lists, links, invalid, cond, stopped, sparks })
 }
 
 /// Every worksheet function: name, signature, one-line description and category.

@@ -642,7 +642,32 @@ pub struct SheetData { pub name: String, pub cells: BTreeMap<String, String>, pu
     /// Charts over the sheet's cells (or other sheets'), each anchored at a cell like a picture.
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub charts: Vec<SheetChart>,
     /// A chart sheet: a tab that holds one chart, filling it, and no cells (its ranges name other sheets).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub chartsheet: bool }
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub chartsheet: bool,
+    /// Ranges formatted as tables (header style, banded rows, a total row, filter buttons).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub tables: Vec<SheetTable>,
+    /// Sparklines: small charts inside cells.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub sparks: Vec<Sparkline>,
+    /// Outline levels of grouped rows and columns (0-based → 1 to 7); a collapsed group's rows are hidden.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")] pub row_levels: BTreeMap<u32, u8>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")] pub col_levels: BTreeMap<u32, u8> }
+
+/// A range formatted as a table: its headings in the first row, a total row as the last when `total`.
+/// `style`: the accent ("" blue, green, orange, grey); `plain`: no banded rows; `nofilter`: no filter buttons.
+/// Typing in the row just under it (or the column just right of it) makes it grow.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SheetTable { pub range: String, pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")] pub style: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")] pub total: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")] pub plain: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")] pub nofilter: bool }
+pub const TABLE_STYLES: [&str; 4] = ["", "green", "orange", "grey"];
+
+/// Sparklines: each cell of `cell` (a column or row of cells) shows a small chart of one row (or column)
+/// of `src`. `kind`: line, column, winloss; `color` "" for the accent.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Sparkline { pub cell: String, pub src: String, pub kind: String, #[serde(skip_serializing_if = "String::is_empty")] pub color: String }
 
 /// An AutoFilter: the range ("A1:D40", headings in its first row) and the columns filtered.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -709,13 +734,16 @@ pub struct SheetChart {
     pub empty: String,
     /// Where the chart sits inside its anchor cell (px from the cell's top-left corner).
     pub dx: u16, pub dy: u16,
+    /// A histogram's number of bins (0: automatic) and a waterfall's totals (positions of the bars that stand from zero).
+    pub bins: u16, pub totals: Vec<u32>,
 }
 /// One bar or point with its own colour (its position in the series).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ChartPt { pub i: u32, pub color: String }
 /// One series: its name (text, or "=B1" read from a cell), its values range, and its look.
-/// `dash`: solid, dash, dot; `marker`: none, auto, circle, square, diamond, triangle; `trend`: "", linear.
+/// `dash`: solid, dash, dot; `marker`: none, auto, circle, square, diamond, triangle; `trend`: "", linear,
+/// exp (exponential) or avg (moving average of `period` points).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ChartSeries { pub name: String, pub vals: String, pub kind: String, pub y2: bool, pub color: String, pub width: f32, pub dash: String, pub marker: String, pub smooth: bool, pub labels: bool, pub trend: String,
@@ -724,14 +752,15 @@ pub struct ChartSeries { pub name: String, pub vals: String, pub kind: String, p
     /// Bars or points with their own colour.
     pub pts: Vec<ChartPt>,
     /// Data labels: where ("" automatic, outside, inside, center, base, above, below) and what ("" the value, name, cat, catval).
-    pub lpos: String, pub lwhat: String }
+    pub lpos: String, pub lwhat: String,
+    pub period: u8 }
 /// An axis: its title, bounds and step (None: automatic), number format ("" = the cells'), gridlines and whether it shows.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ChartAxis { pub title: String, pub min: Option<f64>, pub max: Option<f64>, pub major: Option<f64>, pub fmt: String, pub grid: bool, pub hide: bool,
     /// The labels' angle (None: automatic; 0 level, -45, -90) and every how many categories a label shows (0: automatic).
     pub angle: Option<i16>, pub every: u32 }
-pub const CHART_KINDS: [&str; 7] = ["column", "bar", "line", "area", "scatter", "pie", "doughnut"];
+pub const CHART_KINDS: [&str; 13] = ["column", "bar", "line", "area", "scatter", "pie", "doughnut", "waterfall", "pareto", "histogram", "box", "funnel", "treemap"];
 
 impl SheetChart {
     /// Every range the chart reads (categories, values and cell-read names), to rewrite as references are.
@@ -756,6 +785,8 @@ impl SheetChart {
             s.pts.retain(|p| p.i < 100_000 && p.color.len() <= 20); s.pts.sort_by_key(|p| p.i); s.pts.dedup_by_key(|p| p.i); s.pts.truncate(1000);
         }
         self.skip.sort_unstable(); self.skip.dedup(); self.skip.truncate(5000);
+        self.bins = self.bins.min(200);
+        self.totals.sort_unstable(); self.totals.dedup(); self.totals.retain(|i| *i < 100_000); self.totals.truncate(1000);
         let cut = |s: &mut String, n: usize| if s.chars().count() > n { *s = s.chars().take(n).collect() };
         cut(&mut self.title, 300); cut(&mut self.cats, 300); cut(&mut self.bg, 20); cut(&mut self.plot, 20);
         for a in [&mut self.x, &mut self.y, &mut self.y2] {
@@ -769,7 +800,8 @@ impl SheetChart {
             s.kind = pick(&s.kind, &["column", "line", "area"]);
             s.dash = pick(&s.dash, &["dash", "dot"]);
             s.marker = pick(&s.marker, &["none", "auto", "circle", "square", "diamond", "triangle"]);
-            s.trend = pick(&s.trend, &["linear"]);
+            s.trend = pick(&s.trend, &["linear", "exp", "avg"]);
+            s.period = s.period.min(100);
             s.width = if s.width.is_finite() && s.width > 0.0 { s.width.clamp(0.25, 12.0) } else { 0.0 };
         }
     }
@@ -786,11 +818,13 @@ pub struct SheetImage { pub pic: u32, pub cell: String, pub w: u16, pub h: u16,
 /// contains, notcontains, begins, ends (text `a`); blank, notblank, dup, unique; top, bottom (`a` items);
 /// above, below (the average); date (`a`: yesterday, today, tomorrow, last7, next7, lastweek, thisweek,
 /// nextweek, lastmonth, thismonth, nextmonth, past, future); bar (data bars, colour `style`); scale (colour scale from `a` to `b`,
-/// through `style` when set). `style` is the look a matching cell takes (the window's style string).
+/// through `style` when set); icons (an icon set `a`: arrows, rag, flags, by thirds of the range, or at
+/// the percents "lo,hi" in `b`); datebar (a bar from the date in column `a` to the date in column `b`
+/// of each row, colour `style`, on a common time scale: a small Gantt chart). `style` is the look a matching cell takes (the window's style string).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CondRule { pub range: String, pub op: String, pub a: String, pub b: String, pub style: String }
-pub const COND_OPS: [&str; 23] = ["date", "gt", "ge", "lt", "le", "eq", "ne", "between", "notbetween", "contains", "notcontains", "begins", "ends", "blank", "notblank", "dup", "unique", "top", "bottom", "above", "below", "bar", "scale"];
+pub const COND_OPS: [&str; 25] = ["icons", "datebar", "date", "gt", "ge", "lt", "le", "eq", "ne", "between", "notbetween", "contains", "notcontains", "begins", "ends", "blank", "notblank", "dup", "unique", "top", "bottom", "above", "below", "bar", "scale"];
 
 /// How a sheet prints, where it differs from the plan's page setup. Empty text and None follow the plan.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -1632,6 +1666,19 @@ impl Project {
                 cut(&mut v.a, 255); cut(&mut v.b, 255); cut(&mut v.prompt, 1_000); cut(&mut v.error, 1_000);
             }
             for c in &mut s.cond { c.a.truncate(500); c.b.truncate(500); c.style.truncate(500); }
+            // Tables: real ranges of two rows or more that do not overlap; unique names (Table1, Table2…).
+            let mut kept: Vec<(u32, u32, u32, u32)> = vec![];
+            s.tables.retain(|t| { let Some(g) = sheet_range(&t.range).filter(|g| g.2 > g.0 && g.3 - g.1 < 500 && kept.len() < 200) else { return false }; let ok = !kept.iter().any(|k| g.0 <= k.2 && k.0 <= g.2 && g.1 <= k.3 && k.1 <= g.3); if ok { kept.push(g) } ok });
+            let mut names = std::collections::HashSet::new();
+            for t in &mut s.tables {
+                if !TABLE_STYLES.contains(&t.style.as_str()) { t.style.clear() }
+                t.name = t.name.trim().chars().filter(|c| c.is_alphanumeric() || *c == '_').take(60).collect();
+                if t.name.is_empty() || t.name.starts_with(|c: char| c.is_ascii_digit()) || !names.insert(t.name.to_lowercase()) { t.name = (1..).map(|i| format!("Table{i}")).find(|n| !names.contains(&n.to_lowercase())).unwrap_or_default(); names.insert(t.name.to_lowercase()); }
+            }
+            s.sparks.retain(|x| sheet_range(&x.cell).is_some() && !x.src.trim().is_empty());
+            s.sparks.truncate(500);
+            for x in &mut s.sparks { if !["line", "column", "winloss"].contains(&x.kind.as_str()) { x.kind = "line".into() } cut(&mut x.src, 300); cut(&mut x.color, 20); }
+            for m in [&mut s.row_levels, &mut s.col_levels] { m.retain(|_, l| *l > 0); m.values_mut().for_each(|l| *l = (*l).min(7)); if m.len() > 100_000 { *m = std::mem::take(m).into_iter().take(100_000).collect() } }
             if let Some(pg) = &mut s.page {
                 pg.scale = if pg.scale == 0 { 0 } else { pg.scale.clamp(10, 400) };
                 pg.fit_w = pg.fit_w.min(50); pg.fit_h = pg.fit_h.min(50);
