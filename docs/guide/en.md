@@ -688,7 +688,7 @@ What a formula can read from the plan:
 
 - The fill handle and copy and paste move references: `=A1*2` filled down becomes `=A2*2`. Ctrl+D and Ctrl+R fill down and right.
 - Right-click a cell to insert or delete rows and columns; every formula that points at the moved cells follows. Drag a column's edge to resize it; double-click the edge to fit the text.
-- Point at an error (#N/A, #NAME?, #SPILL!…) to see what it means.
+- Point at an error (#N/A, #NAME?, #SPILL!…) to see what it means. A formula that takes too long to work out (seconds, not milliseconds) is stopped and shows #CALC!; the rest of the sheet keeps working. Change the formula to try it again.
 - Older formulas such as `=SUM(Plan!M2:M200)` keep working.
 
 > **Tip:** **File › Export** to a workbook (.xlsx) keeps the formulas and adds the Tasks and Resources tables and the names, so the workbook also works in other spreadsheet programs.

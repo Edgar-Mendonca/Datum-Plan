@@ -16,13 +16,20 @@ fn plan() -> Project {
     p
 }
 
+/// The plan, with a short time budget for a recalculation so the runaway-formula check is quick.
+fn fresh() -> Doc {
+    let d = Doc::new(plan());
+    d.sheets().budget = std::time::Duration::from_millis(400);
+    d
+}
+
 fn answer(doc: &mut Doc, c: &str, a: &Value) -> Result<Value, String> {
     let today = NaiveDate::from_ymd_opt(2026, 11, 10).unwrap();
     let state = |d: &Doc| json!({ "project": d.p, "undo": d.can_undo(), "redo": d.can_redo() });
     Ok(match c {
         "apply" => { let op: Op = serde_json::from_value(a["op"].clone()).map_err(|e| e.to_string())?; doc.apply(op, FMT)?; state(doc) }
         "history" => { if a["redo"].as_bool() == Some(true) { doc.redo() } else { doc.undo() } state(doc) }
-        "reset" => { *doc = Doc::new(plan()); state(doc) }
+        "reset" => { *doc = fresh(); state(doc) }
         "state" => state(doc),
         "procurement" => json!([{ "tab": 0, "name": doc.p.name, "on": true, "out": procure::status(&Calc::new(&doc.p, FMT, today)) }]),
         "documents" => json!([{ "tab": 0, "name": doc.p.name, "on": true, "out": docreg::status(&Calc::new(&doc.p, FMT, today)) }]),
@@ -36,8 +43,9 @@ fn answer(doc: &mut Doc, c: &str, a: &Value) -> Result<Value, String> {
         "linear_view" => json!(linear::linear(&Calc::new(&doc.p, FMT, today))),
         "logic_diagram" => json!(tsld::diagram(&Calc::new(&doc.p, FMT, today), a["phase"].as_bool().unwrap_or(true), a["gap"].as_i64().unwrap_or(0), a["per"].as_i64().unwrap_or(0))),
         "usage" => json!(report::usage(&Calc::new(&doc.p, FMT, today), a["by"].as_str().unwrap_or("task"), a["what"].as_str().unwrap_or("work"), a["unit"].as_str().unwrap_or("week"))),
-        "sheet_view" => json!(sheet::sheet_view(&Calc::new(&doc.p, FMT, today), a["k"].as_u64().unwrap_or(0) as usize)),
-        "sheet_check" => json!(sheet::check_input(&Calc::new(&doc.p, FMT, today), a["k"].as_u64().unwrap_or(0) as usize, a["cell"].as_str().unwrap_or(""), a["input"].as_str().unwrap_or(""))),
+        "sheet_view" => json!(doc.sheets().view(&Calc::new(&doc.p, FMT, today), a["k"].as_u64().unwrap_or(0) as usize)),
+        "sheet_charts" => json!(doc.sheets().charts(&Calc::new(&doc.p, FMT, today), a["k"].as_u64().unwrap_or(0) as usize)),
+        "sheet_check" => json!(doc.sheets().check(&Calc::new(&doc.p, FMT, today), a["k"].as_u64().unwrap_or(0) as usize, a["cell"].as_str().unwrap_or(""), a["input"].as_str().unwrap_or(""))),
         "formula_shift" => json!(a["items"].as_array().map(|v| v.iter().map(|x| sheet::shift(x[0].as_str().unwrap_or(""), x[1].as_i64().unwrap_or(0), x[2].as_i64().unwrap_or(0))).collect::<Vec<_>>()).unwrap_or_default()),
         "sheet_catalog" => {
             let calc = Calc::new(&doc.p, FMT, today);
@@ -51,7 +59,7 @@ fn main() {
     let l = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     println!("{}", l.local_addr().unwrap().port());
     std::io::stdout().flush().ok();
-    let mut doc = Doc::new(plan());
+    let mut doc = fresh();
     for s in l.incoming().flatten() {
         let mut r = BufReader::new(s.try_clone().unwrap());
         let (mut line, mut len, mut method) = (String::new(), 0usize, String::new());

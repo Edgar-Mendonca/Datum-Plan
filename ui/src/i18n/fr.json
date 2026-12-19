@@ -4986,7 +4986,8 @@
   "▏ deadline or contract date": "▏ échéance ou date contractuelle",
   "▾ lists: Settings › Lists": "▾ listes : Réglages › Listes",
   "● Unsaved": "● Non enregistré",
-  "✦ AI Link on": "✦ Lien IA activé"
+  "✦ AI Link on": "✦ Lien IA activé",
+  "Stopped: this formula took too long to work out. Change it to try again.": "Arrêtée : cette formule prenait trop de temps à calculer. Modifiez-la pour réessayer."
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "« {0} » n'est pas un type de contrainte. Essayez As Soon As Possible ou SNET.",

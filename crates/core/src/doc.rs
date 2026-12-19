@@ -176,6 +176,8 @@ pub struct Doc {
     dates: Option<Dates>,
     /// What the last change (an edit, Undo or Redo) moved; None when it moved nothing.
     pub moved: Option<Moved>,
+    /// The sheets' workbook kept between views (see `sheetlive`).
+    pub live: std::sync::Mutex<crate::sheetlive::Live>,
 }
 
 /// Tells one change's `Moved` from the next, across every open plan.
@@ -203,8 +205,11 @@ fn sheet_name_ok(n: &str) -> Result<(), String> {
 
 impl Doc {
     pub fn new(p: Project) -> Self {
-        Self { p, path: None, dirty: false, undo: vec![], redo: vec![], undo_names: vec![], redo_names: vec![], dates: None, moved: None }
+        Self { p, path: None, dirty: false, undo: vec![], redo: vec![], undo_names: vec![], redo_names: vec![], dates: None, moved: None, live: Default::default() }
     }
+
+    /// The sheets' live workbook (a command that panicked must not lock it out).
+    pub fn sheets(&self) -> std::sync::MutexGuard<'_, crate::sheetlive::Live> { self.live.lock().unwrap_or_else(|e| e.into_inner()) }
 
     pub fn can_undo(&self) -> bool { !self.undo.is_empty() }
     pub fn can_redo(&self) -> bool { !self.redo.is_empty() }

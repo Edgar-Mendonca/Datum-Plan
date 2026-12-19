@@ -4986,7 +4986,8 @@
   "▏ deadline or contract date": "▏ 期限または契約日",
   "▾ lists: Settings › Lists": "▾ リスト: 設定 › リスト",
   "● Unsaved": "● 未保存",
-  "✦ AI Link on": "✦ AI リンク オン"
+  "✦ AI Link on": "✦ AI リンク オン",
+  "Stopped: this formula took too long to work out. Change it to try again.": "停止しました：この数式は計算に時間がかかりすぎます。数式を変更すると再試行します。"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "「{0}」は制約の種類ではありません。As Soon As Possible や SNET を使ってください。",

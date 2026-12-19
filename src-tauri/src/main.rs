@@ -1424,22 +1424,31 @@ fn pool_take_in(a: &mut App, add: bool) -> R<(Out, String)> {
     Ok((out(a), format!("{who} the pool's rates, units and calendars{}.", if added > 0 { format!("; {added} added from the pool") } else { String::new() })))
 }
 
+// The sheet commands work on the plan's live workbook (worked out only where something changed, with
+// a time budget per recalculation) and run off the window's thread, so a long one never freezes it.
+
 /// The data of every chart on sheet `k`, read from its ranges.
-#[tauri::command]
+#[tauri::command(async)]
 fn sheet_charts(st: State<St>, k: usize) -> Vec<datum_core::sheet::ChartData> {
-    datum_core::sheet::chart_data(&calc(&st.lock()), k)
+    let a = st.lock();
+    let out = a.doc.sheets().charts(&calc(&a), k);
+    out
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn sheet_view(st: State<St>, k: usize) -> Option<datum_core::sheet::SheetOut> {
-    datum_core::sheet::sheet_view(&calc(&st.lock()), k)
+    let a = st.lock();
+    let out = a.doc.sheets().view(&calc(&a), k);
+    out
 }
 
 /// A value typed into a sheet cell against the cell's data validation: None when it may go in,
 /// otherwise the message and whether it is only a warning.
-#[tauri::command]
+#[tauri::command(async)]
 fn sheet_check(st: State<St>, k: usize, cell: String, input: String) -> Option<(String, bool)> {
-    datum_core::sheet::check_input(&calc(&st.lock()), k, &cell, &input)
+    let a = st.lock();
+    let out = a.doc.sheets().check(&calc(&a), k, &cell, &input);
+    out
 }
 
 /// What a sheet formula can name: functions (with signatures), the plan's names and table columns.
@@ -1468,9 +1477,11 @@ fn sheet_catalog(st: State<St>) -> SheetCatalog {
 }
 
 /// Dashboard tiles: each formula's result as a table of shown values (see `sheet::eval`).
-#[tauri::command]
+#[tauri::command(async)]
 fn dash_eval(st: State<St>, items: Vec<(String, String)>) -> Vec<Vec<Vec<datum_core::sheet::Shown>>> {
-    datum_core::sheet::eval(&calc(&st.lock()), &items[..items.len().min(200)])
+    let a = st.lock();
+    let out = a.doc.sheets().eval(&calc(&a), &items[..items.len().min(200)]);
+    out
 }
 
 /// Formulas moved by rows and columns, for fill and paste (relative references follow).

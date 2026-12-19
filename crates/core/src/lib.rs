@@ -36,6 +36,7 @@ pub mod procure;
 pub mod hse;
 pub mod impact;
 pub mod setupshare;
+pub mod sheetlive;
 pub mod sheetmove;
 pub mod sheetx;
 pub mod spell;
@@ -54,6 +55,8 @@ mod hardening;
 mod sheet_cases;
 #[cfg(test)]
 mod sheet_calc_cases;
+#[cfg(test)]
+mod sheet_live_cases;
 #[cfg(test)]
 mod cases;
 #[cfg(test)]

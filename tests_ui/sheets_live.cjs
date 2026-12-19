@@ -418,6 +418,32 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
     await p.fill(".fbar .fname", "A1"); await p.press(".fbar .fname", "Enter"); await p.waitForTimeout(300);
   });
 
+  await T("KQ fast keys", async () => {
+    await open("Sheet2");
+    await click(60, 0);
+    for (const ch of ["a", "b", "c", "d"]) { await p.keyboard.type(ch); await p.keyboard.press("Tab"); }
+    await p.waitForTimeout(800);
+    const row = [await input("A61"), await input("B61"), await input("C61"), await input("D61")];
+    check("KQ1 Tab typed at once after each letter loses nothing (S19)", JSON.stringify(row) === JSON.stringify(["a", "b", "c", "d"]), JSON.stringify(row));
+    await click(62, 0);
+    for (const ch of ["1", "2", "3", "4"]) { await p.keyboard.type(ch); await p.keyboard.press("Enter"); }
+    await p.waitForTimeout(800);
+    const col = [await input("A63"), await input("A64"), await input("A65"), await input("A66")];
+    check("KQ2 Enter typed at once after each number fills one cell each", JSON.stringify(col) === JSON.stringify(["1", "2", "3", "4"]), JSON.stringify(col));
+  });
+
+  await T("RF runaway formula", async () => {
+    await open("Sheet2");
+    const t0 = Date.now();
+    await type(70, 0, "=SUM(MAKEARRAY(3000,3000,LAMBDA(r,c,r*c)))");
+    await p.waitForFunction(() => [...document.querySelectorAll(".sheetgrid .gbody .row")].some(r => r.querySelector(".rowh")?.firstChild?.textContent?.trim() === "71" && r.children[1]?.textContent?.includes("#CALC!")), null, { timeout: 20000 });
+    const ms = Date.now() - t0;
+    const tip = await p.evaluate(() => [...document.querySelectorAll(".sheetgrid .gbody .row")].find(r => r.querySelector(".rowh")?.firstChild?.textContent?.trim() === "71")?.children[1]?.getAttribute("title") ?? "");
+    check("RF1 a formula that runs away stops with #CALC! and says why", tip.startsWith("Stopped") && ms < 8000, `${ms} ms, ${tip}`);
+    const t1 = Date.now(); await type(70, 1, "=2+3"); const ms2 = Date.now() - t1;
+    check("RF2 the rest of the sheet keeps working at once", (await grid("B71")) === "5" && ms2 < 1500, `${ms2} ms, ${await grid("B71")}`);
+  });
+
   await T("SP speed", async () => {
     const rows = Array.from({ length: 2000 }, (_, i) => `Item ${i + 1}\t${(i * 7) % 100}\t=B${i + 101}*2`).join("\n");
     await p.evaluate(t => navigator.clipboard.writeText(t), rows);
