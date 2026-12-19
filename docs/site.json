@@ -63,6 +63,28 @@
   ],
   "roadmap": [
     {
+      "v": "0.8",
+      "title": "Exchange, quality, delay analysis, scenarios and risk",
+      "when": "Done",
+      "items": [
+        "XER files you can send: codes, custom fields, steps and notes, for the receiving program's version (0.8.0).",
+        "A schedule health score with its trend, a log of logic changes between updates, ghost bars and a milestone trend chart (0.8.1).",
+        "Delay analysis on the data you have: as-planned against as-built, windows, time impact, impacted as-planned and collapsed as-built (0.8.2, 0.8.3).",
+        "What-if scenarios: copy the plan, change it, compare, keep or merge (0.8.4).",
+        "Deeper schedule risk: correlation, a tornado chart, branching risk events, cost and schedule confidence together (0.8.5)."
+      ]
+    },
+    {
+      "v": "0.9",
+      "title": "Smaller tools",
+      "when": "Done",
+      "items": [
+        "Charts you work on as in a spreadsheet: values under the pointer, click a part to format it, a chart menu, a Chart Tools tab, data tables and chart sheets (0.9.18 to 0.9.22).",
+        "Help › Check, list organising, a Gantt picture that reopens in Datum Plan, line of balance for repetitive work.",
+        "Builds for Mac and Linux."
+      ]
+    },
+    {
       "v": "0.13",
       "title": "Fix and polish",
       "when": "Now",
