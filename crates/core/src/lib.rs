@@ -2,6 +2,7 @@
 pub mod assist;
 pub mod board;
 pub mod cal;
+pub mod chartx;
 pub mod ccpm;
 pub mod check;
 pub mod delay;
@@ -41,6 +42,7 @@ pub mod sheetedit;
 pub mod sheetlive;
 pub mod sheetmove;
 pub mod sheetstart;
+pub mod sheetvis;
 pub mod sheetx;
 pub mod spell;
 pub mod templates;

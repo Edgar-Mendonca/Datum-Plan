@@ -2016,6 +2016,53 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
   check("…and is saved with its sheet", (await lastApply()).includes(`"sheet":${JSON.stringify(tab)}`) && (await lastApply()).split('"name":"Countries"').length === 3, await lastApply());
   await p.click(".ribbon .grp:has(.cap:text('Data')) button.rb:has-text('Names')"); await p.waitForTimeout(150);
   await p.click(".dlg .tbl.names tbody tr >> nth=1"); await p.click(".dlg button:has-text('Delete')"); await p.click(".dlg .btn.pri"); await p.waitForTimeout(200);
+  // Tables, tick boxes, sparklines, icon sets, Show Formulas, tracing, outlines and the new chart kinds (0.13.10).
+  await p.evaluate(() => {
+    const inv = window.__TAURI__.core.invoke;
+    window.__TAURI__.core.invoke = async (c, a) => {
+      if (window.__vis && c === "sheet_trace") { window.__calls.push([c, a]); return a.dependents ? ["D9"] : ["B2:B3", "Data!C3"]; }
+      let r = await inv(c, a);
+      if (window.__vis && r && r.project) r = { ...r, project: { ...r.project, sheets: r.project.sheets.map((s, i) => (i ? s : { ...s, tables: [{ range: "G1:H4", name: "Table1" }], fmt: { ...s.fmt, I2: "check", I3: "check" }, cond: [{ range: "K2:K4", op: "icons", a: "arrows", b: "", style: "" }, { range: "L2:L4", op: "datebar", a: "G", b: "H", style: "#0B5CAD" }], row_levels: { 5: 1, 6: 1 } })) } };
+      if (window.__vis && c === "sheet_view" && r) r = { ...r, cells: [...r.cells.filter(x => !/^[G-L]\d$/.test(x[0])), ["G1", "Start", "Start", false, null], ["H1", "Finish", "Finish", false, null], ["G2", "46000", "10-Dec-25", true, 46000], ["H2", "46010", "20-Dec-25", true, 46010], ["G3", "46005", "15-Dec-25", true, 46005], ["H3", "46020", "04-Jan-26", true, 46020], ["I2", "TRUE", "TRUE", false, null], ["I3", "FALSE", "FALSE", false, null], ["K2", "1", "1", true, 1], ["K3", "5", "5", true, 5], ["K4", "9", "9", true, 9], ["J2", "=SUM(B2:B3)", "12", true, 12]], sparks: [["J3", "line", "", [1, 4, 2, 6]], ["J4", "winloss", "", [1, -1, 1]]] };
+      if (window.__vis && c === "sheet_charts") return [{ cats: ["Start", "Rise", "Fall", "End"], xs: [null, null, null, null], cat_fmt: "", names: ["Cost"], vals: [[100, 30, -50, 80]], fmts: [""], shape: { steps: [[0, 100, 0], [100, 130, 0], [130, 80, 1], [0, 80, 2]] } }];
+      return r;
+    };
+    window.__vis = true;
+  });
+  { const refresh = async () => { await p.click(".ctxgrp.sheetctx button"); await p.waitForTimeout(100); await p.click(".ribbon .rb:has-text('Size')"); await p.waitForTimeout(100); await p.click(".menu button:has-text('Unhide All Rows and Columns')"); await p.waitForTimeout(400); };
+  await refresh();
+  { const v = await p.evaluate(() => { const row = n => [...document.querySelectorAll(".sheetgrid .gbody .row")].find(x => x.querySelector(".rowh")?.firstChild?.textContent?.trim() === String(n)); const h = row(1)?.children[7]; return { head: h ? getComputedStyle(h).backgroundColor : "", band: getComputedStyle(row(3).children[7]).backgroundColor, plain: getComputedStyle(row(2).children[7]).backgroundColor, boxes: document.querySelectorAll(".sheetgrid .cbox").length, on: document.querySelectorAll(".sheetgrid .cbox.on").length, sparks: document.querySelectorAll(".sheetgrid .spark").length, icons: document.querySelectorAll(".sheetgrid .cficon").length, bar: getComputedStyle(row(3).children[12]).backgroundImage }; });
+    check("a table's headings take the accent and its rows are banded", /11, 92, 173/.test(v.head) && v.band !== v.plain, JSON.stringify(v));
+    check("TRUE and FALSE in Checkbox cells show as tick boxes", v.boxes === 2 && v.on === 1, JSON.stringify(v));
+    check("sparklines draw in their cells and icon sets show one icon per number", v.sparks === 2 && v.icons === 3, JSON.stringify(v));
+    check("a date bar draws between Start and Finish", /linear-gradient/.test(v.bar), v.bar); }
+  sq = await scell(2, 8); await p.mouse.click(sq.x, sq.y); await p.click(".sheetgrid .cbox:not(.on)"); await p.waitForTimeout(200);
+  check("clicking a tick box writes TRUE", (await lastApply()).includes('["I3","TRUE"]'), await lastApply());
+  sq = await scell(1, 9); await p.mouse.click(sq.x, sq.y); await p.keyboard.press("Control+Backquote"); await p.waitForTimeout(200);
+  check("Ctrl+` shows formulas in the cells", (await p.evaluate(() => [...document.querySelectorAll(".sheetgrid .c span")].some(x => x.textContent === "=SUM(B2:B3)"))));
+  await p.keyboard.press("Control+Backquote"); await p.waitForTimeout(150);
+  await p.click(".ctxgrp.sheetctx button"); await p.waitForTimeout(100);
+  await p.click(".ribbon button[title^='Formula auditing']"); await p.click(".menu button:has-text('Trace Precedents')"); await p.waitForTimeout(250);
+  check("Trace Precedents asks the engine and draws arrows (a range and another sheet)", (await p.$$(".sheetgrid .traces line")).length === 2 && (await p.evaluate(() => window.__calls.some(c => c[0] === "sheet_trace" && c[1].cell === "J2" && !c[1].dependents))));
+  await p.click(".ribbon button[title^='Formula auditing']"); await p.click(".menu button:has-text('Remove Arrows')"); await p.waitForTimeout(150);
+  check("Remove Arrows clears them", !(await p.$(".sheetgrid .traces")));
+  check("grouped rows get the outline band with level buttons", (await p.$$(".olband.rows .ollevels button")).length === 2 && (await p.$$(".olband.rows .olbtn")).length === 1);
+  await p.click(".olband.rows .olbtn"); await p.waitForTimeout(150);
+  check("− hides the group's detail through the engine", (await lastApply()).includes('"SheetOutline":{"k":0,"cols":false,"from":5,"to":5,"act":"collapse","level":1}'), await lastApply());
+  sq = await scell(0, 6); await p.mouse.click(sq.x, sq.y); await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
+  await p.click(".ribbon button[title^='Headings in the accent']"); await p.waitForTimeout(150);
+  check("Format as Table on a table offers its options", (await p.textContent(".menu")).includes("Total Row") && (await p.textContent(".menu")).includes("Convert Table1 to Range"), await p.textContent(".menu"));
+  await p.click(".menu button:has-text('Total Row')"); await p.waitForTimeout(150);
+  check("…and Total Row asks the engine", (await lastApply()).includes('"SheetTable":{"k":0,"range":"G1:H4","total":true'), await lastApply());
+  await p.keyboard.press("Escape");
+  await p.evaluate(() => window.__TAURI__.core.invoke("apply", { op: { SheetCharts: { k: 0, charts: [{ id: 0, cell: "N2", w: 420, h: 260, kind: "waterfall", cats: "A1:A4", series: [{ name: "Cost", vals: "B1:B4" }], title: "Cost bridge", x: {}, y: { grid: true }, y2: {} }] } } }));
+  await p.click(".sheetgrid .cbox"); await p.waitForTimeout(500);
+  { const w = await p.evaluate(() => { const svg = [...document.querySelectorAll(".sheetgrid svg")].find(x => x.textContent.includes("Cost bridge")); return svg ? [...svg.querySelectorAll("rect[data-part='s0']")].map(r => r.getAttribute("style")) : null; });
+    check("a waterfall chart draws rises, falls and the total from the engine's steps", !!w && w.length === 4 && /green/.test(w[0]) && /red/.test(w[2]) && /blue/.test(w[3]), JSON.stringify(w)); }
+  await p.evaluate(() => window.__TAURI__.core.invoke("apply", { op: { SheetCharts: { k: 0, charts: [] } } }));
+  await p.click(".sheetgrid .cbox"); await p.waitForTimeout(300);
+  await p.evaluate(() => { window.__vis = false; });
+  await refresh(); }
   // Data validation: a whole number between bounds, its message, stop and warn.
   sq = await scell(1, 2); await p.mouse.click(sq.x, sq.y); await p.click(".ctxgrp.sheetctx button"); await p.waitForTimeout(100);
   await p.click(".ribbon .grp:has(.cap:text('Data')) button.rb:has-text('Validation')"); await p.waitForTimeout(150);

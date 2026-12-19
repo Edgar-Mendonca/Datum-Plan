@@ -128,6 +128,13 @@ pub fn import(path: &Path) -> Result<Imported, String> {
         // Datum Plan's own filter and lists, exactly (a workbook keeps only part of them).
         if let Ok(f) = serde_json::from_value::<Option<crate::model::SheetFilter>>(meta["sheets"][name.as_str()]["filter"].clone()) { if f.is_some() { s.filter = f; } }
         if let Ok(v) = serde_json::from_value::<Vec<crate::model::Validation>>(meta["sheets"][name.as_str()]["valid"].clone()) { if !v.is_empty() { s.valid = v; } }
+        // Tables, sparklines, outlines and tick boxes as Datum Plan wrote them.
+        let m = &meta["sheets"][name.as_str()];
+        if let Ok(v) = serde_json::from_value::<Vec<crate::model::SheetTable>>(m["tables"].clone()) { s.tables = v; }
+        if let Ok(v) = serde_json::from_value::<Vec<crate::model::Sparkline>>(m["sparks"].clone()) { s.sparks = v; }
+        if let Ok(v) = serde_json::from_value(m["row_levels"].clone()) { s.row_levels = v; }
+        if let Ok(v) = serde_json::from_value(m["col_levels"].clone()) { s.col_levels = v; }
+        for a in m["checks"].as_array().into_iter().flatten().filter_map(|a| a.as_str()) { s.fmt.insert(a.to_string(), "check".into()); }
         if meta["sheets"][name.as_str()]["page"].as_bool() == Some(false) { s.page = None; }
         if meta["sheets"][name.as_str()]["no_hf"].as_bool() == Some(true) { s.page.get_or_insert_with(Default::default).no_hf = true; }
         out.sheets.push(s);

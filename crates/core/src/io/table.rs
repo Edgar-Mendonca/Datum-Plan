@@ -469,6 +469,7 @@ fn write_book(c: &Calc, cols: &[String], path: &Path, sheets_only: bool) -> Resu
     let book = crate::sheet::book(c);
     let auto = crate::sheet::Dates::new(c);
     let mut meta = serde_json::Map::new();
+    let mut used_tables: Vec<String> = vec!["tasks".into(), "resources".into()];
     let names = xl_names(&c.p.sheets, !sheets_only);
     // Formulas follow a tab whose name had to change in the workbook.
     let renamed: Vec<(&str, &str)> = c.p.sheets.iter().zip(&names).filter(|(s, n)| s.name != **n).map(|(s, n)| (s.name.as_str(), n.as_str())).collect();
@@ -570,6 +571,7 @@ fn write_book(c: &Calc, cols: &[String], path: &Path, sheets_only: bool) -> Resu
                     }
                 }
                 "bar" => ws.add_conditional_format(r0, c0, r1, c1, &Bar::new().set_fill_color(col(&cf.style))),
+                "icons" => { use rust_xlsxwriter::ConditionalFormatIconType as IT; ws.add_conditional_format(r0, c0, r1, c1, &rust_xlsxwriter::ConditionalFormatIconSet::new().set_icon_type(match cf.a.as_str() { "flags" => IT::ThreeFlags, "rag" => IT::ThreeTrafficLights, _ => IT::ThreeArrows })) }
                 "scale" if !cf.style.is_empty() => ws.add_conditional_format(r0, c0, r1, c1, &S3::new().set_minimum_color(col(&cf.a)).set_midpoint_color(col(&cf.style)).set_maximum_color(col(&cf.b))),
                 "scale" => ws.add_conditional_format(r0, c0, r1, c1, &S2::new().set_minimum_color(col(&cf.a)).set_maximum_color(col(&cf.b))),
                 _ => continue,
@@ -610,8 +612,10 @@ fn write_book(c: &Calc, cols: &[String], path: &Path, sheets_only: bool) -> Resu
         }
         if let Some((f, (r0, c0, r1, c1))) = s.filter.as_ref().and_then(|f| Some((f, crate::model::sheet_range(&f.range)?))) {
             use rust_xlsxwriter::{FilterCondition as FC, FilterCriteria as FCr};
-            ws.autofilter(r0, c0 as u16, r1, c1 as u16).map_err(e)?;
-            for cf in &f.cols {
+            // A table's own filter buttons stand for it (the workbook takes one or the other); the rows stay hidden.
+            let in_table = s.tables.iter().any(|t| !t.nofilter && crate::model::sheet_range(&t.range).is_some_and(|g| g.0 <= r1 && r0 <= g.2 && g.1 <= c1 && c0 <= g.3));
+            if !in_table { ws.autofilter(r0, c0 as u16, r1, c1 as u16).map_err(e)?; }
+            for cf in f.cols.iter().filter(|_| !in_table) {
                 let crit = match cf.op.as_str() { "eq" => Some(FCr::EqualTo), "ne" => Some(FCr::NotEqualTo), "gt" => Some(FCr::GreaterThan), "ge" => Some(FCr::GreaterThanOrEqualTo), "lt" => Some(FCr::LessThan), "le" => Some(FCr::LessThanOrEqualTo),
                     "contains" => Some(FCr::Contains), "notcontains" => Some(FCr::DoesNotContain), "begins" => Some(FCr::BeginsWith), "ends" => Some(FCr::EndsWith), _ => None };
                 let mut fc = FC::new();
@@ -620,11 +624,62 @@ fn write_book(c: &Calc, cols: &[String], path: &Path, sheets_only: bool) -> Resu
                 if cf.op == "between" { if let (Ok(a), Ok(b)) = (cf.a.trim().parse::<f64>(), cf.b.trim().parse::<f64>()) { fc = fc.add_custom_filter(FCr::GreaterThanOrEqualTo, a).add_custom_filter(FCr::LessThanOrEqualTo, b); } }
                 if cf.values.is_some() || crit.is_some() || cf.op == "between" { let _ = ws.filter_column(cf.col as u16, &fc); }
             }
-            ws.filter_automatic_off();
+            if !in_table { ws.filter_automatic_off(); }
             if let Some(view) = crate::sheet::sheet_view(c, k) { for r in view.filtered { ws.set_row_hidden(r).map_err(e)?; } }
         }
+        // Tables as the workbook's own tables (style, bands, filter buttons, total row), named once in the workbook.
+        for t in &s.tables {
+            use rust_xlsxwriter::{TableColumn as TC, TableFunction as TF, TableStyle as TS};
+            let Some((r0, c0, r1, c1)) = crate::model::sheet_range(&t.range) else { continue };
+            let mut heads: Vec<String> = vec![];
+            let cols: Vec<TC> = (c0..=c1).map(|c| {
+                let a = |r: u32| format!("{}{}", crate::sheet::col_name(c), r + 1);
+                let h = sh.map(|x| x.value(gridcraft_core::CellRef::new(r0, c)).display()).filter(|h| !h.trim().is_empty() && !heads.iter().any(|x| x.eq_ignore_ascii_case(h))).unwrap_or_else(|| format!("Column{}", c - c0 + 1));
+                heads.push(h.clone());
+                let col = TC::new().set_header(h);
+                if !t.total { col } else if s.cells.get(&a(r1)).is_some_and(|f| f.to_uppercase().starts_with("=SUBTOTAL(")) { col.set_total_function(TF::Sum) } else { col.set_total_label(s.cells.get(&a(r1)).map(String::as_str).unwrap_or("")) }
+            }).collect();
+            let style = match t.style.as_str() { "green" => TS::Medium7, "orange" => TS::Medium3, "grey" => TS::Medium1, _ => TS::Medium2 };
+            let mut name = t.name.clone();
+            while used_tables.contains(&name.to_lowercase()) { name.push('_'); }
+            used_tables.push(name.to_lowercase());
+            let tb = rust_xlsxwriter::Table::new().set_name(&name).set_columns(&cols).set_style(style).set_banded_rows(!t.plain).set_autofilter(!t.nofilter).set_total_row(t.total);
+            // A table the workbook refuses (over merged cells) stays plain cells rather than lose the file.
+            let _ = ws.add_table(r0, c0 as u16, r1, c1 as u16, &tb);
+        }
+        // Sparklines: one per cell, reading its row (or column) of the source.
+        for x in &s.sparks {
+            use rust_xlsxwriter::SparklineType as ST;
+            let (Some(loc), Some(src)) = (crate::model::sheet_range(&x.cell), xl_range(&x.src, &c.p.sheets, &names, k)) else { continue };
+            for ((r, col), list) in crate::sheetvis::spark_cells(loc, (src.1, src.2 as u32, src.3, src.4 as u32)) {
+                let (Some(a), Some(b)) = (list.first(), list.last()) else { continue };
+                let mut sp = rust_xlsxwriter::Sparkline::new().set_range((src.0.as_str(), a.0, a.1 as u16, b.0, b.1 as u16)).set_type(match x.kind.as_str() { "column" => ST::Column, "winloss" => ST::WinLose, _ => ST::Line });
+                if let Ok(rgb) = u32::from_str_radix(x.color.trim_start_matches('#'), 16) { sp = sp.set_sparkline_color(rgb); }
+                let _ = ws.add_sparkline(r, col as u16, &sp);
+            }
+        }
+        // Tick boxes: the workbook's own checkboxes over TRUE and FALSE.
+        for (a1, f) in &s.fmt {
+            if f != "check" { continue }
+            let Some((r, col)) = a1_index(a1) else { continue };
+            if s.cells.get(a1).is_some_and(|v| v.starts_with('=')) { continue }
+            let on = sh.is_some_and(|x| matches!(x.value(gridcraft_core::CellRef::new(r, col as u32)), gridcraft_core::Value::Bool(true)));
+            ws.insert_checkbox(r, col, on).map_err(e)?;
+        }
+        // Row and column outlines: one group per run of lines at each level.
+        for (cols, lv) in [(false, &s.row_levels), (true, &s.col_levels)] {
+            for l in 1..=lv.values().copied().max().unwrap_or(0) {
+                let mut run: Option<(u32, u32)> = None;
+                let flush = |g: Option<(u32, u32)>, ws: &mut Worksheet| if let Some((a, b)) = g { let _ = if cols { ws.group_columns(a.min(16_383) as u16, b.min(16_383) as u16) } else { ws.group_rows(a, b) }; };
+                for (&x, _) in lv.iter().filter(|(_, v)| **v >= l) {
+                    run = match run { Some((a, b)) if b + 1 == x => Some((a, x)), g => { flush(g, ws); Some((x, x)) } };
+                }
+                flush(run, ws);
+            }
+        }
         let fits: Vec<&str> = s.images.iter().filter(|i| i.fit).map(|i| i.cell.as_str()).collect();
-        meta.insert(names[k].clone(), serde_json::json!({ "flags": flags, "fit": fits, "cond": s.cond, "no_hf": s.page.as_ref().is_some_and(|p| p.no_hf), "page": s.page.is_some(), "filter": s.filter, "valid": s.valid }));
+        meta.insert(names[k].clone(), serde_json::json!({ "flags": flags, "fit": fits, "cond": s.cond, "no_hf": s.page.as_ref().is_some_and(|p| p.no_hf), "page": s.page.is_some(), "filter": s.filter, "valid": s.valid,
+            "tables": s.tables, "sparks": s.sparks, "row_levels": s.row_levels, "col_levels": s.col_levels, "checks": s.fmt.iter().filter(|x| x.1 == "check").map(|x| x.0).collect::<Vec<_>>() }));
         // The sheet's page setup.
         if let Some(pg) = &s.page {
             let paper = match pg.paper.as_str() { "Letter" => 1, "Legal" => 5, "A3" => 8, "A5" => 11, "Tabloid" => 3, "A4" => 9, _ => 0 };
@@ -748,6 +803,8 @@ fn xl_chart(ch: &crate::model::SheetChart, sheets: &[crate::model::SheetData], n
             "area" => if pc { T::AreaPercentStacked } else if st { T::AreaStacked } else { T::Area },
             "scatter" => T::ScatterStraightWithMarkers,
             "pie" => T::Pie,
+            // Kinds a workbook chart does not have go as columns (a funnel as bars) over the same cells.
+            "funnel" => T::Bar,
             "doughnut" => T::Doughnut,
             _ => if pc { T::ColumnPercentStacked } else if st { T::ColumnStacked } else { T::Column },
         }
@@ -800,7 +857,12 @@ fn xl_chart(ch: &crate::model::SheetChart, sheets: &[crate::model::SheetData], n
             let pts: Vec<ChartPoint> = (0..n).map(|i| match s.pts.iter().find(|p| p.i as usize == i).and_then(|p| rgb(&p.color)) { Some(c) => ChartPoint::new().set_format(ChartFormat::new().set_solid_fill(ChartSolidFill::new().set_color(c))), None => ChartPoint::new() }).collect();
             se.set_points(&pts);
         }
-        if s.trend == "linear" { se.set_trendline(ChartTrendline::new().set_type(ChartTrendlineType::Linear)); }
+        match s.trend.as_str() {
+            "linear" => { se.set_trendline(ChartTrendline::new().set_type(ChartTrendlineType::Linear)); }
+            "exp" => { se.set_trendline(ChartTrendline::new().set_type(ChartTrendlineType::Exponential)); }
+            "avg" => { se.set_trendline(ChartTrendline::new().set_type(ChartTrendlineType::MovingAverage(s.period.max(2)))); }
+            _ => {}
+        }
         if s.y2 { se.set_secondary_axis(true); }
     }
     for (_, x) in &extra { main.combine(x); }

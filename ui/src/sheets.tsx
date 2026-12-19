@@ -26,6 +26,7 @@ import type { CondRule } from "./api";
 import { colorPalette } from "./colors";
 import { openDialog, setTab, backstage } from "./store";
 import * as X from "./sheetcells";
+import * as V from "./sheetvis";
 import type { ColFilter, DefName, Validation } from "./api";
 
 const RH = 22, CW = 96, HW = 46;
@@ -82,6 +83,7 @@ export const Sheets = () => {
   const cells = createMemo(() => new Map((data()?.cells ?? []).map(c => [c[0], c])));
   const sheet = () => P().sheets[k()];
   const looks = createMemo(() => condLooks(sheet(), cells(), data()?.cond));
+  const tables = createMemo(() => V.liveTables(sheet(), a => !!cells().get(a)?.[2])), sparks = createMemo(() => new Map((data()?.sparks ?? []).map(x => [x[0], x])));
   const input = (kk: number, r: number, c: number) => P().sheets[kk]?.cells[a1(r, c)] ?? "";
   const fmtOf = (r: number, c: number) => sheet()?.fmt?.[a1(r, c)] ?? "";
   // Editing: the text, the cell it goes to (which may be on another tab while pointing), the caret,
@@ -326,6 +328,8 @@ export const Sheets = () => {
     if (ctrl && (e.key === "+" || (e.shiftKey && e.key === "="))) { e.preventDefault(); return shiftDlg(false); }
     if (ctrl && !e.shiftKey && e.key === "-") { e.preventDefault(); return shiftDlg(true); }
     if (ctrl && e.key === "1") { e.preventDefault(); return formatDlg(); }
+    if (ctrl && (e.key === "`" || e.code === "Backquote")) { e.preventDefault(); return audit.showFormulas(); }
+    if (e.altKey && e.shiftKey && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { e.preventDefault(); const g = bounds(); return audit.group(g.r0 === 0 && g.r1 >= nrows() - 2, e.key === "ArrowRight" ? "group" : "ungroup"); }
     if (ctrl && (e.key === ";" || e.key === ":")) { e.preventDefault(); return put([[a1(...cur()), stamp(e.shiftKey)]]); }
     if (ctrl && e.shiftKey && e.key.toLowerCase() === "l") { e.preventDefault(); return toggleFilter(); }
     if (e.key === "F5" || (ctrl && e.key.toLowerCase() === "g")) { e.preventDefault(); return X.goToDialog(goTo); }
@@ -578,6 +582,8 @@ export const Sheets = () => {
     cellsOut.push([a1(r + 1, c), x.formula]);
     const ops: unknown[] = [{ SheetCells: { k: k(), cells: cellsOut, fmt: null } }, { SheetStyle: { k: k(), cells: x.heads.map((_, j) => [a1(r, c + j), "b"]) } }];
     x.fmt.forEach((f, j) => { if (f) ops.push({ SheetCells: { k: k(), cells: Array.from({ length: n }, (_, i) => [a1(r + 1 + i, c + j), ""]), fmt: f } }); });
+    // A live list comes out as a table (no filter buttons: Plan Data picks its rows); it grows with what the formula spills.
+    if (x.heads.length) ops.push({ SheetTable: { k: k(), range: `${a1(r, c)}:${a1(r + 1, c + x.heads.length - 1)}`, nofilter: true } });
     // Names need room; other columns keep their width. (First: it replaces the tab as it is now.)
     const nameCol = x.heads.indexOf("Name");
     if (nameCol >= 0 && width(c + nameCol) < 220) ops.unshift({ Sheet: { k: k(), sheet: { ...sheet(), widths: { ...(sheet().widths ?? {}), [c + nameCol]: 240 } } } });
@@ -1273,8 +1279,10 @@ export const Sheets = () => {
     openMenu(e, [...(ns.length ? ns.map(n => ({ label: n.name, keys: n.formula.replace(/^=/, "").slice(0, 28), run: () => { if (goTo(n.name)) box?.focus(); } } as Item)) : [{ label: "Define Name…", run: defineName } as Item]),
       "-", { label: "Tables", sub: tabs.map(t => ({ label: t, run: () => tableRef(t) })) }, { label: "Name Manager…", run: nameManager }]);
   };
+  const audit = V.visApi({ k, sheet, sel: bounds, cur, has: (r, c) => !!cells().get(a1(r, c))?.[2], shown: (r, c) => cells().get(a1(r, c))?.[2] ?? "", focus: () => box?.focus() });
+  createEffect(on(k, () => V.setArrows([]), { defer: true }));
   const api: SheetApi = {
-    resetBreaks, planItems, selStats: () => stats(),
+    ...audit, resetBreaks, planItems, selStats: () => stats(),
     frozen: () => !!(frozen()[0] || frozen()[1]), pen, merged,
     border, borderItems, merge, cellStyle, clearKind, fillDown, fillRight, fillSeries, sortRows, rowHeight, colWidth, autofitRows, autofitCols,
     autoSum, sumItems, insertFn, planData, fmtItems, setFmt, moreDecimals, insertCells, addSheet, rename: () => setRenaming(k()), del: () => delSheet(k()), moveCopy: () => moveCopy(k()), tabMenu: (e: MouseEvent) => tabMenu(e, k()),
@@ -1313,7 +1321,7 @@ export const Sheets = () => {
   /** A cell's look: its style, and how its text sits when wrapped, aligned up or down, or in a tall row. */
   const cellCss = (r: number, c: number, hgt: number, st = sheet()?.style?.[a1(r, c)]): JSX.CSSProperties => {
     // Line breaks typed with Alt+Enter show as lines (wrapped text also wraps).
-    const p = F.parse(st), o = { ...(F.css(st) as Record<string, string>), ...lookCss(looks().get(a1(r, c))) }, nl = (cells().get(a1(r, c))?.[2] ?? "").includes("\n"), flex = p.w || p.v || nl || hgt !== RH;
+    const p = F.parse(st), o = { ...(V.tableCss(tables(), r, c) as Record<string, string>), ...(F.css(st) as Record<string, string>), ...lookCss(looks().get(a1(r, c))) }, nl = (cells().get(a1(r, c))?.[2] ?? "").includes("\n"), flex = p.w || p.v || nl || hgt !== RH;
     if (!flex) return { ...o, "line-height": `${hgt - 1}px` };
     return { ...o, display: "flex", "align-items": p.v === "t" ? "flex-start" : p.v === "b" ? "flex-end" : "center", "justify-content": o["justify-content"] ?? (cells().get(a1(r, c))?.[3] ? "flex-end" : "flex-start"),
       "line-height": p.w || nl ? "1.25" : `${RH - 3}px`, "white-space": p.w ? "pre-wrap" : nl ? "pre" : "nowrap", "text-align": o["text-align"] ?? "left", "padding-top": "1px", "padding-bottom": "1px" } as JSX.CSSProperties;
@@ -1364,7 +1372,7 @@ export const Sheets = () => {
         const lk = () => links().get(a1(r, c));
         return <div class="c" classList={{ chid: width(c) === 0, r: !!x()?.[3], sin: inR(r, c), at: cur()[0] === r && cur()[1] === c, err: !!err(), fz: c < frozen()[1], spill: x()?.[1] === "", note: !!nt(), fh: fh(), lnk: !!lk() }} title={err() ?? (lk() ? `${lk()}\nCtrl+click to open` : undefined)} data-note={nt()}
           style={{ width: `${width(c)}px`, ...cellCss(r, c, rh(r)), ...(c < frozen()[1] ? { position: "sticky", left: `${lefts()[c]}px`, "z-index": 3 } : {}), ...spill(r, c) }}>
-          <Show when={!mergeAt(r, c)}><Show when={fmtOf(r, c) === "flag" && x()?.[2]} fallback={<span>{x()?.[2] ?? ""}</span>}><FlagText country={x()![2]} /></Show></Show>
+          <Show when={!mergeAt(r, c)}><Show when={fmtOf(r, c) === "flag" && x()?.[2]} fallback={<V.CellBody text={x()?.[2] ?? ""} input={x()?.[1] ?? ""} fmt={fmtOf(r, c)} look={looks().get(a1(r, c))} spark={sparks().get(a1(r, c))} w={width(c)} h={rh(r)} flip={v => put([[a1(r, c), v]])} />}><FlagText country={x()![2]} /></Show></Show>
           <Show when={fh()}><button class="fltb" data-c={c} classList={{ on: !!sheet()?.filter?.cols.some(f => f.col === c) }} title={sheet()?.filter?.cols.some(f => f.col === c) ? "Filtered: click to change or clear the filter (Alt+Down)" : "Filter and sort this column (Alt+Down)"} onMouseDown={e => { e.preventDefault(); e.stopPropagation(); go(r, c); filterCol(c); }}><Show when={sheet()?.filter?.cols.some(f => f.col === c)} fallback="▾"><Icon n="filter" /></Show></button></Show></div>;
       }}</For>
     </div>
@@ -1397,6 +1405,8 @@ export const Sheets = () => {
             onFocus={() => { lastEl = "bar"; if (edit() === null) startEdit(input(k(), ...cur())); }} onInput={e => typed(e.currentTarget)} onKeyDown={edKey} onKeyUp={caretOf} onClick={caretOf} onBlur={blur} /></div>
           <button class="fbexp" title={tall() ? "Collapse the formula bar" : "Expand the formula bar to three lines"} onMouseDown={e => e.preventDefault()} onClick={() => setTall(!tall())}>{tall() ? "⌃" : "⌄"}</button></div>
         <Show when={sheetMode() === "layout"}><div class="slayoutwrap" title="The pages as they will print. Double-click to go back to the cells." onDblClick={() => setSheetMode("normal")}><SheetPagesView zoom={0.85 * sheetZoom()} /></div></Show>
+        <V.OutlineBand box={() => box} sheet={sheet} top={top_} left={c => lefts()[c] ?? 0} zoom={sheetZoom} head={RH} hw={HW} hidden={(cl, x) => (cl ? hidC() : hidR()).has(x)}
+          run={(cols, a, from, level) => act({ SheetOutline: { k: k(), cols, from, to: from, act: a, level: level ?? 0 } })} />
         <div class="gscroll sheetgrid" classList={{ breaks: sheetMode() === "breaks", hidden: sheetMode() === "layout" || isCS() }} ref={el => { box = el; ro.observe(el); el.addEventListener("wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); zoomSheet(e.deltaY < 0 ? 1 : -1); }, { passive: false }); }} tabindex="0" onFocus={() => F.setTarget(fmtTarget)} onKeyDown={key} onMouseDown={down} onCopy={e => onCopy(e)} onCut={e => onCopy(e, true)} onPaste={onPaste} onScroll={() => { const z = sheetZoom(); setTop(box.scrollTop); if ((box.scrollTop + box.clientHeight) / z > top_(nrows()) - 300) setReach([nrows(), reach()[1]]); if ((box.scrollLeft + box.clientWidth) / z > (lefts()[ncols() - 1] ?? 0) - 200) setReach([reach()[0], ncols()]); }}
           onContextMenu={e => { e.preventDefault(); if (edit() === null) cellMenu(e); }} onMouseOver={noteHover} onMouseMove={e => { if (!e.buttons) box.style.cursor = edit() === null && onEdge(e) ? "move" : ""; }} onMouseLeave={() => setHover(null)} onDblClick={() => { if (edit() === null) startEdit(input(k(), ...cur())); }}>
           <div class="gsheet" style={{ width: `${lefts()[ncols() - 1] + width(ncols() - 1) + 40}px`, height: `${top_(nrows()) + RH}px`, zoom: sheetZoom() }}>
@@ -1428,6 +1438,7 @@ export const Sheets = () => {
               <For each={data()?.live ?? []}>{g => { const b = () => cfBounds(g); return <Show when={b() && b()!.r0 < nrows() && b()!.c0 < ncols()}><div class="livebox" style={{ left: `${lefts()[b()!.c0]}px`, top: `${top_(b()!.r0)}px`, width: `${lefts()[Math.min(b()!.c1, ncols() - 1)] + width(Math.min(b()!.c1, ncols() - 1)) - lefts()[b()!.c0]}px`, height: `${top_(Math.min(b()!.r1, nrows() - 1) + 1) - top_(b()!.r0)}px` }} /></Show>; }}</For>
               <Show when={moving()}>{m => <div class="movebox" classList={{ copy: m().copy }} style={{ left: `${lefts()[Math.min(m().c0, ncols() - 1)]}px`, top: `${top_(m().r0)}px`, width: `${lefts()[Math.min(m().c1, ncols() - 1)] + width(Math.min(m().c1, ncols() - 1)) - lefts()[Math.min(m().c0, ncols() - 1)]}px`, height: `${top_(Math.min(m().r1, nrows() - 1) + 1) - top_(m().r0)}px` }} />}</Show>
               <For each={boxes()}>{b => <div class="refbox" classList={{ pt: point()?.start === b.start }} style={{ left: `${lefts()[b.c0]}px`, top: `${top_(b.r0)}px`, width: `${lefts()[b.c1] + width(b.c1) - lefts()[b.c0]}px`, height: `${top_(Math.min(b.r1, nrows() - 1) + 1) - top_(b.r0)}px`, "border-color": b.color, background: `color-mix(in srgb, ${b.color} 9%, transparent)` }} />}</For>
+              <V.Arrows box={(r, c) => [lefts()[c] ?? 0, top_(r), width(c), rh(r)]} />
               <ChartLayer k={k()} charts={isCS() ? [] : charts()} data={chartData()} put={putCharts} moved={setK} focus={() => box.focus()} g={{ x: c => lefts()[c] ?? 0, y: r => top_(r), cell: at, a1, parse: parseA1, zoom: sheetZoom }} />
               <For each={imgs()}>{(im, i) => { const rc = () => parseA1(im.cell), box2 = () => picBox(im); return (
                 <div class="simg" data-i={i()} classList={{ on: picSel() === i(), fit: !!im.fit }} style={{ left: `${box2()[0]}px`, top: `${box2()[1]}px`, width: `${box2()[2]}px`, height: `${box2()[3]}px` }}

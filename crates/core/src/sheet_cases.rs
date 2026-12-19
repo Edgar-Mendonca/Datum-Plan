@@ -932,3 +932,67 @@ fn cells_that_read_the_plan_are_marked_live_with_their_spill() {
     let v = crate::sheet::sheet_view(&c, 0).unwrap();
     assert_eq!(v.live, vec!["A1".to_string(), "C1:D1".to_string()]);
 }
+
+#[test]
+fn tables_visuals_and_outlines_live_in_the_plan_and_the_workbook() {
+    let mut doc = base();
+    let rows = [("A1", "Item"), ("B1", "Cost"), ("C1", "Done"), ("A2", "Pump"), ("B2", "100"), ("C2", "TRUE"), ("A3", "Valve"), ("B3", "40"), ("C3", "FALSE"), ("D2", "1"), ("E2", "5"), ("F2", "-2"), ("D3", "4"), ("E3", "2"), ("F3", "3")];
+    op(&mut doc, Op::Sheet { k: None, sheet: Some(sheet("Vis", &rows)) });
+    op(&mut doc, Op::SheetTable { k: 0, range: "A1:C3".into(), total: true, style: "green".into(), remove: false, nofilter: false });
+    let s = &doc.p.sheets[0];
+    assert_eq!((s.tables[0].range.as_str(), s.cells.get("B4").map(String::as_str), s.cells.get("C4")), ("A1:C4", Some("=SUBTOTAL(109,B2:B3)"), None), "a total under the numbers only");
+    assert_eq!(s.filter.as_ref().map(|f| f.range.as_str()), Some("A1:C3"));
+    assert!(doc.apply(Op::SheetTable { k: 0, range: "B2:D5".into(), total: false, style: String::new(), remove: false, nofilter: false }, "%d/%m/%Y").is_err(), "tables do not overlap");
+    op(&mut doc, Op::SheetTable { k: 0, range: "A1:C4".into(), total: false, style: "grey".into(), remove: false, nofilter: false });
+    assert_eq!((doc.p.sheets[0].tables[0].range.as_str(), doc.p.sheets[0].tables[0].style.as_str(), doc.p.sheets[0].cells.contains_key("B4")), ("A1:C3", "grey", false), "the total row comes off");
+    op(&mut doc, Op::SheetCells { k: 0, cells: vec![("a4".into(), "Pipe".into())], fmt: None });
+    assert_eq!(doc.p.sheets[0].tables[0].range, "A1:C4", "typing under it makes it grow");
+    // Sparklines, tick boxes and an outline.
+    let mut s = doc.p.sheets[0].clone();
+    s.sparks = vec![Sparkline { cell: "G2:G3".into(), src: "D2:F3".into(), kind: "winloss".into(), color: String::new() }];
+    op(&mut doc, Op::Sheet { k: Some(0), sheet: Some(s) });
+    op(&mut doc, Op::SheetCells { k: 0, cells: vec![("C2".into(), String::new())], fmt: Some("check".into()) });
+    op(&mut doc, Op::SheetOutline { k: 0, cols: false, from: 1, to: 2, act: "group".into(), level: 0 });
+    op(&mut doc, Op::SheetOutline { k: 0, cols: true, from: 3, to: 5, act: "group".into(), level: 0 });
+    op(&mut doc, Op::SheetOutline { k: 0, cols: false, from: 1, to: 1, act: "collapse".into(), level: 0 });
+    assert_eq!(doc.p.sheets[0].hide_rows, vec![1, 2]);
+    let c = Calc::new(&doc.p, "%d/%m/%Y", d(2026, 11, 2));
+    let v = crate::sheet::sheet_view(&c, 0).unwrap();
+    assert_eq!(v.sparks, vec![("G2".to_string(), "winloss".to_string(), String::new(), vec![Some(1.0), Some(5.0), Some(-2.0)]), ("G3".into(), "winloss".into(), String::new(), vec![Some(4.0), Some(2.0), Some(3.0)])]);
+    assert_eq!(v.cells.iter().find(|x| x.0 == "C2").map(|x| x.2.as_str()), Some("TRUE"), "a tick box cell shows TRUE");
+    // Inserting a row and a column moves them all.
+    op(&mut doc, Op::SheetInsert { k: 0, cols: false, at: 0, count: 1 });
+    op(&mut doc, Op::SheetInsert { k: 0, cols: true, at: 0, count: 1 });
+    let s = &doc.p.sheets[0];
+    assert_eq!((s.tables[0].range.as_str(), s.sparks[0].cell.as_str(), s.sparks[0].src.as_str()), ("B2:D5", "H3:H4", "E3:G4"));
+    assert_eq!((s.row_levels.keys().copied().collect::<Vec<_>>(), s.col_levels.keys().copied().collect::<Vec<_>>()), (vec![2, 3], vec![4, 5, 6]));
+    // The workbook: a table, sparklines, a checkbox, outline groups, an icon set; and back.
+    let mut s = doc.p.sheets[0].clone();
+    s.cond.push(CondRule { range: "C3:C5".into(), op: "icons".into(), a: "rag".into(), ..Default::default() });
+    op(&mut doc, Op::Sheet { k: Some(0), sheet: Some(s) });
+    let f = export_sheets(&doc.p).unwrap();
+    let ws = part(&f, "xl/worksheets/sheet1.xml");
+    assert!(part(&f, "xl/tables/table1.xml").contains("TableStyleMedium1"), "the table with its style (grey)");
+    assert!(ws.contains("x14:sparkline") && ws.contains("outlineLevel=\"1\"") && ws.contains("iconSet") && ws.contains("<tableParts"), "sparklines, outlines and icons");
+    let back = crate::io::sheetbook::import(&f).unwrap();
+    let b = &back.sheets[0];
+    assert_eq!((b.tables.len(), b.sparks.len(), b.row_levels.len(), b.fmt.get("D3").map(String::as_str)), (1, 1, 2, Some("check")), "they come back");
+}
+
+#[test]
+fn charts_of_the_new_kinds_and_trendlines() {
+    let mut doc = base();
+    op(&mut doc, Op::Sheet { k: None, sheet: Some(sheet("C", &[("A1", "Start"), ("A2", "Rise"), ("A3", "Fall"), ("A4", "Total"), ("B1", "100"), ("B2", "30"), ("B3", "-50"), ("B4", "80")])) });
+    let ch = |at: &str, kind: &str, trend: &str| SheetChart { cell: at.into(), kind: kind.into(), cats: "A1:A4".into(), series: vec![ChartSeries { vals: "B1:B4".into(), trend: trend.into(), ..Default::default() }], totals: vec![3], ..Default::default() };
+    op(&mut doc, Op::SheetCharts { k: 0, charts: vec![ch("D1", "waterfall", ""), ch("D20", "line", "exp"), ch("D40", "treemap", ""), ch("D60", "nope", "avg")] });
+    assert_eq!(doc.p.sheets[0].charts[3].kind, "column", "an unknown kind is a column chart");
+    let c = Calc::new(&doc.p, "%d/%m/%Y", d(2026, 11, 2));
+    let d = crate::sheet::chart_data(&c, 0);
+    assert_eq!(d[0].shape.as_ref().unwrap().steps, vec![(0.0, 100.0, 0), (100.0, 130.0, 0), (130.0, 80.0, 1), (0.0, 80.0, 2)]);
+    assert_eq!(d[1].trend[0].len(), 33, "an exponential trend over the positive values");
+    assert_eq!(d[2].shape.as_ref().unwrap().rects.iter().filter(|r| r[2] > 0.0).count(), 3, "the negative value has no rectangle");
+    assert_eq!(d[3].trend[0], vec![(1.0, 65.0), (2.0, -10.0), (3.0, 15.0)], "a moving average of two points");
+    let f = export_sheets(&doc.p).unwrap();
+    let xml: String = (1..=8).map(|i| part(&f, &format!("xl/charts/chart{i}.xml"))).collect();
+    assert!(xml.contains("<c:trendlineType val=\"exp\"/>"), "the exponential trendline goes to the workbook: {:?}", xml.match_indices("trendlineType").map(|(i, _)| &xml[i..i + 30]).collect::<Vec<_>>());
+}
