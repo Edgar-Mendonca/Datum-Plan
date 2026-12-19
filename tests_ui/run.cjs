@@ -2175,6 +2175,11 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.click(".bs aside .back"); await p.waitForTimeout(150);
   const brk = await printView("Builder");
   check("page breaks in a built report never print blank pages", brk.texts.length === 2 && brk.texts.every(n => n > 0), JSON.stringify(brk.texts));
+  // 0.13.5: the project-controls visuals are Report Builder sections too.
+  await p.click('.side button[title="Builder"]'); await p.waitForTimeout(300);
+  for (const k of ["Variance by phase", "What changed this period"]) { await p.click(".ptools button:has-text('+ Add section')"); await p.click(`.menu button:has-text('${k}')`); await p.waitForTimeout(400); }
+  { const v = await p.evaluate(() => ({ chart: [...document.querySelectorAll(".chartbox h3")].some(h => h.textContent.startsWith("Variance by phase")), card: [...document.querySelectorAll(".panel.visual h2")].map(h => h.textContent), text: document.querySelector(".content")?.innerText ?? "" }));
+    check("project-controls visuals are Report Builder sections", (v.chart || /No summary tasks/.test(v.text)) && v.card.includes("What changed this period") && !/\bNaN\b|undefined/.test(v.text), JSON.stringify({ chart: v.chart, card: v.card })); }
 
   const ep = await b.newPage({ viewport: { width: 1440, height: 900 } });
   const qerr = [];
