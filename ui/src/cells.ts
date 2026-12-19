@@ -23,7 +23,7 @@ export const transpose = (m: string[][]) => Array.from({ length: Math.max(...m.m
 /** The last copy from either grid: values and cell styles (for Paste Special › Formats). */
 export const clip = { text: "", styles: [] as string[][] };
 
-const NUM = /^(-?[\d,]*\.?\d+)(\s*[^\d\s]*)$/, TAIL = /^(.*?)(\d+)$/;
+const TIME = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/, NUM = /^(-?[\d,]*\.?\d+)(\s*[^\d\s]*)$/, TAIL = /^(.*?)(\d+)$/;
 const DATE = /^\d{4}-\d{1,2}-\d{1,2}$|^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$|^\d{1,2}[ -][A-Za-z]{3,9}[ -]\d{2,4}$|^[A-Za-z]{3,9} \d{1,2},? \d{4}$/;
 /** Whether 03/04/2026 is 3 April (the plan's date format puts the day first); set by the store. */
 export const order = { dayFirst: true };
@@ -46,10 +46,10 @@ const like = (s: string, d: number) => {
 /**
  * The k-th value (k = 1, 2, …) after the source cells `src`, as a spreadsheet fill handle does:
  * numbers continue their step (a single number counts up by 1), "Phase 1" → "Phase 2",
- * dates continue their step (a single date is copied), day and month names go on (Mon → Tue); anything
- * else repeats. `copy` (Ctrl) repeats.
+ * dates continue their step (a single date is copied, or with `step1` counts up by a day; a single time by an
+ * hour), day and month names go on (Mon → Tue); anything else repeats. `copy` (Ctrl) repeats.
  */
-export const series = (src: string[], k: number, copy = false): string => {
+export const series = (src: string[], k: number, copy = false, step1 = false): string => {
   const rep = src[(k - 1) % src.length] ?? "";
   if (copy || !src.length || src.some(s => !s.trim())) return rep;
   const nums = src.map(s => s.trim().match(NUM));
@@ -59,9 +59,18 @@ export const series = (src: string[], k: number, copy = false): string => {
     // 1,000 then 2,000 goes on as 3,000 (with the thousands separators it was typed with).
     return `${nums.some(m => m![1].includes(",")) ? out.replace(/^-?\d+/, d => d.replace(/\B(?=(\d{3})+$)/g, ",")) : out}${unit}`;
   }
+  // Times of day (07:30, 8:00:15) go on by their step, or by an hour from one time; round the clock.
+  const times = src.map(s => TIME.exec(s.trim()));
+  if (times.every(Boolean)) {
+    const v = times.map(m => +m![1] * 3600 + +m![2] * 60 + +(m![3] ?? 0));
+    if (v.length < 2 && !step1) return rep;
+    const step = v.length > 1 ? (v[v.length - 1] - v[0]) / (v.length - 1) : 3600, x = (((v[v.length - 1] + step * k) % 86400) + 86400) % 86400, m = times[times.length - 1]!;
+    const z = (n: number) => String(Math.floor(n)).padStart(2, "0");
+    return `${m[1].length > 1 ? z(x / 3600) : Math.floor(x / 3600)}:${z((x % 3600) / 60)}${m[3] !== undefined ? `:${z(x % 60)}` : ""}`;
+  }
   const dates = src.map(asDate);
   if (dates.every(d => d !== null)) {
-    if (dates.length < 2) return rep;
+    if (dates.length < 2) return step1 ? like(src[0], dates[0]! + k) : rep;
     // On the same day of the month (or month ends), a step of whole months goes on by months: 31 Jan, 28 Feb, 31 Mar.
     const ds = dates.map(d => dayDate(d!)), mon = (x: Date) => x.getFullYear() * 12 + x.getMonth(), end = (x: Date) => new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate() === x.getDate();
     const dm = (mon(ds[ds.length - 1]) - mon(ds[0])) / (ds.length - 1);

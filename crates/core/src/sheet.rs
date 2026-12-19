@@ -349,7 +349,10 @@ pub struct SheetOut {
     pub cond: Vec<[String; 2]>,
     /// Cells whose formula was stopped because it took too long to work out (they show #CALC!).
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub stopped: Vec<String>,
+    pub stopped: Vec<String>,    /// The ranges that read the plan live: each formula on Tasks[…], Orders[…] or a plan name with the
+    /// cells its result spills into.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub live: Vec<String>,
 }
 
 /// The plan's date format as a spreadsheet number format code (`%d-%b-%y` → `dd-mmm-yy`).
@@ -590,7 +593,7 @@ fn day_first(fmt: &str) -> bool { !fmt.starts_with("%m") }
 /// A date typed in a sheet, as a serial: numbers in the plan's day order (24/10/2026 is 24 October
 /// when the plan writes the day first; 3/4 is this year), two-digit years as spreadsheets read them
 /// (00–29 → 2000s, 30–99 → 1900s), year-first ISO dates, or the plan's own date format.
-fn typed_date(input: &str, fmt: &str) -> Option<f64> {
+pub(crate) fn typed_date(input: &str, fmt: &str) -> Option<f64> {
     let t = input.trim();
     if !t.starts_with(|ch: char| ch.is_ascii_digit()) || !t.contains(['/', '-', '.']) { return None }
     // A time of day after the date ("02/11/2026 13:30") adds its share of the day.
@@ -993,6 +996,8 @@ pub(crate) fn view_in(c: &Calc, wb: &Workbook, k: usize, stopped: Vec<String>) -
     for (a1, input) in &s.cells {
         if let Some(at) = CellRef::parse(a1) { add(a1.clone(), input.clone(), at, a1, &mut cells); }
     }
+    // Formulas that read the plan, and how far each spills (for the live mark).
+    let mut live: std::collections::BTreeMap<(u32, u32), (u32, u32)> = s.cells.iter().filter(|x| crate::sheetedit::reads_plan(x.1)).filter_map(|x| CellRef::parse(x.0)).take(2_000).map(|a| ((a.row, a.col), (a.row, a.col))).collect();
     // Results that spill from a formula into the cells next to it (UNIQUE, FILTER, SORT…).
     if let Some(used) = sh.used_range() {
         for r in used.start.row..=used.end.row.min(used.start.row + 5000) {
@@ -1000,6 +1005,7 @@ pub(crate) fn view_in(c: &Calc, wb: &Workbook, k: usize, stopped: Vec<String>) -
                 let at = CellRef::new(r, col);
                 let a1 = format!("{}{}", col_name(col), r + 1);
                 let Some(from) = sh.spill_anchor(at).filter(|x| *x != at) else { continue };
+                if let Some(e) = live.get_mut(&(from.row, from.col)) { *e = (e.0.max(r), e.1.max(col)) }
                 if !s.cells.contains_key(&a1) && !matches!(sh.value(at), Value::Empty) {
                     add(a1, String::new(), at, &format!("{}{}", col_name(from.col), from.row + 1), &mut cells);
                 }
@@ -1036,7 +1042,8 @@ pub(crate) fn view_in(c: &Calc, wb: &Workbook, k: usize, stopped: Vec<String>) -
             [one(&r.a), one(&r.b)]
         }).collect()
     } else { vec![] };
-    Some(SheetOut { name: s.name.clone(), rows, cols, cells, filtered, lists, links, invalid, cond, stopped })
+    let live = live.into_iter().map(|((r0, c0), (r1, c1))| if (r0, c0) == (r1, c1) { format!("{}{}", col_name(c0), r0 + 1) } else { format!("{}{}:{}{}", col_name(c0), r0 + 1, col_name(c1), r1 + 1) }).collect();
+    Some(SheetOut { name: s.name.clone(), rows, cols, cells, filtered, lists, links, invalid, cond, stopped, live })
 }
 
 /// Every worksheet function: name, signature, one-line description and category.

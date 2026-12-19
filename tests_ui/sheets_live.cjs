@@ -30,7 +30,7 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
   await p.addInitScript(([f, port]) => {
     const opts = { dateFmt: "%d-%b-%y", autosave: 0, beta: false, currency: { code: "USD", symbol: "$", decimals: 2, after: false }, company: "", logo: "", workspace: "", setupPanel: false, theme: "light" };
     const m = { ...f, options: opts, startup_file: null, recovery: null, check_update: null, templates: [], recent: [], version: "test", resources: [], checks: { checks: [], score: { score: 100, grade: "Good", parts: [] }, trend: [] }, task_info: null };
-    const live = ["sheet_view", "sheet_check", "formula_shift", "sheet_catalog"];
+    const live = ["sheet_view", "sheet_check", "formula_shift", "sheet_catalog", "sheet_html"];
     const bridge = async (c, a) => { const r = await fetch(`http://127.0.0.1:${port}/`, { method: "POST", body: JSON.stringify({ c, a }) }); const j = await r.json(); if (j.err) throw j.err; return j.ok; };
     window.__calls = [];
     window.__TAURI__ = { core: { invoke: async (c, a) => {
@@ -340,11 +340,11 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
     check("FL1 Ctrl+Shift+L adds filter buttons to the heading row", btns.length === 2, String(btns.length));
     if (btns[1]) {
       await btns[1].click(); await p.waitForTimeout(300);
-      const it = await p.$$(".dlg input[type=checkbox], .menu input[type=checkbox], .fpop input[type=checkbox]");
-      const labels = await p.$$eval(".dlg label, .menu label, .fpop label", l => l.map(x => x.textContent.trim()));
+      const it = await p.$$(".fltpop input[type=checkbox]");
+      const labels = await p.$$eval(".fltpop label", l => l.map(x => x.textContent.trim()));
       const it2 = labels.findIndex(t => t === "IT");
-      if (it2 >= 0) { const boxes = await p.$$(".dlg label, .menu label, .fpop label"); await boxes[it2].click(); await p.waitForTimeout(150); }
-      const ok = await p.$(".dlg button:has-text('OK'), .fpop button:has-text('OK'), .menu button:has-text('OK')");
+      if (it2 >= 0) { const boxes = await p.$$(".fltpop label"); await boxes[it2].click(); await p.waitForTimeout(150); }
+      const ok = await p.$(".fltpop button:has-text('OK')");
       if (ok) { await ok.click(); await p.waitForTimeout(400); }
       const hidden = await p.$$eval(".sheetgrid .row.rhid", r => r.length);
       check("FL2 unticking IT in the Vendor filter hides its row", hidden === 1, `${hidden} ${JSON.stringify(labels.slice(0, 8))}`);
@@ -535,6 +535,75 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
     check("TO3 picking a sheet from the list shows it and scrolls its tab into view", vis);
     const f = await p.evaluate(() => getComputedStyle(document.querySelector(".sheettabs .stabs button")).fontFamily + "|" + getComputedStyle(document.querySelector(".sheettabs .stabs button")).textTransform);
     check("TO4 sheet tabs use Plex Sans in sentence case", /Plex Sans/.test(f) && f.endsWith("|none"), f);
+  });
+  await T("HB spreadsheet habits", async () => {
+    await p.click(".sheettabs .sadd"); await p.waitForTimeout(400);
+    const edText = () => p.evaluate(() => document.querySelector(".sheetgrid textarea.edit")?.value ?? null);
+    // Point mode (S8, S9).
+    await type(0, 0, "4"); await type(1, 0, "6"); await type(2, 0, "8");
+    await click(4, 2); await p.keyboard.type("="); await p.keyboard.press("ArrowUp"); await p.keyboard.press("ArrowUp"); await p.waitForTimeout(100);
+    const t1 = await edText(), pt = await p.evaluate(() => { const b = document.querySelector(".sheetgrid .refbox.pt"), s = [...document.querySelectorAll(".fbar .fbhl span")].find(x => x.style.color); return b && s ? [getComputedStyle(b).borderTopColor, getComputedStyle(s).color] : null; });
+    check("HB1 after =, the arrows move a reference cursor (=, ↑, ↑ → =C3)", t1 === "=C3", String(t1));
+    check("HB2 the pointed reference has the same colour on the grid and in the formula bar", !!pt && pt[0] === pt[1], JSON.stringify(pt));
+    await p.keyboard.press("Shift+ArrowLeft"); await p.keyboard.press("Shift+ArrowLeft"); await p.keyboard.type("+"); await p.keyboard.press("ArrowLeft"); await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+    check("HB3 Shift+arrows stretch it into a range; an operator commits it and the next arrow starts again", (await input("C5")) === "=A3:C3+B5", await input("C5"));
+    await click(5, 2); await p.keyboard.type("=SUM("); await click(0, 0); await click(2, 0, { modifiers: ["Shift"] }); await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+    check("HB4 Shift+click stretches the clicked reference into a range (=SUM(A1:A3))", (await input("C6")) === "=SUM(A1:A3)" && (await grid("C6")) === "18", `${await input("C6")} ${await grid("C6")}`);
+    // Fill (S10, S11).
+    await type(1, 1, "=A2*2"); await click(1, 1);
+    const h = await p.$(".sheetgrid i.fill"); if (h) { await h.dblclick(); await p.waitForTimeout(400); }
+    check("HB5 double-clicking the fill handle fills down to the end of the data beside it", (await input("B3")) === "=A3*2" && (await input("B4")) === "", `${await input("B3")}|${await input("B4")}`);
+    await type(10, 0, "13-Nov-26"); await click(10, 0);
+    { const hb = await (await p.$(".sheetgrid i.fill")).boundingBox(), e = await at(12, 0); await p.mouse.move(hb.x + 3, hb.y + 3); await p.mouse.down(); await p.mouse.move(e.x, e.y, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(400); }
+    check("HB6 dragging one date steps it by a day", (await input("A12")) === "14-Nov-26" && (await input("A13")) === "15-Nov-26", `${await input("A12")} ${await input("A13")}`);
+    await type(10, 1, "07:30"); await click(10, 1);
+    { const hb = await (await p.$(".sheetgrid i.fill")).boundingBox(), e = await at(11, 1); await p.keyboard.down("Control"); await p.mouse.move(hb.x + 3, hb.y + 3); await p.mouse.down(); await p.mouse.move(e.x, e.y, { steps: 6 }); await p.mouse.up(); await p.keyboard.up("Control"); await p.waitForTimeout(400); }
+    check("HB7 Ctrl while dragging copies a time instead", (await input("B12")) === "07:30", await input("B12"));
+    await sel(10, 2, 13, 2); await type(10, 2, "13-Nov-26"); await sel(10, 2, 13, 2);
+    await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
+    await p.click(".ribbon .rbw:has(span:text-is('Fill')) .dd, .ribbon .rbw:has(span:text-is('Fill')) button"); await p.waitForTimeout(150);
+    await p.click(".menu button:has-text('Series')"); await p.waitForTimeout(200);
+    await p.click(".dlg label:has-text('Date')"); await p.selectOption(".dlg select.sunit", "workday"); await p.click(".dlg button:has-text('OK')"); await p.waitForTimeout(400);
+    check("HB8 Fill Series steps working days on the plan's calendar (Fri 13 → Mon 16, Tue 17, Wed 18)", (await input("C12")) === "16-Nov-26" && (await input("C14")) === "18-Nov-26", `${await input("C12")} ${await input("C14")}`);
+    // Filters (S12).
+    await type(20, 0, "Item"); await type(20, 1, "Due");
+    await type(21, 0, "Bolts"); await type(21, 1, "13-Nov-26"); await type(22, 0, "Nuts"); await type(22, 1, "02-Dec-26"); await type(23, 0, "Pins"); await type(23, 1, "05-Jan-27");
+    await sel(20, 0, 23, 1); await p.keyboard.press("Control+Shift+l"); await p.waitForTimeout(400);
+    const fb = await p.$$(".sheetgrid .fltb");
+    await fb[1].click(); await p.waitForTimeout(300);
+    const pop = await p.evaluate(() => { const x = document.querySelector(".fltpop"), b = document.querySelectorAll(".sheetgrid .fltb")[1]; if (!x || !b) return null; const r = x.getBoundingClientRect(), q = b.getBoundingClientRect(); return { dy: r.top >= q.bottom ? r.top - q.bottom : q.top - r.bottom, dlg: !!document.querySelector(".dlg"), years: [...x.querySelectorAll(".fpv label")].map(l => l.textContent.trim()) }; });
+    check("HB9 the filter opens as a drop-down at its header button, below it or above when there is no room (not a dialog)", !!pop && pop.dy >= 0 && pop.dy < 8 && !pop.dlg, JSON.stringify(pop));
+    check("HB10 dates in the filter are grouped by year", !!pop && pop.years.includes("2026") && pop.years.includes("2027") && !pop.years.includes("13-Nov-26"), JSON.stringify(pop?.years));
+    await p.click(".fltpop .fpv:has(label:text-is('2027')) input"); await p.click(".fltpop button:has-text('OK')"); await p.waitForTimeout(400);
+    check("HB11 unticking a year hides its rows, and the column's button shows a funnel", (await p.$$eval(".sheetgrid .row.rhid", r => r.length)) === 1 && !!(await p.$(".sheetgrid .fltb.on svg")), String(await p.$$eval(".sheetgrid .row.rhid", r => r.length)));
+    await sel(20, 0, 23, 1); await p.keyboard.press("Control+Shift+l"); await p.waitForTimeout(300);
+    // Editing (S18, S21, S22).
+    await click(30, 0); for (const k of ["a", "Tab", "b", "Tab", "c", "Enter", "d", "Enter"]) { if (k.length > 1) await p.keyboard.press(k); else await p.keyboard.type(k); } await p.waitForTimeout(400);
+    check("HB12 Tab, Tab, Enter goes back to the column the row started in", (await input("A32")) === "d" && (await input("C31")) === "c", `${await input("A32")} ${await input("C31")}`);
+    await sel(33, 0, 34, 1); for (const k of ["1", "2", "3", "4"]) { await p.keyboard.type(k); await p.keyboard.press("Enter"); } await p.waitForTimeout(400);
+    check("HB13 Enter cycles inside a selected range (down, then the next column)", [await input("A34"), await input("A35"), await input("B34"), await input("B35")].join() === "1,2,3,4", [await input("A34"), await input("A35"), await input("B34"), await input("B35")].join());
+    await type(40, 0, "Moved"); await type(40, 3, "=A41&\"!\""); await click(40, 0);
+    { const q = await at(40, 0), e = await at(40, 1), x0 = q.x - (await p.evaluate(() => { const c = [...document.querySelectorAll(".sheetgrid .gbody .row")].find(r => r.querySelector(".rowh")?.firstChild?.textContent?.trim() === "41").children[1].getBoundingClientRect(); return c.width / 2 - 1; }));
+      await p.mouse.move(x0, q.y); await p.waitForTimeout(50);
+      const cur = await p.evaluate(() => document.querySelector(".sheetgrid").style.cursor);
+      await p.mouse.down(); await p.mouse.move(e.x - (q.x - x0), e.y, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(400);
+      check("HB14 the selection's border shows a move pointer, and dragging it moves the cell", cur === "move" && (await input("B41")) === "Moved" && (await input("A41")) === "", `${cur} ${await input("B41")}|${await input("A41")}`);
+      check("HB15 a formula that read the moved cell follows it (as a cut and paste)", (await input("D41")) === "=B41&\"!\"" && (await grid("D41")) === "Moved!", `${await input("D41")} ${await grid("D41")}`); }
+    await click(42, 0);
+    await p.evaluate(() => { const dt = new DataTransfer(); dt.setData("text/html", "<table><tr><th>Part</th><td style='background:#FFEB9C;text-align:right'><i>12</i></td></tr></table>"); document.querySelector(".sheetgrid").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }); await p.waitForTimeout(500);
+    const st = (await sheetOf()).style ?? {};
+    check("HB16 a web table (text/html only) pastes with its bold, italic, fill and alignment", (await input("A43")) === "Part" && (await input("B43")) === "12" && st.A43 === "b" && st.B43 === "i;f:#FFEB9C;a:r", JSON.stringify([await input("A43"), st.A43, st.B43]));
+    await click(5, 2); await p.keyboard.press("Control+c"); await p.waitForTimeout(150); await click(44, 0); await p.keyboard.press("Control+Shift+V"); await p.waitForTimeout(400);
+    check("HB17 Ctrl+Shift+V pastes the value, not the formula", (await input("A45")) === "18", await input("A45"));
+    // Plan Data (S15, S16, S17).
+    await click(50, 0); await p.click(".ribbon .rbw.splitbig:has(.rb.bot:has-text('Plan Data')) .rb.bot"); await p.waitForTimeout(150);
+    await p.click(".menu button:has-text('Milestones')"); await p.waitForTimeout(500);
+    check("HB18 Plan Data lists name their columns (HSTACK(Tasks[Name],Tasks[Finish],…))", (await input("A52")).includes("HSTACK(Tasks[Name],Tasks[Finish],Tasks[% Complete])") && !(await grid("A52")).startsWith("#"), `${await input("A52")} → ${await grid("A52")}`);
+    check("HB19 cells that read the plan have a live mark on their spill range", (await p.$$(".sheetgrid .livebox")).length >= 1);
+    await click(60, 0); await p.click(".ribbon .rbw.splitbig:has(.rb.bot:has-text('Plan Data')) .rb.bot"); await p.waitForTimeout(150);
+    await p.click(".menu button:has-text('Project facts')"); await p.waitForTimeout(500);
+    const why = await grid("B65"), col = await p.evaluate(() => { const r = [...document.querySelectorAll(".sheetgrid .gbody .row")].find(x => x.querySelector(".rowh")?.firstChild?.textContent?.trim() === "65"); return r ? getComputedStyle(r.children[2]).color : ""; });
+    check("HB20 an unset fact says why, in grey (Baseline finish: — no baseline)", why === "— no baseline" && col !== "rgb(0, 0, 0)" && /^rgb\(138, 147, 158\)/.test(col), `${why} ${col}`);
   });
   await T("SS starter sheets", async () => {
     for (let i = 0; i < 60 && await p.$(".sheettabs .stabs button.on"); i++) {

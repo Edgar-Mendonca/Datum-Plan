@@ -155,6 +155,13 @@ pub enum Op {
     /// Inserts (or with `del` deletes) the cells of `range` on tab k: the cells below (`down`) or to the
     /// right move to make room (or close the gap), within the range's columns (rows); formulas follow.
     SheetShift { k: usize, range: String, down: bool, del: bool },
+    /// Fill Series on tab k: the first cell of each column of `range` (each row, when not `down`) goes on
+    /// by `step` (`kind`: linear, day, workday on the plan's calendar, month, year), up to `stop`.
+    SheetSeries { k: usize, range: String, down: bool, kind: String, step: f64, stop: Option<f64> },
+    /// Moves (or with `copy` copies) the cells of `range` on tab k so its top-left cell is at `to`, with
+    /// their formats, styles, notes and merged cells. A move is a cut and paste: references to the moved
+    /// cells follow them; a copy's formulas shift their relative references.
+    SheetMoveCells { k: usize, range: String, to: String, copy: bool },
     /// Removes duplicate rows of a range on tab k: a row whose values in `cols` (0-based on the sheet;
     /// empty: every column) match an earlier row's goes, and the rows below move up within the range's
     /// columns. `header`: the first row is headings and stays.
@@ -528,6 +535,8 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::LinkProgress { .. } => "Update links".into(),
         Op::SheetStyle { .. } => "Format sheet cells".into(),
         Op::SheetInsert { .. } | Op::SheetShift { .. } => "Insert or delete cells".into(),
+        Op::SheetSeries { .. } => "Fill series".into(),
+        Op::SheetMoveCells { copy, .. } => if *copy { "Copy cells".into() } else { "Move cells".into() },
         Op::AddSheets { .. } => "Add sheets".into(),
         Op::SheetMove { .. } => "Move sheet".into(),
         Op::SheetCharts { .. } => "Edit chart".into(),
@@ -1854,6 +1863,50 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
                 f.range = new;
                 Some(f)
             });
+        }
+        Op::SheetSeries { k, range, down, kind, step, stop } => {
+            let pc = p.calendars.iter().position(|c| c.name == p.calendar).unwrap_or(0);
+            let cal = p.calendars.get(pc).map_or_else(|| crate::cal::WorkCal::new(&Calendar::standard("Standard")), crate::cal::WorkCal::new);
+            let s = p.sheets.get_mut(k).ok_or("That sheet does not exist.")?;
+            crate::sheetedit::fill_series(s, &range, down, &kind, step, stop, fmt, &cal)?;
+        }
+        Op::SheetMoveCells { k, range, to, copy } => {
+            use gridcraft_core::{CellRef, RangeRef};
+            let s = p.sheets.get(k).ok_or("That sheet does not exist.")?;
+            let target = s.name.clone();
+            let (r0, c0, r1, c1) = crate::model::sheet_range(&range).ok_or("Choose a range of cells.")?;
+            let t = CellRef::parse(&to.to_uppercase()).ok_or("Say where the cells go, like B2.")?;
+            let (dr, dc) = (t.row as i64 - r0 as i64, t.col as i64 - c0 as i64);
+            if (dr, dc) == (0, 0) { return Ok(()) }
+            if t.row as u64 + (r1 - r0) as u64 > 1_048_575 || t.col as u64 + (c1 - c0) as u64 > 16_383 { return Err("The cells would go past the edge of the sheet.".into()) }
+            let (t0, u0, t1, u1) = (t.row, t.col, t.row + r1 - r0, t.col + c1 - c0);
+            let inside = |a: u32, b: u32, x: u32, y: u32| a >= r0 && x <= r1 && b >= c0 && y <= c1;
+            let meets = |a: u32, b: u32, x: u32, y: u32, (p0, q0, p1, q1): (u32, u32, u32, u32)| a <= p1 && p0 <= x && b <= q1 && q0 <= y;
+            let mut moved_merges = vec![];
+            for m in &s.merges {
+                let Some(g) = crate::model::sheet_range(m) else { continue };
+                if inside(g.0, g.1, g.2, g.3) { moved_merges.push(g) }
+                else if meets(g.0, g.1, g.2, g.3, (r0, c0, r1, c1)) || meets(g.0, g.1, g.2, g.3, (t0, u0, t1, u1)) { return Err("This would move part of a merged cell. Unmerge it first.".into()) }
+            }
+            if !copy {
+                let edit = gridcraft_formula::adjust::Edit::Move { from: RangeRef::new(CellRef::new(r0, c0), CellRef::new(r1, c1)), to_row: t.row, to_col: t.col };
+                rewrite_sheets(p, |f, host| crate::sheet::adjust(f, host, &target, &edit));
+            }
+            let s = &mut p.sheets[k];
+            let name = |r: i64, c: i64| format!("{}{}", crate::sheet::col_name(c as u32), r + 1);
+            let at = |a: &str| CellRef::parse(a).filter(|x| inside(x.row, x.col, x.row, x.col));
+            for (i, m) in [&mut s.cells, &mut s.fmt, &mut s.style, &mut s.notes].into_iter().enumerate() {
+                let src: Vec<(CellRef, String)> = m.iter().filter_map(|(a, v)| Some((at(a)?, v.clone()))).collect();
+                if !copy { for (x, _) in &src { m.remove(&name(x.row as i64, x.col as i64)); } }
+                m.retain(|a, _| CellRef::parse(a).is_none_or(|x| !(x.row >= t0 && x.row <= t1 && x.col >= u0 && x.col <= u1)));
+                for (x, v) in src {
+                    let v = if i == 0 && copy && v.starts_with('=') { crate::sheet::shift(&v, dr, dc) } else { v };
+                    m.insert(name(x.row as i64 + dr, x.col as i64 + dc), v);
+                }
+            }
+            let mv = |g: (u32, u32, u32, u32)| format!("{}:{}", name(g.0 as i64 + dr, g.1 as i64 + dc), name(g.2 as i64 + dr, g.3 as i64 + dc));
+            if !copy { s.merges.retain(|m| crate::model::sheet_range(m).is_none_or(|g| !inside(g.0, g.1, g.2, g.3))) }
+            s.merges.extend(moved_merges.into_iter().map(mv));
         }
         Op::SheetDedupe { k, range, cols, header } => {
             let s = p.sheets.get(k).ok_or("That sheet does not exist.")?;

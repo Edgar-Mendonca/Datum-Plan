@@ -314,7 +314,7 @@ fn xml_parts(path: &Path) -> Result<Parts, String> {
                         let op = match (attr(t, "operator").as_deref(), star) { (Some("notEqual"), (true, true)) => "notcontains", (Some("notEqual"), _) => "ne", (Some("greaterThan"), _) => "gt", (Some("greaterThanOrEqual"), _) => "ge", (Some("lessThan"), _) => "lt", (Some("lessThanOrEqual"), _) => "le", (_, (true, true)) => "contains", (_, (false, true)) => "begins", (_, (true, false)) => "ends", _ => "eq" };
                         (op.to_string(), v.trim_matches('*').to_string())
                     }).unwrap_or_default();
-                    (!vals.is_empty() || !op.is_empty()).then(|| crate::model::ColFilter { col, values: (!vals.is_empty()).then_some(vals), op, a, b: String::new() })
+                    (!vals.is_empty() || !op.is_empty()).then(|| crate::model::ColFilter { col, values: (!vals.is_empty()).then_some(vals), op, a, b: String::new(), color: String::new() })
                 }).collect();
                 l.filter = Some(crate::model::SheetFilter { range: rf, cols });
             }

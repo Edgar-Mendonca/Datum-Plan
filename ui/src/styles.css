@@ -2085,3 +2085,27 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 .sstart .scard svg { width: 22px; height: 22px; color: var(--sh-accent); }
 .sstart .scard b { font: 600 13px var(--sans); color: var(--text); }
 .sstart .scard span { font-size: 12px; color: var(--muted); line-height: 1.4; }
+/* 0.13.9: point mode, live plan data, moving cells, the filter drop-down */
+.sheetgrid .refbox.pt { border-style: dashed; animation: refpulse 1.2s ease-in-out infinite alternate; }
+@keyframes refpulse { from { opacity: 1; } to { opacity: .55; } }
+.sheetgrid .livebox { position: absolute; z-index: 1; pointer-events: none; box-sizing: border-box; border-left: 2px solid color-mix(in srgb, var(--sh-accent) 55%, transparent); background: color-mix(in srgb, var(--sh-accent) 3%, transparent); }
+.sheetgrid .movebox { position: absolute; z-index: 5; pointer-events: none; box-sizing: border-box; margin: -1px 0 0 -1px; border: 2px dashed var(--sh-accent); background: var(--sh-range); }
+.sheetgrid .movebox.copy { border-style: dotted; }
+.sheetgrid .fltb { display: flex; align-items: center; justify-content: center; }
+.sheetgrid .fltb svg { width: 11px; height: 11px; }
+.fltpop { position: fixed; width: 260px; background: var(--bg2); border: 1px solid var(--line3); box-shadow: 0 8px 24px #0003; padding: 6px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.fltpop .fpi { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border: 0; background: none; text-align: left; color: var(--text); font: inherit; }
+.fltpop .fpi:hover:not(:disabled) { background: var(--pale); }
+.fltpop .fpi:disabled { color: var(--muted); }
+.fltpop .fpi svg { width: 14px; height: 14px; }
+.fltpop .fpcol { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 2px 6px; border-top: 1px solid var(--line); }
+.fltpop .fpcol span { width: 100%; color: var(--muted); font-size: 11px; }
+.fltpop .fpcol .csw { width: 18px; height: 18px; }
+.fltpop .fpcol .csw.none { background: linear-gradient(135deg, transparent 45%, #C0392B 45%, #C0392B 55%, transparent 55%), var(--bg); }
+.fltpop .fpcond { display: flex; gap: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.fltpop .fpcond select { flex: 1; min-width: 0; }
+.fltpop .fpcond input { width: 64px; }
+.fltpop .fltvals { max-height: 240px; }
+.fltpop .fpv { display: flex; align-items: center; }
+.fltpop .fpx { width: 16px; flex: none; border: 0; padding: 0; background: none; color: var(--muted); font-size: 10px; }
+.fltpop .fpbtn { display: flex; justify-content: flex-end; gap: 6px; padding-top: 4px; }

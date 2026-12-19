@@ -5,6 +5,7 @@ import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import { Dialog, Row } from "./ui";
 import { openDialog } from "./store";
 import { Catalog, Fn, sigArgs } from "./formulas";
+import { asDate } from "./cells";
 
 const CATS: Record<string, string> = { MathTrig: "Math", Statistical: "Statistics", Lookup: "Lookup and reference", Text: "Text", DateTime: "Date and time", Logical: "Logical", Financial: "Financial", Information: "Information", Engineering: "Engineering", Database: "Database", Dynamic: "Dynamic arrays", Web: "Web", Cube: "Cube", Compatibility: "Compatibility" };
 const catName = (c: string) => tx(CATS[c] ?? c);
@@ -48,8 +49,9 @@ const ROWS: [string, string, string][] = [
 
 /** The formula, headings and formats for a Plan Data list. */
 export const planData = (table: "Tasks" | "Resources", all: string[], cols: string[], rows: string, sort: string, desc: boolean, top: number) => {
-  const idx = cols.map(c => all.indexOf(c) + 1).filter(i => i > 0);
-  let f = idx.length === all.length ? table : `CHOOSECOLS(${table},${idx.join(",")})`;
+  // Columns by name (HSTACK(Tasks[Name],Tasks[Finish])): easy to read and edit, and right whatever the table's column order.
+  const named = cols.filter(c => all.includes(c));
+  let f = named.length === all.length && named.every((c, i) => all[i] === c) ? table : `HSTACK(${named.map(c => `${table}[${c}]`).join(",")})`;
   const cond = table === "Tasks" ? ROWS.find(r => r[0] === rows)?.[2] ?? "" : "";
   if (cond) f = `FILTER(${f},${cond},"None")`;
   const si = cols.indexOf(sort);
@@ -80,6 +82,32 @@ export const planDataDialog = (cat: Catalog | undefined, put: (d: ReturnType<typ
       </div>
       <div class="colpick"><For each={all()}>{c => <label class="chk"><input type="checkbox" checked={cols().includes(c)} onChange={() => toggle(c)} />{c}</label>}</For></div>
       <div class="fnhelp"><code>{d().formula}</code></div>
+    </Dialog>
+  );
+});
+
+/** Fill Series: how the first cell of the selection goes on. Dates step by days, working days (the plan's calendar),
+ *  months or years; numbers by the step. A stop value ends the series (needed when one cell is selected). */
+export const seriesDialog = (down: boolean, isDate: boolean, run: (x: { down: boolean; kind: string; step: number; stop: number | null }) => void) => openDialog(() => {
+  const [dn, setDn] = createSignal(down), [type, setType] = createSignal(isDate ? "date" : "linear"), [unit, setUnit] = createSignal("day"), [step, setStep] = createSignal("1"), [stop, setStop] = createSignal("");
+  const [err, setErr] = createSignal("");
+  return (
+    <Dialog title="Series" okText="OK" help="sheetediting" ok={() => {
+      const st = +step(), sp = stop().trim();
+      if (!st || !isFinite(st)) { setErr("The step must be a number other than 0."); return false; }
+      // A stop date is typed as a date and read by the window (the engine takes its serial).
+      const d = sp && type() === "date" ? asDate(sp) : null, stopN = !sp ? null : d !== null ? d + 25569 : +sp;
+      if (sp && (stopN === null || !isFinite(stopN))) { setErr("The stop value must be a number or, for dates, a date."); return false; }
+      run({ down: dn(), kind: type() === "date" ? unit() : "linear", step: st, stop: stopN });
+    }}>
+      <div class="form">
+        <Row label="Series in"><label class="chk"><input type="radio" name="sin" checked={!dn()} onChange={() => setDn(false)} />Rows</label><label class="chk"><input type="radio" name="sin" checked={dn()} onChange={() => setDn(true)} />Columns</label></Row>
+        <Row label="Type"><label class="chk"><input type="radio" name="sty" checked={type() === "linear"} onChange={() => setType("linear")} />Linear</label><label class="chk"><input type="radio" name="sty" checked={type() === "date"} onChange={() => setType("date")} />Date</label></Row>
+        <Show when={type() === "date"}><Row label="Date unit"><select class="sunit" onChange={e => setUnit(e.currentTarget.value)}><For each={[["day", "Day"], ["workday", "Workday (the plan's calendar)"], ["month", "Month"], ["year", "Year"]]}>{([v, l]) => <option value={v} selected={v === unit()}>{l}</option>}</For></select></Row></Show>
+        <Row label="Step value"><input class="sstep" value={step()} onInput={e => setStep(e.currentTarget.value)} /></Row>
+        <Row label="Stop value"><input class="sstop" value={stop()} placeholder={type() === "date" ? "a date, or leave empty" : "a number, or leave empty"} onInput={e => setStop(e.currentTarget.value)} /></Row>
+      </div>
+      <p class="muted">{err() || "The first cell of each column (or row) starts the series; it fills the selected cells, or runs to the stop value."}</p>
     </Dialog>
   );
 });
