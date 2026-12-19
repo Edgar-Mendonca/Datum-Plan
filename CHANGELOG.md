@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.2 — 2026-12-19
+
+- **See what moves before you click OK.** The dialogs that change dates now say, before anything changes, how many tasks would move and how the project finish changes ("14 tasks move · finish 07-Jun-27 → 26-Jul-27 (+49d)"); **Show tasks** lists them with their old and new start and finish. This is in Status Date, Keep Dates, Schedule Options, Change Working Time, Project Information and Update Project. The engine schedules the plan with and without the change, so the numbers are exact.
+- **Keep Dates asks first.** Switching Keep Dates (Progress › Keep Dates or the status bar) now opens a short confirmation with what would move; nothing changes until you click Switch. Before, one click changed the dates at once.
+- **What moved, after every change.** After any change that moves dates (an edit, Undo or Redo), the status bar says **N tasks moved · finish +Xd** and the Start and Finish cells that changed light up for a moment. Click the note to list the tasks with their old and new dates; ✕ hides it. Undo of several steps at once says what moved in all.
+- **One wording for Keep Dates.** Everywhere it now reads as what happens to unfinished work when the status date passes it: it **stays on its planned dates** or **moves after the status date**. The status bar says **Unfinished work: stays / moves / mixed** (it used to say "Dates: move on", which read like an instruction). Schedule Options has two clear choices, for unstarted and for started work, instead of ticked boxes that meant the opposite. Project Information shows the setting with a Change button.
+- **Retained logic and progress override explained.** Schedule Options and Project Setup say in one line what each does: with retained logic a task started early still waits for its predecessors to finish its remaining work (later dates); with progress override it goes on as if the links were met (earlier dates).
+- **Hours in a day.** Project Information's "Hours per day" is now **Hours in a day (for durations)**, with a note that it only converts durations to days and that the working hours themselves are in the calendar.
+- **The import report keeps Keep Dates in sight.** After importing a Project XML or XER file, the report shows Keep Dates on a highlighted row of its own, with the file's reason and a **Change…** button. When some tasks do not get the file's dates, Datum Plan tries the other Keep Dates and out-of-sequence settings and, when one gives more tasks the file's dates, says so ("With Moves after the status date, Retained logic, 27 of 27 would match") with an **Apply** button.
+- **Reopen the import report.** The report is kept with the plan: open it again from the File page (**Import report**) or Project Information. Older plans open as before.
+- **Dragging a bar says what it does.** The tip while dragging a bar says it sets **Start No Earlier Than** that date. A drag turns into a link only when the pointer goes clearly down or up (two rows, more than it went sideways) or with Alt held, so a move that drifts by one row no longer links two tasks by mistake.
+
 ## 0.13.1 — 2026-12-19
 
 - **Actual cost and earned value stop at the status date.** On the dashboard's cost chart, the Earned Value and Cost reports and the Report Builder, the actual cost and earned value lines ran on flat to the end of the plan, as if nothing more would be spent. They now end at the status date; planned value and the forecast still run to the end.
