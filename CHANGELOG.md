@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.4 — 2026-12-19
+
+- **One look for every chart, card and dashboard.** Dashboards, reports, S-curves, Manpower, Schedule Risk and the charts on sheets now share one calm style: square cards with a fine line and even spacing, titles in plain words instead of spaced capitals, KPI values large with aligned figures, and labels you can read at a glance.
+- **One set of chart colours, starting with the window's blue.** Series take blue, green, orange, purple, teal, gold and grey in turn; planned is blue, actual and earned green, forecast orange and dashed, actual cost purple. Red, amber and green are kept for status only (a trade on the manpower chart is never red any more). Colour-blind safe colours (Options) still swap the whole set. Colours you chose yourself for a chart are kept.
+- **Charts follow the dark theme.** Every chart, the charts on sheets included, draws its text, gridlines and series a step lighter on the dark theme, so the planned S-curve no longer disappears. Printed pages, the print preview and copied pictures stay light. A sheet chart with its own fill keeps text that reads on it.
+- **Cleaner charts.** Light dashed gridlines across only, at most six value ticks, dates under a chart named by month ("Nov 26", "Dec", "Jan 27") and thinned instead of slanted, the legend at the top left, 2 px lines with a dot at the end of the actual line, and one data-date marker ("Data date 04-Dec-26") on every chart.
+- **One ⋯ menu per chart.** The row of buttons on each chart (Format, Workbook, To Sheet, Format chart, Copy, PNG, Datum Plot) is now one ⋯ button that appears when you point at the chart: Format Chart, Save as Workbook and Put the Figures on a Sheet (S-curves), Copy as Picture, Save as PNG and Open in Datum Plot. Titles no longer wrap at 1280 px. On an S-curve, Format Chart opens its S-curve Format, whose Axes and Labels… opens the Format pane; the right-click menu is unchanged.
+- **One date format.** Dates on dashboards and in KPI cards (finish at this pace, risk P50/P80/P90, the data date) use your date format from Options, the same as the task sheet.
+- **KPI cards ready for status.** A card can carry an On track, Watch or Behind chip and a sparkline; red and green figures also show ▼ or ▲, so their meaning does not rest on colour alone.
+- **Schedule Risk.** The finish-and-cost scatter is drawn as a chart like the others, with the target date and cost as dashed lines, and long task names in "What drives the finish" end in "…" (the full name is in the tooltip).
+- **Sheets look.** Black (automatic) borders and text show in the theme's ink on the dark theme, colour scales use soft tints, data bars use the window's colours, and the Sheet Format tab is blue like the rest of the ribbon.
+
 ## 0.13.3 — 2026-12-19
 
 - **Tell Me finds everything.** Ctrl+K now searches every ribbon button, tick box and menu item (read from the ribbon itself, so nothing is left out), the views in the sidebar, the filters and the **?** help cards, and shows where each one is ("Schedule › Paths"). It also knows other words for them: "data date" finds Status Date, "freeze dates" and "keep" find Keep Dates, "retained" finds Schedule Options, "critical" finds Critical Path and the Critical filter, "snapshot" finds Close Period. A ribbon hit opens its tab and clicks the button for you, briefly outlined. When nothing matches it says so and offers the guide.

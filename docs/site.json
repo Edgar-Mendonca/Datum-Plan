@@ -91,7 +91,7 @@
       "items": [
         "Printing that works: dashboards and reports on real pages, light on paper, the preview shows what prints (0.13.0).",
         "Bug fixes, and nothing moves without telling you: a preview before a change moves dates, and a note after (0.13.1 to 0.13.3).",
-        "One modern style, a new Project Dashboard and new visuals: SPI/CPI and milestone trends, variance by phase, look-ahead (0.13.4 to 0.13.6).",
+        "One modern style, new visuals (SPI/CPI and milestone trends, variance by phase, look-ahead, heat map) and a new Project Dashboard (0.13.4 to 0.13.6).",
         "Sheets: faster, a new look, spreadsheet habits, new charts and tables (0.13.7 to 0.13.10).",
         "Easier everyday work: a cleaner ribbon, a guided period update, compare revisions, named layouts (0.13.11 to 0.13.14)."
       ]
