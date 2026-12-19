@@ -1,5 +1,5 @@
 //! An open plan: edit operations, undo/redo and .dplan files.
-use crate::{cal::{at, date_of, DAY}, load, model::*, parse, sched};
+use crate::{cal::{at, date_of, DAY}, impact::{self, Dates, Moved}, load, model::*, parse, sched};
 use chrono::NaiveDate;
 use serde::Deserialize;
 use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}};
@@ -166,11 +166,24 @@ pub struct Doc {
     pub p: Project,
     pub path: Option<PathBuf>,
     pub dirty: bool,
-    undo: Vec<Project>,
-    redo: Vec<Project>,
+    /// Earlier and later states, each with its scheduled dates (to tell what Undo and Redo move).
+    undo: Vec<(Project, Option<Dates>)>,
+    redo: Vec<(Project, Option<Dates>)>,
     /// What each step did, for the Undo and Redo lists (same order as `undo` and `redo`).
     undo_names: Vec<String>,
     redo_names: Vec<String>,
+    /// The plan's scheduled dates (None until first needed).
+    dates: Option<Dates>,
+    /// What the last change (an edit, Undo or Redo) moved; None when it moved nothing.
+    pub moved: Option<Moved>,
+}
+
+/// Tells one change's `Moved` from the next, across every open plan.
+static STAMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// What a change from dates `a` to `b` (of plan `q`) moved, stamped; None when nothing moved.
+fn noted(a: Option<&Dates>, b: &Dates, q: &Project) -> Option<Moved> {
+    a.map(|a| impact::diff(a, b, q)).filter(|m| m.count > 0).map(|mut m| { m.stamp = STAMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed); m })
 }
 
 const UNDO_LIMIT: usize = 200;
@@ -190,7 +203,7 @@ fn sheet_name_ok(n: &str) -> Result<(), String> {
 
 impl Doc {
     pub fn new(p: Project) -> Self {
-        Self { p, path: None, dirty: false, undo: vec![], redo: vec![], undo_names: vec![], redo_names: vec![] }
+        Self { p, path: None, dirty: false, undo: vec![], redo: vec![], undo_names: vec![], redo_names: vec![], dates: None, moved: None }
     }
 
     pub fn can_undo(&self) -> bool { !self.undo.is_empty() }
@@ -206,11 +219,16 @@ impl Doc {
         let name = op_name(&op, &self.p);
         exec(&mut q, op, fmt)?;
         q.normalize();
-        sched::schedule(&q)?;
+        let s = sched::schedule(&q)?;
         if q == self.p {
             return Ok(());
         }
-        self.undo.push(std::mem::replace(&mut self.p, q));
+        let now = Dates::of(&q, &s);
+        if self.dates.is_none() { self.dates = Dates::schedule(&self.p).ok() }
+        let before = self.dates.take();
+        self.moved = noted(before.as_ref(), &now, &q);
+        self.undo.push((std::mem::replace(&mut self.p, q), before));
+        self.dates = Some(now);
         self.undo_names.push(name);
         let keep = undo_keep(self.p.tasks.len());
         if self.undo.len() > keep {
@@ -223,13 +241,39 @@ impl Doc {
         Ok(())
     }
 
-    pub fn undo(&mut self) {
-        if let Some(mut p) = self.undo.pop() {
+    pub fn undo(&mut self) { self.history(false, 1) }
+
+    /// Takes `steps` steps back (or forward with `redo`); `moved` says what they moved in all.
+    pub fn history(&mut self, redo: bool, steps: usize) {
+        let before = self.now();
+        let mut done = false;
+        for _ in 0..steps {
+            let (from, to, nf, nt) = if redo { (&mut self.redo, &mut self.undo, &mut self.redo_names, &mut self.undo_names) } else { (&mut self.undo, &mut self.redo, &mut self.undo_names, &mut self.redo_names) };
+            let Some((mut p, d)) = from.pop() else { break };
             p.baseline_unlocked = self.p.baseline_unlocked;
-            self.redo.push(std::mem::replace(&mut self.p, p));
-            self.redo_names.push(self.undo_names.pop().unwrap_or_default());
+            to.push((std::mem::replace(&mut self.p, p), self.dates.take()));
+            nt.push(nf.pop().unwrap_or_default());
+            self.dates = d;
             self.dirty = true;
+            done = true;
         }
+        if done {
+            let now = self.now();
+            self.moved = now.and_then(|now| noted(before.as_ref(), &now, &self.p));
+        }
+    }
+
+    /// The plan's scheduled dates, scheduling it when they are not known yet.
+    fn now(&mut self) -> Option<Dates> {
+        if self.dates.is_none() { self.dates = Dates::schedule(&self.p).ok() }
+        self.dates.clone()
+    }
+
+
+    /// What `op` would move, without changing anything.
+    pub fn impact(&mut self, op: Op, fmt: &str) -> Result<Moved, String> {
+        let now = self.now();
+        impact::preview(&self.p, now.as_ref(), op, fmt)
     }
 
     pub fn undo_steps(&self) -> usize { self.undo.len() }
@@ -238,14 +282,7 @@ impl Doc {
         (self.undo_names.iter().rev().take(n).cloned().collect(), self.redo_names.iter().rev().take(n).cloned().collect())
     }
 
-    pub fn redo(&mut self) {
-        if let Some(mut p) = self.redo.pop() {
-            p.baseline_unlocked = self.p.baseline_unlocked;
-            self.undo.push(std::mem::replace(&mut self.p, p));
-            self.undo_names.push(self.redo_names.pop().unwrap_or_default());
-            self.dirty = true;
-        }
-    }
+    pub fn redo(&mut self) { self.history(true, 1) }
 
     pub fn open(path: &Path) -> Result<Self, String> {
         let text = read_limited(path)?;
@@ -957,7 +994,7 @@ fn res_set(p: &mut Project, uid: u32, field: &str, v: &str) -> Result<(), String
     Ok(())
 }
 
-fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
+pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
     match op {
         Op::Insert { at, name, ms } => {
             let at = at.min(p.tasks.len());

@@ -1,5 +1,5 @@
 // Dialogs: information, settings and editors.
-import { monName, term, tx } from "./i18n";
+import { monName, term, tx, tl } from "./i18n";
 import { For, Show, createSignal, createMemo, createEffect, createResource, Index, JSX, onCleanup } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { Calendar, CustomDef, Filter, Rule, Out, iso, dateDay, invoke, LevelPreview, fmtAt, Changes, Trend, fmtDay } from "./api";
@@ -8,6 +8,7 @@ import { ChartBox, line } from "./charts";
 import { Dialog, Row, Text, Pick, Check, Tabs, askText, askYes } from "./ui";
 import * as F from "./fmt";
 import { TaskTab, useInfo, TABS } from "./details";
+import { Impact } from "./moved";
 
 const KINDS = ["text", "number", "flag", "date", "cost", "duration", "start", "finish", "outline"];
 const COUNT: Record<string, number> = { text: 30, number: 20, flag: 20, date: 10, cost: 10, duration: 10, start: 10, finish: 10, outline: 10 };
@@ -49,14 +50,12 @@ export const projectInfo = () => openDialog(() => {
   const [v, setV] = createStore({ name: p.name, start: p.start, status: p.status ?? "", calendar: p.calendar, day_hours: p.day_min / 60, manual_default: p.manual_default,
     code: p.code, description: p.description, client: p.client, manager: p.manager, location: p.location, company: p.company });
   const s = out()!.summary;
+  const op = () => ({ Batch: [
+    { Project: { name: v.name, start: v.start, status: v.status, calendar: v.calendar, day_hours: +v.day_hours, manual_default: v.manual_default } },
+    ...(["code", "description", "client", "manager", "location", "company"] as const).map(k => ({ ProjectSet: { field: k, value: v[k] } })),
+  ] });
   return (
-    <Dialog title={`Project Information for '${p.name}'`} wide ok={async () => {
-      const ok = await act({ Batch: [
-        { Project: { name: v.name, start: v.start, status: v.status, calendar: v.calendar, day_hours: +v.day_hours, manual_default: v.manual_default } },
-        ...(["code", "description", "client", "manager", "location", "company"] as const).map(k => ({ ProjectSet: { field: k, value: v[k] } })),
-      ] });
-      return ok;
-    }}>
+    <Dialog title={`Project Information for '${p.name}'`} wide ok={() => act(op())}>
       <div class="cols2">
         <div class="form">
           <Row label="Project name"><Text value={v.name} set={x => setV("name", x)} /></Row>
@@ -64,7 +63,9 @@ export const projectInfo = () => openDialog(() => {
           <Row label="Start date"><Text type="date" value={v.start} set={x => setV("start", x)} /></Row>
           <Row label="Status date"><Text type="date" value={v.status} set={x => setV("status", x)} /></Row>
           <Row label="Calendar"><Pick value={v.calendar} set={x => setV("calendar", x)} options={p.calendars.map(c => c.name)} /></Row>
-          <Row label="Hours per day"><Text type="number" value={v.day_hours} set={x => setV("day_hours", +x)} /></Row>
+          <Row label="Hours in a day (for durations)"><Text type="number" value={v.day_hours} set={x => setV("day_hours", +x)} /></Row>
+          <Row label=""><span class="muted">How many working hours a duration of "1 day" means. It changes how durations read, not the dates: the working hours themselves are in the calendar (Project › Change Working Time).</span></Row>
+          <Row label="Unfinished work"><span class="inline">{tx(keepState())} <button class="btn sm" onClick={() => keepDates()}>Change…</button></span></Row>
           <Row label="New tasks"><Pick value={v.manual_default ? "m" : "a"} set={x => setV("manual_default", x === "m")} options={[["a", "Auto scheduled"], ["m", "Manually scheduled"]]} /></Row>
         </div>
         <div class="form">
@@ -75,6 +76,8 @@ export const projectInfo = () => openDialog(() => {
           <Row label="Description"><textarea value={v.description} onChange={e => setV("description", e.currentTarget.value)} /></Row>
         </div>
       </div>
+      <Impact op={op} />
+      <Show when={p.import}><p><button class="btn sm" onClick={() => importReport()}>Import Report…</button> <span class="muted">What Datum Plan noticed when it imported {p.import!.file}:</span></p></Show>
       <h4>Statistics</h4>
       <table class="tbl stats"><thead><tr><th /><th>Start</th><th>Finish</th></tr></thead><tbody>
         <tr><td>Current</td><td>{s.start}</td><td>{s.finish}</td></tr><tr><td>Baseline</td><td>—</td><td>{s.bl_finish || "—"}</td></tr><tr><td>Variance</td><td /><td>{s.var_finish || "—"}</td></tr>
@@ -178,6 +181,7 @@ export const calendars = (start?: string) => openDialog(() => {
           <tr class="add"><td colspan="5"><button class="btn sm" onClick={() => { const d = iso(dateDay(new Date())); setDraft("exceptions", v => [...v, { name: "Holiday", from: d, to: d, hours: [] }]); }}>+ Exception</button></td></tr>
         </tbody></table></div>
       </div>
+      <Impact op={() => ({ CalPut: { old: name(), cal: JSON.parse(JSON.stringify(draft)) } })} />
       <h4>Weather (Schedule Risk)</h4>
       <p class="muted">The share of working days lost to weather in each month. The plan's dates do not change; in each Schedule Risk run every working day on this calendar is lost with its month's chance.</p>
       <table class="tbl weather"><thead><tr><For each={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}>{m => <th class="r">{monName(m)}</th>}</For></tr></thead><tbody><tr>
@@ -191,13 +195,15 @@ export const calendars = (start?: string) => openDialog(() => {
 // ---------- Schedule Options ----------
 export const scheduleOptions = () => openDialog(() => {
   const [o, setO] = createStore({ ...P().opts });
+  const op = () => ({ ProjectSet: { field: "opts", value: { ...o, critical_float: Math.round(+o.critical_float) } } });
   return (
-    <Dialog title="Schedule Options" help="change" ok={() => act({ ProjectSet: { field: "opts", value: { ...o, critical_float: Math.round(+o.critical_float) } } })}>
+    <Dialog title="Schedule Options" help="change" ok={() => act(op())}>
       <div class="form">
-        <Row label="Status date"><Check label="Move unstarted work after the status date" value={!o.keep_unstarted} set={x => setO("keep_unstarted", !x)} /></Row>
-        <Row label=""><Check label="Move the remaining work of started tasks after the status date" value={!o.keep_started} set={x => setO("keep_started", !x)} /></Row>
-        <Show when={o.keep_unstarted || o.keep_started}><Row label=""><span class="muted">Work left unmoved stays on its planned dates when the status date passes it, marked late and listed in Check Schedule (Invalid dates). The dates change only when you enter progress or actuals, or edit the plan.</span></Row></Show>
+        <Row label="Unfinished work, not started"><Pick value={o.keep_unstarted ? "keep" : "move"} set={x => setO("keep_unstarted", x === "keep")} options={KEEP_OPTS} /></Row>
+        <Row label="Unfinished work, started"><Pick value={o.keep_started ? "keep" : "move"} set={x => setO("keep_started", x === "keep")} options={KEEP_OPTS} /></Row>
+        <Show when={o.keep_unstarted || o.keep_started}><Row label=""><span class="muted">Work that stays on its planned dates when the status date passes it is shown late and listed in Check Schedule (Invalid dates). Its dates change only when you enter progress or actuals, or edit the plan.</span></Row></Show>
         <Row label="Out-of-sequence progress"><Pick value={o.retained ? "r" : "p"} set={x => setO("retained", x === "r")} options={[["r", "Retained logic"], ["p", "Progress override"]]} /></Row>
+        <Row label=""><span class="muted">{o.retained ? "Retained logic: a task started before its predecessors finished still waits for them to finish its remaining work (later, safer dates)." : "Progress override: a task started before its predecessors finished goes on as if the links were met (earlier dates)."}</span></Row>
         <Row label="Critical tasks"><Pick value={o.longest_path ? "lp" : "tf"} set={x => setO("longest_path", x === "lp")} options={[["tf", "Total float ≤ limit"], ["lp", "Longest path"]]} /></Row>
         <Row label="Critical when float ≤ (days)"><Text type="number" value={o.critical_float / P().day_min} set={x => setO("critical_float", +x * P().day_min)} /></Row>
         <Row label="Lag calendar"><Pick value={o.lag_cal} set={x => setO("lag_cal", x)} options={[["Successor", "Successor's calendar"], ["Predecessor", "Predecessor's calendar"], ["H24", "24-hour calendar"], ["Project", "Project calendar"]]} /></Row>
@@ -213,6 +219,7 @@ export const scheduleOptions = () => openDialog(() => {
         <Row label="Leveling order"><Pick value={o.level_order} set={x => setO("level_order", x)} options={[["Standard", "Standard"], ["Priority", "Priority, Standard"], ["IdOnly", "ID only"]]} /></Row>
         <Row label=""><Check label="Level only within available slack" value={o.level_within_slack} set={x => setO("level_within_slack", x)} /></Row>
       </div>
+      <Impact op={op} />
     </Dialog>
   );
 });
@@ -275,6 +282,7 @@ export const updateProject = () => openDialog(() => {
       </div>
       <Show when={mode() === "status" && (gn() ?? 1) > 1}><div class="form"><Row label=""><Check label={`Also the project's other open plans (${(gn() ?? 1) - 1} more: master and subplans)`} value={subs()} set={setSubs} /></Row></div></Show>
       <p classList={{ muted: mode() === "status", warn: mode() === "progress" && !!pv()?.progress }}>{tx(what())}</p>
+      <Impact op={() => !d() ? null : mode() === "status" ? { StatusDate: { date: d() } } : { UpdateProject: { through: d(), reschedule: mode() === "reschedule" } }} />
     </Dialog>
   );
 });
@@ -286,19 +294,25 @@ const setStatusDate = async (date: string, all: boolean): Promise<boolean> => {
   if (names.length) toast(`Status date ${date ? `set to ${date}` : "cleared"} in ${names.length} plans: ${names.join(", ")}.`, true);
   return names.length > 0;
 };
+/** Unfinished work when the status date passes it, in words (status bar, Project Information, import report). */
+export const keepState = (m = keepMode()) => ({ keep: tl("Stays on its planned dates"), move: tl("Moves after the status date"), mixed: tl("Mixed: started and unstarted work differ (Schedule Options)") })[m];
 /** Is unfinished work kept on its planned dates when the status date passes it: "keep", "move" or "mixed". */
 export const keepMode = () => { const o = P()?.opts; return !o ? "move" : o.keep_started && o.keep_unstarted ? "keep" : o.keep_started || o.keep_unstarted ? "mixed" : "move"; };
 const KEEP_TEXT = { true: "Unfinished work stays on its planned dates when the status date passes it, shown as late; dates change when you enter progress or actual dates.", false: "Unfinished work moves after the status date: the finish dates forecast when the work left can end." };
-/** Switches both kinds of unfinished work (started and not) between kept and moved; in a project, in the plan shown or in every open plan. */
+/** The two choices for unfinished work when the status date passes it, worded the same everywhere. */
+export const KEEP_OPTS: [string, string][] = [["keep", tl("Stays on its planned dates")], ["move", tl("Moves after the status date")]];
+/** Switches both kinds of unfinished work (started and not) between kept and moved, after showing what moves;
+ *  in a project, in the plan shown or in every open plan. */
 export const keepDates = async (keep = keepMode() !== "keep") => {
   const op = { KeepDates: { keep } }, n = (await call<number>("group_size")) ?? 1;
   const done = (k: number) => toast(`${KEEP_TEXT[`${keep}`]}${k > 1 ? ` Set in ${k} plans.` : ""}`, true);
-  if (n <= 1) { if (await act(op)) done(1); return; }
   openDialog(() => (
-    <Dialog title={keep ? "Keep Work on Its Planned Dates" : "Move Unfinished Work After the Status Date"} okText={`All ${n} open plans`}
-      ok={async () => { const names = await actGroup(op); if (!names.length) return false; done(names.length); }}
-      extra={<button class="btn" onClick={async () => { closeDialog(); if (await act(op)) done(1); }}>This plan only</button>}>
-      <p>{KEEP_TEXT[`${keep}`]}</p><p class="muted">Set it in this plan only, or in the project's {n} open plans (the master and its subplans)?</p>
+    <Dialog title={keep ? "Unfinished Work Stays on Its Dates" : "Unfinished Work Moves After the Status Date"} help="period" okText={n > 1 ? `All ${n} open plans` : "Switch"}
+      ok={async () => { if (n <= 1) { if (!(await act(op))) return false; done(1); return; } const names = await actGroup(op); if (!names.length) return false; done(names.length); }}
+      extra={n > 1 ? <button class="btn" onClick={async () => { closeDialog(); if (await act(op)) done(1); }}>This plan only</button> : undefined}>
+      <p>{KEEP_TEXT[`${keep}`]}</p>
+      <Impact op={() => op} />
+      <Show when={n > 1}><p class="muted">Set it in this plan only, or in the project's {n} open plans (the master and its subplans)?</p></Show>
     </Dialog>));
 };
 type XerProject = { id: string; code: string; name: string; activities: number; wbs: number };
@@ -312,6 +326,7 @@ export const statusDate = () => openDialog(() => {
       <div class="form"><Row label="Status date"><Text type="date" value={d()} set={setD} /></Row>
         <Show when={(gn() ?? 1) > 1}><Row label=""><Check label={`Also the project's other open plans (${(gn() ?? 1) - 1} more: master and subplans)`} value={subs()} set={setSubs} /></Row></Show></div>
       <p class="muted">The day progress is reported up to. Moving it records no progress: enter actual dates and % complete for the work done, or use Update Project to record progress as planned.</p>
+      <Impact op={() => d() ? { StatusDate: { date: d() } } : null} />
     </Dialog>
   );
 });
@@ -535,6 +550,35 @@ export const sortEditor = () => openDialog(() => {
 });
 
 // ---------- files ----------
+/** The import report kept in the plan: Keep Dates on a highlighted row of its own (with Change), the dates
+ *  against the file's (with the setting that matches more of them, and Apply), then the other notes. */
+export const importReport = (fresh?: string[]) => {
+  const r = P().import;
+  if (!r && !fresh) { toast("This plan was not imported from another format: there is no import report."); return; }
+  const mode = (s: boolean, u: boolean) => s && u ? "keep" : s || u ? "mixed" : "move";
+  const fixText = (f: { keep_started: boolean; keep_unstarted: boolean; retained: boolean }) => `${tx(keepState(mode(f.keep_started, f.keep_unstarted)))}, ${tx(f.retained ? "Retained logic" : "Progress override")}`;
+  const apply = async () => {
+    if (!r?.fix) return;
+    const f = r.fix;
+    const ok = await act({ Batch: [{ ProjectSet: { field: "opts", value: { ...P().opts, keep_started: f.keep_started, keep_unstarted: f.keep_unstarted, retained: f.retained } } }, { ProjectSet: { field: "import", value: { ...r, matched: f.matched, fix: null } } }] });
+    if (ok) { closeDialog(); toast(`${f.matched} of ${r.checked} tasks now get the file's dates.`, true); }
+  };
+  openDialog(() => (
+    <Dialog title="Import report" wide help="importReport">
+      <p>{fresh || !r ? "The plan is open. Save it as a .dplan file to keep it. What Datum Plan noticed on the way in:" : `What Datum Plan noticed when it imported ${r.file}:`}</p>
+      <Show when={r}>
+      <div class="keeprow"><div><b>Keep Dates set on import, unfinished work: {tx(keepState(mode(r!.keep_started, r!.keep_unstarted)))}.</b>
+        <Show when={mode(r!.keep_started, r!.keep_unstarted) !== keepMode()}> <span class="muted">Now: {tx(keepState())}.</span></Show>
+        <Show when={r!.keep_why}><div class="muted">{tx(r!.keep_why)}</div></Show></div>
+        <button class="btn sm" onClick={() => { closeDialog(); keepDates(); }}>Change…</button></div>
+      <Show when={r!.checked > 0}><div class="keeprow" classList={{ ok: r!.matched === r!.checked }}><span>{r!.matched} of {r!.checked} tasks get the same start and finish as in the file.
+        <Show when={r!.fix}> <b>With {fixText(r!.fix!)}, {r!.fix!.matched} of {r!.checked} would match.</b></Show></span>
+        <Show when={r!.fix}><button class="btn sm pri" onClick={apply}>Apply</button></Show></div></Show>
+      </Show>
+      <ul class="notes"><For each={r?.notes ?? fresh}>{n => <li classList={{ sub: n.startsWith("  ") }}>{tx(n.trim())}</li>}</For></ul>
+    </Dialog>
+  ));
+};
 export const importFile = async () => {
   type Imp = { plan: Out | null; notes: string[]; table: { headers: string[]; rows: string[][]; guess: string[] } | null; fields: [string, string][]; projects?: XerProject[]; path?: string };
   let r = await call<Imp | null>("import");
@@ -559,12 +603,7 @@ export const importFile = async () => {
   if (r.plan) {
     setOut(r.plan); setBackstage(null);
     if (!r.notes.length) { toast("Imported. Save it as a .dplan file to keep it.", true); return; }
-    openDialog(() => (
-      <Dialog title="Import report" wide help="importReport">
-        <p>The plan is open. Save it as a .dplan file to keep it. What Datum Plan noticed on the way in:</p>
-        <ul class="notes"><For each={r.notes}>{n => <li classList={{ sub: n.startsWith("  ") }}>{n.trim()}</li>}</For></ul>
-      </Dialog>
-    ));
+    importReport(r.notes);
     return;
   }
   const t = r.table!;

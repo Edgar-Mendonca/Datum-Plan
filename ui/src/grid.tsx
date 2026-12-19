@@ -6,7 +6,7 @@ import { altTip } from "./altcal";
 import { IndCell, INDICATORS, shownInd } from "./indicators";
 import { For, Show, createSignal, createMemo, createEffect, onMount, onCleanup, untrack, on, JSX } from "solid-js";
 import { Col, Row } from "./api";
-import { out, group, toggleSub, grid, cols, setCols, saveCols, hideCol, unhideCol, hiddenCols, sel, setSel, cur, setCur, act, openMenu, Item, fields, P, setSort, sort, setGroup, refresh, table, filter, setFilter, ALL, toast, call, opts as appOpts } from "./store";
+import { out, group, toggleSub, grid, cols, setCols, saveCols, hideCol, unhideCol, hiddenCols, sel, setSel, cur, setCur, act, openMenu, Item, fields, P, setSort, sort, setGroup, refresh, table, filter, setFilter, ALL, toast, call, opts as appOpts, flash } from "./store";
 /** Columns measured at the status date: their heading says at which date. */
 const MEASURED = ["plannedpct", "pctvar"];
 import { C, selectUid } from "./cmds";
@@ -22,6 +22,8 @@ const IDW = 44, LH = 15, MAXL = 4;
 const { projectRow, rowCss } = F;
 /** Percent columns drawn as a bar or a filled cell (File › Options › Task sheet). */
 export const PCTS = new Set(["pct", "phys", "workpct"]);
+/** The cells that light up for a moment when a change moved a task's dates. */
+const FLASH = new Set(["start", "finish"]);
 /** Kinds of column with ▲▼ steps. */
 const STEPS = new Set(["Dur", "Num", "Int", "Cost"]);
 /** Unfavourable values: behind or short below zero, late or over above zero, indices under 1. */
@@ -643,7 +645,7 @@ export const Grid = (p: { width?: number }) => {
                 classList={{ sum: r.kind === "summary" || r.kind === "project" || r.kind === "subplan", subp: r.kind === "subplan", subc: !!r.sub && r.kind !== "subplan", grp: r.kind === "group", sel: selSet().has(r.uid), off: r.off, late: r.late, hl: r.hl, proj: r.kind === "project", [`tp${pathMap().get(r.uid) ?? 0}`]: pathMap().size > 0 && (pathMap().get(r.uid) ?? 0) > 1 }}>
                 <div class="c idc" style={{ width: `${IDW}px`, position: "sticky", left: "0", "z-index": 1 }} title={r.late ? "Late" : ""}>{r.uid > 0 ? r.id : ""}{r.late && <i class="ind late">!</i>}{r.manual && <i class="ind">✎</i>}{r.uid > 0 && r.ext?.length ? <i class="ind xin" classList={{ moved: r.ext_moved }} title={`Waits for a task in another plan:\n${r.ext.join("\n")}${r.ext_moved ? "\n\nThat plan has moved since: Project › Update Links." : ""}\n(click: go to it, edit or update)`} onClick={e => { e.stopPropagation(); import("./plans").then(m => m.linkMenu(e, r.uid)); }}>{r.ext_moved ? "⇠!" : "⇠"}</i> : null}{r.uid > 0 && r.ext_out?.length ? <i class="ind xout" title={`Another plan waits for this task:\n${r.ext_out.join("\n")}\n(click: go to it)`} onClick={e => { e.stopPropagation(); import("./plans").then(m => m.linkMenu(e, r.uid)); }}>⇢</i> : null}</div>
                 <For each={grid().cols}>{(c, j) => (
-                  <div class="c" classList={{ r: right(c), nm: c.key === "name", wr: wrapKeys().has(c.key), ro: !c.edit, in: inRange(k, j()), at: cur().row === k && cur().col === j(), hit: findOn() && !!findText().trim() && (r.cells[j()] ?? "").toLowerCase().includes(findText().trim().toLowerCase()), fz: j() === frozen(), fx: !!formulaOf(c.key), neg: !!appOpts().negRed && bad(c.key, r.cells[j()]), negc: appOpts().negRed === "cell" && bad(c.key, r.cells[j()]) }}
+                  <div class="c" classList={{ r: right(c), nm: c.key === "name", wr: wrapKeys().has(c.key), ro: !c.edit, in: inRange(k, j()), at: cur().row === k && cur().col === j(), hit: findOn() && !!findText().trim() && (r.cells[j()] ?? "").toLowerCase().includes(findText().trim().toLowerCase()), fz: j() === frozen(), fx: !!formulaOf(c.key), neg: !!appOpts().negRed && bad(c.key, r.cells[j()]), negc: appOpts().negRed === "cell" && bad(c.key, r.cells[j()]), moved: FLASH.has(c.key) && flash().has(r.uid) }}
                     title={cut(r, c, j()) ? r.cells[j()] : c.kind === "Date" ? altTip(r.cells[j()]) : undefined}
                     style={{ width: `${widths()[j()]}px`, ...sticky(j()), ...rowCss(r, c.key), ...(D.cfRules().length ? D.cfStyle(c.key, r.cells[j()] ?? "") : {}) }}>
                     {cell(r, c, j())}

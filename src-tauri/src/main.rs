@@ -126,6 +126,8 @@ struct Out {
     redo_names: Vec<String>,
     clip: usize,
     rev: u64,
+    /// What the last change in this plan moved (tasks, the project finish); its stamp tells changes apart.
+    moved: Option<datum_core::impact::Moved>,
 }
 
 #[derive(Serialize)]
@@ -314,6 +316,7 @@ fn out(a: &App) -> Out {
         redo_names: d.history_names(20).1,
         clip: a.clip.len(),
         rev: d.undo_len() as u64 * 1_000_003 + d.p.next_uid as u64,
+        moved: d.moved.clone(),
     }
 }
 
@@ -428,7 +431,7 @@ fn save_open_in(a: &mut App) -> R<usize> {
 fn history(st: State<St>, redo: bool, steps: Option<usize>) -> Out {
     let mut a = st.lock();
     // Several steps at once from the Undo or Redo list.
-    for _ in 0..steps.unwrap_or(1).clamp(1, 200) { if redo { a.doc.redo() } else { a.doc.undo() } }
+    a.doc.history(redo, steps.unwrap_or(1).clamp(1, 200));
     out(&a)
 }
 
@@ -1020,6 +1023,12 @@ fn progress_preview(st: State<St>, rows: Vec<Vec<String>>, map: datum_core::prog
 fn update_preview(st: State<St>, through: String, reschedule: bool) -> R<datum_core::doc::UpdatePreview> {
     let a = st.lock();
     datum_core::doc::update_preview(&a.doc.p, &through, reschedule, &a.opts.date_fmt)
+}
+
+/// What a change would move (tasks, the project finish), before it is made; nothing changes.
+#[tauri::command]
+fn impact(st: State<St>, op: Op) -> R<datum_core::impact::Moved> {
+    guard(|| { let mut a = st.lock(); let fmt = a.opts.date_fmt.clone(); a.doc.impact(op, &fmt) })
 }
 
 #[tauri::command]
@@ -2342,7 +2351,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
-            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, export_changes, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, apply_group, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
+            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, export_changes, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, impact, apply_group, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
             options, set_options, step_cell, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
         .run(tauri::generate_context!())

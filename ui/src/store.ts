@@ -1,12 +1,26 @@
 // Window state: the open plan, the current view and its table, filter, group and sort, selection.
 import { order as fillOrder } from "./cells";
 import { createSignal, createEffect, createMemo, createRoot, on, batch, JSX } from "solid-js";
-import { invoke, Out, Grid, Query, Filter, FieldList, Options } from "./api";
+import { invoke, Out, Grid, Query, Filter, FieldList, Options, Moved } from "./api";
 import { setLang, setTermsOn, setDatesOn } from "./i18n";
 
 export const [out, setOutRaw] = createSignal<Out | null>(null);
 export const [tick, setTick] = createSignal(0);
-export const setOut = (o: Out | null | undefined) => { if (o) batch(() => { const prev = out(); setOutRaw(o); swapView(prev, o); setTick(t => t + 1); }); };
+export const setOut = (o: Out | null | undefined) => { if (o) batch(() => { const prev = out(); setOutRaw(o); swapView(prev, o); setTick(t => t + 1); noteMoved(o); }); };
+/** What the last change moved (the status-bar note), and the tasks whose Start and Finish cells light up for a moment. */
+export const [moved, setMoved] = createSignal<Moved | null>(null);
+export const [flash, setFlash] = createSignal<Set<number>>(new Set());
+let lastStamp = 0, flashTimer: ReturnType<typeof setTimeout> | undefined;
+const noteMoved = (o: Out) => {
+  const m = o.moved;
+  // A newer change shows its note and lights its cells; an older one (another tab's) shows nothing.
+  setMoved(m && m.stamp >= lastStamp ? m : null);
+  if (m && m.stamp > lastStamp) {
+    lastStamp = m.stamp;
+    setFlash(new Set(m.tasks.map(t => t.uid)));
+    clearTimeout(flashTimer); flashTimer = setTimeout(() => setFlash(new Set<number>()), 2500);
+  }
+};
 export const P = () => out()!.project;
 export const [fields, setFields] = createSignal<FieldList>({ task: [], resource: [], filters: [] });
 /** auto, light or dark; auto follows Windows. */

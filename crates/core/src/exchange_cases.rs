@@ -708,3 +708,35 @@ fn keep_dates_travel_through_xml_and_says_what_xer_changes() {
     let (q, notes) = crate::io::mspdi::read_notes(&foreign).unwrap();
     assert!(q.opts.keep_started && q.opts.keep_unstarted && notes.iter().any(|n| n.starts_with("Keep Dates:")), "{notes:?}");
 }
+
+/// The import report keeps Keep Dates on a row of its own, with the file's reason, and when the
+/// imported dates differ from the file's it finds the setting that makes them match.
+#[test]
+fn import_report_keeps_keep_dates_and_finds_the_matching_setting() {
+    let mut p = plan(&[(10, ""), (3, ""), (2, "2")]);
+    p.tasks[0].act_start = Some(d(2026, 11, 2));
+    p.tasks[0].pct = 50.0;
+    p.status = Some(d(2026, 11, 18));
+    // written by a program that moves unfinished work after the status date
+    let s = schedule(&p).unwrap();
+    let foreign = crate::io::mspdi::write(&p, &s, &[0.0; 3]).replace("Datum Plan Keep Dates:", "Some field:");
+    let dir = std::env::temp_dir().join(format!("datum-imprep-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("other.xml");
+    std::fs::write(&f, foreign).unwrap();
+    let Ok(crate::io::Imported::Plan(q, notes)) = crate::io::import(&f) else { panic!() };
+    std::fs::remove_dir_all(&dir).ok();
+    let r = q.import.clone().unwrap();
+    assert_eq!(r.file, "other.xml");
+    // Keep Dates came on for unstarted work, and the report says why on its own row (not among the notes)
+    assert!(q.opts.keep_unstarted && r.keep_unstarted && r.keep_why.starts_with("Keep Dates:"), "{r:?}");
+    assert!(!r.notes.iter().any(|n| n.starts_with("Keep Dates")) && notes.iter().any(|n| n.starts_with("Keep Dates")));
+    // the unstarted tasks do not get the file's dates; Keep Dates off gives all three
+    assert_eq!((r.checked, r.matched), (3, 1), "{r:?}");
+    let fix = r.fix.unwrap();
+    assert_eq!((fix.keep_unstarted, fix.matched), (false, 3), "{fix:?}");
+    // the plan keeps its report through a save, and older files without one still open
+    let back = Project::from_json(&serde_json::to_string(&q).unwrap()).unwrap();
+    assert_eq!(back.import, q.import);
+    assert!(Project::from_json(&serde_json::to_string(&p).unwrap()).unwrap().import.is_none());
+}

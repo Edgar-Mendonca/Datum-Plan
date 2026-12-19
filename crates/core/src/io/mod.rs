@@ -11,7 +11,7 @@ pub mod table;
 pub mod xer;
 pub(crate) mod xml;
 
-use crate::{fields::Calc, load, model::Project, sched};
+use crate::{fields::Calc, load, model::{ImportReport, MatchFix, Project}, sched};
 use chrono::NaiveDate;
 use std::path::Path;
 
@@ -118,13 +118,17 @@ pub fn import_project(path: &Path, project: Option<&str>) -> Result<Imported, St
         "xml" | "xer" => {
             let text = read()?;
             let xml = ext(path) == "xml";
-            let (p, notes) = if xml { mspdi::read_notes(&text)? } else { xer::read_project(&text, project)? };
+            let (mut p, notes) = if xml { mspdi::read_notes(&text)? } else { xer::read_project(&text, project)? };
             // The report starts with what was read, then what changed on the way in, then the dates.
             let links: usize = p.tasks.iter().map(|t| t.preds.len()).sum();
             let sums = (0..p.tasks.len()).filter(|&i| p.is_summary(i)).count();
             let mut all = vec![format!("Read {} tasks ({} summaries), {links} links, {} resources and {} calendars.", p.tasks.len(), sums, p.resources.len(), p.calendars.len())];
+            let want = stated_dates(&text, xml);
+            let dd = date_diffs(&p, &want);
+            let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
             all.extend(notes);
-            all.extend(compare_dates(&p, &stated_dates(&text, xml)));
+            all.extend(compare_dates(dd.as_ref()));
+            keep_report(&mut p, &file, &all, dd.as_ref(), &want);
             Ok(Imported::Plan(Box::new(p), all))
         }
         "json" | "dplan" => Project::from_json(&read()?).map(|p| Imported::Plan(Box::new(p), vec![])),
@@ -164,9 +168,10 @@ pub(crate) fn stated_dates(text: &str, is_xml: bool) -> std::collections::HashMa
     out
 }
 
-/// Datum Plan's start and finish against the file's, as notes for the import report.
-fn compare_dates(p: &Project, want: &std::collections::HashMap<u32, (String, String)>) -> Vec<String> {
-    let Ok(s) = sched::schedule(p) else { return vec!["The plan does not schedule yet (see the message in the window).".into()] };
+/// Datum Plan's start and finish against the file's: tasks with dates in the file and those that differ
+/// ("name": file … , Datum Plan …); None when the plan does not schedule.
+fn date_diffs(p: &Project, want: &std::collections::HashMap<u32, (String, String)>) -> Option<(usize, Vec<String>)> {
+    let s = sched::schedule(p).ok()?;
     let fmt = |t: i64| crate::cal::date_of(t).format("%Y-%m-%d").to_string() + &format!(" {:02}:{:02}", t.rem_euclid(1440) / 60, t.rem_euclid(60));
     let (mut n, mut diff) = (0, vec![]);
     for (i, t) in p.tasks.iter().enumerate() {
@@ -175,15 +180,48 @@ fn compare_dates(p: &Project, want: &std::collections::HashMap<u32, (String, Str
         let (gs, gf) = (fmt(s.es[i]), fmt(s.ef[i]));
         if (&gs, &gf) != (ws, wf) { diff.push(format!("\"{}\": file {ws} → {wf}, Datum Plan {gs} → {gf}", t.name)) }
     }
-    match (n, diff.len()) {
+    Some((n, diff))
+}
+
+/// Datum Plan's start and finish against the file's, as notes for the import report.
+fn compare_dates(d: Option<&(usize, Vec<String>)>) -> Vec<String> {
+    let Some((n, diff)) = d else { return vec!["The plan does not schedule yet (see the message in the window).".into()] };
+    match (*n, diff.len()) {
         (0, _) => vec![],
         (n, 0) => vec![format!("All {n} tasks get the same start and finish as in the file.")],
         (n, d) => {
             let mut v = vec![format!("{d} of {n} tasks get different dates in Datum Plan than in the file. Calendars, progress or scheduling options that work differently are the usual reasons. The first ones:")];
-            v.extend(diff.into_iter().take(5).map(|x| format!("  {x}")));
+            v.extend(diff.iter().take(5).map(|x| format!("  {x}")));
             v
         }
     }
+}
+
+/// When some tasks do not get the file's dates: the Keep Dates and out-of-sequence settings (of the
+/// eight) under which the most do, if that is more than now.
+pub fn match_fix(p: &Project, want: &std::collections::HashMap<u32, (String, String)>, matched: usize) -> Option<MatchFix> {
+    let mut best: Option<MatchFix> = None;
+    for k in 0..8 {
+        let (ks, ku, r) = (k & 1 == 1, k & 2 == 2, k & 4 == 0);
+        if (ks, ku, r) == (p.opts.keep_started, p.opts.keep_unstarted, p.opts.retained) { continue }
+        let mut q = p.clone();
+        (q.opts.keep_started, q.opts.keep_unstarted, q.opts.retained) = (ks, ku, r);
+        let Some((n, diff)) = date_diffs(&q, want) else { continue };
+        let m = n - diff.len();
+        if m > best.as_ref().map_or(matched, |b| b.matched) { best = Some(MatchFix { keep_started: ks, keep_unstarted: ku, retained: r, matched: m }) }
+    }
+    best
+}
+
+/// The import report kept in the plan: the notes (Keep Dates on a row of its own), and how the dates
+/// compare with the file's, with a better setting when one exists.
+fn keep_report(p: &mut Project, file: &str, notes: &[String], dd: Option<&(usize, Vec<String>)>, want: &std::collections::HashMap<u32, (String, String)>) {
+    let (keep, rest): (Vec<_>, Vec<_>) = notes.iter().cloned().partition(|n| n.starts_with("Keep Dates"));
+    let (checked, matched) = dd.map_or((0, 0), |(n, d)| (*n, n - d.len()));
+    // Keep Dates and out-of-sequence progress only change dates once there is a status date or progress.
+    let progress = p.status.is_some() || p.tasks.iter().any(|t| t.act_start.is_some());
+    let fix = if matched < checked && progress { match_fix(p, want, matched) } else { None };
+    p.import = Some(ImportReport { file: file.into(), notes: rest, keep_started: p.opts.keep_started, keep_unstarted: p.opts.keep_unstarted, keep_why: keep.join(" "), checked, matched, fix });
 }
 
 /// Writes the plan to `path` in the format its extension names. `cols` chooses the columns of

@@ -2475,7 +2475,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   // 0.11.14: Schedule Options can keep unstarted work where planned when the status date passes it.
   { await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(150);
     await p.click(".ribbon .rb:has(span:text-is('Schedule Options'))"); await p.waitForTimeout(250);
-    await p.click(".dlg label:has-text('Move unstarted work after the status date')"); await p.waitForTimeout(150);
+    await p.selectOption(".dlg .form select >> nth=0", "keep"); await p.waitForTimeout(150);
     await p.click(".dlg label:has-text('Calculate multiple critical paths')"); await p.waitForTimeout(150);
     const t = await p.textContent(".dlg");
     // every label stays beside its own control (the note must not push the grid out of step)
@@ -2483,7 +2483,8 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-schedopts.png") });
     await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
     const o = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.ProjectSet?.field === "opts").pop()?.[1].op.ProjectSet.value);
-    check("Schedule Options can keep unstarted work on its planned dates, with each label beside its control", /stays on its planned dates/.test(t) && o?.keep_unstarted === true && pairs.length > 8 && pairs.every(Boolean), JSON.stringify({ o, pairs }));
+    check("Schedule Options can keep unstarted work on its planned dates (a two-choice control, not an inverted box), with each label beside its control", /Unfinished work, not started/.test(t) && /stays on its planned dates/.test(t) && !/Move unstarted work/.test(t) && o?.keep_unstarted === true && pairs.length > 8 && pairs.every(Boolean), JSON.stringify({ o, pairs }));
+    check("Schedule Options explains retained logic in one line", /still waits for them to finish its remaining work/.test(t));
     // 0.11.32: multiple critical paths, as the desktop scheduler calculates them.
     check("Schedule Options can calculate multiple critical paths, with a note on what it does", /ends its own critical path/.test(t) && o?.multi_critical === true); }
 
@@ -2491,14 +2492,66 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   { const sb = (await p.textContent(".status .sdkeep").catch(() => "")) ?? "";
     await p.click(".status .sdkeep"); await p.waitForTimeout(300);
     if (await p.$(".dlg button:has-text('This plan only')")) { await p.click(".dlg button:has-text('This plan only')"); await p.waitForTimeout(250); }
+    else if (await p.$(".dlg")) { await p.click(".dlg footer button.pri"); await p.waitForTimeout(250); }
     const k = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.KeepDates).pop()?.[1].op.KeepDates);
     await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(150);
     const rb = !!(await p.$(".ribbon .rb:has(span:text-is('Keep Dates'))"));
     await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(150);
     await p.click(".ribbon .rb:has(span:text-is('Schedule Options'))"); await p.waitForTimeout(250);
-    const so = ((await p.textContent(".dlg")) ?? "").includes("Move the remaining work of started tasks after the status date");
+    const so = ((await p.textContent(".dlg")) ?? "").includes("Unfinished work, started");
     await p.keyboard.press("Escape"); await p.waitForTimeout(150);
-    check("Keep Dates: the status bar shows and switches it (both kinds of work), the Progress tab has it, Schedule Options has a box for started work", /Dates:\s*move on/.test(sb) && k?.keep === true && rb && so, JSON.stringify({ sb, k, rb, so })); }
+    check("Keep Dates: the status bar shows and switches it (both kinds of work), the Progress tab has it, Schedule Options has a box for started work", /Unfinished work:\s*moves/.test(sb) && k?.keep === true && rb && so, JSON.stringify({ sb, k, rb, so })); }
+
+  // 0.13.2: nothing moves without telling: Status Date and Keep Dates say what would move first; after a
+  // change the status bar says what moved and lights the Start and Finish cells; the import report keeps Keep Dates on a row.
+  { const mv = { count: 2, finish: 29994780, new_finish: 29999100, days: 3, stamp: 0, tasks: [{ uid: 3, name: "Wire panel", start: 29990880, new_start: 29993760, finish: 29991900, new_finish: 29994780 }, { uid: 4, name: "Test", start: 29991900, new_start: 29994780, finish: 29992920, new_finish: 29999100 }] };
+    await p.evaluate(mv => { const inv = window.__TAURI__.core.invoke; window.__inv13 = inv; window.__TAURI__.core.invoke = async (c, a) => {
+      if (c === "impact") { window.__calls.push([c, a]); return mv; }
+      if (c === "group_size") return 1;
+      // the engine keeps the last change's note in every state it sends until the next change
+      if (c === "apply" && (a?.op?.Set || a?.op?.Cells)) { window.__calls.push([c, a]); window.__mv13 = { ...mv, stamp: 41, tasks: [1, 2, 3, 4, 5].map((uid, k) => ({ ...mv.tasks[k % 2], uid })) }; const s = await inv("state"); return { ...s, rev: s.rev + 7, moved: window.__mv13 }; }
+      if (c === "state" && window.__mv13) { const s = await inv(c, a); return { ...s, moved: window.__mv13 }; }
+      return inv(c, a); }; }, mv);
+    await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(150);
+    await p.click(".ribbon .rb:has(span:text-is('Status Date'))"); await p.waitForTimeout(500);
+    const sd = (await p.textContent(".dlg .impact").catch(() => "")) ?? "";
+    const sdOp = await p.evaluate(() => window.__calls.filter(c => c[0] === "impact").pop()?.[1].op);
+    await p.click(".dlg .impact button:has-text('Show tasks')").catch(() => {}); await p.waitForTimeout(150);
+    const sdRows = (await p.$$(".dlg .impact tbody tr")).length;
+    check("Status Date says how many tasks move and the new finish before Set, with the tasks on request", /2 tasks move · finish .+ → .+ \(\+3d\)/.test(sd) && !!sdOp?.StatusDate && sdRows === 2, JSON.stringify({ sd, sdOp, sdRows }));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    const n0 = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.KeepDates).length);
+    await p.click(".status .sdkeep"); await p.waitForTimeout(500);
+    const kd = (await p.textContent(".dlg").catch(() => "")) ?? "";
+    const n1 = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.KeepDates).length);
+    const kOp = await p.evaluate(() => window.__calls.filter(c => c[0] === "impact").pop()?.[1].op);
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
+    const n2 = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.KeepDates).length);
+    check("Keep Dates asks first, with what would move, and switches only on OK", n1 === n0 && n2 === n0 + 1 && /2 tasks move/.test(kd) && !!kOp?.KeepDates, JSON.stringify({ n0, n1, n2, kd: kd.slice(0, 160), kOp }));
+    // an edit that moved dates (the mocked engine says two tasks moved)
+    await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200);
+    { const e1 = await cellBox(2, 1); await p.mouse.dblclick(e1.x, e1.y); await p.waitForTimeout(150);
+      await p.keyboard.press("Control+A"); await p.keyboard.type("Moved task"); await p.keyboard.press("Enter"); await p.waitForTimeout(300); }
+    const note = (await p.textContent(".status .movednote").catch(() => "")) ?? "";
+    const lit = await p.$$eval(".grid .c.moved", e => e.length).catch(() => 0);
+    await p.click(".status .movednote button >> nth=0").catch(() => {}); await p.waitForTimeout(250);
+    const list = (await p.textContent(".dlg").catch(() => "")) ?? "";
+    check("after an edit that moved dates the status bar says so, the Start and Finish cells light up, and a click lists the tasks", /2 tasks moved · finish \+3d/.test(note) && lit > 0 && /What moved/.test(list) && /Wire panel/.test(list), JSON.stringify({ note, lit, list: list.slice(0, 120) }));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    await p.evaluate(() => { window.__mv13 = null; const inv = window.__TAURI__.core.invoke; window.__TAURI__.core.invoke = async (c, a) => {
+      if (c !== "import") return inv(c, a);
+      const s = await inv("state"); const rep = { file: "other.xml", notes: ["Read 3 tasks (0 summaries), 1 links, 0 resources and 1 calendars."], keep_started: true, keep_unstarted: true, keep_why: "Keep Dates: unfinished work stays on its planned dates when the status date passes it, as in the program that wrote the file (Progress › Keep Dates to change it).", checked: 3, matched: 1, fix: { keep_started: false, keep_unstarted: false, retained: true, matched: 3 } };
+      return { plan: { ...s, project: { ...s.project, import: rep } }, notes: ["Read 3 tasks"], table: null, fields: [] }; }; });
+    await p.click(".tabs .file"); await p.waitForTimeout(150);
+    await p.click(".bs aside button:has-text('Import')"); await p.waitForTimeout(400);
+    const ir = (await p.textContent(".dlg").catch(() => "")) ?? "";
+    await p.click(".dlg .keeprow button.pri").catch(() => {}); await p.waitForTimeout(250);
+    const fixOp = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1].op);
+    const opts = fixOp?.Batch?.[0]?.ProjectSet?.value;
+    check("the import report shows Keep Dates on its own row with the file's reason, and the setting that matches the file's dates with Apply", /Keep Dates set on import, unfinished work: Stays on its planned dates/.test(ir) && /as in the program that wrote the file/.test(ir) && /1 of 3 tasks get the same start and finish/.test(ir) && /3 of 3 would match/.test(ir)
+      && opts?.keep_unstarted === false && opts?.retained === true && fixOp.Batch[1]?.ProjectSet?.field === "import", JSON.stringify({ ir: ir.slice(0, 300), fixOp }));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv13; }); }
 
   // 0.11.15: Save All and AutoSave in the quick access toolbar; Status Date and Set Baseline for the
   // whole project (master and open subplans) in one go.

@@ -13,6 +13,7 @@ import "@fontsource/ibm-plex-mono/latin-600.css";
 import "./styles.css";
 import { initAi, aiOn, aiLink } from "./ai";
 import { pathOn, setPathOn, PATH } from "./path";
+import { MovedNote } from "./moved";
 import { invoke, listen, Out, FieldList, Options } from "./api";
 import { applyLang, out, setOut, view, backstage, setBackstage, setFields, setOpts, opts, details, timeline, setSetupOpen, gridW, setGridW, dialogs, call, grid, filter, setFilter, ALL, sort, setSort, zoom, setZoom, useTable, table, openDialog, closeDialog, P, View, toast, sel, act, loadOut, setThemeRaw, applyTheme } from "./store";
 import { ChartFormat } from "./charts";
@@ -105,8 +106,8 @@ const StatusDate = () => {
       <button class="mode sdate" classList={{ old: old(), unset: !P().status }} onClick={() => import("./dialogs").then(m => m.statusDate())}
         title={P().status ? `Progress, Baseline % Complete, variance and earned value are measured at the status date.${old() ? ` It is ${age()} days old: move it to the end of the last reporting period.` : ""} Click to change it.` : "No status date: progress is measured at today's date. Click to set one."}>
         Status date: <b>{P().status ? out()!.summary.status : "not set (today)"}</b>{P().status && opts().altCal ? <span class="muted">{altAfter(Date.parse(`${P().status}T00:00:00Z`) / 864e5)}</span> : ""}{old() ? ` · ${age()} days old` : ""}</button>
-      <Show when={view() !== "sheets"}><button class="mode sdkeep" title="When the status date passes unfinished work: kept on its planned dates (shown late), or moved after the status date (forecast). Click to switch." onClick={() => import("./dialogs").then(m => m.keepDates())}>
-        Dates: <b>{tx({ keep: tl("kept"), move: tl("move on"), mixed: tl("mixed") }[keepMode()])}</b></button></Show>
+      <Show when={view() !== "sheets"}><button class="mode sdkeep" title={tx({ keep: tl("Keep Dates on: unfinished work stays on its planned dates when the status date passes it (shown late). Click to see what would move, then switch."), move: tl("Keep Dates off: unfinished work moves after the status date (a forecast). Click to see what would move, then switch."), mixed: tl("Keep Dates mixed: started and unstarted work are set differently (Schedule Options). Click to see what would move, then switch.") }[keepMode()])} onClick={() => import("./dialogs").then(m => m.keepDates())}>
+        Unfinished work: <b>{tx({ keep: tl("stays"), move: tl("moves"), mixed: tl("mixed") }[keepMode()])}</b></button></Show>
     </Show>
   );
 };
@@ -124,6 +125,7 @@ const Status = () => {
       <span class="muted">{s() ? `${s()!.start} – ${s()!.finish} · ${s()!.dur} · ${(s()!.pct + 0).toFixed(Math.min(2, out()?.project.pct_decimals ?? 0)).replace(/^-(0[.0]*)$/, "$1")}% · ${s()!.cost}` : ""}</span>
       <Show when={pathOn()}><button class="mode pathkey" title="Task Path: select a task to see what drives it and what it drives. Click to turn it off." onClick={() => setPathOn(false)}>Task Path: <For each={PATH}>{p => <span><i style={{ background: p[2] }} />{tx(p[1])}</span>}</For> ✕</button></Show>
       <StatusDate />
+      <MovedNote />
       <Show when={aiOn()}><button class="mode aion" title="AI Link is on: your AI assistant can work on the plan you have open" onClick={() => aiLink()}>✦ AI Link on</button></Show>
       <span class="grow" />
       <span class="vsc">
