@@ -29,6 +29,7 @@ pub mod scenario;
 pub mod sched;
 pub mod sheet;
 pub mod contract;
+pub mod controls;
 pub mod docreg;
 pub mod regtable;
 pub mod portfolio;
@@ -74,3 +75,5 @@ mod parity;
 mod report_cases;
 #[cfg(test)]
 mod plan_cases;
+#[cfg(test)]
+mod controls_cases;

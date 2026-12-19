@@ -123,7 +123,7 @@ export interface TaskInfo {
   task: any; fields: [string, string, string, string][]; preds: Rel[]; succs: Rel[];
   assigns: { res: number; name: string; kind: string; units: string; work: string; cost: string }[];
 }
-export interface Usage { buckets: number[]; unit: string; person: number[]; rows: { uid: number; of: number | null; name: string; lvl: number; sum: boolean; total: number; vals: number[]; over: boolean[]; cap?: number[] }[] }
+export interface Usage { buckets: number[]; unit: string; person: number[]; capacity?: number[]; rows: { uid: number; of: number | null; name: string; lvl: number; sum: boolean; total: number; vals: number[]; over: boolean[]; cap?: number[] }[] }
 export interface LogItem { id: number; uid: number; kind: string; text: string; owner: string; need: string | null; status: string }
 export interface CreditRule { name: string; steps: [string, number][] }
 export interface MhRow { package: string; discipline: string; planned: number[]; earned: (number | null)[]; forecast: (number | null)[]; planned_cum: number[]; earned_cum: (number | null)[]; planned_total: number; earned_total: number }

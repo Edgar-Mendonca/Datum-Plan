@@ -57,6 +57,7 @@ fn guide_plan() -> (Project, NaiveDate) {
             tile("table", "Milestones", 6, 3, serde_json::json!({ "plan": "milestones" })),
             tile("countries", "Where the team comes from", 6, 3, serde_json::json!({ "formula": "=Resources[Country]" })),
         ] },
+        { "name": "Project controls", "tiles": CONTROLS.iter().zip(CONTROL_TITLES).map(|(k, n)| tile("chart", n, if matches!(*k, "lookstrip" | "heat" | "perf") { 12 } else { 6 }, 3, serde_json::json!({ "plan": k }))).collect::<Vec<_>>() },
         { "name": "Vendors", "tiles": [
             tile("table", "Vendors", 6, 3, serde_json::json!({ "src": "=IFNA(VSTACK({\"Name\",\"Group\",\"Country\"},FILTER(CHOOSECOLS(Resources,1,3,9),Resources[Country]<>\"\",\"None yet\")),\"\")" })),
             tile("chart", "Orders by vendor", 6, 3, serde_json::json!({ "src": "=HSTACK('Weekly report'!E4:E6,'Weekly report'!H4:H6)", "chart": "doughnut" })),
@@ -66,6 +67,10 @@ fn guide_plan() -> (Project, NaiveDate) {
     doc.p.sheets.push(SheetData { name: "Weekly report".into(), cells: cells.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(), fmt: fmt.into_iter().collect(), widths: [(0, 230), (4, 170), (5, 150), (6, 160)].into_iter().collect(), style, ..Default::default() });
     (doc.p, d(12, 4))
 }
+
+/// The project-controls tiles (0.13.5), as dashboards name them.
+const CONTROLS: [&str; 12] = ["perf", "crittrend", "mstrend", "variance", "lookstrip", "heat", "capacity", "procstatus", "riskmatrix", "quality", "docstatus", "changes"];
+const CONTROL_TITLES: [&str; 12] = ["SPI and CPI trend", "Critical path trend", "Milestone trend", "Variance by phase", "Look-ahead", "Progress by phase and week", "Manpower and capacity", "Procurement status", "Risk matrix", "Schedule quality", "Documents status", "What changed this period"];
 
 /// Every dashboard formula's result by "format\u{1}formula", for the window tests' mocked dash_eval.
 fn dash_map(c: &Calc) -> serde_json::Value {
@@ -97,7 +102,7 @@ fn empty_plan() -> serde_json::Value {
         t("table", "Table of a deleted sheet", j!({ "src": "=Gone!A1:B3" })), t("table", "Huge range", j!({ "src": "=Data!A1:Z5000" })),
         t("countries", "Countries", j!({ "formula": "=Resources[Country]" })), t("text", "Note", j!({ "text": "" })), t("image", "No picture", j!({})),
     ];
-    for k in ["scurve", "periodbars", "phases", "costev", "manpower"] { tiles.push(t("chart", &format!("Plan chart {k}"), j!({ "plan": k }))) }
+    for k in ["scurve", "periodbars", "phases", "costev", "manpower"].into_iter().chain(CONTROLS) { tiles.push(t("chart", &format!("Plan chart {k}"), j!({ "plan": k }))) }
     for k in ["milestones", "late", "critical", "upcoming", "completed"] { tiles.push(t("table", &format!("Plan list {k}"), j!({ "plan": k }))) }
     let many: Vec<_> = (1..=210).map(|k| t("number", &format!("N{k}"), j!({ "formula": format!("={k}") }))).collect();
     p.ui["dashboards"] = j!([{ "name": "Edge cases", "tiles": tiles }, { "name": "Blank", "tiles": [] }, { "name": "Many", "tiles": many }]);
@@ -109,7 +114,7 @@ fn empty_plan() -> serde_json::Value {
         "state": { "tabs": [{ "name": p.name, "path": null, "dirty": false, "moved": 0, "role": "", "group": -1, "level": 0, "project": "" }], "tab": 0, "project": proj, "summary": c.summary(), "path": null, "dirty": false, "undo": false, "redo": false, "clip": 0, "rev": 1 },
         "query": c.grid(&q), "query:timeline": c.grid(&q), "query:tracking": c.grid(&q), "scurve": report::scurve(&c, "week", "duration", None), "period_report": report::period_report(&c, "week", None),
         "periods": report::period_ends(&c, "week"), "curve": report::curve(&c, "week"), "usage": report::usage(&c, "resource", "work", "week"), "usage:group": report::usage(&c, "group", "work", "week"),
-        "manpower": progress::manpower(&c, "week"), "earned_schedule": progress::earned_schedule(&c), "lookahead": progress::lookahead(&c, 3), "risk_run": null, "level_preview": level::preview(&p, &[]).ok(),
+        "manpower": progress::manpower(&c, "week"), "earned_schedule": progress::earned_schedule(&c), "lookahead": progress::lookahead(&c, 3), "risk_run": null, "perf_trend": controls::perf_trend(&c), "period_delta": controls::period_delta(&c), "wbs_variance": controls::wbs_variance(&c, 1), "progress_heat": controls::progress_heat(&c, "week", 1, 8), "level_preview": level::preview(&p, &[]).ok(),
         "sheet_view": sheet::sheet_view(&c, 0), "dash_map": dash_map(&c), "network": network::layout(&c, &[]), "link_targets": [], "link_go": [], "subplan_rows": [], "link_users": [], "link_states": [], "query_subs": c.grid(&q),
         "resources": c.res_grid(&["name", "kind", "label", "initials", "group", "max", "rate", "ovt", "per_use", "cal", "code", "country", "email", "work", "cost"].map(String::from)),
     })
@@ -223,6 +228,7 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
         "resources": c.res_grid(&["name", "kind", "label", "initials", "group", "max", "rate", "ovt", "per_use", "cal", "code", "country", "email", "work", "cost"].map(String::from)), "network": network::layout(&c, &rows), "empty": if guide { serde_json::Value::Null } else { empty_plan() }, "field_list": { "task": fields::task_fields(), "resource": fields::resource_fields(), "filters": query::builtin_filters() },
     });
     v["manhours"] = serde_json::to_value(manhours(&p, today)).unwrap();
+    for (k, x) in [("perf_trend", serde_json::to_value(controls::perf_trend(&c))), ("period_delta", serde_json::to_value(controls::period_delta(&c))), ("wbs_variance", serde_json::to_value(controls::wbs_variance(&c, 1))), ("progress_heat", serde_json::to_value(controls::progress_heat(&c, "week", 1, 8)))] { v[k] = x.unwrap() }
     if guide { (v["templates"], v["recent"]) = home_cards(today) }
     // HSE (guide only): a sample log over the plan's months, on a copy with the module on.
     if guide {

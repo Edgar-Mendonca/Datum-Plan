@@ -31,6 +31,9 @@ pub struct Usage {
     pub rows: Vec<UseRow>,
     /// Working hours of one person full time in each bucket (to show hours as people).
     pub person: Vec<f64>,
+    /// By resource: the hours all work resources have in each bucket (their units and calendars).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub capacity: Vec<f64>,
 }
 
 fn bucket_of(b: &[i64], d: i64) -> Option<usize> {
@@ -49,7 +52,7 @@ pub fn usage(c: &Calc, by: &str, what: &str, unit: &str) -> Usage {
     let b = buckets(s.start.div_euclid(DAY).min(lo), (s.finish - 1).max(s.start).div_euclid(DAY).max(hi), unit);
     let cost = what == "cost";
     let empty = || vec![0.0; b.len()];
-    let mut rows = vec![];
+    let (mut rows, mut capacity) = (vec![], vec![]);
     // Hours, or cost (work, per use, material and cost resources), of each assignment per day.
     let amounts = if cost { &l.assign_cost } else { &l.assign_daily };
     let val = |m: f64| if cost { m } else { m / 60.0 };
@@ -77,6 +80,8 @@ pub fn usage(c: &Calc, by: &str, what: &str, unit: &str) -> Usage {
             res_rows.push((UseRow { uid: r.uid, of: None, name: r.name.clone(), lvl: 0, sum: true, total: vals.iter().sum(), vals, over, cap }, kid_rows));
         }
         if by == "resource" {
+            capacity = empty();
+            for (r, _) in &res_rows { r.cap.iter().enumerate().for_each(|(j, x)| capacity[j] += x) }
             for (r, kids) in res_rows {
                 rows.push(r);
                 rows.extend(kids);
@@ -131,7 +136,8 @@ pub fn usage(c: &Calc, by: &str, what: &str, unit: &str) -> Usage {
             }
         }
     }
-    Usage { buckets: b, unit: unit.into(), rows, person }
+    if cost { capacity.clear() }
+    Usage { buckets: b, unit: unit.into(), rows, person, capacity }
 }
 
 /// Cash flow and S-curve data per bucket: baseline (planned value), current forecast and actual cost,

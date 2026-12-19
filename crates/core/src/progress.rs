@@ -211,16 +211,20 @@ pub struct EarnedSchedule {
     pub forecast_finish: i64,
 }
 
-pub fn earned_schedule(c: &Calc) -> Option<EarnedSchedule> {
+pub fn earned_schedule(c: &Calc) -> Option<EarnedSchedule> { earned_schedule_of(c, None) }
+
+/// Earned schedule at the status date, or at a past instant from each task's share done then
+/// (0–1, by uid; a snapshot's progress).
+pub(crate) fn earned_schedule_of(c: &Calc, past: Option<(i64, &std::collections::HashMap<u32, f64>)>) -> Option<EarnedSchedule> {
     let (p, s) = (c.p, &c.s);
     let (w, _) = weights(c, &p.periods.weight);
     let tasks: Vec<usize> = (0..p.tasks.len()).filter(|&i| w[i] > 0.0).collect();
     let total: f64 = tasks.iter().map(|&i| w[i]).sum::<f64>();
     if total <= 0.0 { return None }
     let h = history(c);
-    let dd = c.progress_at();
+    let dd = past.map_or_else(|| c.progress_at(), |x| x.0);
     let pct = |t: i64, k: usize| tasks.iter().map(|&i| { let v = progress_at(c, i, t, &h); w[i] * if k == 0 { v.0 } else { v.1 } }).sum::<f64>() / total;
-    let ev = pct(dd, 1);
+    let ev = match past { Some((_, done)) => tasks.iter().map(|&i| w[i] * done.get(&p.tasks[i].uid).copied().unwrap_or(0.0)).sum::<f64>() / total, None => pct(dd, 1) };
     let bl = |i: usize| p.tasks[i].bls.get(&0).map_or((s.es[i], s.ef[i]), |b| (b.start, b.finish));
     let (start, fin) = (tasks.iter().map(|&i| bl(i).0).min()?, tasks.iter().map(|&i| bl(i).1).max()?);
     if ev <= 0.0 || dd <= start { return None }

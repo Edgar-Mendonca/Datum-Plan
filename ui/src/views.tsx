@@ -387,7 +387,7 @@ const editBranch = async (r: Risk) => {
 export const Risks = () => {
   const blank = () => ({ id: Math.max(0, ...P().risks.map(r => r.id)) + 1, name: "New risk", cause: "", prob: 3, impact: 3, owner: "", response: "", status: "Open", tasks: [], kind: "Threat", days: 0 });
   const put = (r: any) => act({ Risk: { id: r.id, risk: r } });
-  const color = (s: number) => s >= 15 ? "#F8D4D4" : s >= 8 ? "#FDF0D2" : "#DDF2E5";
+  const color = riskColor;
   return (
     <Page title="Risk Register" help="risks" tools={<><button class="btn" onClick={() => setView("simrisk")}>Schedule Risk…</button><button class="btn pri" onClick={() => put(blank())}>+ Add risk</button></>}>
       <div class="cols">
@@ -414,16 +414,22 @@ export const Risks = () => {
           <Show when={!P().risks.length}><p class="empty">No risks recorded. Add threats and opportunities, score them, and link each to the tasks it would delay (Link tasks…).</p></Show>
         </div>
         <div class="panel"><h2>Probability × impact</h2>
-          <div class="matrix"><For each={[5, 4, 3, 2, 1]}>{p => <For each={[1, 2, 3, 4, 5]}>{i => {
-            // Worked out again whenever the risks change.
-            const here = () => P().risks.filter(r => r.prob === p && r.impact === i && r.status !== "Closed");
-            return <div style={{ background: color(p * i) }} title={here().map(r => `R${r.id} ${r.name}`).join("\n")}>{here().length ? here().map(r => `R${r.id}`).join(" ") : ""}</div>;
-          }}</For>}</For></div><p class="muted">Rows: probability (5 at the top). Columns: impact. Each open risk shows in its cell; closed risks are left out.</p>
+          <RiskMatrix /><p class="muted">Rows: probability (5 at the top). Columns: impact. Each open risk shows in its cell; closed risks are left out.</p>
         </div>
       </div>
     </Page>
   );
 };
+
+/** Probability × impact: each open risk in its cell (5 × 5), on the Risks view and as a dashboard tile. */
+const riskColor = (s: number) => s >= 15 ? "#F8D4D4" : s >= 8 ? "#FDF0D2" : "#DDF2E5";
+export const RiskMatrix = () => (
+  <div class="matrix"><For each={[5, 4, 3, 2, 1]}>{p => <For each={[1, 2, 3, 4, 5]}>{i => {
+    // Worked out again whenever the risks change.
+    const here = () => P().risks.filter(r => r.prob === p && r.impact === i && r.status !== "Closed");
+    return <div style={{ background: riskColor(p * i) }} title={here().map(r => `R${r.id} ${r.name}`).join("\n")}>{here().length ? here().map(r => `R${r.id}`).join(" ") : ""}</div>;
+  }}</For>}</For></div>
+);
 
 // ---------- Check Schedule (DCMA 14 and further checks) and the health score ----------
 const DEF_LIM: Limits = { pct: 5, high_float: 44, high_dur: 44, long_lag: 20, index: 0.95 };
