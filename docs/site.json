@@ -63,25 +63,15 @@
   ],
   "roadmap": [
     {
-      "v": "0.8",
-      "title": "Exchange, quality, delay analysis, scenarios and risk",
+      "v": "0.13",
+      "title": "Fix and polish",
       "when": "Now",
       "items": [
-        "XER files you can send: codes, custom fields, steps and notes, for the receiving program's version (0.8.0).",
-        "A schedule health score with its trend, a log of logic changes between updates, ghost bars and a milestone trend chart (0.8.1).",
-        "Delay analysis on the data you have: as-planned against as-built, windows, time impact, impacted as-planned and collapsed as-built (0.8.2, 0.8.3).",
-        "What-if scenarios: copy the plan, change it, compare, keep or merge (0.8.4).",
-        "Deeper schedule risk: correlation, a tornado chart, branching risk events, cost and schedule confidence together (0.8.5)."
-      ]
-    },
-    {
-      "v": "0.9",
-      "title": "Smaller tools",
-      "when": "Next",
-      "items": [
-        "Charts you work on as in a spreadsheet: values under the pointer, click a part to format it, a chart menu, a Chart Tools tab, data tables and chart sheets (0.9.18 to 0.9.22).",
-        "Help › Check, list organising, a Gantt picture that reopens in Datum Plan, line of balance for repetitive work.",
-        "Builds for Mac and Linux."
+        "Printing that works: dashboards and reports on real pages, light on paper, the preview shows what prints (0.13.0).",
+        "Bug fixes, and nothing moves without telling you: a preview before a change moves dates, and a note after (0.13.1 to 0.13.3).",
+        "One modern style, a new Project Dashboard and new visuals: SPI/CPI and milestone trends, variance by phase, look-ahead (0.13.4 to 0.13.6).",
+        "Sheets: faster, a new look, spreadsheet habits, new charts and tables (0.13.7 to 0.13.10).",
+        "Easier everyday work: a cleaner ribbon, a guided period update, compare revisions, named layouts (0.13.11 to 0.13.14)."
       ]
     },
     {
@@ -89,7 +79,7 @@
       "title": "Stable",
       "when": "Goal",
       "items": [
-        "A signed installer (no Windows warning), saved custom views, a frozen file format."
+        "A signed installer (no Windows warning) and a frozen file format."
       ]
     }
   ]

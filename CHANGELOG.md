@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.13.0 — 2026-12-19
+
+**Dashboards and reports print on real pages, and the preview shows exactly what prints.** The Project Dashboard, your own dashboards, the S-curves, the progress report and every other report are laid out once at the paper's width and cut into pages; the preview and the printed pages or PDF are the same. Each page has your header and footer and "Page n of N". A block (a chart, a card, a table row, a dashboard tile) is never cut across two pages, a heading is never left alone at the foot of a page, and a table that runs onto the next page repeats its header row.
+
+**Charts print whole.** Charts on printed dashboards and reports were cut off (axes, legends, labels) or drawn at half size; they are now measured and printed with the same layout, at fixed paper sizes, and scale instead of being cut. The chart buttons (Format chart, Copy, PNG, Datum Plot) never print.
+
+**Fewer, fuller pages.** On landscape A4 the Project Dashboard prints on three pages instead of five: the cards and the S-curve on page 1, the four charts on page 2, the tables after. Cards are smaller on paper, so more fit on a row.
+
+**Always light on paper.** A dashboard printed or saved as PDF in the dark theme came out with black margins, dark cards and unreadable text; printing now always uses the light colours, and the colours print exactly as shown (card fills, bars).
+
+**Adjust to % and Fit on pages work for reports.** Adjust to % scales a dashboard or report (60 % takes fewer pages); **Fit on** *n* page(s) makes it just small enough to take that many pages, and **Fit on one page** puts the whole dashboard on one sheet.
+
+**Custom dashboards print in full.** Table tiles grow with their rows instead of losing them, and doughnuts and S-curve tiles are no longer cut at the bottom.
+
+**Tidier printed reports.** The report title and the plan's name are not printed twice, the printed date is printed once (in the footer), and empty note sections of the progress report are left out. "Printed …" no longer shows on screen.
+
+**The Print page says what prints and shows only what applies.** It names what is printed (the view, the dashboard's tab, the sheet), "What to print" appears only for the Gantt chart and the calendar, and the Legend and View tabs only where they apply.
+
+**Gantt printing: more room for the chart.** **Chart share of the width** (with Fit to pages wide) keeps at least a quarter, 40 %, half or 60 % of the page for the chart, and **Name and dates only** prints just the task names, starts and finishes. When only one or two rows would be left for the last page, the pages shrink slightly to take them.
+
+**Sheets print cleanly.** A small sheet with a chart no longer prints a blank second page: pictures and charts reach only as far as they cover (by the real column widths and row heights), a chart is kept whole on its page, and when only a chart is wider than the paper the page shrinks to take it. Sheets print without gridlines unless you tick **Gridlines** (as workbooks do). Printing a sheet shows "Printing: *sheet name*" and only the sheet's own page setup (scale, fit, margins, header and footer, gridlines).
+
 ## 0.12.7 — 2026-12-16
 
 - **The month under way shows its actual progress.** On the S-curve's bars (dashboard, S-Curves view, Progress per period), the period that holds the status date had a planned bar but no actual one, because its actual is only known at the period's end. Its actual bar now shows the progress made up to the status date, and its label says so ("Dec 2026 (to 11 Dec)"). The planned bar stays the whole period's plan.
