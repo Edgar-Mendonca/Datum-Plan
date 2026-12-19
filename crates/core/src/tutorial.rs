@@ -104,7 +104,7 @@ pub fn tutorial(today: NaiveDate) -> Project {
     ] { run(&mut doc, o) }
     // A sheet that reads the plan by name, and a budget by trade.
     let cells = [("A1", "Weekly report"), ("A3", "Forecast finish"), ("B3", "=ProjectFinish"), ("A4", "Baseline finish"), ("B4", "=BaselineFinish"), ("A5", "% complete"), ("B5", "=PercentComplete"), ("A6", "Planned %"), ("B6", "=PlannedPercent"),
-        ("A7", "Late tasks"), ("B7", "=COUNTIF(Tasks[Late],TRUE)"), ("A8", "SPI"), ("B8", "=SPI"), ("A10", "Milestone"), ("B10", "Finish"), ("C10", "% Complete"), ("A11", "=FILTER(CHOOSECOLS(Tasks,3,8,9),Tasks[Milestone]=TRUE,\"None\")"),
+        ("A7", "Late tasks"), ("B7", "=COUNTIF(Tasks[Late],TRUE)"), ("A8", "SPI"), ("B8", "=SPI"), ("A10", "Milestone"), ("B10", "Finish"), ("C10", "% Complete"), ("A11", "=FILTER(HSTACK(Tasks[Name],Tasks[Finish],Tasks[% Complete]),Tasks[Milestone]=TRUE,\"None\")"),
         ("E3", "Item"), ("F3", "Budget"), ("G3", "Spent"), ("E4", "Labour and other"), ("F4", "=SUM(Tasks[Baseline Cost])-F5-F6"), ("G4", "=SUM(Tasks[Actual Cost])-G5-G6"), ("E5", "Furniture"), ("F5", "18000"), ("G5", "0"), ("E6", "IT equipment"), ("F6", "9500"), ("G6", "0"),
         ("E7", "Total"), ("F7", "=SUM(F4:F6)"), ("G7", "=SUM(G4:G6)")];
     let mut fmt: Vec<(String, String)> = [("B8", "0.00"), ("B5", "0\"%\""), ("B6", "0\"%\"")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();

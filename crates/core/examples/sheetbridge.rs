@@ -47,6 +47,7 @@ fn answer(doc: &mut Doc, c: &str, a: &Value) -> Result<Value, String> {
         "sheet_charts" => json!(doc.sheets().charts(&Calc::new(&doc.p, FMT, today), a["k"].as_u64().unwrap_or(0) as usize)),
         "sheet_check" => json!(doc.sheets().check(&Calc::new(&doc.p, FMT, today), a["k"].as_u64().unwrap_or(0) as usize, a["cell"].as_str().unwrap_or(""), a["input"].as_str().unwrap_or(""))),
         "formula_shift" => json!(a["items"].as_array().map(|v| v.iter().map(|x| sheet::shift(x[0].as_str().unwrap_or(""), x[1].as_i64().unwrap_or(0), x[2].as_i64().unwrap_or(0))).collect::<Vec<_>>()).unwrap_or_default()),
+        "sheet_html" => json!(sheetedit::html_table(a["html"].as_str().unwrap_or(""))),
         "sheet_catalog" => {
             let calc = Calc::new(&doc.p, FMT, today);
             json!({ "functions": sheet::functions(), "names": sheet::project_names(&calc).into_iter().map(|(n, _, d)| (n.to_string(), d.to_string())).collect::<Vec<_>>(), "tasks": sheet::task_columns(&calc).into_iter().map(|x| x.1).collect::<Vec<_>>(), "resources": sheet::RES_COLS.iter().map(|x| x.1).collect::<Vec<_>>() })

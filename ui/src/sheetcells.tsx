@@ -1,9 +1,10 @@
 // Spreadsheet dialogs for the Sheets: Format Cells (number, alignment, font, border, fill), Insert and
 // Delete cells, notes, the AutoFilter's column menu, Custom Sort, data validation, links, defined names
 // and Go To. They only collect choices; sheets.tsx turns them into edits (ops), so Undo works as for any edit.
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import { P, openDialog, closeDialog } from "./store";
-import { Dialog, Row, Tabs } from "./ui";
+import { Dialog, Icon, Row, Tabs } from "./ui";
+import { tx } from "./i18n";
 import * as F from "./fmt";
 import { colorPalette, STANDARD } from "./colors";
 import type { ColFilter, DefName, Validation } from "./api";
@@ -133,30 +134,68 @@ export const noteDialog = (at: string, text: string, save: (t: string) => void) 
 
 export const FILTER_OPS: [string, string, number][] = [["", "(none)", 0], ["eq", "Equals", 1], ["ne", "Does not equal", 1], ["gt", "Greater than", 1], ["ge", "Greater than or equal to", 1], ["lt", "Less than", 1], ["le", "Less than or equal to", 1], ["between", "Between", 2],
   ["contains", "Contains", 1], ["notcontains", "Does not contain", 1], ["begins", "Begins with", 1], ["ends", "Ends with", 1], ["blank", "Is blank", 0], ["notblank", "Is not blank", 0], ["top", "Top items", 1], ["bottom", "Bottom items", 1], ["above", "Above average", 0], ["below", "Below average", 0]];
-/** The AutoFilter menu of one column: sort, a condition, and the values to show. */
-export const filterDialog = (p: { title: string; values: string[]; cur?: ColFilter; col: number; sort: (asc: boolean) => void; save: (f: ColFilter | null) => void }) => openDialog(() => {
+/** The AutoFilter drop-down of one column, under its header button: sort, filter by colour, a condition, and the
+ *  values to show (searchable; dates grouped by year and month). `day` reads a value as a date (days since 1970). */
+export const filterDialog = (p: { title: string; values: string[]; cur?: ColFilter; col: number; at: { left: number; top: number; bottom: number }; fills: string[]; day: (v: string) => number | null; sort: (asc: boolean) => void; save: (f: ColFilter | null) => void }) => openDialog(() => {
+  let el!: HTMLDivElement;
   const [q, setQ] = createSignal(""), [on, setOn] = createSignal(new Set(p.cur?.values ?? p.values));
   const [op, setOp] = createSignal(p.cur?.op ?? ""), [a, setA] = createSignal(p.cur?.a ?? ""), [b, setB] = createSignal(p.cur?.b ?? "");
+  const [open, setOpen] = createSignal(new Set<string>());
   const shown = () => p.values.filter(v => !q() || (v || "(Blanks)").toLowerCase().includes(q().toLowerCase())).slice(0, 2000);
   const n = () => FILTER_OPS.find(o => o[0] === op())?.[2] ?? 0;
-  const toggle = (v: string, x: boolean) => { const s = new Set(on()); if (x) s.add(v); else s.delete(v); setOn(s); };
+  const setAll = (vs: string[], x: boolean) => { const s2 = new Set(on()); vs.forEach(v => (x ? s2.add(v) : s2.delete(v))); setOn(s2); };
   const all = () => shown().every(v => on().has(v));
-  return <Dialog title={`Filter: ${p.title}`} okText="OK" help="sheetdata" ok={() => {
-    const values = p.values.every(v => on().has(v)) ? null : p.values.filter(v => on().has(v));
-    p.save(values || op() ? { col: p.col, values, op: op(), a: a(), b: b() } : null);
-  }} extra={<button class="btn" disabled={!p.cur} onClick={() => { closeDialog(); p.save(null); }}>Clear Filter</button>}>
-    <div class="row2"><button class="btn sm" onClick={() => { closeDialog(); p.sort(true); }}>Sort A to Z</button><button class="btn sm" onClick={() => { closeDialog(); p.sort(false); }}>Sort Z to A</button></div>
-    <div class="form fltform">
-      <Row label="Show rows where"><select onChange={e => setOp(e.currentTarget.value)}><For each={FILTER_OPS}>{o => <option value={o[0]} selected={o[0] === op()}>{o[1]}</option>}</For></select></Row>
-      <Show when={n() > 0}><Row label={op() === "top" || op() === "bottom" ? "How many" : "Value"}><input value={a()} onInput={e => setA(e.currentTarget.value)} /></Row></Show>
-      <Show when={n() > 1}><Row label="and"><input value={b()} onInput={e => setB(e.currentTarget.value)} /></Row></Show>
-      <Row label="Values"><input type="search" placeholder="Search" value={q()} onInput={e => setQ(e.currentTarget.value)} /></Row>
+  // Dates: a tree of years, then months, then the days.
+  const dated = p.values.some(v => v) && p.values.every(v => !v || p.day(v) !== null);
+  const MON = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const tree = createMemo(() => {
+    const ys = new Map<number, Map<number, string[]>>();
+    for (const v of [...shown()].filter(v => v).sort((x, y) => p.day(x)! - p.day(y)!)) {
+      const d = new Date(Date.UTC(1970, 0, 1) + p.day(v)! * 864e5), y = d.getUTCFullYear(), m = d.getUTCMonth();
+      if (!ys.has(y)) ys.set(y, new Map()); const ms = ys.get(y)!; ms.set(m, [...(ms.get(m) ?? []), v]);
+    }
+    return [...ys].map(([y, ms]) => [y, [...ms]] as [number, [number, string[]][]]);
+  });
+  const flip = (id: string) => { const s2 = new Set(open()); if (s2.has(id)) s2.delete(id); else s2.add(id); setOpen(s2); };
+  const Box = (x: { vs: string[]; label: string; id?: string; lvl: number }) => {
+    const st = () => { const k = x.vs.filter(v => on().has(v)).length; return k === 0 ? 0 : k === x.vs.length ? 2 : 1; };
+    return <div class="fpv" style={{ "padding-left": `${x.lvl * 16}px` }}>
+      <Show when={x.id} fallback={<i class="fpx" />}><button class="fpx" onClick={() => flip(x.id!)}>{open().has(x.id!) ? "▾" : "▸"}</button></Show>
+      <label class="chk"><input type="checkbox" checked={st() === 2} ref={e => queueMicrotask(() => { e.indeterminate = st() === 1; })} onChange={e => setAll(x.vs, e.currentTarget.checked)} />{x.label}</label></div>;
+  };
+  const ok = () => {
+    const values = p.values.every(v => on().has(v)) ? null : p.values.filter(v => on().has(v)), color = p.cur?.color ?? "";
+    closeDialog(); p.save(values || op() || color ? { col: p.col, values, op: op(), a: a(), b: b(), ...(color ? { color } : {}) } : null);
+  };
+  const key = (k: KeyboardEvent) => { if (k.key === "Escape") { k.stopPropagation(); k.preventDefault(); closeDialog(); } else if (k.key === "Enter" && !(k.target as HTMLElement).closest?.("select")) { k.stopPropagation(); k.preventDefault(); ok(); } };
+  onMount(() => { document.addEventListener("keydown", key, true); const r = el.getBoundingClientRect(); if (r.right > innerWidth - 4) el.style.left = `${Math.max(4, innerWidth - r.width - 4)}px`; if (r.bottom > innerHeight - 4) el.style.top = `${p.at.top - r.height - 2 >= 4 ? p.at.top - r.height - 2 : Math.max(4, innerHeight - r.height - 4)}px`; el.querySelector<HTMLInputElement>("input[type=search]")?.focus(); });
+  onCleanup(() => document.removeEventListener("keydown", key, true));
+  const act = (f: () => void) => () => { closeDialog(); f(); };
+  return <div class="cpov" onMouseDown={ev => ev.target === ev.currentTarget && closeDialog()}>
+    <div class="fltpop" ref={el} role="dialog" aria-label={`Filter: ${p.title}`} style={{ left: `${p.at.left}px`, top: `${p.at.bottom + 2}px` }}>
+      <button class="fpi" onClick={act(() => p.sort(true))}><Icon n="az" />{dated ? "Sort oldest to newest" : "Sort A to Z"}</button>
+      <button class="fpi" onClick={act(() => p.sort(false))}><Icon n="za" />{dated ? "Sort newest to oldest" : "Sort Z to A"}</button>
+      <Show when={p.fills.length}><div class="fpcol"><span>Filter by colour</span>
+        <For each={p.fills}>{c => <button class="csw" classList={{ on: p.cur?.color === c, none: c === "none" }} style={c === "none" ? undefined : { background: c }} title={c === "none" ? "No fill" : c} onClick={act(() => p.save({ col: p.col, values: null, op: "", a: "", b: "", color: c }))} />}</For></div></Show>
+      <button class="fpi" disabled={!p.cur} onClick={act(() => p.save(null))}><Icon n="filter" />Clear filter from {p.title}</button>
+      <div class="fpcond"><select aria-label="Show rows where" onChange={e => setOp(e.currentTarget.value)}><For each={FILTER_OPS}>{o => <option value={o[0]} selected={o[0] === op()}>{o[0] ? o[1] : "Condition…"}</option>}</For></select>
+        <Show when={n() > 0}><input aria-label="Value" placeholder={op() === "top" || op() === "bottom" ? "How many" : "Value"} value={a()} onInput={e => setA(e.currentTarget.value)} /></Show>
+        <Show when={n() > 1}><input aria-label="and" placeholder="and" value={b()} onInput={e => setB(e.currentTarget.value)} /></Show></div>
+      <input type="search" placeholder="Search" value={q()} onInput={e => setQ(e.currentTarget.value)} />
+      <div class="fltvals">
+        <label class="chk"><input type="checkbox" checked={all()} onChange={e => setAll(shown(), e.currentTarget.checked)} /><b>(Select All)</b></label>
+        <Show when={dated && !q()} fallback={<For each={shown()}>{v => <label class="chk"><input type="checkbox" checked={on().has(v)} onChange={e => setAll([v], e.currentTarget.checked)} />{v || "(Blanks)"}</label>}</For>}>
+          <For each={tree()}>{([y, ms]) => <>
+            <Box vs={ms.flatMap(m => m[1])} label={String(y)} id={`${y}`} lvl={0} />
+            <Show when={open().has(`${y}`)}><For each={ms}>{([m, vs]) => <>
+              <Box vs={vs} label={tx(MON[m])} id={`${y}-${m}`} lvl={1} />
+              <Show when={open().has(`${y}-${m}`)}><For each={vs}>{v => <Box vs={[v]} label={v} lvl={2} />}</For></Show></>}</For></Show></>}</For>
+          <Show when={p.values.includes("")}><Box vs={[""]} label="(Blanks)" lvl={0} /></Show>
+        </Show>
+      </div>
+      <div class="fpbtn"><button class="btn pri" onClick={ok}>OK</button><button class="btn" onClick={() => closeDialog()}>Cancel</button></div>
     </div>
-    <div class="fltvals">
-      <label class="chk"><input type="checkbox" checked={all()} onChange={e => { const s = new Set(on()); shown().forEach(v => (e.currentTarget.checked ? s.add(v) : s.delete(v))); setOn(s); }} /><b>(Select All)</b></label>
-      <For each={shown()}>{v => <label class="chk"><input type="checkbox" checked={on().has(v)} onChange={e => toggle(v, e.currentTarget.checked)} />{v || "(Blanks)"}</label>}</For>
-    </div>
-  </Dialog>;
+  </div>;
 });
 
 /** Custom Sort: sort the selected rows by several columns, each up or down. */

@@ -685,7 +685,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
   await p.click(".ribbon .rbw.splitbig:has(.rb.bot:has-text('Plan Data')) .rb.top"); await p.waitForTimeout(250);
   await p.click(".dlg .btn.pri"); await p.waitForTimeout(250);
-  check("Plan Data puts a live FILTER list of tasks with headings", /FILTER\(CHOOSECOLS\(Tasks/.test(await lastApply()) && (await lastApply()).includes('"Name"'));
+  check("Plan Data puts a live FILTER list of tasks with headings, its columns named (HSTACK(Tasks[Name],…))", /FILTER\(HSTACK\(Tasks\[Name\],Tasks\[Start\]/.test(await lastApply()) && !(await lastApply()).includes("CHOOSECOLS") && (await lastApply()).includes('"Name"'), await lastApply());
   q = await sc(2, 0); await p.mouse.click(q.x, q.y, { button: "right" }); await p.waitForTimeout(150);
   await p.click(".menu button:has-text('Insert…')"); await p.waitForTimeout(150);
   await p.click(".dlg label:has-text('Entire row') input"); await p.click(".dlg .btn.pri"); await p.waitForTimeout(150);
@@ -1691,7 +1691,7 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
   check("Greater Than… adds a rule with its value and look", (await lastCond()).includes('"op":"gt"') && (await lastCond()).includes('"a":"900"'), await lastCond());
   await p.click(".ribbon button:has-text('Conditional')"); await p.waitForTimeout(150);
   await p.click(".menu button:has-text('Manage Rules')"); await p.waitForTimeout(200);
-  check("Manage Rules lists the sheet's rules", (await p.$$(".dlg .cftable tbody tr")).length === 2);
+  check("Manage Rules lists the sheet's rules (with Project facts' grey rule for unset figures)", (await p.$$(".dlg .cftable tbody tr")).length === 3 && (await p.textContent(".dlg .cftable")).includes("begins with —"), await p.textContent(".dlg .cftable"));
   await p.keyboard.press("Escape"); await p.waitForTimeout(100);
   await p.click(".ribbon button:has-text('Conditional')"); await p.waitForTimeout(150);
   await p.hover(".menu button:has-text('Highlight Cells')"); await p.waitForTimeout(150);
@@ -1852,10 +1852,18 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
   sq = await scell(0, 0); await p.mouse.click(sq.x, sq.y); await p.keyboard.press("Control+Shift+L"); await p.waitForTimeout(250);
   { const f = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Sheet && c[1].op.Sheet.sheet).pop()?.[1].op.Sheet.sheet.filter); check("Ctrl+Shift+L filters the list around the cell, with a button on each heading", f?.range === "A1:C4" && (await p.$$(".sheetgrid .fltb")).length === 3, JSON.stringify(f)); }
   await p.click(".sheetgrid .fltb >> nth=1"); await p.waitForTimeout(200);
-  check("a heading's button opens its filter with the column's values", ((await p.textContent(".dlg header")) ?? "").includes("Filter: Country") && (await p.textContent(".dlg .fltvals")).includes("DE"));
-  await p.click(".dlg .fltvals label:has-text('cn') input"); await p.click(".dlg .btn.pri"); await p.waitForTimeout(300);
+  { const g = await p.evaluate(() => { const x = document.querySelector(".fltpop")?.getBoundingClientRect(), b = document.querySelectorAll(".sheetgrid .fltb")[1].getBoundingClientRect(); return x ? [x.top - b.bottom, b.right - x.right] : null; });
+    check("a heading's button opens its filter as a drop-down under it, with the column's values", (await p.getAttribute(".fltpop", "aria-label")) === "Filter: Country" && !(await p.$(".dlg")) && !!g && g[0] >= 0 && g[0] < 6 && Math.abs(g[1]) < 4 && (await p.textContent(".fltpop .fltvals")).includes("DE"), JSON.stringify(g)); }
+  await p.click(".fltpop .fltvals label:has-text('cn') input"); await p.click(".fltpop .btn.pri"); await p.waitForTimeout(300);
   { const f = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Sheet && c[1].op.Sheet.sheet).pop()?.[1].op.Sheet.sheet.filter); check("unticking a value filters the column", JSON.stringify(f?.cols) === '[{"col":1,"values":["DE",""],"op":"","a":"","b":""}]', JSON.stringify(f)); }
-  check("the rows the filter leaves out are hidden and the button shows the column is filtered", (await p.$$(".sheetgrid .row.rhid")).length === 1 && (await p.$$(".sheetgrid .fltb.on")).length === 1);
+  check("the rows the filter leaves out are hidden and the button shows the column is filtered (a funnel)", (await p.$$(".sheetgrid .row.rhid")).length === 1 && (await p.$$(".sheetgrid .fltb.on svg")).length === 1);
+  // Filter by colour: a column with fills offers each fill (and No fill) in its drop-down.
+  await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
+  sq = await scell(1, 1); await p.mouse.click(sq.x, sq.y); await p.click(".ribbon .fcol button[title='Fill color']"); await p.waitForTimeout(250);
+  await p.click(".sheetgrid .fltb >> nth=1"); await p.waitForTimeout(200);
+  { const sw = await p.$$(".fltpop .fpcol .csw"); check("a column with a fill offers Filter by colour (the fill and No fill)", sw.length === 2, String(sw.length));
+    if (sw[0]) { await sw[0].click(); await p.waitForTimeout(300); } }
+  { const f = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Sheet && c[1].op.Sheet.sheet).pop()?.[1].op.Sheet.sheet.filter); check("picking a colour filters the column by that fill", /"col":1,"values":null,"op":"","a":"","b":"","color":"#[0-9A-F]{6}"/.test(JSON.stringify(f?.cols)), JSON.stringify(f)); }
   await p.click(".fbar .fname"); await p.keyboard.type("C2:C4"); await p.keyboard.press("Enter"); await p.waitForTimeout(150);
   await p.keyboard.press("Delete"); await p.waitForTimeout(200);
   { const a = await lastApply(); check("Clear Contents on a filtered list leaves the hidden rows alone", a.includes('["C2",""]') && a.includes('["C4",""]') && !a.includes('"C3"'), a); }
@@ -1903,6 +1911,41 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
   check("Remove Duplicates lists the list's columns by their headings", (await p.$$(".dlg .fltvals label")).length === 3 && (await p.textContent(".dlg .fltvals")).includes("Column A: Vendor"));
   await p.click(".dlg .fltvals label:has-text('Column C') input"); await p.click(".dlg .btn.pri"); await p.waitForTimeout(200);
   check("Remove Duplicates asks the engine to drop the repeated rows", (await lastApply()).includes('"SheetDedupe":{"k":0,"range":"A1:C4","cols":[0,1],"header":true}'), await lastApply());
+  // Spreadsheet habits: point mode, Tab-Tab-Enter, Fill Series, moving cells by their border, web tables, Paste Values, live marks.
+  await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__TAURI__.core.invoke = async (c, a) => {
+    if (c === "sheet_html") { window.__calls.push([c, a]); return [[["Part", "b"], ["12", "i;f:#FFEB9C;a:r"]]]; }
+    const r = await inv(c, a); return c === "sheet_view" && r ? { ...r, live: ["E7:F9"] } : r; }; });
+  await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
+  sq = await scell(8, 3); await p.mouse.click(sq.x, sq.y); await p.keyboard.type("="); await p.keyboard.press("ArrowUp"); await p.keyboard.press("ArrowUp"); await p.keyboard.press("Shift+ArrowLeft"); await p.waitForTimeout(100);
+  check("point mode: after =, arrows pick a reference and Shift+arrows stretch it (=C7:D7)", (await p.inputValue(".sheetgrid textarea.edit")) === "=C7:D7" && !!(await p.$(".sheetgrid .refbox.pt")), await p.inputValue(".sheetgrid textarea.edit"));
+  await p.keyboard.type("*2"); await p.keyboard.press("ArrowLeft"); await p.waitForTimeout(100);
+  check("…a number typed after the operator is not a place to point, so the arrow edits", (await p.inputValue(".sheetgrid textarea.edit")) === "=C7:D7*2", await p.inputValue(".sheetgrid textarea.edit"));
+  await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+  sq = await scell(10, 0); await p.mouse.click(sq.x, sq.y);
+  for (const k of ["a", "Tab", "b", "Enter", "c"]) { if (k.length > 1) await p.keyboard.press(k); else await p.keyboard.type(k); await p.waitForTimeout(60); }
+  await p.keyboard.press("Enter"); await p.waitForTimeout(250);
+  check("Tab, Enter goes back to the column the row started in", (await lastApply()).includes('["A12","c"]'), await lastApply());
+  sq = await scell(12, 0); await p.mouse.click(sq.x, sq.y); sq = await scell(13, 1); await p.keyboard.down("Shift"); await p.mouse.click(sq.x, sq.y); await p.keyboard.up("Shift");
+  await p.keyboard.press("Enter"); await p.keyboard.press("Enter"); await p.waitForTimeout(100);
+  check("Enter in a selected range moves inside it, to the next column after the last row", (await p.inputValue(".fbar .fname")) === "A13:B14" && (await p.evaluate(() => document.querySelector(".sheetgrid .c.at")?.parentElement?.children[2] === document.querySelector(".sheetgrid .c.at"))), await p.inputValue(".fbar .fname"));
+  await p.click(".ribbon .rbw:has(span:text-is('Fill')) button.rb"); await p.waitForTimeout(150);
+  await p.click(".menu button:has-text('Series…')"); await p.waitForTimeout(150);
+  await p.click(".dlg label:has-text('Date') input"); await p.selectOption(".dlg select.sunit", "workday"); await p.fill(".dlg input.sstep", "2"); await p.click(".dlg .btn.pri"); await p.waitForTimeout(250);
+  check("Home › Fill › Series… asks the engine for a series of working days", (await lastApply()).includes('"SheetSeries":{"k":0,"range":"A13:B14","down":true,"kind":"workday","step":2,"stop":null}'), await lastApply());
+  sq = await scell(12, 0); await p.mouse.click(sq.x, sq.y); await p.waitForTimeout(100);
+  { const e = await p.evaluate(() => { const c = document.querySelector(".sheetgrid .c.at").getBoundingClientRect(); return [c.left + 1, c.top + c.height / 2]; }), to = await scell(12, 2);
+    await p.mouse.move(e[0], e[1]); await p.waitForTimeout(50);
+    const cur = await p.evaluate(() => document.querySelector(".sheetgrid").style.cursor);
+    await p.keyboard.down("Control"); await p.mouse.down(); await p.mouse.move(to.x, e[1], { steps: 5 });
+    const ghost = !!(await p.$(".sheetgrid .movebox.copy")); await p.mouse.up(); await p.keyboard.up("Control"); await p.waitForTimeout(250);
+    check("the selection's border shows a move pointer; Ctrl+drag copies the cells there (one step)", cur === "move" && ghost && (await lastApply()).includes('"SheetMoveCells":{"k":0,"range":"A13:A13","to":"C13","copy":true}'), `${cur} ${ghost} ${await lastApply()}`); }
+  sq = await scell(15, 0); await p.mouse.click(sq.x, sq.y);
+  await p.evaluate(() => { const dt = new DataTransfer(); dt.setData("text/html", "<table><tr><th>Part</th><td>12</td></tr></table>"); document.querySelector(".sheetgrid").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }); await p.waitForTimeout(300);
+  { const a = await lastApply(); check("a table copied from a web page pastes with its look (the engine reads the HTML)", a.includes('["A16","Part"]') && a.includes('["B16","i;f:#FFEB9C;a:r"]') && a.includes('["A16","b"]'), a); }
+  check("cells that read the plan have a live mark on their spill range", (await p.$$(".sheetgrid .livebox")).length === 1);
+  sq = await scell(0, 0); await p.mouse.click(sq.x, sq.y); await p.keyboard.press("Control+c"); sq = await scell(16, 0); await p.mouse.click(sq.x, sq.y);
+  await p.keyboard.press("Control+Shift+V"); await p.waitForTimeout(300);
+  check("Ctrl+Shift+V pastes values", (await lastApply()).includes('["A17","Vendor"]'), await lastApply());
   // Alt+Enter line breaks, links, defined names, data validation beyond lists, Circle Invalid Data.
   await p.evaluate(() => {
     const inv = window.__TAURI__.core.invoke; window.__names = []; window.__check = null;

@@ -54,8 +54,14 @@ pub fn filtered(s: &SheetData, shown: impl Fn(u32, u32) -> (String, Option<f64>)
         let vals: Vec<(u32, String, Option<f64>)> = (r0 + 1..=r1.min(r0 + 100_000)).map(|r| { let (t, n) = shown(r, cf.col); (r, t, n) }).collect();
         let col: Vec<f64> = vals.iter().filter_map(|v| v.2).collect();
         out.extend(vals.iter().filter(|(_, t, n)| !passes(cf, t, *n, &col)).map(|v| v.0));
+        if !cf.color.is_empty() { out.extend((r0 + 1..=r1.min(r0 + 100_000)).filter(|&r| !fill_of(s, r, cf.col).eq_ignore_ascii_case(&cf.color))); }
     }
     out.into_iter().collect()
+}
+
+/// A cell's own fill colour (#RRGGBB), or "none".
+pub fn fill_of(s: &SheetData, r: u32, c: u32) -> String {
+    s.style.get(&format!("{}{}", crate::sheet::col_name(c), r + 1)).and_then(|st| st.split(';').find_map(|x| x.strip_prefix("f:"))).filter(|x| !x.is_empty()).unwrap_or("none").to_string()
 }
 
 /// The values of each drop-down list on the sheet (in the order of `s.valid`): typed, or read from
@@ -210,6 +216,16 @@ mod tests {
     }
     fn with(cols: Vec<ColFilter>) -> SheetData { SheetData { filter: Some(SheetFilter { range: "A1:C5".into(), cols }), ..sheet() } }
     fn hid(cols: Vec<ColFilter>) -> Vec<u32> { let s = with(cols); filtered(&s, shown(&s)) }
+
+    #[test]
+    fn filter_by_colour_keeps_the_rows_of_that_fill() {
+        let mut s = with(vec![ColFilter { col: 0, color: "#FFEB9C".into(), ..Default::default() }]);
+        s.style.insert("A3".into(), "b;f:#FFEB9C".into());
+        s.style.insert("A4".into(), "f:#C6EFCE".into());
+        assert_eq!(filtered(&s, shown(&s)), vec![1, 3, 4]);
+        s.filter.as_mut().unwrap().cols[0].color = "none".into();
+        assert_eq!(filtered(&s, shown(&s)), vec![2, 3], "no fill");
+    }
 
     #[test]
     fn autofilter_hides_the_rows_that_do_not_pass() {

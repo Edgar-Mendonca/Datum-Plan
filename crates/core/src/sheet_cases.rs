@@ -886,3 +886,49 @@ fn charts_read_their_ranges_follow_edits_and_export_natively() {
     assert!(all.contains("<c:dTable>") && all.contains("C0392B") && all.contains("<c:dLblPos val=\"inEnd\"/>") && all.contains("<c:showCatName val=\"1\"/>"), "{}", &all[..all.len().min(400)]);
     let _ = std::fs::remove_file(path);
 }
+
+#[test]
+fn moving_cells_is_a_cut_and_paste_and_copying_shifts_formulas() {
+    let mut doc = base();
+    let mut s = sheet("M", &[("A1", "5"), ("A2", "=A1*2"), ("C1", "=SUM(A1:A2)"), ("D9", "old")]);
+    s.style.insert("A1".into(), "b".into());
+    s.notes.insert("A2".into(), "twice".into());
+    s.merges.push("A3:B3".into());
+    op(&mut doc, Op::Sheet { k: None, sheet: Some(s) });
+    op(&mut doc, Op::Sheet { k: None, sheet: Some(sheet("N", &[("A1", "=M!A1+1")])) });
+    op(&mut doc, Op::SheetMoveCells { k: 0, range: "A1:B3".into(), to: "D8".into(), copy: false });
+    let m = &doc.p.sheets[0];
+    assert_eq!((m.cells.get("A1"), m.cells["D8"].as_str(), m.cells["D9"].as_str()), (None, "5", "=D8*2"), "the moved formula reads its moved cell; the old D9 is replaced");
+    assert_eq!(m.cells["C1"], "=SUM(D8:D9)", "references to the moved cells follow them");
+    assert_eq!((m.style["D8"].as_str(), m.notes["D9"].as_str(), m.merges.clone()), ("b", "twice", vec!["D10:E10".to_string()]));
+    assert_eq!(doc.p.sheets[1].cells["A1"], "=M!D8+1", "on other sheets too");
+    op(&mut doc, Op::SheetMoveCells { k: 0, range: "D8:D9".into(), to: "F1".into(), copy: true });
+    let m = &doc.p.sheets[0];
+    assert_eq!((m.cells["F1"].as_str(), m.cells["F2"].as_str(), m.cells["D9"].as_str()), ("5", "=F1*2", "=D8*2"), "a copy shifts its formulas and leaves the cells");
+    assert_eq!(m.cells["C1"], "=SUM(D8:D9)");
+    assert!(doc.apply(Op::SheetMoveCells { k: 0, range: "E10:F10".into(), to: "A1".into(), copy: false }, "%d/%m/%Y").is_err(), "part of a merged cell");
+    doc.undo();
+    assert_eq!(doc.p.sheets[0].cells.get("F1"), None);
+}
+
+#[test]
+fn fill_series_steps_working_days_on_the_plans_calendar() {
+    let mut doc = base();
+    op(&mut doc, Op::Sheet { k: None, sheet: Some(sheet("S", &[("A1", "13/11/2026"), ("B1", "1")])) });
+    op(&mut doc, Op::SheetSeries { k: 0, range: "A1:A3".into(), down: true, kind: "workday".into(), step: 1.0, stop: None });
+    op(&mut doc, Op::SheetSeries { k: 0, range: "B1".into(), down: true, kind: "linear".into(), step: 2.0, stop: Some(7.0) });
+    let s = &doc.p.sheets[0];
+    assert_eq!((s.cells["A2"].as_str(), s.cells["A3"].as_str(), s.cells["B4"].as_str()), ("16/11/2026", "17/11/2026", "7"));
+    let c = Calc::new(&doc.p, "%d/%m/%Y", d(2026, 11, 2));
+    let v = crate::sheet::sheet_view(&c, 0).unwrap();
+    assert!(v.cells.iter().any(|x| x.0 == "A2" && x.4.is_some()), "the new cells are dates");
+}
+
+#[test]
+fn cells_that_read_the_plan_are_marked_live_with_their_spill() {
+    let mut doc = base();
+    op(&mut doc, Op::Sheet { k: None, sheet: Some(sheet("L", &[("A1", "=ProjectFinish"), ("C1", "=FILTER(HSTACK(Tasks[Name],Tasks[Finish]),Tasks[Name]<>\"\")"), ("A5", "=A1+1")])) });
+    let c = Calc::new(&doc.p, "%d/%m/%Y", d(2026, 11, 2));
+    let v = crate::sheet::sheet_view(&c, 0).unwrap();
+    assert_eq!(v.live, vec!["A1".to_string(), "C1:D1".to_string()]);
+}

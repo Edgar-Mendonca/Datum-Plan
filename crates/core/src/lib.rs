@@ -37,6 +37,7 @@ pub mod procure;
 pub mod hse;
 pub mod impact;
 pub mod setupshare;
+pub mod sheetedit;
 pub mod sheetlive;
 pub mod sheetmove;
 pub mod sheetstart;

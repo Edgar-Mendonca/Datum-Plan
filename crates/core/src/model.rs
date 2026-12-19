@@ -652,7 +652,9 @@ pub struct SheetFilter { pub range: String, pub cols: Vec<ColFilter> }
 /// `op` (see `sheetx::FILTER_OPS`; empty for none) with its values `a` and `b`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct ColFilter { pub col: u32, #[serde(skip_serializing_if = "Option::is_none")] pub values: Option<Vec<String>>, pub op: String, pub a: String, pub b: String }
+pub struct ColFilter { pub col: u32, #[serde(skip_serializing_if = "Option::is_none")] pub values: Option<Vec<String>>, pub op: String, pub a: String, pub b: String,
+    /// Filter by colour: only rows whose cell has this fill (#RRGGBB), or "none" for cells with no fill.
+    #[serde(skip_serializing_if = "String::is_empty")] pub color: String }
 /// Data validation on a range. `kind` "" is a drop-down list: its values typed (`list`) or read from
 /// cells (`src`, "Lists!A1:A9"). Otherwise the cells take a whole number, decimal, date, time or text
 /// length ("whole", "decimal", "date", "time", "len") compared by `op` (see `sheetx::VALID_OPS`; empty:
