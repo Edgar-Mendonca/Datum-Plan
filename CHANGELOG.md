@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.9 — 2026-12-19
+
+**Point at cells with the keyboard.** After `=`, an operator, `(` or `,` the arrow keys move a dashed reference cursor and put its cell in the formula; Shift+arrows stretch it into a range, and typing the next operator keeps it. Shift+click stretches the last clicked reference into a range (`=SUM(A1` then Shift+click A3 gives `=SUM(A1:A3)`). The pointed reference has the same colour on the grid as in the formula bar.
+
+**Fill like a spreadsheet.** Double-click the fill handle to fill down as far as the data in the column beside it. Dragging one date counts up by a day and one time by an hour; hold Ctrl to copy instead. Home › Fill › Series… fills by a step up to a stop value: numbers, or dates by day, working day (the plan's calendar, so weekends and holidays are skipped), month or year.
+
+**A filter drop-down at its column.** A heading's filter button opens a drop-down right under it instead of a dialog in the middle of the window: sort, filter by colour (when the column has fills), a condition, a search box and the values, with dates grouped by year and month. A filtered column's button shows a funnel.
+
+**Quicker typing and moving.** Tab, Tab, Enter goes to the next row in the column you started from. With a range selected, Enter and Tab move inside it. Drag a selection by its border to move it, as a cut and paste: formulas that read the moved cells follow them; hold Ctrl to copy it. A table copied from a web page pastes with its bold, italic, fill and alignment. Ctrl+Shift+V pastes values only.
+
+**Plan Data that reads well.** Ready-made and custom lists name their columns (`HSTACK(Tasks[Name],Tasks[Finish],Tasks[% Complete])`) instead of numbering them, so they are easy to read and stay right whatever the order of the plan's columns. In Project facts a figure that is not set says why, in grey: "— not set" for the status date, "— no baseline", "— no actual cost". Cells that read the plan have a thin blue line along their left edge, over the whole range their result fills.
+
 ## 0.13.8 — 2026-12-19
 
 **Sheets has a new look.** Column letters and row numbers use the same plain IBM Plex Sans in sentence case, on light headers with cool-grey gridlines; numbers line up in tabular figures. A selection is one framed range with a light tint, the active cell stays clear inside it, and the rows and columns it covers are tinted with an accent bar. The fill handle is a small square with a white ring. Copy and Cut mark the cells with a moving dashed line until Escape. The frame glides when it moves, unless the computer asks for reduced motion. Dark mode follows the same design.
