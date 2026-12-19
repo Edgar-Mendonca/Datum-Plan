@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.13.8 — 2026-12-19
+
+**Sheets has a new look.** Column letters and row numbers use the same plain IBM Plex Sans in sentence case, on light headers with cool-grey gridlines; numbers line up in tabular figures. A selection is one framed range with a light tint, the active cell stays clear inside it, and the rows and columns it covers are tinted with an accent bar. The fill handle is a small square with a white ring. Copy and Cut mark the cells with a moving dashed line until Escape. The frame glides when it moves, unless the computer asks for reduced motion. Dark mode follows the same design.
+
+**A clearer formula bar.** The Name Box has a ▾ list of the defined names (go to their cells) and the plan's tables (start a formula with one). ✕ and ✓ cancel or enter what you type, ƒx finds a function, and ⌄ makes the bar three lines tall. While you type a formula, each reference in the bar has the colour of its box on the grid.
+
+**Sheets has its own Home.** While Sheets is open, Home holds Clipboard, Font, Alignment, Number, Styles (Conditional formatting, Cell Styles), Cells (Insert, Delete, Format), Editing (AutoSum, Fill, Clear, Sort & Filter, Find) and Plan Data. The task commands and Gantt Format are hidden there, so nothing on the ribbon takes you out of Sheets; New Task (Schedule) adds the task and you stay in Sheets.
+
+**One Plan Data button.** The separate Sheets toolbar row is gone. Plan Data on Home and on Sheet Format › Insert opens the Plan Data dialog; its arrow puts a ready-made live list at the cell: Project facts, Milestones, Critical, Late, Next 4 weeks, In progress, Resources, Task value… or Custom list….
+
+**Selection figures on the status bar.** In Sheets the status bar shows the Average, Count and Sum of the selected cells on the right; click them to add Min, Max or Numerical count. The task count and cost are hidden while Sheets is open.
+
+**Tidier sheet tabs.** Tabs are in sentence case; the tab shown is white with an accent on top, and a tab colour is a stripe under its name. When the tabs don't fit, ‹ › scroll them and ≡ lists every sheet. A tip no longer covers the tabs: in Sheets it shows at the right, above them.
+
+**Starter sheets.** A plan without sheets offers ready-made ones, built from the plan with live formulas: Weekly report (key figures at the status date, what finished this week, what starts next week, what is late), Procurement tracker (orders, vendor, the date each is needed on site from its task's start, days late; the register's orders when the plan has a Procurement Register), Cost report (budget, earned value, CPI, SPI, estimate at completion, cost by top-level task) and 3-week look-ahead (unfinished work in the next three weeks with a mark in each week it runs). Bring in a workbook and Blank sheet are there too.
+
 ## 0.13.7 — 2026-12-19
 
 **Sheets work out only what changed.** The plan keeps its workbook between views. A cell edit now recalculates only that cell and the formulas that read it. A paste recalculates only the pasted cells and their dependents. A plan edit recalculates only the cells that read the plan (`Tasks[…]`, `Resources[…]`, the Plan sheet and names such as `ProjectFinish`). Results are the same as a full recalculation. On a 5,000-row sheet with five formula columns and a report of `Tasks[…]` lists, a cell edit with its refreshed view now takes about 115 ms (it took about 250 ms). A paste of 1,000 cells takes about 130 ms (was about 260 ms). A plan edit with the report open takes about 70 ms (was about 200 ms).
