@@ -287,12 +287,20 @@ fn h_export_rich_sheet_xml() {
 }
 
 #[test]
-fn h_page_none_round_trip_keeps_gridlines() {
+fn h_page_gridlines_off_unless_chosen() {
+    // A sheet prints without gridlines unless they are chosen, as workbooks do; the choice goes with the workbook.
     let mut doc = base();
     op(&mut doc, Op::Sheet { k: None, sheet: Some(sheet("G", &[("A1", "1")])) });
+    let mut on = sheet("H", &[("A1", "1")]);
+    on.page = Some(Box::new(SheetPage { grid: true, ..Default::default() }));
+    op(&mut doc, Op::Sheet { k: None, sheet: Some(on) });
     let f = export_sheets(&doc.p).unwrap();
     let back = crate::io::sheetbook::import(&f).unwrap();
-    assert!(!back.sheets[0].page.as_ref().map(|p| p.no_grid).unwrap_or(false), "a sheet printed with gridlines still prints with them: {:?}", back.sheets[0].page);
+    assert!(!back.sheets[0].page.as_ref().is_some_and(|p| p.grid), "a sheet prints without gridlines by default: {:?}", back.sheets[0].page);
+    assert!(back.sheets[1].page.as_ref().is_some_and(|p| p.grid), "gridlines chosen for a sheet stay chosen: {:?}", back.sheets[1].page);
+    // A plan saved before 0.13 with the old "no_grid" key reads as no gridlines.
+    let old: SheetPage = serde_json::from_str(r#"{"no_grid":false,"paper":"A4"}"#).unwrap();
+    assert!(!old.grid && old.paper == "A4");
 }
 
 // --- hostile workbooks ----------------------------------------------------------------------------

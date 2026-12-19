@@ -806,8 +806,8 @@ pub struct SheetPage {
     pub scale: u16, pub fit_w: u8, pub fit_h: u8,
     /// The print area ("A1:H40", empty: everything used) and the rows printed at the top of every page ("1:2").
     pub area: String, pub titles: String,
-    /// Leave out the plan's header and footer; leave out cell gridlines; print row numbers and column letters; centre on the paper.
-    pub no_hf: bool, pub no_grid: bool, pub headings: bool, pub center: bool,
+    /// Leave out the plan's header and footer; print cell gridlines (off unless chosen, as workbooks do); print row numbers and column letters; centre on the paper.
+    pub no_hf: bool, pub grid: bool, pub headings: bool, pub center: bool,
     /// Rows that start a new page (0-based).
     pub breaks: Vec<u32>,
     /// Columns that start a new page (0-based).

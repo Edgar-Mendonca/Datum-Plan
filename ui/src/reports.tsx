@@ -34,8 +34,9 @@ const WEIGHTS: [string, string][] = [["duration", "Duration"], ["cost", "Cost"],
 export const Brand = (p: { title: string; sub?: string }) => (
   <div class="brand">
     <Show when={P().logo}><img src={P().logo} alt="" /></Show>
-    <div><h1>{p.title}</h1><div class="muted">{[P().name, P().company, P().client].filter(Boolean).join(" · ")}{p.sub ? ` · ${p.sub}` : ""}</div></div>
-    <span class="grow" /><div class="muted r">Status date {out()!.summary.status || `not set (progress at ${out()!.summary.measured_at})`}<br />Printed {fmtDay(dateDay(new Date()), "long")}</div>
+    {/* In print, the plan's name and the printed date are left out here when the page header or footer carries them. */}
+    <div><h1>{p.title}</h1><div class="muted"><For each={[P().name, P().company, P().client, p.sub].filter(Boolean)}>{(x, i) => <span classList={{ bproj: i() === 0 && x === P().name }}><Show when={i()}><i class="bsep"> · </i></Show>{x}</span>}</For></div></div>
+    <span class="grow" /><div class="muted r">Status date {out()!.summary.status || `not set (progress at ${out()!.summary.measured_at})`}<div class="printonly bprinted">Printed {fmtDay(dateDay(new Date()), "long")}</div></div>
   </div>
 );
 export const Kpi = (p: { v: JSX.Element; l: string; d?: number; unit?: string; bad?: boolean; good?: boolean }) => (
@@ -320,7 +321,7 @@ export const Progress = () => {
     setDraft("photos", ph => [...ph, ...datas.map((d, i) => ({ data: d, caption: list[i].name.replace(/\.[^.]+$/, "") }))]);
   };
   const name = () => (kind() === "week" ? "Weekly" : "Monthly");
-  const sec = (k: keyof PeriodNote, l: string, ph: string) => <div class="notesec"><label>{tx(l)}</label><textarea class="noprint" value={draft[k] as string} placeholder={tx(ph)} onInput={e => setDraft(k as "summary", e.currentTarget.value)} /><div class="notes-print printonly">{draft[k] as string}</div></div>;
+  const sec = (k: keyof PeriodNote, l: string, ph: string) => <div class="notesec" classList={{ pnone: !String(draft[k] ?? "").trim() }}><label>{tx(l)}</label><textarea class="noprint" value={draft[k] as string} placeholder={tx(ph)} onInput={e => setDraft(k as "summary", e.currentTarget.value)} /><div class="notes-print printonly">{draft[k] as string}</div></div>;
   return (
     <section class="page report">
       <Tools title={`${name()} progress report`} help="period">
@@ -363,13 +364,13 @@ export const Progress = () => {
           <div class="panel"><h2>Look-ahead: next {kind()}</h2><Rows rows={x().upcoming} empty="Nothing starts in the next period." /></div>
           <div class="panel"><h2>Milestones</h2><Rows rows={x().milestones} note="Variance" empty="No milestones." /></div>
         </div>
-        <div class="panel"><h2>Notes</h2>
+        <div class="panel" classList={{ pnone: !draft.photos.length && (["summary", "progress", "issues", "actions", "look_ahead"] as const).every(k => !String(draft[k] ?? "").trim()) }}><h2>Notes</h2>
           {sec("summary", "Executive summary", "The headline of this period: overall status, key achievements, main concerns.")}
           {sec("progress", "Progress narrative", "What was done this period by area or phase.")}
           {sec("issues", "Issues and risks", "Delays, constraints, risks and their impact.")}
           {sec("actions", "Actions and decisions", "Who does what by when.")}
           {sec("look_ahead", "Look-ahead", "Plan for the next period.")}
-          <div class="notesec"><label>Photos</label>
+          <div class="notesec" classList={{ pnone: !draft.photos.length }}><label>Photos</label>
             <div class="photos"><For each={draft.photos}>{(ph, i) => <figure><img src={ph.data} alt={ph.caption} /><figcaption><input value={ph.caption} onInput={e => setDraft("photos", i(), "caption", e.currentTarget.value)} /><button class="x noprint" onClick={() => setDraft("photos", v => v.filter((_, j) => j !== i()))}>×</button></figcaption></figure>}</For></div>
             <label class="btn noprint" style={{ width: "fit-content" }}>Add photos<input type="file" accept="image/*" multiple hidden onChange={e => addPhotos(e.currentTarget.files)} /></label>
           </div>

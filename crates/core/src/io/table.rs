@@ -634,7 +634,7 @@ fn write_book(c: &Calc, cols: &[String], path: &Path, sheets_only: bool) -> Resu
             if pg.fit_w > 0 || pg.fit_h > 0 { ws.set_print_fit_to_pages(pg.fit_w as u16, pg.fit_h as u16); } else if pg.scale > 0 { ws.set_print_scale(pg.scale); }
             if let Some((r0, c0, r1, c1)) = crate::model::sheet_range(&pg.area) { ws.set_print_area(r0, c0 as u16, r1, c1 as u16).map_err(e)?; }
             if let Some((a, b)) = pg.titles.split_once(':').or(Some((pg.titles.as_str(), pg.titles.as_str()))).and_then(|(a, b)| Some((a.trim().parse::<u32>().ok()?, b.trim().parse::<u32>().ok()?))) { if a > 0 && b >= a { ws.set_repeat_rows(a - 1, b - 1).map_err(e)?; } }
-            ws.set_print_gridlines(!pg.no_grid).set_print_headings(pg.headings).set_print_center_horizontally(pg.center);
+            ws.set_print_gridlines(pg.grid).set_print_headings(pg.headings).set_print_center_horizontally(pg.center);
             if !pg.breaks.is_empty() { ws.set_page_breaks(&pg.breaks).map_err(e)?; }
             if !pg.col_breaks.is_empty() { ws.set_vertical_page_breaks(&pg.col_breaks).map_err(e)?; }
         }

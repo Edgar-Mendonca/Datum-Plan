@@ -242,6 +242,15 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     });
     check("Printed Gantt: row lines are drawn under the links, and the table's row lines stop at the chart", g === "ok", g); }
   check("Print page shows a page preview", nprev >= 1 && (await p.textContent(".pprev .phead")).includes(fix.state.project.name), String(nprev));
+  // 0.13.0: Gantt print: "Name and dates only", and the chart's share of the width when fitting.
+  { await p.click(".pset .seg button:text-is('View')"); await p.click(".ptab button:has-text('Name and dates only')"); await p.waitForTimeout(300);
+    const txt = (await p.textContent(".pprev .ppage")) ?? "";
+    check("Print › View › Name and dates only prints just the task names and their dates", txt.includes("Start") && txt.includes("Finish") && !txt.includes("Duration"), txt.slice(0, 120));
+    const share = () => p.evaluate(() => { const pg = document.querySelector(".pprev .ppage .pin"), band = pg.querySelector("rect[fill='#F3F5F8']"); return band ? +band.getAttribute("width") / parseFloat(pg.style.width) : 0; });
+    await p.click(".ptab label:has-text('All columns of the table') input"); await p.click(".pset .seg button:text-is('Page')"); await p.waitForTimeout(200);
+    const s0 = await share(); await p.selectOption(".ptab label:has-text('Chart share') select", "0.5"); await p.waitForTimeout(300); const s1 = await share();
+    check("Print › Page › Chart share gives the chart at least half the page when fitting", s1 >= 0.48 && s1 > s0, `${s0.toFixed(2)} → ${s1.toFixed(2)}`);
+    await p.selectOption(".ptab label:has-text('Chart share') select", "0.25"); await p.waitForTimeout(200); }
   // 0.9.16: with columns as on screen, "Wrap long text in every column" wraps long cells of any column, not only names.
   { const multi = () => p.$$eval(".pprev .ppage text", ts => ts.filter(t => t.querySelectorAll("tspan").length > 1).length);
     await p.click("button:text-is('Text')"); await p.waitForTimeout(200);
@@ -635,7 +644,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.click(`.side button[title="${side}"]`); await p.waitForTimeout(300);
     await p.click(".tabs .file"); await p.waitForTimeout(150);
     await p.click(".bs aside button:has-text('Print')"); await p.waitForTimeout(900);
-    const what = await p.textContent(".pwhat"), prev = await p.textContent(".pflowprev").catch(() => "");
+    const what = await p.textContent(".pwhat"), prev = await p.textContent(".pprev").catch(() => "");
     check(`Print shows ${name}, not the Dashboard`, what.includes(name) && prev.includes(text) && !prev.includes("Project Dashboard"), `${what} | ${prev.slice(0, 80)}`);
     await p.click(".bs aside .back"); await p.waitForTimeout(150);
   }
@@ -1337,6 +1346,9 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.click(".chartpane header .x"); await p.waitForTimeout(100);
     await p.keyboard.press("Control+p"); await p.waitForTimeout(700);
     check("a chart on a sheet prints with the sheet (as a vector picture)", await p.evaluate(() => [...document.querySelectorAll(".pprev .ppage .psimg")].some(i => (i.getAttribute("src") ?? "").startsWith("data:image/svg+xml"))));
+    { const pg = await p.evaluate(() => { const ps = [...document.querySelectorAll(".pprev .ppage")], im = ps[0]?.querySelector(".psimg"), pin = ps[0]?.querySelector(".pin");
+        const r = im?.getBoundingClientRect(), b = pin?.getBoundingClientRect(); return { n: ps.length, inside: !!r && !!b && r.right <= b.right + 1 && r.bottom <= b.bottom + 1 }; });
+      check("a small sheet with a chart prints on one page, the chart whole inside it (no blank second page)", pg.n === 1 && pg.inside, JSON.stringify(pg)); }
     await p.click(".bs aside .back"); await p.waitForTimeout(300);
     // 0.9.20: the values under the pointer; a click selects a part, double-click formats it; the chart's own menu; the title edited in place; Delete removes a part.
     const mid = (part) => p.evaluate(q => { const e = document.querySelector(`.schart svg [data-part="${q}"]`); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, part);
@@ -1684,6 +1696,10 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.click(".bs aside .back"); await p.waitForTimeout(300);
   await p.keyboard.press("Control+p"); await p.waitForTimeout(500);
   check("a sheet prints without row numbers and column letters unless asked", (await p.$$(".pprev .ppage thead")).length === 0 && !!(await p.$(".psheet")));
+  // 0.13.0: a sheet prints without gridlines unless chosen; Print names the sheet and shows only the sheet's setup.
+  { const set = (await p.textContent(".pset")) ?? "", sname = await p.evaluate(() => document.querySelector(".sheettabs button.on")?.textContent?.trim() ?? "");
+    check("a sheet prints without gridlines unless they are chosen", (await p.$$(".pprev .ptable.nogrid")).length > 0 && !(await p.isChecked(".psheet label:has-text('Gridlines') input")));
+    check("printing a sheet names it and shows only the sheet's page setup", !!sname && set.includes(`Printing: ${sname}`) && !set.includes("Entire project") && !(await p.$(".pset .seg button:text-is('Page')")) && !(await p.$(".pset .seg button:text-is('View')")), `${sname} | ${set.slice(0, 120)}`); }
   await p.click(".bs aside .back"); await p.waitForTimeout(300);
 
   // A full spreadsheet's cell menu, row and column menus, Format Cells, Insert/Delete cells, notes,
@@ -1949,8 +1965,13 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.exposeFunction("__pdfNow", async () => {
     await p.emulateMedia({ media: "print" });
     const dom = await p.evaluate(() => ({ canvases: [...document.querySelectorAll("#printroot .chartbox .cv svg")].map(c => c.getBoundingClientRect().width > 50 && c.querySelectorAll("rect, path").length > 3),
-      wide: [...document.querySelectorAll("#printroot .pflow table")].filter(t => t.getBoundingClientRect().right > document.querySelector("#printroot .pflow").getBoundingClientRect().right + 2).length,
-      bg: getComputedStyle(document.querySelector("#printroot .page") ?? document.body).backgroundColor }));
+      wide: [...document.querySelectorAll("#printroot .pflowbody table")].filter(t => t.getBoundingClientRect().right > t.closest(".pflowbody").getBoundingClientRect().right + 2).length,
+      bg: getComputedStyle(document.querySelector("#printroot .page") ?? document.body).backgroundColor,
+      // 0.13.0: what must never reach the paper: chart buttons, dark colours.
+      btns: [...document.querySelectorAll("#printroot .chartbox header button, #printroot .dtools")].filter(b => b.getClientRects().length).length,
+      kpiBg: getComputedStyle(document.querySelector("#printroot .kpi, #printroot .dtile") ?? document.body).backgroundColor,
+      ink: getComputedStyle(document.querySelector("#printroot .brand h1") ?? document.body).color,
+      chBg: getComputedStyle(document.querySelector("#printroot .chartbox") ?? document.body).getPropertyValue("--ch-bg").trim() }));
     await p.emulateMedia({ media: null });
     job = { ...dom, texts: pdfTexts(await p.pdf({ preferCSSPageSize: true, printBackground: true })) };
     return null;
@@ -1961,10 +1982,13 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.click(".tabs .file"); await p.waitForTimeout(150); await p.click(".bs aside button:has-text('Print')"); await p.waitForTimeout(500);
     await p.click(".pset button:has-text('Reset to defaults')"); await p.waitForTimeout(150);
     if (set) await set();
+    for (let i = 0; i < 40 && !(await p.$(".pprev .ppage")); i++) await p.waitForTimeout(100);
+    await p.waitForTimeout(400);
+    const prevN = (await p.$$(".pprev .ppage")).length, first = (await p.textContent(".pprev .ppage").catch(() => "")) ?? "";
     job = null; await p.click(".pbtns button:has-text('Save as PDF')");
     for (let i = 0; i < 100 && !job; i++) await p.waitForTimeout(100);
     await p.click(".bs aside .back"); await p.waitForTimeout(150);
-    return job ?? { texts: [], canvases: [] };
+    return job ? { ...job, prevN, first } : { texts: [], canvases: [] };
   };
   const num = async (label, v) => { await p.fill(`.ptab label:has-text('${label}') input`, v); await p.press(`.ptab label:has-text('${label}') input`, "Tab"); await p.waitForTimeout(200); };
   // A Gantt shrunk to one page wide that runs to two pages: page 1 lost its chart and table (only the header printed).
@@ -2016,6 +2040,22 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("printed reports are on white paper", prog.bg === "rgb(255, 255, 255)", prog.bg);
   const dash = await printView("Dashboard");
   check("side-by-side tables on a printed dashboard fit the paper", dash.wide === 0 && dash.canvases.every(Boolean), JSON.stringify(dash));
+  // 0.13.0: reports print as real pages: the preview shows exactly the pages printed; no chart buttons; few pages.
+  check("a printed dashboard has no chart buttons", dash.btns === 0 && prog.btns === 0, `${dash.btns} ${prog.btns}`);
+  check("the print preview of a report shows the pages that print", dash.prevN === dash.texts.length && prog.prevN === prog.texts.length, `${dash.prevN}/${dash.texts.length} ${prog.prevN}/${prog.texts.length}`);
+  check("a printed Project Dashboard starts with its cards and the S-curve on page 1, and no page is empty", dash.first.includes("Project S-curve") && dash.first.includes("Critical tasks") && dash.texts.every(n => n > 20), `${JSON.stringify(dash.texts)} ${dash.first.slice(0, 80)}`);
+  await p.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+  const dark = await printView("Dashboard");
+  await p.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+  check("in the dark theme a dashboard still prints light: white cards, dark ink, light charts", dark.kpiBg === "rgb(255, 255, 255)" && dark.ink === "rgb(12, 26, 43)" && /^#fff(fff)?$/i.test(dark.chBg) && dark.texts.length === dash.texts.length, JSON.stringify({ kpi: dark.kpiBg, ink: dark.ink, ch: dark.chBg, n: dark.texts.length }));
+  const one = await printView("Dashboard", async () => { await p.click(".pset button:has-text('Fit on one page')"); for (let i = 0; i < 60 && (await p.$$(".pprev .ppage")).length !== 1; i++) await p.waitForTimeout(150); });
+  check("Fit on one page puts the whole dashboard on one page", one.texts.length === 1 && one.prevN === 1, JSON.stringify(one.texts));
+  const s60 = await printView("Progress", async () => { await p.fill(".ptab label:has-text('Adjust to') input[type=number]", "60"); await p.press(".ptab label:has-text('Adjust to') input[type=number]", "Tab"); await p.waitForTimeout(1500); });
+  check("Adjust to 60 % prints a report smaller, on fewer pages", s60.texts.length < prog.texts.length && s60.prevN === s60.texts.length, `${s60.texts.length} < ${prog.texts.length}`);
+  { await p.click('.side button[title="Dashboard"]'); await p.waitForTimeout(300); await p.keyboard.press("Control+p"); await p.waitForTimeout(800);
+    const set = (await p.textContent(".pset")) ?? "";
+    check("printing a dashboard says what prints and offers only what applies", /Printing: Dashboard/.test(set) && !set.includes("Entire project") && !set.includes("Open another view first") && !(await p.$(".pset .seg button:text-is('Legend')")), set.slice(0, 160));
+    await p.click(".bs aside .back"); await p.waitForTimeout(150); }
   // Prints show what is on screen: the opened report, the chosen weeks.
   await p.click('.side button[title="Reports"]'); await p.waitForTimeout(300); await (await p.$$(".tiles .tile"))[3].click(); await p.waitForTimeout(300);
   const rname = await p.textContent(".content .page h1"); await p.keyboard.press("Control+p"); await p.waitForTimeout(600);

@@ -1,7 +1,7 @@
 // File › Print: print settings on the left, a live page preview on the right. Pages are laid out
 // here (table + vector Gantt per page, headers, footers, logos, legend, page numbers) and printed
 // with the WebView's print dialog, where "Save as PDF" makes a PDF.
-import { t, tx, inLang, LangScope, loadLang } from "./i18n";
+import { t, tx, LangScope, loadLang } from "./i18n";
 import { LangPick } from "./ui";
 import { For, Show, Switch, Match, JSX, createMemo, createSignal, createResource, onCleanup, lazy, createEffect } from "solid-js";
 import { Portal } from "solid-js/web";
@@ -49,13 +49,17 @@ export type PageSetup = {
   subs: "shown" | "collapsed" | "expanded" | "none";
   /** The language of the printed pages and exports (English unless chosen). */
   lang: string;
+  /** Fit (Gantt): the least share of the page width the chart keeps beside the table. */
+  share: number;
+  /** Reports and dashboards: fit on so many pages (0: Adjust to % instead). */
+  ffit: number;
 };
 export const CODES: [string, string][] = [["&[Page]", "Page number"], ["&[Pages]", "Total pages"], ["&[Date]", "Today's date"], ["&[Project]", "Project name"], ["&[Company]", "Company"], ["&[Client]", "Client"],
   ["&[Manager]", "Manager"], ["&[Status]", "Status date"], ["&[Start]", "Project start"], ["&[Finish]", "Project finish"], ["&[Logo]", "Company logo"], ["&[Client Logo]", "Client logo"]];
 const defaults = (): PageSetup => ({
   paper: opts().paper || "A4", landscape: opts().landscape !== false, margins: [12, 10, 12, 10], scale: 100, fit: 1, range: "all", from: "", to: "", pages: "", colKeys: null, repeat: true, unit: "auto", font: 10, rowH: 18, fitCols: false, wrap: false, notes: false, fitText: true, kindPx: {}, rowPx: {},
   header: OLD_HEAD, footer: OLD_FOOT, legend: "every", legendText: "&[Project]\nStart &[Start] · Finish &[Finish]\nStatus date: &[Status]", clientLogo: "", grid: true, idCol: true, rowMarks: true, extLabels: true, cellLook: true,
-  hf: "simple", pics: [[{ v: "@company", h: 40 }], [], []], titleOn: true, title: "", titleSize: 16, subtitle: "", fPrinted: true, fTime: false, fPage: true, fStatus: false, fCompany: false, fRev: "", fText: "", subs: "shown", lang: "en",
+  hf: "simple", pics: [[{ v: "@company", h: 40 }], [], []], titleOn: true, title: "", titleSize: 16, subtitle: "", fPrinted: true, fTime: false, fPage: true, fStatus: false, fCompany: false, fRev: "", fText: "", subs: "shown", lang: "en", share: 0.25, ffit: 0,
 });
 const OLD_HEAD: Slots = ["&[Logo]", "&[Project]", "&[Client Logo]"], OLD_FOOT: Slots = ["Printed &[Date]", "Page &[Page] of &[Pages]", "&[Company]"];
 const [ps, setPs] = createStore<PageSetup>(defaults());
@@ -96,9 +100,9 @@ const Slot = (p: { t: string; page: number; pages: number; h: number }) => (
 /** A header or footer picture: the company logo (File › Options), the client logo, or one chosen here. */
 const pic = (v: string) => (v === "@company" ? out()?.project.logo : v === "@client" ? ps.clientLogo : v.startsWith("@pic:") ? (out()?.project.pictures ?? []).find(x => x.id === +v.slice(5))?.data : v) || "";
 const now = () => { const d = new Date(); return `${fmtDay(dateDay(d), "long")}${ps.fTime ? `, ${d.toTimeString().slice(0, 5)}` : ""}`; };
-const footParts = (page: number, pages: number, flow = false): Slots => [
+const footParts = (page: number, pages: number): Slots => [
   [ps.fPrinted ? t("Printed {0}", now()) : "", ps.fRev.trim() ? t("Revision {0}", ps.fRev.trim()) : ""].filter(Boolean).join("  ·  "),
-  ps.fPage && !flow ? t("Page {0} of {1}", page, pages) : "",
+  ps.fPage ? t("Page {0} of {1}", page, pages) : "",
   [ps.fStatus ? t("Status date: {0}", out()!.summary.status || t("not set")) : "", ps.fCompany ? P().company : "", ps.fText.trim() ? codes(ps.fText.trim(), page, pages) : ""].filter(Boolean).join("  ·  "),
 ];
 /** The title at the top: the plan's name unless another is typed. */
@@ -127,19 +131,14 @@ const Head = (p: { n: number; pages: number; h?: number }) => (
     </div>
   </Show>
 );
-/** The footer band of a page (in reports the page numbers come from the printer). */
-const Foot = (p: { n: number; pages: number; h?: number; flow?: boolean }) => {
-  const noPage = (t: string) => (p.flow ? t.replace(/[^&]*&\[Pages?\][^&]*/g, "").trim() : t);
-  return (
-    <div class="pfoot" style={p.h ? { height: `${p.h - 6}px` } : undefined}>
-      <Show when={ps.hf === "simple"} fallback={<For each={[0, 1, 2]}>{i => <div class={`ps${i}`}><Slot t={noPage(ps.footer[i])} page={p.n} pages={p.pages} h={(p.h ?? 30) - 8} /></div>}</For>}>
-        <For each={footParts(p.n, p.pages, p.flow)}>{(t, i) => <div class={`ps${i()}`}><span>{t}</span></div>}</For>
-      </Show>
-    </div>
-  );
-};
-/** Reports print their page numbers at the bottom when the footer asks for them. */
-const flowPageNo = () => (ps.hf === "simple" ? ps.fPage : ps.footer.some(t => /&\[Pages?\]/.test(t)));
+/** The footer band of a page. */
+const Foot = (p: { n: number; pages: number; h?: number }) => (
+  <div class="pfoot" style={p.h ? { height: `${p.h - 6}px` } : undefined}>
+    <Show when={ps.hf === "simple"} fallback={<For each={[0, 1, 2]}>{i => <div class={`ps${i}`}><Slot t={ps.footer[i]} page={p.n} pages={p.pages} h={(p.h ?? 30) - 8} /></div>}</For>}>
+      <For each={footParts(p.n, p.pages)}>{(t, i) => <div class={`ps${i()}`}><span>{t}</span></div>}</For>
+    </Show>
+  </div>
+);
 
 type Page = { rows: [number, number]; x: [number, number]; n: number; notes?: [string, string, string][] };
 /** The table and the chart form one long strip; pages are windows on it (across, then
@@ -149,8 +148,9 @@ const subMode = () => (out()?.project.subplans?.length && ps.subs !== "shown" ? 
 const [subGrid] = createResource(() => { const m = subMode(); return m ? [m, tick(), JSON.stringify(query())] as const : null; },
   ([m]) => call<Grid>("query", { q: query(), subs: { show: m !== "none", open: m === "expanded" ? (P().subplans ?? []).map(x => x.file) : [] } }));
 const printGrid = () => (subMode() ? subGrid() ?? grid() : grid());
-const layout = createMemo(() => {
-  const s = out()?.summary, g = printGrid();
+/** The Gantt pages; `extra` > 1 shrinks them a little (so the last rows need not print alone on a page). */
+const build = (extra: number) => {
+  const s = out()?.summary, g = printGrid(), sh = Math.min(0.75, Math.max(0.1, ps.share || 0.25));
   if (!s) return null;
   const [pw, ph] = (() => { const p = PAPERS.find(x => x[0] === ps.paper) ?? PAPERS[0]; return ps.landscape ? [p[2], p[1]] : [p[1], p[2]]; })();
   const W0 = (pw - ps.margins[1] - ps.margins[3]) * MM, H0 = (ph - ps.margins[0] - ps.margins[2]) * MM;
@@ -178,19 +178,20 @@ const layout = createMemo(() => {
   // Fit to N pages wide keeps the text size: long task names wrap first (the name column narrows,
   // down to about 14 letters), and only then is the whole page shrunk.
   let wrapOn = ps.wrap;
-  const over0 = idw + colsP.reduce((a, c) => a + c.w, 0) - (ps.fit - 0.25) * W;
+  const over0 = idw + colsP.reduce((a, c) => a + c.w, 0) - (ps.fit - sh) * W;
   if (ps.fit > 0 && ps.fitText && nameAt >= 0 && over0 > 0) {
     const c = colsP[nameAt], cut = Math.min(over0, c.w - Math.max(textW(c.c.name, fs - 0.5) + 10, fs * 8));
     if (cut > 0) { colsP[nameAt] = { ...c, w: c.w - cut }; wrapOn = true; }
   }
   const lefts: number[] = []; let TW = idw; for (const c of colsP) { lefts.push(TW); TW += c.w; }
   // Fit to N pages wide: shrink the whole page when the table leaves too little room for the chart.
-  // (the chart keeps at least 25 % of the new page width, so the pages come out exactly `fit` wide)
-  if (ps.fit > 0 && TW > (ps.fit - 0.25) * W) { W = TW / (ps.fit - 0.25); k = W0 / W; H = H0 / k; }
+  // (the chart keeps its share of the new page width, 25 % unless chosen, so the pages come out exactly `fit` wide)
+  if (ps.fit > 0 && TW > (ps.fit - sh) * W) { W = TW / (ps.fit - sh); k = W0 / W; H = H0 / k; }
+  if (extra !== 1) { k /= extra; W *= extra; H *= extra; }
   const RW = ps.repeat && nameAt >= 0 && nameAt < 3 ? lefts[nameAt] + colsP[nameAt].w : 0;
   const d0 = ps.range === "dates" && ps.from ? dateDay(new Date(ps.from + "T00:00")) : Math.floor(s.s) - 3;
   const d1 = Math.max(d0 + 1, ps.range === "dates" && ps.to ? dateDay(new Date(ps.to + "T00:00")) + 1 : Math.ceil(s.f) + 7);
-  const CW = ps.fit > 0 ? Math.max(W * 0.22, ps.fit * W - (ps.fit - 1) * RW - TW - 0.5) : (d1 - d0) * zoom(), pd = CW / (d1 - d0), total = TW + CW;
+  const CW = ps.fit > 0 ? Math.max(W * sh * 0.9, ps.fit * W - (ps.fit - 1) * RW - TW - 0.5) : (d1 - d0) * zoom(), pd = CW / (d1 - d0), total = TW + CW;
   const across: [number, number][] = [];
   for (let x = 0; x < total - 1;) {
     let e = Math.min(total, x + (x ? W - RW : W));
@@ -212,7 +213,14 @@ const layout = createMemo(() => {
   const [r1, e1] = chunks[chunks.length - 1];
   if (ps.legend === "last" && rowsH.slice(r1, e1).reduce((a, b) => a + b, 0) > room - legH) { const m = fill(r1, room - legH); if (m < e1) chunks.splice(-1, 1, [r1, m], [m, e1]); }
   for (const [r, e] of chunks) for (const x of across) pages.push({ rows: [r, e], x, n: pages.length + 1 });
-  return { pw, ph, k, W, H, headH: hH, footH: fH, legH, colsP, lefts, TW, RW, CW, pd, d0, d1, pages, rows: g.rows, rowsH, fs, RH, idw, SH, zs, lines, over, zk: zk * fs / ps.font };
+  // One or two rows alone on the last page: how much smaller the pages would have to be to take them (at most a tenth).
+  const [ra, rb] = chunks[chunks.length - 1], need = chunks.length > 1 && rb - ra <= 2 && g.rows.length > 6 ? rowsH.reduce((a, b) => a + b, 0) / ((chunks.length - 1) * room * 0.97) : 1;
+  return { orphan: need > 1 && need <= 1.1 ? need : 0, pw, ph, k, W, H, headH: hH, footH: fH, legH, colsP, lefts, TW, RW, CW, pd, d0, d1, pages, rows: g.rows, rowsH, fs, RH, idw, SH, zs, lines, over, zk: zk * fs / ps.font };
+};
+const layout = createMemo(() => {
+  const a = build(1); if (!a?.orphan) return a;
+  const b = build(a.orphan * 1.01);
+  return b && b.pages.length < a.pages.length ? b : a;
 });
 /** Task notes for the last pages, when "Print notes" is on. */
 const [notes, setNotes] = createSignal<[string, string, string][]>([]);
@@ -437,7 +445,7 @@ const Sheet = (p: { pg: Page; pages: number }) => {
 export type PKind = "gantt" | "net" | "cal" | "table" | "flow";
 export const pkind = (): PKind => { const v = view(); return ["gantt", "tracking", "timeline"].includes(v) ? "gantt" : v === "network" ? "net" : v === "calendar" ? "cal" : ["ressheet", "taskusage", "resusage", "team", "sheets"].includes(v) ? "table" : "flow"; };
 const VIEW_NAMES: Record<string, string> = { network: "Network Diagram", calendar: "Calendar", ressheet: "Resource Sheet", taskusage: "Task Usage", resusage: "Resource Usage", team: "Team Planner", sheets: "Sheet", simrisk: "Schedule Risk", lookahead: "Look-ahead", board: "Task Board", milestones: "Milestones", workload: "Workload", manpower: "Manpower", dashboard: "Dashboard", scurve: "S-Curves", progress: "Progress Report" };
-type PT = { rowAt?: number[]; colAt?: number[]; nrows?: number; titlesOut?: boolean; cbreaks?: number[]; bars?: Map<string, [number, string]>; flags?: Set<string>; r0?: number; c0?: number; head: string[]; w: number[]; right: boolean[]; h?: number[]; bare?: boolean; grid?: boolean; center?: boolean; titles?: [number, number]; breaks?: number[]; font?: number; merges?: { r: number; c: number; rs: number; cs: number }[]; imgs?: { src: string; r: number; c: number; w: number; h: number; dx?: number; dy?: number }[]; rows: { c: string[]; b?: boolean; ind?: number; st?: (string | undefined)[] }[] };
+type PT = { rowAt?: number[]; colAt?: number[]; nrows?: number; titlesOut?: boolean; cbreaks?: number[]; bars?: Map<string, [number, string]>; flags?: Set<string>; r0?: number; c0?: number; head: string[]; w: number[]; right: boolean[]; h?: number[]; bare?: boolean; grid?: boolean; center?: boolean; titles?: [number, number]; breaks?: number[]; font?: number; merges?: { r: number; c: number; rs: number; cs: number }[]; imgs?: { src: string; r: number; re?: number; c: number; w: number; h: number; dx?: number; dy?: number }[]; wCells?: number; rows: { c: string[]; b?: boolean; ind?: number; st?: (string | undefined)[] }[] };
 type VPage = { n: number; rows?: [number, number]; cols?: number[]; win?: [number, number, number, number]; month?: number };
 const unitOf = () => (ps.unit === "auto" ? "week" : ps.unit);
 const [vdata] = createResource(() => (pkind() === "gantt" || pkind() === "flow" ? null : [view(), tick(), unitOf(), sheetK(), netBox(), netSums(), netWbs()] as const), async ([v]) => {
@@ -471,8 +479,16 @@ const [vdata] = createResource(() => (pkind() === "gantt" || pkind() === "flow" 
     for (const m of sh.merges ?? []) { const b = ref(m.split(":")[1] ?? m); if (b) { r1 = Math.max(r1, b[0]); c1 = Math.max(c1, b[1]); } }
     // Cells with only a style or a format (a border, a fill) print too.
     for (const a of [...Object.keys(sh.style ?? {}), ...Object.keys(sh.fmt ?? {})]) { const x = ref(a); if (x && (sh.style?.[a] || sh.fmt?.[a] === "flag") && x[0] < 5000) { r1 = Math.max(r1, x[0]); c1 = Math.max(c1, x[1]); } }
-    for (const im of sh.images ?? []) { const a = ref(im.cell); if (a) { r1 = Math.max(r1, a[0] + Math.ceil(im.h / 22)); c1 = Math.max(c1, a[1]); } }
-    for (const ch of sh.charts ?? []) { const a = ref(ch.cell); if (a) { r1 = Math.max(r1, a[0] + Math.ceil(ch.h / 22)); c1 = Math.max(c1, a[1] + Math.ceil(ch.w / 96) - 1); } }
+    // Pictures and charts reach as far as they cover, by the real column widths and row heights (a chart on a
+    // small sheet printed a second page of empty cells); the cells alone are kept to tell when only a chart is too wide.
+    const cellsC = c1, skipR = new Set(sh.hide_rows ?? []), skipC = new Set(sh.hide_cols ?? []);
+    const reach = (a: number[], w: number, h: number, dx = 0, dy = 0): [number, number] => {
+      let c = a[1], x = 0; for (; c < a[1] + 300; c++) { x += skipC.has(c) ? 0 : sh.widths?.[c] ?? 96; if (x >= dx + w - 2) break; }
+      let r = a[0], y = 0; for (; r < a[0] + 2000; r++) { y += skipR.has(r) ? 0 : sheetRowH(sh, r, cells); if (y >= dy + h - 2) break; }
+      return [r, c];
+    };
+    for (const im of sh.images ?? []) { const a = ref(im.cell); if (a && !im.fit) { const [r, c] = reach(a, im.w, im.h); r1 = Math.max(r1, r); c1 = Math.max(c1, c); } else if (a) { r1 = Math.max(r1, a[0]); c1 = Math.max(c1, a[1]); } }
+    for (const ch of sh.charts ?? []) { const a = ref(ch.cell); if (a) { const [r, c] = reach(a, ch.w, ch.h, ch.dx, ch.dy); r1 = Math.max(r1, r); c1 = Math.max(c1, c); } }
     // Merges, pictures and formatting far away never stretch the print beyond 5,000 rows or 300 columns past the cells.
     r1 = Math.min(r1, Math.max(0, (sv?.rows ?? 1) - 1) + 5000); c1 = Math.min(c1, Math.max(0, (sv?.cols ?? 1) - 1) + 300);
     const ar = sp.area ? sp.area.split(":").map(ref) : null;
@@ -480,7 +496,7 @@ const [vdata] = createResource(() => (pkind() === "gantt" || pkind() === "flow" 
     r1 = Math.min(r1, r0 + 20000); c1 = Math.min(c1, c0 + 500);
     const hr = new Set(sh.hide_rows ?? []), hc = new Set(sh.hide_cols ?? []);
     const rows = Array.from({ length: r1 - r0 + 1 }, (_, i) => r0 + i).filter(r => !hr.has(r)), cs = Array.from({ length: c1 - c0 + 1 }, (_, j) => c0 + j).filter(c => !hc.has(c)), nr = rows.length, nc = cs.length;
-    Object.assign(t, { r0, c0, rowAt: rows, colAt: cs, nrows: nr, head: ["", ...cs.map(col)], w: [34, ...cs.map(c => sh.widths?.[c] ?? 96)], right: [true, ...cs.map(() => false)], bare: !sp.headings, grid: !sp.no_grid, center: !!sp.center, font: 12,
+    Object.assign(t, { r0, c0, rowAt: rows, colAt: cs, nrows: nr, head: ["", ...cs.map(col)], w: [34, ...cs.map(c => sh.widths?.[c] ?? 96)], right: [true, ...cs.map(() => false)], bare: !sp.headings, grid: !!sp.grid, center: !!sp.center, font: 12, wCells: !ar?.[0] && c1 > cellsC ? cs.filter(c => c <= cellsC).reduce((a, c) => a + (sh.widths?.[c] ?? 96), 0) : 0,
       rows: rows.map(r => ({ c: [String(r + 1), ...cs.map(c => cells.get(col(c) + (r + 1))?.[2] ?? "")], st: [undefined, ...cs.map(c => { const a1 = col(c) + (r + 1); return [cells.get(a1)?.[3] ? "a:r" : "", st[a1] ?? ""].filter(Boolean).join(";"); })] })) });
     // A chart sheet prints its chart alone: no headings, no gridlines.
     if (sh.chartsheet) Object.assign(t, { bare: true, grid: false });
@@ -490,11 +506,11 @@ const [vdata] = createResource(() => (pkind() === "gantt" || pkind() === "flow" 
     // Row heights as on screen (bigger fonts and wrapped text make taller rows), merged cells, pictures.
     t.h = rows.map(r => sheetRowH(sh, r, cells));
     t.merges = (sh.merges ?? []).flatMap(m => { const [a, b = a] = m.split(":"), p1 = ref(a), p2 = ref(b); if (!p1 || !p2) return []; return [{ r: p1[0] - r0, c: p1[1] - c0 + 1, rs: p2[0] - p1[0] + 1, cs: p2[1] - p1[1] + 1 }]; }).filter(m => m.r + m.rs > 0 && m.r < nr && m.c + m.cs > 1 && m.c <= nc);
-    t.imgs = (sh.images ?? []).flatMap(im => { const a = ref(im.cell), src = picData(im.pic); if (!a || !src || a[0] < r0 || a[0] > r1 || a[1] < c0 || a[1] > c1) return []; const [w, h] = im.fit ? fitBox(sh, a[0], a[1], im) : [im.w, im.h]; return [{ src, r: a[0] - r0, c: a[1] - c0 + 1, w, h }]; });
+    t.imgs = (sh.images ?? []).flatMap(im => { const a = ref(im.cell), src = picData(im.pic); if (!a || !src || a[0] < r0 || a[0] > r1 || a[1] < c0 || a[1] > c1) return []; const [w, h] = im.fit ? fitBox(sh, a[0], a[1], im) : [im.w, im.h]; return [{ src, r: a[0] - r0, re: (im.fit ? a[0] : reach(a, w, h)[0]) - r0, c: a[1] - c0 + 1, w, h }]; });
     // Charts print as vectors, like pictures at their cell.
     if (sh.charts?.length) {
       const [{ chartSvg, svgUrl }, data] = await Promise.all([import("./xchart"), call<import("./xchart").ChartData[]>("sheet_charts", { k })]);
-      t.imgs = [...(t.imgs ?? []), ...sh.charts.flatMap((ch, i) => { const a = ref(ch.cell); if (!a || a[0] < r0 || a[0] > r1 || a[1] < c0 || a[1] > c1) return []; return [{ src: svgUrl(chartSvg(ch, data?.[i])), dx: ch.dx, dy: ch.dy, r: a[0] - r0, c: a[1] - c0 + 1, w: ch.w, h: ch.h }]; })];
+      t.imgs = [...(t.imgs ?? []), ...sh.charts.flatMap((ch, i) => { const a = ref(ch.cell); if (!a || a[0] < r0 || a[0] > r1 || a[1] < c0 || a[1] > c1) return []; return [{ src: svgUrl(chartSvg(ch, data?.[i])), dx: ch.dx, dy: ch.dy, r: a[0] - r0, re: reach(a, ch.w, ch.h, ch.dx, ch.dy)[0] - r0, c: a[1] - c0 + 1, w: ch.w, h: ch.h }]; })];
     }
     t.flags = new Set(rows.flatMap((r, i) => cs.flatMap((c, j) => (sh.fmt?.[col(c) + (r + 1)] === "flag" ? [`${i},${j + 1}`] : []))));
     // Title rows: inside the print area they repeat from page 2; above it they print at the top of every page.
@@ -516,12 +532,14 @@ const [vdata] = createResource(() => (pkind() === "gantt" || pkind() === "flow" 
 });
 /** A sheet's own page setup while Sheets is the view printed (null for every other view). */
 export const sheetPage = (): SheetPage | null => (view() === "sheets" && P().sheets.length ? P().sheets[Math.min(sheetK(), P().sheets.length - 1)]?.page ?? {} : null);
+/** The scale of a printed report: Adjust to %, or what Fit to N pages works out (set by the pagination below). */
+const [fk, setFk] = createSignal(1);
 /** Paper and margins for the views other than the Gantt chart; a sheet's own setup wins over the plan's. */
 const geom = createMemo(() => {
   const sp = sheetPage(), paper = sp?.paper || ps.paper, land = sp?.orient ? sp.orient === "landscape" : ps.landscape, m = sp?.margins ?? ps.margins;
   const p = PAPERS.find(x => x[0] === paper) ?? PAPERS[0], [pw, ph] = land ? [p[2], p[1]] : [p[1], p[2]];
   const hh = sp?.no_hf ? 0 : headH(), fh = sp?.no_hf ? 0 : footH(), W0 = (pw - m[1] - m[3]) * MM, H0 = (ph - m[0] - m[2]) * MM;
-  let k = (sp ? sp.scale || 100 : ps.scale) / 100;
+  let k = sp ? (sp.scale || 100) / 100 : pkind() === "flow" ? fk() : ps.scale / 100;
   // Fit to so many pages wide and/or tall: the scale that makes the print area fit.
   const d = sp && (sp.fit_w || sp.fit_h) ? vdata() : null, t = d && "table" in d ? d.table : null;
   if (t) {
@@ -530,6 +548,11 @@ const geom = createMemo(() => {
     if (sp!.fit_w) kk = Math.min(kk, (sp!.fit_w * W0) / Math.max(1, tw));
     if (sp!.fit_h) kk = Math.min(kk, (sp!.fit_h * H0) / Math.max(1, th + sp!.fit_h * (hh + fh + 8)));
     k = Math.max(0.1, kk);
+  } else if (sp && !sp.scale) {
+    // The cells fit the paper's width and only a chart or picture is wider: the page shrinks to take it whole.
+    const d2 = vdata(), t2 = d2 && "table" in d2 ? d2.table : null, key = t2 && !t2.bare ? t2.w[0] : 0;
+    const tw = t2 ? t2.w.reduce((a, b) => a + b, 0) - (t2.bare ? t2.w[0] : 0) : 0;
+    if (t2?.wCells && tw > W0 && t2.wCells + key <= W0) k = Math.max(0.3, W0 / tw);
   }
   return { pw, ph, k, W: W0 / k, H: H0 / k, headH: hh, footH: fh, legH: ps.legend === "none" ? 0 : 58, m };
 });
@@ -556,7 +579,10 @@ const vpages = createMemo((): VPage[] => {
     // Pages of rows: a fixed count, or as many as fit when rows have their own heights; page breaks start a new page.
     const cuts: [number, number][] = [];
     const nrows = t.nrows ?? t.rows.length;
-    if (t.h) { let r0 = 0, y = 0; t.rows.slice(0, nrows).forEach((_, r) => { const hh = t.h![r] ?? RH; if (r > r0 && (y + hh > room - head || t.breaks?.includes(r))) { cuts.push([r0, r]); r0 = r; y = 0; } y += hh; }); cuts.push([r0, Math.max(r0 + 1, nrows)]); }
+    // A picture or chart is not cut at a page's foot: the page ends above it (unless it is taller than a page).
+    if (t.h) { let r0 = 0, y = 0; t.rows.slice(0, nrows).forEach((_, r) => { const hh = t.h![r] ?? RH; if (r > r0 && (y + hh > room - head || t.breaks?.includes(r))) {
+      const im = t.breaks?.includes(r) ? undefined : t.imgs?.find(m => m.r > r0 && m.r < r && (m.re ?? m.r) >= r), at = im ? im.r : r;
+      cuts.push([r0, at]); r0 = at; y = t.h!.slice(at, r).reduce((a, b) => a + b, 0); } y += hh; }); cuts.push([r0, Math.max(r0 + 1, nrows)]); }
     else for (let r = 0; r < Math.max(1, t.rows.length); r += per) cuts.push([r, Math.min(t.rows.length, r + per)]);
     const across: number[][] = []; let cur: number[] = [], w = key;
     for (let c = 1; c < t.w.length; c++) { if ((w + t.w[c] > G.W || t.cbreaks?.includes(c)) && cur.length) { across.push(cur); cur = []; w = key; } cur.push(c); w += t.w[c]; }
@@ -672,20 +698,113 @@ const FLOWS: Record<string, () => Promise<{ default: () => JSX.Element }>> = {
   board: () => import("./board").then(m => ({ default: m.BoardView })), milestones: () => import("./milestones").then(m => ({ default: m.MilestonesView })), workload: () => import("./workload").then(m => ({ default: m.WorkloadView })), contract: () => import("./contract").then(m => ({ default: m.ContractView })), documents: () => import("./docreg").then(m => ({ default: m.DocumentsView })), procurement: () => import("./procure").then(m => ({ default: m.ProcurementView })), simrisk: () => import("./risk").then(m => ({ default: m.ScheduleRisk })), lookahead: () => import("./progress").then(m => ({ default: m.Lookahead })), manpower: () => import("./progress").then(m => ({ default: m.Manpower })), logic: () => import("./logic").then(m => ({ default: m.LogicView })), linear: () => import("./linear").then(m => ({ default: m.LinearView })),
 };
 const Flow = () => { const C2 = lazy(FLOWS[view()] ?? FLOWS.dashboard); return <C2 />; };
-const FlowDoc = (p: { preview?: boolean }) => {
+
+// Reports and dashboards are laid out once, off screen, at the printed width (#pmeasure), with the same CSS
+// in the preview and on paper; the pages are windows on that layout, cut between blocks (a chart, a card,
+// a table row; never just under a heading), and a table cut across pages repeats its header row.
+/** A window on the laid-out report (its px), drawn `dy` down the page. */
+type Win = { x: number; y: number; w: number; h: number; dy: number };
+type FPage = { n: number; wins: Win[] };
+const [fpages, setFpages] = createSignal<FPage[]>([]);
+let fbody: HTMLDivElement | undefined, ftimer = 0, fkey = "", ftries = 0, flo = 0, fhi = Infinity;
+/** The room for the report on one page (its px), between the header and the footer. */
+const froom = () => { const G = geom(); return Math.floor(G.H - G.headH - G.footH - (G.headH ? 6 : 0) - (G.footH ? 6 : 0)) - 2; };
+const fschedule = () => { clearTimeout(ftimer); ftimer = window.setTimeout(paginate, 300); };
+const fready = () => !ftimer && fpages().length > 0;
+const paginate = () => {
+  ftimer = 0;
+  const root = fbody; if (!root || !root.isConnected) return;
+  const room = froom(), o = root.getBoundingClientRect(), total = Math.ceil(root.scrollHeight), width = root.clientWidth;
+  const R = (e: Element) => { const r = e.getBoundingClientRect(); return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height, b: r.bottom - o.top }; };
+  /** Spans a page edge must not cut; where a page may start; page breaks; table headers. */
+  const atoms: [number, number][] = [], tops = new Set<number>(), ends = new Set<number>(), forced: number[] = [], heads: { x: number; w: number; y: number; h: number; from: number; to: number }[] = [];
+  const walk = (el: Element) => {
+    for (const c of Array.from(el.children)) {
+      const r = R(c); if (r.h < 0.5 || r.w < 0.5) continue;
+      if (c.tagName === "TABLE") { const th = c.querySelector(":scope > thead"); if (th) { const t = R(th); heads.push({ x: r.x, w: r.w, y: t.y, h: t.h, from: t.b + 1, to: r.b - 1 }); atoms.push([t.y, t.b + 20]); } }
+      // A heading keeps at least the start of what follows it on its page.
+      if (/^H[1-4]$/.test(c.tagName)) atoms.push([r.y, r.b + 24]);
+      const split = c.children.length > 0 && !c.matches(".chartbox, .kpi, svg, tr, .dtile, h1, h2, h3, h4, p, img") && (r.h > room || c.matches(".page, section, .charts, .cols, .kpis, .dboard, table, thead, tbody, .rsec") || (r.h > room * 0.3 && !!c.querySelector("table")));
+      if (split) walk(c); else { atoms.push([r.y, r.b]); tops.add(Math.floor(r.y)); ends.add(Math.ceil(r.b)); }
+    }
+  };
+  walk(root);
+  root.querySelectorAll(".pagebreak:not(.void)").forEach(e => forced.push(Math.round(R(e).b)));
+  forced.sort((a, b) => a - b);
+  const ok = (y: number) => !atoms.some(([a, b]) => a < y - 1 && b > y + 1);
+  const cands = [...tops, ...ends].filter(y => y > 0 && y < total && ok(y)).sort((a, b) => a - b), starts = [...tops].sort((a, b) => a - b);
+  /** The header rows to repeat at the top of a page starting at y: tables cut there. */
+  const headsAt = (y: number) => heads.filter(h => h.from <= y && y < h.to);
+  const pages: FPage[] = [];
+  for (let y = 0, guard = 0; guard < 400; guard++) {
+    const hs = y > 0 ? headsAt(y) : [], hh = Math.max(0, ...hs.map(h => h.h)), r0 = Math.max(40, room - hh);
+    const f = forced.find(v => v > y + 2 && v < total - 2);
+    let e: number;
+    if (f !== undefined && f <= y + r0) e = f;
+    else if (total - y <= r0 + 1) e = total;
+    else { const c = cands.filter(v => v > y + 2 && v <= y + r0); e = c.length ? c[c.length - 1] : y + r0; }
+    pages.push({ n: pages.length + 1, wins: [...hs.map(h => ({ x: h.x, y: h.y, w: h.w, h: h.h, dy: 0 })), { x: 0, y, w: Math.max(width, root.scrollWidth), h: e - y, dy: hh }] });
+    if (e >= total) break;
+    // The next page starts with the next block, not with the gap above it.
+    const nx = starts.find(v => v >= e && ok(v)); y = nx !== undefined && nx - e < 40 && !forced.includes(e) ? nx : e;
+  }
+  // Fit on N pages: the largest scale that puts the report on that many pages, found in a few tries (the cuts
+  // move with the scale); Adjust to %: that scale, made smaller only when something is wider than the paper.
+  const N = ps.ffit, key = JSON.stringify([view(), N, ps.scale, ps.paper, ps.landscape, ps.margins, headH(), footH()]);
+  if (key !== fkey) { fkey = key; ftries = 0; flo = 0; fhi = Infinity; }
+  const k = fk(), G = geom(), wide = root.scrollWidth > width + 2 ? width / root.scrollWidth : 1;
+  let want = ftries === 0 && N <= 0 ? ps.scale / 100 : k;
+  if (N > 0 && ftries === 0 && Math.abs(k - 1) > 0.004) want = 1;
+  else if (N > 0) {
+    if (pages.length <= N && wide === 1) flo = Math.max(flo, k); else fhi = Math.min(fhi, k);
+    want = !flo ? Math.min(k * 0.97, (G.H * k) / (total * 1.04 / N + G.H - room)) : fhi === Infinity || fhi - flo < 0.02 ? flo : (flo + fhi) / 2;
+  }
+  want = Math.max(0.2, Math.min(2, want * wide));
+  if (Math.abs(want - k) > 0.004 && ftries < 12) { ftries++; setFk(want); fschedule(); return; }
+  if (ftries === 0) ftries = 1;
+  setFpages(pages);
+};
+/** A copy of the laid-out report for one window: ids made unique (charts refer to their gradients by id), typed values and canvases kept. */
+const fclone = (w: Win) => {
+  const src = fbody!, c = src.cloneNode(true) as HTMLElement, tag = `-p${Math.random().toString(36).slice(2, 7)}`;
+  c.removeAttribute("id"); Object.assign(c.style, { position: "absolute", left: `${-w.x}px`, top: `${-w.y}px`, width: `${src.offsetWidth}px` });
+  const ids = new Map<string, string>(); c.querySelectorAll("[id]").forEach(e => { ids.set(e.id, e.id + tag); e.id += tag; });
+  if (ids.size) c.querySelectorAll("*").forEach(e => { for (const a of Array.from(e.attributes)) if (a.value.includes("#")) { const v = a.value.replace(/#([\w:-]+)/g, (m, id) => (ids.has(id) ? `#${ids.get(id)}` : m)); if (v !== a.value) e.setAttribute(a.name, v); } });
+  const ins = src.querySelectorAll("input, textarea, select"), outs = c.querySelectorAll("input, textarea, select");
+  ins.forEach((e, i) => { const x = outs[i] as HTMLInputElement | undefined; if (x) x.value = (e as HTMLInputElement).value; });
+  const cv = src.querySelectorAll("canvas"), cc = c.querySelectorAll("canvas");
+  cv.forEach((e, i) => { try { cc[i]?.getContext("2d")?.drawImage(e, 0, 0); } catch { /* an empty canvas */ } });
+  return c;
+};
+/** Does the header or footer already carry the plan's name, or the printed date? (The report's own header then leaves them out.) */
+const hfHas = (code: string, simple: boolean) => (ps.hf === "simple" ? simple : [...ps.header, ...ps.footer].some(x => x.includes(code)));
+/** The report laid out off screen at the printed width; the pages are cut from it. */
+const FlowMeasure = () => {
+  let mo: MutationObserver | undefined, ro: ResizeObserver | undefined;
+  createEffect(() => { geom(); ps.ffit; ps.scale; fschedule(); });
+  onCleanup(() => { mo?.disconnect(); ro?.disconnect(); clearTimeout(ftimer); ftimer = 0; fbody = undefined; setFpages([]); });
+  return (
+    <Portal mount={document.body}><div id="pmeasure" class="plight"><LangScope lang={ps.lang}>
+      <div class="pflowbody" classList={{ pfdate: hfHas("&[Date]", ps.fPrinted), phtitle: hfHas("&[Project]", ps.titleOn && !ps.title.trim()) }} style={{ width: `${geom().W}px` }}
+        ref={el => { fbody = el; mo = new MutationObserver(fschedule); mo.observe(el, { subtree: true, childList: true, attributes: true, characterData: true }); ro = new ResizeObserver(fschedule); ro.observe(el); }}><Flow /></div>
+    </LangScope></div></Portal>
+  );
+};
+/** One page of a report: windows on the laid-out copy. */
+const FlowPage = (p: { pg: FPage; pages: number }) => {
   const G = geom();
   return (
-    <table class="pflow" style={{ width: `${G.W}px` }}>
-      <thead><tr><td><Show when={G.headH}><Head n={1} pages={1} /></Show></td></tr></thead>
-      <tbody><tr><td class="pflowbody"><Flow /></td></tr></tbody>
-      <tfoot><tr><td><Show when={G.footH}><Foot n={1} pages={1} flow /></Show>{p.preview && flowPageNo() && <small class="muted">Page numbers are added when printed.</small>}</td></tr></tfoot>
-    </table>
+    <Frame {...G} n={p.pg.n} pages={p.pages}>
+      <div class="pfbody" style={{ height: `${froom()}px` }}>
+        <For each={p.pg.wins}>{w => <div class="pfwin" style={{ left: `${w.x}px`, top: `${w.dy}px`, width: `${w.w}px`, height: `${w.h}px` }} ref={el => el.append(fclone(w))} />}</For>
+      </div>
+    </Frame>
   );
 };
 
 /** Every view can be printed; the Gantt chart, network, calendar and tables get exact pages. */
 export const printable = () => true;
-const pagesNow = () => (pkind() === "gantt" ? allPages().length : vpages().length);
+const pagesNow = () => (pkind() === "gantt" ? allPages().length : pkind() === "flow" ? fpages().length : vpages().length);
 const [printing, setPrinting] = createSignal(false);
 let endJob: (() => void) | null = null;
 /** Lays the pages out for the printer and keeps the page setup (paper, orientation, margins) in
@@ -696,8 +815,8 @@ const startJob = async () => {
   await save();
   const G = pkind() === "gantt" ? layout() : geom(); if (!G) return null;
   setPrinting(true);
-  const css = document.createElement("style"), flow = pkind() === "flow", m = ps.margins;
-  css.textContent = flow ? `@page { size: ${G.pw}mm ${G.ph}mm; margin: ${m[0]}mm ${m[1]}mm ${m[2]}mm ${m[3]}mm;${flowPageNo() ? ` @bottom-center { content: ${inLang(ps.lang, () => t("Page {0} of {1}", "\u0001", "\u0002")).split(/\u0001|\u0002/).map((x, i) => JSON.stringify(x) + (i < 2 ? ` counter(${i ? "pages" : "page"})` : "")).join(" ")}; font: 9pt 'IBM Plex Sans', sans-serif; color: #55606E; }` : ""} }` : `@page { size: ${G.pw}mm ${G.ph}mm; margin: 0 }`;
+  const css = document.createElement("style"), flow = pkind() === "flow";
+  css.textContent = `@page { size: ${G.pw}mm ${G.ph}mm; margin: 0 }`;
   document.head.append(css);
   document.documentElement.classList.add("printing");
   const end = () => { document.documentElement.classList.remove("printing"); css.remove(); setPrinting(false); window.removeEventListener("afterprint", end); if (endJob === end) endJob = null; };
@@ -706,18 +825,20 @@ const startJob = async () => {
 };
 /** Waits until the pages can print: reports drawn, fonts loaded, pictures decoded, then laid out and painted (two frames). */
 const settle = async (flow: boolean) => {
-  await new Promise(r => setTimeout(r, flow ? 900 : 100));
+  await new Promise(r => setTimeout(r, 100));
+  // A report: until its pages are cut from the finished layout (charts drawn, data loaded).
+  for (let i = 0; flow && i < 60 && !fready(); i++) await new Promise(r => setTimeout(r, 100));
   await document.fonts?.ready;
   await Promise.all([...document.querySelectorAll<HTMLImageElement>("#printroot img")].map(i => i.decode().catch(() => {})));
   await Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise(r => setTimeout(r, 300))]);
 };
 /** The pages are ready to print (File › Print must be open: it holds the printed copy). */
-export const printReady = () => pkind() === "flow" || pagesNow() > 0;
+export const printReady = () => (pkind() === "flow" ? fready() : pagesNow() > 0);
 /** AI Link › save_view_pdf: the pages written to the file the assistant asked for. */
 export const pdfFor = async (path: string) => {
   const job = await startJob(); if (!job) throw new Error("Nothing to print in this view.");
   await settle(job.flow);
-  try { await invoke("ai_pdf", { path, wMm: job.G.pw, hMm: job.G.ph, margins: job.flow ? [...ps.margins] : [0, 0, 0, 0], error: null }); } finally { job.end(); }
+  try { await invoke("ai_pdf", { path, wMm: job.G.pw, hMm: job.G.ph, margins: [0, 0, 0, 0], error: null }); } finally { job.end(); }
 };
 /** Print…: the print window, for a printer (or its own Save as PDF). */
 export const printNow = async () => {
@@ -731,9 +852,8 @@ export const printNow = async () => {
 export const savePdf = async () => {
   const job = await startJob(); if (!job) return;
   await settle(job.flow);
-  const margins = job.flow ? [...ps.margins] : [0, 0, 0, 0];
   try {
-    const path = await invoke<string | null>("save_pdf", { name: P().name || "Plan", wMm: job.G.pw, hMm: job.G.ph, margins });
+    const path = await invoke<string | null>("save_pdf", { name: P().name || "Plan", wMm: job.G.pw, hMm: job.G.ph, margins: [0, 0, 0, 0] });
     job.end();
     if (path) toast(`Saved ${path}`, true);
   } catch (e) {
@@ -808,60 +928,79 @@ export const PrintPage = () => {
   onCleanup(() => { if (restore) { setPs(restore); restore = null; } });
   const pickClient = async () => { const l = await call<string | null>("pick_logo"); if (l) setPs("clientLogo", l); };
   const L = layout;
+  /** What is printed: the view, the sheet by name, the dashboard by its tab. */
+  const what = () => {
+    if (pkind() === "gantt") return view() === "tracking" ? tx("Tracking Gantt") : tx("Gantt Chart");
+    if (sheetPage()) return P().sheets[Math.min(sheetK(), P().sheets.length - 1)]?.name ?? tx("Sheet");
+    const tab = view() === "dashboard" ? document.querySelector(".dashtabs button.on:not(:first-child)")?.textContent?.trim() : "";
+    const name = VIEW_NAMES[view()] ? tx(VIEW_NAMES[view()]) : document.querySelector(".content h1")?.textContent || tx("This page");
+    return tab ? `${name} · ${tab}` : name;
+  };
+  /** Only the choices that change what this view prints: dates for the Gantt chart and the calendar; a sheet has its own setup above. */
+  const dated = () => pkind() === "gantt" || pkind() === "cal";
+  const tabs = (): [string, string][] => [
+    ...(sheetPage() ? [] : [["page", "Page"] as [string, string]]), ...(pkind() === "gantt" ? [["text", "Text"] as [string, string]] : []), ["margins", "Margins"], ["hf", "Header & footer"],
+    ...(["gantt", "net"].includes(pkind()) ? [["legend", "Legend"] as [string, string]] : []), ...(sheetPage() || pkind() === "flow" ? [] : [["view", "View"] as [string, string]])];
+  const tabNow = () => (tabs().some(x => x[0] === tab()) ? tab() : tabs()[0][0]);
   return (
     <div class="printpage">
       <div class="pset">
         <h1>Print</h1>
-        <p class="pwhat">Printing: <b>{pkind() === "gantt" ? (view() === "tracking" ? "Tracking Gantt" : "Gantt Chart") : VIEW_NAMES[view()] ?? (document.querySelector(".content h1")?.textContent || "This page")}</b><br /><span class="muted">Open another view first to print it.</span></p>
+        <p class="pwhat">Printing: <b>{what()}</b><br /><span class="muted">To print another view, close Print, open that view and press Ctrl+P.</span></p>
         <Show when={printable()}>
           <div class="pbtns"><button class="btn pri big" onClick={savePdf}><svg class="ic"><use href="#i-pdf" /></svg> Save as PDF</button><button class="btn big" onClick={printNow}><svg class="ic"><use href="#i-print" /></svg> Print…</button></div>
-          <p class="muted">{pkind() === "flow" ? "As many pages as needed" : `${pagesNow()} ${pagesNow() === 1 ? "page" : "pages"}`} · {ps.paper} {ps.landscape ? "landscape" : "portrait"}. <b>Save as PDF</b> writes exactly these pages to a file; <b>Print…</b> opens the print window to choose a printer.</p>
+          <p class="muted">{`${pagesNow()} ${pagesNow() === 1 ? "page" : "pages"}`} · {sheetPage() ? `${geom().pw > geom().ph ? "landscape" : "portrait"}` : `${ps.paper} ${ps.landscape ? "landscape" : "portrait"}`}. <b>Save as PDF</b> writes exactly these pages to a file; <b>Print…</b> opens the print window to choose a printer.</p>
           <h4>Settings</h4>
           <label class="pl">Language of the pages</label><LangPick value={ps.lang || "en"} title="Headings, legends, footers and report titles on the printed pages and PDFs; English unless chosen" set={v => setPs("lang", v)} />
-          <label class="pl">What to print</label><Pick value={ps.range} set={v => setPs("range", v as "all")} options={[["all", "Entire project"], ["dates", "Specific dates"]]} />
-          <Show when={ps.range === "dates"}><div class="prow"><label>From<input type="date" value={ps.from || iso(out()!.summary.s)} onChange={e => setPs("from", e.currentTarget.value)} /></label><label>To<input type="date" value={ps.to || iso(out()!.summary.f)} onChange={e => setPs("to", e.currentTarget.value)} /></label></div></Show>
+          <Show when={dated()}><label class="pl">What to print</label><Pick value={ps.range} set={v => setPs("range", v as "all")} options={[["all", "Entire project"], ["dates", "Specific dates"]]} /></Show>
+          <Show when={dated() && ps.range === "dates"}><div class="prow"><label>From<input type="date" value={ps.from || iso(out()!.summary.s)} onChange={e => setPs("from", e.currentTarget.value)} /></label><label>To<input type="date" value={ps.to || iso(out()!.summary.f)} onChange={e => setPs("to", e.currentTarget.value)} /></label></div></Show>
           <Show when={pkind() === "gantt" && P().subplans?.length}><label class="pl">Subplans of this master</label><Pick value={ps.subs} set={v => setPs("subs", v as "shown")} options={[["shown", "As shown on screen (expanded ones with their tasks)"], ["collapsed", "One row each"], ["expanded", "Every subplan with all its tasks"], ["none", "Leave them out"]]} /></Show>
           <label class="pl">Pages <span class="muted">(e.g. 1-3, 5; empty = all)</span></label><input value={ps.pages} placeholder={`1-${pagesNow() || 1}`} onInput={e => setPs("pages", e.currentTarget.value)} />
           <Show when={sheetPage()}>{sp => { const k = () => Math.min(sheetK(), P().sheets.length - 1), set = (x: Partial<SheetPage>) => act({ Sheet: { k: k(), sheet: { ...P().sheets[k()], page: { ...sp(), ...x } } } });
             return <div class="psheet"><b>This sheet's page setup</b> <span class="muted">(also on Sheet Tools › Format)</span>
               <div class="prow"><label>Paper<Pick value={sp().paper || ""} set={v => set({ paper: v })} options={[["", `As the plan (${ps.paper})`], ...PAPERS.map(p => [p[0], p[0]] as [string, string])]} /></label>
                 <label>Orientation<Pick value={sp().orient || ""} set={v => set({ orient: v })} options={[["", `As the plan (${ps.landscape ? "landscape" : "portrait"})`], ["landscape", "Landscape"], ["portrait", "Portrait"]]} /></label></div>
+              <div class="prow"><label>Scale (%)<input type="number" min="10" max="400" value={sp().scale || 100} disabled={!!(sp().fit_w || sp().fit_h)} onChange={e => set({ scale: Math.min(400, Math.max(10, Math.round(+e.currentTarget.value) || 100)) })} /></label></div>
               <div class="prow"><label>Fit to<Pick value={String(sp().fit_w || 0)} set={v => set({ fit_w: +v })} options={[["0", "Automatic width"], ["1", "1 page wide"], ["2", "2 pages wide"], ["3", "3 pages wide"]]} /></label>
                 <label>&nbsp;<Pick value={String(sp().fit_h || 0)} set={v => set({ fit_h: +v })} options={[["0", "Automatic height"], ["1", "1 page tall"], ["2", "2 pages tall"], ["3", "3 pages tall"]]} /></label></div>
               <label class="chk"><input type="checkbox" checked={!sp().no_hf} onChange={e => set({ no_hf: !e.currentTarget.checked })} /> Header & footer (logos, title, page numbers)</label>
-              <label class="chk"><input type="checkbox" checked={!sp().no_grid} onChange={e => set({ no_grid: !e.currentTarget.checked })} /> Gridlines</label>
+              <label class="chk"><input type="checkbox" checked={!!sp().grid} onChange={e => set({ grid: e.currentTarget.checked })} /> Gridlines</label>
               <label class="chk"><input type="checkbox" checked={!!sp().headings} onChange={e => set({ headings: e.currentTarget.checked })} /> Row numbers and column letters</label>
               <label class="chk"><input type="checkbox" checked={!!sp().center} onChange={e => set({ center: e.currentTarget.checked })} /> Centre on the page</label>
               <Show when={sp().area}><p class="muted">Print area {sp().area}. <button class="link" onClick={() => set({ area: "" })}>Print everything</button></p></Show>
             </div>; }}</Show>
           <div class="prow" classList={{ hidden: !!sheetPage() }}><label>Paper<Pick value={ps.paper} set={v => setPs("paper", v)} options={PAPERS.map(p => p[0])} /></label><label>Orientation<Pick value={ps.landscape ? "1" : "0"} set={v => setPs("landscape", v === "1")} options={[["1", "Landscape"], ["0", "Portrait"]]} /></label></div>
           <h4>Page Setup</h4>
-          <Seg value={tab()} set={setTab} options={[["page", "Page"], ...(pkind() === "gantt" ? [["text", "Text"] as [string, string]] : []), ["margins", "Margins"], ["hf", "Header & footer"], ["legend", "Legend"], ["view", "View"]]} />
+          <Seg value={tabNow()} set={setTab} options={tabs()} />
           <div class="ptab">
-            <Show when={tab() === "page"}>
+            <Show when={tabNow() === "page"}>
               <label class="pl">Scaling</label>
-              <div class="prow"><label><input type="radio" checked={!ps.fit} onChange={() => setPs("fit", 0)} /> Adjust to <input type="number" min="20" max="200" style={{ width: "62px" }} value={ps.scale} onChange={e => setPs("scale", Math.min(200, Math.max(20, +e.currentTarget.value)))} /> % size</label></div>
-              <div class="prow"><label><input type="radio" checked={ps.fit > 0} onChange={() => setPs("fit", 1)} /> {pkind() === "gantt" ? "Fit timescale to" : "Fit to"} <input type="number" min="1" max="20" style={{ width: "52px" }} value={ps.fit || 1} onChange={e => setPs("fit", Math.max(1, +e.currentTarget.value))} /> page(s) wide</label></div>
-              <p class="muted">{pkind() === "gantt" ? "Adjust prints at that size with the Gantt chart's current zoom. Fit sizes the dates (and shrinks the page if needed) so table and chart fill that many pages wide." : pkind() === "net" ? "Fit sizes the diagram to that many pages wide; it never goes below half size so the boxes stay readable, and continues on more pages instead." : "Adjust scales the whole page."}</p>
+              <div class="prow"><label><input type="radio" checked={pkind() === "flow" ? !ps.ffit : !ps.fit} onChange={() => setPs(pkind() === "flow" ? "ffit" : "fit", 0)} /> Adjust to <input type="number" min="20" max="200" style={{ width: "62px" }} value={ps.scale} onChange={e => setPs("scale", Math.min(200, Math.max(20, +e.currentTarget.value)))} /> % size</label></div>
+              <Show when={["gantt", "net"].includes(pkind())}><div class="prow"><label><input type="radio" checked={ps.fit > 0} onChange={() => setPs("fit", 1)} /> {pkind() === "gantt" ? "Fit timescale to" : "Fit to"} <input type="number" min="1" max="20" style={{ width: "52px" }} value={ps.fit || 1} onChange={e => setPs("fit", Math.max(1, +e.currentTarget.value))} /> page(s) wide</label></div></Show>
+              <Show when={pkind() === "flow"}><div class="prow"><label><input type="radio" checked={ps.ffit > 0} onChange={() => setPs("ffit", 1)} /> Fit on <input type="number" min="1" max="20" style={{ width: "52px" }} value={ps.ffit || 1} onChange={e => setPs("ffit", Math.max(1, +e.currentTarget.value))} /> page(s)</label></div>
+                <div class="prow"><button class="btn sm" onClick={() => setPs("ffit", 1)}>Fit on one page</button><button class="btn sm" onClick={() => setPs({ ffit: 0, scale: 100 })}>Full size</button></div></Show>
+              <Show when={pkind() === "gantt" && ps.fit > 0}><div class="prow"><label>Chart share of the width<Pick value={String(ps.share || 0.25)} set={v => setPs("share", +v)} options={[["0.25", "At least a quarter"], ["0.4", "At least 40 %"], ["0.5", "At least half"], ["0.6", "At least 60 %"]]} /></label></div></Show>
+              <p class="muted">{pkind() === "gantt" ? "Adjust prints at that size with the Gantt chart's current zoom. Fit sizes the dates (and shrinks the page if needed) so table and chart fill that many pages wide; the chart keeps the share chosen, and long names wrap to make room." : pkind() === "net" ? "Fit sizes the diagram to that many pages wide; it never goes below half size so the boxes stay readable, and continues on more pages instead." : pkind() === "flow" ? "Reports print at the paper width with your header and footer on every page. Adjust scales the whole report; Fit makes it just small enough to take at most that many pages (1: the whole dashboard on one page)." : "Adjust scales the whole page."}</p>
             </Show>
-            <Show when={tab() === "text" && pkind() === "gantt"}><TextSizes /></Show>
-            <Show when={tab() === "margins"}>
+            <Show when={tabNow() === "text" && pkind() === "gantt"}><TextSizes /></Show>
+            <Show when={tabNow() === "margins"}>
               <label class="pl">Margins (mm)</label>
-              <div class="prow">{(["Top", "Right", "Bottom", "Left"] as const).map((l, i) => <label>{l}<input type="number" min="0" max="60" value={ps.margins[i]} onChange={e => setPs("margins", i, +e.currentTarget.value)} /></label>)}</div>
+              {/* A sheet keeps its own margins (they go with the workbook too). */}
+              <div class="prow">{(["Top", "Right", "Bottom", "Left"] as const).map((l, i) => <label>{l}<input type="number" min="0" max="60" value={geom().m[i]} onChange={e => { const sp = sheetPage(), v = +e.currentTarget.value; if (!sp) return setPs("margins", i, v); const k = Math.min(sheetK(), P().sheets.length - 1), m = [...geom().m]; m[i] = v; act({ Sheet: { k, sheet: { ...P().sheets[k], page: { ...sp, margins: m } } } }); }} /></label>)}</div>
             </Show>
-            <Show when={tab() === "hf"}><HeaderFooter pickClient={pickClient} /></Show>
-            <Show when={tab() === "legend"}>
+            <Show when={tabNow() === "hf"}><HeaderFooter pickClient={pickClient} /></Show>
+            <Show when={tabNow() === "legend"}>
               <label class="pl">Legend on</label><Seg value={ps.legend} set={v => setPs("legend", v as "every")} options={[["every", "Every page"], ["last", "Last page"], ["none", "None"]]} />
               <label class="pl">Legend text</label><textarea rows="3" value={ps.legendText} onInput={e => setPs("legendText", e.currentTarget.value)} /><Codes />
             </Show>
-            <Show when={tab() === "view" && pkind() !== "gantt"}>
+            <Show when={tabNow() === "view" && pkind() !== "gantt"}>
               <Show when={pkind() === "net"}><label class="pl">Boxes</label><Seg value={netBox()} set={x => setNetBox(x as "standard")} options={[["compact", "Compact"], ["standard", "Standard"], ["detailed", "Detailed"]]} /></Show>
               <Show when={pkind() === "table"}><div class="prow"><label>Text size<input type="number" min="6" max="14" step="0.5" value={ps.font} onChange={e => setPs("font", Math.min(14, Math.max(6, +e.currentTarget.value)))} /></label><label>Row height<input type="number" min="12" max="40" value={ps.rowH} onChange={e => setPs("rowH", Math.min(40, Math.max(12, +e.currentTarget.value)))} /></label></div></Show>
               <Show when={["table", "cal"].includes(pkind()) && ["taskusage", "resusage", "calendar"].includes(view())}><label class="pl">Timescale</label><Pick value={ps.unit} set={v => setPs("unit", v)} options={[["auto", "Weeks"], ["day", "Days"], ["week", "Weeks"], ["month", "Months"], ["quarter", "Quarters"]]} /></Show>
-              <Show when={pkind() === "flow"}><p class="muted">Reports print as shown, at the paper width, with your header and footer on every page and page numbers at the bottom.</p></Show>
             </Show>
-            <Show when={tab() === "view" && pkind() === "gantt"}>
+            <Show when={tabNow() === "view" && pkind() === "gantt"}>
               <label class="pl">Columns to print</label>
+              <div class="prow"><button class="btn sm" title="Task Name, Start and Finish only: the chart gets most of the page" onClick={() => setPs("colKeys", ["name", "start", "finish"].filter(k => tableKeys().includes(k)))}>Name and dates only</button></div>
               <div class="prow"><label><input type="radio" checked={!ps.colKeys} onChange={() => setPs("colKeys", null)} /> All columns of the table</label></div>
               <div class="prow"><label><input type="radio" checked={!!ps.colKeys} onChange={() => setPs("colKeys", tableKeys())} /> Choose columns</label></div>
               <Show when={ps.colKeys}><div class="pcols"><For each={tableKeys()}>{k => { const on = () => ps.colKeys!.includes(k), i = () => ps.colKeys!.indexOf(k);
@@ -882,18 +1021,19 @@ export const PrintPage = () => {
           <p><button class="btn sm" onClick={() => setPs(defaults())}>Reset to defaults</button></p>
         </Show>
       </div>
-      <div class="pprev">
+      <div class="pprev plight">
         <div class="pzoom"><span class="muted">Preview</span><input type="range" min="0.25" max="1.2" step="0.05" value={zoomP()} onInput={e => setZoomP(+e.currentTarget.value)} /><span class="muted">{Math.round(zoomP() * 100)}%</span></div>
         <LangScope lang={ps.lang}><Switch>
           <Match when={pkind() === "gantt" && L()}><For each={chosen()}>{pg => <div class="pwrap" style={{ width: `${L()!.pw * MM * zoomP()}px`, height: `${L()!.ph * MM * zoomP()}px` }}><div style={{ transform: `scale(${zoomP()})`, "transform-origin": "0 0" }}><Sheet pg={pg} pages={allPages().length} /></div><small>Page {pg.n} of {allPages().length}</small></div>}</For></Match>
-          <Match when={pkind() === "flow"}><div class="pwrap pflowprev" style={{ width: `${geom().pw * MM * zoomP()}px` }}><div style={{ zoom: zoomP(), padding: `${ps.margins[0] * MM}px ${ps.margins[1] * MM}px ${ps.margins[2] * MM}px ${ps.margins[3] * MM}px`, width: `${geom().pw * MM}px` }}><FlowDoc preview /></div></div></Match>
+          <Match when={pkind() === "flow"}><Show when={fpages().length} fallback={<p class="pempty">Preparing pages…</p>}><For each={pick(fpages())}>{pg => <div class="pwrap" style={{ width: `${geom().pw * MM * zoomP()}px`, height: `${geom().ph * MM * zoomP()}px` }}><div style={{ transform: `scale(${zoomP()})`, "transform-origin": "0 0" }}><FlowPage pg={pg} pages={fpages().length} /></div><small>Page {pg.n} of {fpages().length}</small></div>}</For></Show></Match>
           <Match when={true}><Show when={vpages().length} fallback={<p class="pempty">{vdata.loading ? "Preparing pages…" : "Nothing to print in this view."}</p>}><For each={pick(vpages())}>{pg => <div class="pwrap" style={{ width: `${geom().pw * MM * zoomP()}px`, height: `${geom().ph * MM * zoomP()}px` }}><div style={{ transform: `scale(${zoomP()})`, "transform-origin": "0 0" }}><ViewPage pg={pg} pages={vpages().length} /></div><small>Page {pg.n} of {vpages().length}</small></div>}</For></Show></Match>
         </Switch></LangScope>
       </div>
-      <Show when={printing()}><Portal mount={document.body}><div id="printroot" classList={{ flow: pkind() === "flow" }}>
+      <Show when={pkind() === "flow"}><FlowMeasure /></Show>
+      <Show when={printing()}><Portal mount={document.body}><div id="printroot" class="plight">
         <LangScope lang={ps.lang}><Switch>
           <Match when={pkind() === "gantt"}><For each={chosen()}>{pg => <Sheet pg={pg} pages={allPages().length} />}</For></Match>
-          <Match when={pkind() === "flow"}><FlowDoc /></Match>
+          <Match when={pkind() === "flow"}><For each={pick(fpages())}>{pg => <FlowPage pg={pg} pages={fpages().length} />}</For></Match>
           <Match when={true}><For each={pick(vpages())}>{pg => <ViewPage pg={pg} pages={vpages().length} />}</For></Match>
         </Switch></LangScope>
       </div></Portal></Show>

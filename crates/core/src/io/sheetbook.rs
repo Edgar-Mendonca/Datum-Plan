@@ -292,7 +292,7 @@ fn xml_parts(path: &Path) -> Result<Parts, String> {
         }
         let opt = tags(&xml, "printOptions").next();
         let on = |k: &str| opt.and_then(|o| attr(o, k)).is_some_and(|v| v == "1" || v == "true");
-        pg.no_grid = !on("gridLines");
+        pg.grid = on("gridLines");
         pg.headings = on("headings");
         pg.center = on("horizontalCentered");
         if let Some(i) = xml.find("<colBreaks") { if let Some(j) = xml[i..].find("</colBreaks>") { pg.col_breaks = tags(&xml[i..i + j], "brk").filter_map(|b| attr(b, "id")?.parse().ok()).collect(); } }

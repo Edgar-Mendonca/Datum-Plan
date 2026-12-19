@@ -687,16 +687,7 @@ tr.behind td { background: var(--err-bg); }
 .ptable th { background: #EAF0F8; font-weight: 600; }
 .ptable .r { text-align: right; }
 .ptable tr.b td { font-weight: 600; background: #F3F5F8; }
-.pflow { border-collapse: collapse; background: #fff; color: #1B2733; }
-.pflow > thead td, .pflow > tfoot td { padding: 0; }
-.pflow .phead { margin-bottom: 8px; } .pflow .pfoot { margin-top: 8px; }
-.pflowbody .page { padding: 0; height: auto; overflow: visible; }
-.pflowbody .ptools, .pflowbody .noprint { display: none !important; }
-.pflowprev { background: #fff; height: auto !important; }
-/* A report's printed copy is laid out off screen first, so its charts can measure and draw before the print. */
-html.printing #printroot.flow { display: block; position: fixed; left: -30000px; top: 0; visibility: hidden; pointer-events: none; }
-@media print { html.printing #printroot.flow { position: static; visibility: visible; background: #fff; } html.printing #printroot.flow .pflow { width: 100% !important; } html.printing #printroot .page { background: #fff; }
-  .dtile .tbl, .cols .panel .tbl { table-layout: fixed; width: 100%; } :is(.dtile, .cols .panel) .tbl :is(th, td) { overflow-wrap: anywhere; white-space: normal; } }
+@media print { .dtile .tbl, .cols .panel .tbl { table-layout: fixed; width: 100%; } :is(.dtile, .cols .panel) .tbl :is(th, td) { overflow-wrap: anywhere; white-space: normal; } }
 .stackr { display: flex; flex-direction: column; gap: 4px; }
 .sfrozen { position: sticky; z-index: 4; }
 .sfrozen .row { position: absolute; left: 0; display: flex; border-bottom: 1px solid var(--line2); background: var(--bg2); }
@@ -766,8 +757,8 @@ a.link { color: var(--blue); cursor: pointer; text-decoration: underline; }
 .credit .tbl input.num { width: 72px; }
 
 /* 0.4.2: on paper, Schedule Risk's charts each take the full width */
-.pflow .riskcharts { grid-template-columns: 1fr !important; }
-.pflow .riskcharts > .panel { grid-column: auto !important; }
+.pflowbody .riskcharts { grid-template-columns: 1fr !important; }
+.pflowbody .riskcharts > .panel { grid-column: auto !important; }
 
 /* 0.4.4: the guide */
 .guidecards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }
@@ -1752,3 +1743,51 @@ ol.chain { margin: 4px 0 0 18px; padding: 0; columns: 2; font-size: 12.5px; }
 .indrow i { display: inline-flex; width: 16px; height: 16px; }
 .indrow span { font-size: 11.5px; }
 .xerpick tbody tr { cursor: pointer; } .xerpick tr.on td { background: var(--pale); }
+
+/* 0.13.0 Printed reports and dashboards. A report is laid out once, off screen (#pmeasure), at the printed width
+   and in light colours, by the rules below (the same on screen and on paper, so what is measured is what prints);
+   the preview and the printed pages are windows on that layout (print.tsx, FlowPage). */
+.plight {
+  --bg: #F2F3EF; --bg2: #FFFFFF; --panel: #F8F8F5; --panel2: #ECEDE8; --side: #F3F4F0; --line: #D3D7D6; --line2: #E6E8E5; --line3: #B9BFC2;
+  --text: #0C1A2B; --text2: #3B4859; --muted: #5B6878; --navy: #0C1A2B; --blue: #0B5CAD; --blue2: #0A4F96; --accent2: #22B8E6;
+  --bar: #6E9FE6; --sky: #9CC2F7; --pale: #E8F0FA; --sel: #DCE8F7; --sel2: #B9D2F0; --hl: #FFF4D6;
+  --amber: #B7791F; --crit: #C0392B; --green: #1F7A4D;
+  --ok-bg: #DDF2E5; --ok-fg: #1F7A4D; --warn-bg: #FBEFD5; --warn-fg: #8A5A00; --warn-line: #E8C77A; --err-bg: #FBE3E0; --err-fg: #9B2C2C;
+  --ic-b: #CFE0FA; --ic-g: #CFEBD8; --ic-o: #FBE0C4; --ic-r: #F3B9B4; --ic-y: #FFF6D6; --ic-p: #E4D9F7;
+  color-scheme: light; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+:root .plight .chartbox { --ch-ink: #3A4553; --ch-title: #1B2733; --ch-grid: #E3E7EC; --ch-axis: #8D99A8; --ch-bg: #FFFFFF; --ch-sub: #5B6573; --ch-tip: #FFFFFF; }
+:root .plight .rg th.calc { background: #E2E4DF; } :root .plight .rg td.calc { background: #F1F2EE; } :root .plight .rg tr.newrow td { background: #FFFDF2; }
+#pmeasure { position: fixed; left: -30000px; top: 0; visibility: hidden; pointer-events: none; contain: layout style; }
+@media print { html.printing #pmeasure { display: none; } html.printing, html.printing body { background: #fff !important; color-scheme: light; } }
+.pfbody { position: relative; flex: none; overflow: hidden; }
+.pfwin { position: absolute; overflow: hidden; }
+.pflowbody { background: #fff; color: var(--text); font: 12.5px/1.35 var(--sans); position: relative; }
+.pflowbody .page { padding: 0; height: auto !important; overflow: visible !important; background: #fff; }
+.pflowbody :is(.ptools, .noprint, .details, .dsplit, .split, .menu, .rsec-bar, .fbar, .dashtabs, .dashbar, .dtools, .pnone), .pflowbody .chartbox header button { display: none !important; }
+.pflowbody .printonly { display: block !important; }
+.pflowbody.pfdate .brand .bprinted, .pflowbody.phtitle .brand :is(.bproj, .bproj + span > .bsep) { display: none !important; }
+.pflowbody .pagebreak { border: 0; margin: 0; height: 0; }
+/* Charts: fixed paper sizes, and drawn to their box (scaled, never cut) */
+.pflowbody .chartbox { padding: 10px 12px 8px; }
+.pflowbody .chartbox .cv { min-height: 230px; }
+.pflowbody .chartbox.tall .cv { min-height: 300px; }
+.pflowbody .chartbox.short .cv { min-height: 190px; }
+.pflowbody .chartbox.grow .cv { min-height: 0; }
+.pflowbody .chartbox .cv svg { width: 100%; height: 100%; }
+.pflowbody .charts:not(.wide):not(.flow) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pflowbody .charts.flow > * { flex: 1 1 40%; }
+/* Cards: smaller and more to a row */
+.pflowbody .kpis { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.pflowbody .kpi { padding: 6px 9px; }
+.pflowbody .kpi .v { font-size: 18px; }
+/* Tables: whole, with their rows wrapping instead of scrolling */
+.pflowbody :is(.dscroll, .tbody.scroll, .mapwrap, .dmap) { overflow: visible !important; max-height: none !important; }
+.pflowbody :is(.dtile, .cols .panel) .tbl { table-layout: fixed; width: 100%; } .pflowbody :is(.dtile, .cols .panel) .tbl :is(th, td) { overflow-wrap: anywhere; white-space: normal; }
+/* Dashboards of your own: the screen's twelve columns; a table tile grows with its rows */
+.pflowbody .dboard { grid-auto-rows: minmax(104px, auto); gap: 8px; }
+.pflowbody .dboard .dw3 { grid-column: span 3; } .pflowbody .dboard .dw4 { grid-column: span 4; } .pflowbody .dboard .dw6 { grid-column: span 6; } .pflowbody .dboard .dw8 { grid-column: span 8; } .pflowbody .dboard .dw12 { grid-column: span 12; }
+.pflowbody .dtile:has(.tbody.scroll) { overflow: visible; }
+.pflowbody .hsegrid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+.brand .bsep { font-style: normal; }
+.pflowbody .kpi .l { letter-spacing: .04em; }
