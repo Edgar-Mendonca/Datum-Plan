@@ -15,7 +15,7 @@ import { initAi, aiOn, aiLink } from "./ai";
 import { pathOn, setPathOn, PATH } from "./path";
 import { MovedNote } from "./moved";
 import { invoke, listen, Out, FieldList, Options } from "./api";
-import { applyLang, out, setOut, view, backstage, setBackstage, setFields, setOpts, opts, details, timeline, setSetupOpen, gridW, setGridW, dialogs, call, grid, filter, setFilter, ALL, sort, setSort, zoom, setZoom, useTable, table, openDialog, closeDialog, P, View, toast, sel, act, loadOut, setThemeRaw, applyTheme } from "./store";
+import { applyLang, out, setOut, view, backstage, setBackstage, setFields, setOpts, opts, details, timeline, setSetupOpen, gridW, setGridW, dialogs, call, grid, filter, setFilter, ALL, sort, setSort, zoom, setZoom, useTable, table, openDialog, closeDialog, P, View, toast, sel, act, loadOut, setThemeRaw, applyTheme, openMenu } from "./store";
 import { ChartFormat } from "./charts";
 import { C } from "./cmds";
 import { sheetZoom, setSheetZoom } from "./sheetlayout";
@@ -40,26 +40,14 @@ import { ScheduleRisk } from "./risk";
 import { Lookahead, Manpower } from "./progress";
 import { TourCard } from "./tour";
 import { PlanTabs } from "./plans";
-import { ContractView, hasModule } from "./contract";
+import { ContractView } from "./contract";
+import { Side, side } from "./sidebar";
 import { DelayView } from "./delay";
 import { setColourSafe } from "./charts";
 import { DocumentsView } from "./docreg";
 import { ProcurementView } from "./procure";
 import { HseView } from "./hse";
 import { BuffersView } from "./ccpm";
-
-const SIDE: ([View, string, string] | "-")[] = [
-  ["setup", "v-setup", "Setup"], "-", ["gantt", "v-gantt", "Gantt"], ["tracking", "v-track", "Tracking"], ["network", "v-net", "Network"], ["logic", "v-logic", "Logic"], ["linear", "v-linear", "Location"], ["calendar", "v-cal", "Calendar"], ["taskusage", "v-tusage", "Task Usage"], "-",
-  ["ressheet", "v-res", "Resources"], ["resusage", "v-rusage", "Res. Usage"], ["workload", "v-wload", "Workload"], ["manpower", "v-mpower", "Manpower"], ["team", "v-team", "Team"], "-",
-  ["sheets", "v-sheets", "Sheets"], "-",
-  ["update", "v-update", "Update"], ["board", "v-board", "Board"], ["milestones", "v-ms", "Milestones"], ["lookahead", "v-look", "Look-ahead"], ["dashboard", "v-dash", "Dashboard"], ["progress", "v-prog", "Progress"], ["scurve", "v-scurve", "S-Curves"], ["reports", "v-reports", "Reports"], ["builder", "v-builder", "Builder"], ["checks", "v-checks", "Checks"], ["delay", "v-delay", "Delay"], ["risks", "v-risks", "Risks"], ["simrisk", "v-simrisk", "Sched. Risk"], ["ccpm", "v-buffers", "Buffers"], ["portfolio", "v-portfolio", "Portfolio"],
-];
-
-/** The sidebar, with a module's view when the plan has the module switched on. */
-const side = () => {
-  const mods: [View, string, string][] = [...(hasModule("contract") ? [["contract", "v-contract", "Contract"] as [View, string, string]] : []), ...(hasModule("documents") ? [["documents", "v-docs", "Documents"] as [View, string, string]] : []), ...(hasModule("procurement") ? [["procurement", "v-proc", "Procurement"] as [View, string, string]] : []), ...(hasModule("hse") ? [["hse", "v-hse", "HSE"] as [View, string, string]] : [])];
-  return [...SIDE, ...(mods.length ? ["-" as const, ...mods] : [])];
-};
 
 const GanttView = () => {
   const [detH, setDetH] = createSignal(240);
@@ -116,8 +104,9 @@ const Status = () => {
   return (
     <footer class="status">
       <span classList={{ late: !!s()?.error }}>{s()?.error ?? "Ready"}</span>
-      <button class="mode" onClick={() => out() && act({ Project: { name: P().name, start: P().start, status: P().status ?? "", calendar: P().calendar, day_hours: P().day_min / 60, manual_default: !P().manual_default } })}>
-        New Tasks: {out()?.project.manual_default ? "Manually Scheduled" : "Auto Scheduled"}</button>
+      <button class="mode newtasks" title="How new tasks are scheduled: click to choose" onClick={e => out() && openMenu(e, [false, true].map(m => ({ label: m ? "Manually Scheduled" : "Auto Scheduled", on: !!P().manual_default === m,
+        run: () => { if (!!P().manual_default !== m) act({ Project: { name: P().name, start: P().start, status: P().status ?? "", calendar: P().calendar, day_hours: P().day_min / 60, manual_default: m } }); } })))}>
+        New Tasks: {out()?.project.manual_default ? "Manually Scheduled" : "Auto Scheduled"} ▾</button>
       <Show when={out()?.dirty}><span class="mode unsaved" title="This plan has changes that are not saved yet (Ctrl+S)">● Unsaved</span></Show>
       <Show when={filter().rules.length}><button class="mode" onClick={() => setFilter(ALL)}>Filter applied: {filter().name || "custom"} ✕</button></Show>
       <Show when={sort().length}><button class="mode" title="Click to go back to ID order" onClick={() => setSort([])}>Sorted by {sort().map(([k, d]) => `${fieldName(k)}${d ? " ↓" : " ↑"}`).join(", ")} ✕</button></Show>
@@ -195,7 +184,7 @@ const App = () => {
       <Ribbon />
       <Show when={out()}><PlanTabs /></Show>
       <main class="work">
-        <nav class="side"><For each={side()}>{x => x === "-" ? <hr /> : <button classList={{ on: view() === x[0] }} onClick={() => C.view(x[0])} title={tx(x[2])}><Icon n={x[1]} /><span>{tx(x[2])}</span></button>}</For></nav>
+        <Side />
         <div class="content">
           <Show when={out()}>
             <Switch fallback={<GanttView />}>
@@ -234,7 +223,7 @@ const App = () => {
               <Match when={view() === "hse"}><HseView /></Match>
             </Switch>
           </Show>
-          <TourCard views={side().filter(x => x !== "-").map(x => [(x as [View, string, string])[0], (x as [View, string, string])[2]] as [View, string])} />
+          <TourCard views={side().map(x => [x[0], x[2]] as [View, string])} />
         </div>
       </main>
       <Status />

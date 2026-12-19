@@ -742,7 +742,7 @@ export const scenarios = async () => {
     const name = await askText("New scenario", "Name (what it tries)", "", "Create");
     if (!name) return;
     const o = await call<Out | null>("new_scenario", { name });
-    if (o) { setOut(o); closeDialog(); toast(`Scenario ${name} is open in its own tab: change it freely, then compare it with the plan (Project › Scenarios).`, true); }
+    if (o) { setOut(o); closeDialog(); toast(`Scenario ${name} is open in its own tab: change it freely, then compare it with the plan (Schedule › Scenarios).`, true); }
   };
   openDialog(() => <Dialog title="What-if Scenarios" wide cancel="Close" extra={<Show when={!isScen}><button class="btn pri" onClick={fresh}>New scenario…</button></Show>}>
     <Show when={isScen}><p class="note">This tab is a scenario of <b>{plan}</b>. Open the plan to merge a scenario into it.</p></Show>
@@ -877,7 +877,7 @@ const SHORTCUTS: [string, [string, string][]][] = [
   ["Gantt chart", [["Ctrl+wheel", "Zoom the timescale"], ["Ctrl++ / Ctrl+− / Ctrl+0", "Zoom in, out, entire project (click the chart first)"], ["Drag a bar", "Move it; drag its end to resize, its progress line to update"],
     ["Drag down to a task", "Link finish-to-start (Shift: start-to-start, Ctrl: finish-to-finish)"], ["Esc", "Cancel the drag"]]],
   ["Everywhere", [["Ctrl+C / X / V", "Copy, cut, paste"], ["Ctrl+Z / Y", "Undo, redo"], ["Ctrl+S", "Save"], ["Ctrl+O", "Open"], ["Ctrl+N", "New"], ["Ctrl+P", "Print"], ["Ctrl+Tab / Ctrl+W", "Next plan tab, close plan"],
-    ["Ctrl+K or Alt+Q", "Tell me what you want to do"], ["Ctrl+Alt+D", "Status date"], ["Ctrl+Alt+B", "Set baseline"], ["Ctrl+Alt+U", "Update project"], ["Ctrl+F1", "Collapse or pin the ribbon"], ["F1", "This list"], ["F7", "Spelling"]]],
+    ["Ctrl+K or Alt+Q", "Tell me what you want to do"], ["Ctrl+Alt+D", "Status date"], ["Ctrl+Alt+B", "Set baseline"], ["Ctrl+Alt+U", "Update project"], ["Ctrl+F1", "Collapse or pin the ribbon"], ["Alt, then letters", "KeyTips: open a tab and run its commands from the keyboard (Esc steps back)"], ["F1", "This list"], ["F7", "Spelling"]]],
 ];
 /** Confirms closing with unsaved changes. */
 export const confirmClose = (then: () => void) => openDialog(() => {
@@ -966,7 +966,7 @@ export const barStyles = () => openDialog(() => {
     <Dialog title="Bar Styles" help="format" ok={() => act({ Ui: { key: "gantt", value: { ...st, name: "Custom" } } })}>
       <div class="form"><For each={rows}>{([k, l]) => <Row label={l}><input type="color" value={st[k] as string} onInput={e => setSt(k, e.currentTarget.value)} /></Row>}</For>
         <Row label=""><Check label="Horizontal gridlines in the chart" value={!!st.grid} set={v => setSt("grid", v)} /></Row></div>
-      <p class="muted">Pick a ready-made look in Gantt Format › Gantt Chart Style, or set each colour here.</p>
+      <p class="muted">Pick a ready-made look in Gantt Format › Chart Style, or set each colour here.</p>
     </Dialog>
   );
 });

@@ -410,7 +410,7 @@ pub fn turn_off(p: &mut Project) {
 /// Buffer status on `date`: each buffer gives up what its chain has used, so the dates it protects
 /// hold until it runs out, and the reading is kept for the fever chart.
 pub fn status(p: &mut Project, date: NaiveDate) -> Result<usize, String> {
-    if !p.ccpm.as_ref().is_some_and(|c| c.on) { return Err("Turn critical chain on first (Project › Critical Chain).".into()) }
+    if !p.ccpm.as_ref().is_some_and(|c| c.on) { return Err("Turn critical chain on first (Schedule › Critical Chain).".into()) }
     let s = schedule(p)?;
     let mut n = 0;
     for i in 0..p.tasks.len() {

@@ -19,7 +19,7 @@ export const q = (cols: string[], rules: Rule[] = [], extra: object = {}) => ({
 export const r = (field: string, test: string, value = "", value2 = "", or = false): Rule => ({ field, test, value, value2, or });
 export const useRows = (key: () => any, query: () => object) => createResource(() => [tick(), JSON.stringify(key())], () => call<Grid>("query", { q: query() }));
 export const cum = (v: number[]) => { let s = 0; return v.map(x => (s += x)); };
-/** Decimals for progress figures: the plan's percent decimals (Format › Percent), at least one. */
+/** Decimals for progress figures: the plan's percent decimals (Gantt Format › Columns), at least one. */
 const pdp = () => Math.max(1, Math.min(2, P().pct_decimals ?? 0));
 /** A number to `dp` places, never "-0.0". */
 export const fix = (v: number, dp: number) => { const t = v.toFixed(dp); return /^-0(\.0+)?$/.test(t) ? t.slice(1) : t; };
@@ -318,7 +318,7 @@ const ProjectDashboard = () => {
         <Show when={on("finish")}><Hero k="finish" l="Finish" v={s().finish} st={fig()?.finish_st} spark={[...snaps().map(x => x.finish / 1440), s().f]}
           tip={L() && limitsTip("Working days after the baseline finish", `≤ ${L()!.days[0]}`, `≤ ${L()!.days[1]}`, `> ${L()!.days[1]}`)}
           delta={<Show when={fig()?.finish_days != null}><span class="dchip" classList={{ bad: fig()!.finish_days! > 0.05, good: fig()!.finish_days! < -0.05 }} title={tx("Working days against the baseline finish")}>{Math.abs(fig()!.finish_days!) < 0.05 ? tx("on baseline") : `${sgn(fig()!.finish_days!)} d`}</span></Show>}
-          sub={s().bl_finish ? <>{tx("Baseline")} {s().bl_finish}</> : <>{tx("No baseline: Project › Set Baseline")}</>} /></Show>
+          sub={s().bl_finish ? <>{tx("Baseline")} {s().bl_finish}</> : <>{tx("No baseline: Progress › Set Baseline")}</>} /></Show>
         <Show when={on("spi")}><Hero k="spi" l="Schedule performance" v={<>{s().spi === null ? "—" : s().spi!.toFixed(2)}<small> SPI{s().spi_progress ? ` (${tx("progress")})` : ""}</small></>} st={fig()?.spi_st} spark={pts().map(x => x.spi)}
           tip={L() && limitsTip("SPI", `≥ ${L()!.idx[0]}`, `≥ ${L()!.idx[1]}`, `< ${L()!.idx[1]}`)}
           sub={<Show when={es()} fallback={s().spi_progress ? <>{tx("No costs: % complete ÷ planned %")}</> : s().spi === null ? <>{tx("Set a baseline and a status date")}</> : undefined}>{e => <>SPI(t) {e().spi_t.toFixed(2)} · {tx("finish at this pace")} {fmtAt(e().forecast_finish, true)}</>}</Show>} /></Show>

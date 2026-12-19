@@ -1,4 +1,4 @@
-// Spelling (Home › Proofing, F7): the words of task names, notes, text custom fields and sheet text
+// Spelling (Home › Editing, F7): the words of task names, notes, text custom fields and sheet text
 // that the dictionary does not know, one at a time, with Change, Change All, Ignore, Ignore All and
 // Add to Dictionary. The engine finds them (crates/core/src/spell.rs); the language and the user's
 // own words are kept with the options on this computer.

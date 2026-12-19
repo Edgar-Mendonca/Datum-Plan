@@ -67,7 +67,7 @@ const PerfChart = (p: VP) => {
   const t = usePerf();
   const pts = () => (t()?.points ?? []).filter(x => [x.spi, x.cpi, x.spi_t].some(v => v !== null));
   return (
-    <Show when={pts().length} fallback={<Empty>No performance figures yet. Set a baseline (Project › Set Baseline) and a status date, then close each period (Progress › Close Period) to follow SPI and CPI.</Empty>}>
+    <Show when={pts().length} fallback={<Empty>No performance figures yet. Set a baseline (Progress › Set Baseline) and a status date, then close each period (Progress › Close Period) to follow SPI and CPI.</Empty>}>
       <ChartBox title={p.title} type="line" fmt="num" y="Index" {...box(p)} labels={pts().map(dayLabel)} band={[0.95, 1.05]}
         datasets={[line("SPI", pts().map(x => x.spi), COL.blue), line("CPI", pts().map(x => x.cpi), COL.green), line("SPI(t)", pts().map(x => x.spi_t), COL.orange, [5, 3]), line("On plan (1.0)", pts().map(() => 1), COL.grey, [2, 3])]} />
     </Show>

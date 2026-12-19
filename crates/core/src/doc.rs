@@ -761,7 +761,7 @@ fn set_by(p: &mut Project, i: usize, field: &str, value: &str, fmt: &str, s: Opt
             let m = if v.is_empty() { 0 } else { parse::dur(v, day)?.0 };
             let on = p.ccpm.as_ref().is_some_and(|c| c.on);
             let t = &mut p.tasks[i];
-            if t.buffer.is_some() { return Err("A buffer's size comes from its chain: rebuild the buffers instead (Project › Critical Chain).".into()) }
+            if t.buffer.is_some() { return Err("A buffer's size comes from its chain: rebuild the buffers instead (Schedule › Critical Chain).".into()) }
             if field == "safe" { t.safe = m; if !on && m > 0 { t.dur = m } } else { t.focused = m; if on && m > 0 { t.dur = m } }
         }
         "dmin" | "dmax" => {

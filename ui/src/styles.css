@@ -2009,3 +2009,26 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 .pdlists > .panel { overflow-x: auto; }
 .pflowbody .pdlists > .panel { overflow: visible; }
 .pflowbody .pdlists .panel .tbl { table-layout: fixed; width: 100%; } .pflowbody .pdlists .panel .tbl :is(th, td) { overflow-wrap: anywhere; white-space: normal; }
+/* ---------- 0.13.11: sidebar sections, KeyTips, the New Tasks menu ---------- */
+.side { scrollbar-width: thin; }
+.side .sec { display: flex; flex-direction: column; border-bottom: 1px solid var(--line); padding-bottom: 2px; }
+.side .sec:last-child { border-bottom: 0; }
+.side { width: 72px; }
+.side button.sech { flex-direction: row; justify-content: center; align-items: baseline; gap: 2px; padding: 6px 2px 3px; color: var(--muted); border-left-color: transparent; }
+.side button.sech span { font: 600 10.5px/1.15 var(--sans); letter-spacing: 0; text-transform: none; }
+.side button.sv span { letter-spacing: 0; }
+.side button.sech b { font-size: 9px; font-weight: 400; }
+.side button.sv { padding: 4px 2px; }
+.side button.sv svg { width: 19px; height: 19px; }
+.side .sec.shut button.sech { color: var(--blue); }
+.ktl { position: fixed; inset: 0; pointer-events: none; z-index: 90; }
+.ktl .kt { position: fixed; transform: translateX(-50%); min-width: 15px; padding: 1px 3px; font: 600 10.5px/1.2 var(--mono); text-align: center; color: #fff; background: #23384F; border: 1px solid #fff; border-radius: 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); }
+.ktl .kt.dim { opacity: .25; }
+/* A group's name never widens it: a long name (French, Spanish) ends in … and shows whole as the tooltip of its fold button and its ? card. */
+.ribbon > .grp > .cap { width: 0; min-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.ribbon .grp .stack > .pcts { margin-bottom: 1px; }
+/* Before a group folds, the ribbon first tightens its buttons. */
+.ribbon[data-fit="1"] .rb { padding-left: 3px; padding-right: 3px; }
+.ribbon[data-fit="1"] .grp .items { gap: 0; }
+.ribbon .pctdec .rb.numfmt { min-width: 0; }
+.ribbon .pctdec { margin-left: 4px; }

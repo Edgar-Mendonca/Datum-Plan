@@ -109,7 +109,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.click(".menu button:has-text('50% Complete')"); await p.waitForTimeout(150);
     const op = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()[1].op);
     check("50% Complete on a summary and its tasks goes as cells", JSON.stringify(op.Cells?.cells.map(c => c[2])) === '["50","50","50"]', JSON.stringify(op));
-    await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(150); await p.click(".ribbon .rbw:has(span:text-is('Summary')) button"); await p.waitForTimeout(200);
+    await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(150); await p.click(".ribbon .rbw:has(span:text-is('Summary')) button"); await p.waitForTimeout(200);
     const ops = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").slice(-2).map(c => Object.keys(c[1].op)[0] + ":" + JSON.stringify(c[1].op.Batch?.map(o => Object.keys(o)[0]) ?? "")));
     check("Insert Summary Task is one step (one Undo)", ops[1] === 'Batch:["Insert","Indent"]', JSON.stringify(ops));
     await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100); }
@@ -182,7 +182,8 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(300); await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
   check("Format tab carries its Gantt Chart Tools label", (await p.textContent(".ctxgrp")).includes("Gantt Chart Tools"));
   await p.click(".ctxgrp button");
-  check("Gantt Chart Style gallery", (await p.$$(".swatch")).length >= 8);
+  await p.click(".ribbon .rbw[data-l='Chart Style'] button"); await p.waitForTimeout(150);
+  check("Gantt Chart Style gallery", (await p.$$(".menu .swatch")).length >= 8); await p.keyboard.press("Escape");
 
   // 5. The File sidebar is blue, not black.
   await p.click(".tabs .file");
@@ -220,8 +221,9 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   // 5c. Text formatting: Ctrl+B on a cell sends a Style edit; the Font group is on the Task tab.
   const fc = await cellBox(3, 1); await p.mouse.click(fc.x, fc.y); await p.keyboard.press("Control+b"); await p.waitForTimeout(150);
   check("Ctrl+B formats the selected cells", JSON.stringify(await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop())).includes('"Style"'));
+  await p.click(".tabs .ctxgrp:not(.sheetctx) button"); await p.waitForTimeout(100);
+  check("Font group on Gantt Format (the task sheet's cells)", (await p.$$(".fontg .fb")).length >= 8);
   await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
-  check("Font group on the Task tab", (await p.$$(".fontg .fb")).length >= 8);
 
   // 5d. Print: Ctrl+P opens the print page with a preview; printing lays out the same pages with the paper size.
   // 0.9.17: the status date is always in the status bar; a click opens the Status Date dialog (0.11.12) to change it.
@@ -390,8 +392,9 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.fill(".dlg .find", "start-to-start"); await p.waitForTimeout(100);
   check("Glossary explains link types", (await p.textContent(".dlg .gloss")).includes("Start-to-Start"));
   await p.keyboard.press("Escape");
+  await p.click(".tabs .ctxgrp:not(.sheetctx) button"); await p.waitForTimeout(100);
+  check("Font list on Gantt Format", (await p.$$eval(".ffam option", o => o.map(x => x.textContent))).includes("Times New Roman"));
   await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
-  check("Font list on the Task tab", (await p.$$eval(".ffam option", o => o.map(x => x.textContent))).includes("Times New Roman"));
 
   // 0.9.35: several baselines on the Gantt: Format › Baseline › Also show Baseline n asks the engine for them.
   await p.click(".tabs button:text-is('Gantt Format')"); await p.waitForTimeout(150);
@@ -438,7 +441,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("picking a date closes the picker and sets the cell", closed && lastCalls.includes("2026-12-01"), `${closed} ${lastCalls.slice(0, 300)}`);
 
   // 0.3.9: a "?" beside a tool opens its card; Help › What Is This Tool? lists every card.
-  await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(100);
+  await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
   await p.click(".ribbon .grp .cap:text-is('Links') .help"); await p.waitForTimeout(150);
   check("? beside Links opens its card", (await p.textContent(".dlg header")).includes("Links") && (await p.textContent(".dlg .helpcard")).includes("How to use it"));
   await p.keyboard.press("Escape");
@@ -979,7 +982,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     check("% Complete can fill its cell, and unfavourable variances turn red (behind, negative slack, late)", look.fill && look.neg.join() === "-12%,-3 days,2 days", JSON.stringify(look));
     const pc = await p.evaluate(() => { const c = [...document.querySelector(".gbody .row.proj").querySelectorAll(".c")].find(x => x.textContent.trim().endsWith("Plan")); const b = c.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; });
     await p.mouse.click(pc[0], pc[1]); await p.waitForTimeout(100);
-    await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100); await p.click(".ribbon button[title='Bold (Ctrl+B)']"); await p.waitForTimeout(300);
+    await p.click(".tabs .ctxgrp:not(.sheetctx) button"); await p.waitForTimeout(100); await p.click(".ribbon button[title='Bold (Ctrl+B)']"); await p.waitForTimeout(300);
     const op = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1].op);
     const w = await p.evaluate(() => getComputedStyle([...document.querySelector(".gbody .row.proj").querySelectorAll(".c")].find(x => x.textContent.trim().endsWith("Plan"))).fontWeight);
     check("the project summary row takes formatting like any row (kept in the plan)", op?.Ui?.key === "projectRow" && op.Ui.value.name === "b" && w === "700", JSON.stringify({ op, w }));
@@ -1010,7 +1013,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     const du = await pos("Duration"); if (du) { await p.mouse.click(du[0], du[1]); await p.waitForTimeout(250); }
     const sp = await p.evaluate(() => { const s = document.querySelector(".gbody .c.at .lspin")?.getBoundingClientRect(), c = document.querySelector(".gbody .c.at").getBoundingClientRect(); return s && [s.left - c.left, c.right - s.right, s.top - c.top, c.bottom - s.bottom, s.width]; });
     check("no ▲▼ on date or % cells; on a duration cell they sit flush inside its right edge (like the ▾ of list cells)", !onDate && !onPct && !!sp && sp[1] >= 0 && sp[1] <= 2 && sp[2] >= 1 && sp[3] >= 1 && sp[0] > 0, JSON.stringify({ onDate, onPct, sp }));
-    await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(120);
+    await p.click(".tabs .ctxgrp:not(.sheetctx) button"); await p.waitForTimeout(120);
     await p.click(".ribbon button[title='Align left' i]"); await p.waitForTimeout(300);
     const st = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Style).pop()?.[1].op.Style.cells);
     check("Align left on a number column sets left (it was cleared back to the column's right alignment)", JSON.stringify(st ?? []).includes('"a:l"'), JSON.stringify(st)); await p.click(".ctxgrp:not(.sheetctx) button"); await p.waitForTimeout(150); }
@@ -1121,7 +1124,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("Milestone Trend draws each milestone's forecast over the snapshots, and how far it moved", !!(await p.$(".dlg .chartbox svg")) && (await p.textContent(".dlg tbody")).includes("+5") && (await p.$$(".dlg tbody tr")).length === 2);
   await p.keyboard.press("Escape"); await p.waitForTimeout(150);
   // 0.8.4: what-if scenarios: list, compare, merge back by kind, new.
-  await p.click(".tabs > button:text-is('Project')"); await p.waitForTimeout(150);
+  await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(150);
   await p.click(".ribbon button:has-text('Scenarios')"); await p.waitForTimeout(400);
   check("Scenarios lists the plan's copies with their finish against the plan and their health", (await p.textContent(".dlg")).includes("Two shifts") && (await p.textContent(".dlg tbody")).includes("-5 d") && (await p.textContent(".dlg tbody")).includes("88"));
   await p.click(".dlg button:has-text('Compare')"); await p.waitForTimeout(400);
@@ -1189,25 +1192,26 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     const got = {}; for (const [q, w] of Object.entries(want)) { const r = await tell(q); got[q] = r.hits.slice(0, 5); if (!r.hits.includes(w)) got[q].push("MISSING " + w); }
     check("Tell Me finds keep, status date, critical, baseline, s-curve, look-ahead, manpower (and data date, freeze dates, retained)", Object.values(got).every(h => !h.some(x => x.startsWith("MISSING"))), JSON.stringify(got));
     const crit = await tell("critical");
-    check("…the Critical filter too, and each ribbon hit shows where it is", crit.hits.includes("Critical (filter)") && await p.evaluate(() => [...document.querySelectorAll(".pl .tmpath")].some(x => x.textContent === "Schedule › Paths")), JSON.stringify(crit.hits));
+    check("…the Critical filter too, and each ribbon hit shows where it is", crit.hits.includes("Critical (filter)") && await p.evaluate(() => [...document.querySelectorAll(".pl .tmpath")].some(x => x.textContent === "Home › Paths")), JSON.stringify(crit.hits));
     const none = await tell("zzqxw");
     check("…and says so when nothing matches, with a way to search the guide", none.hits.length === 0 && none.none.includes("No command found") && none.none.includes("Search the guide"), JSON.stringify(none));
     await tell("critical path"); await p.keyboard.press("Enter"); await p.waitForTimeout(250);
     check("…a ribbon hit runs the button: Critical Path turns on from Tell Me", await p.evaluate(() => !!document.querySelector(".ribbon .rbw .rb.on") && [...document.querySelectorAll(".ribbon .rbw")].some(w => w.textContent.includes("Critical Path") && w.querySelector(".rb.on"))));
     // Critical Path highlights instead of filtering: every task stays, the critical rows are marked; a second click turns it off.
     const st = await p.evaluate(() => ({ rows: document.querySelectorAll(".gbody .row").length, crit: document.querySelectorAll(".gbody .row.crit").length, filt: !!document.querySelector("button.mode")?.textContent?.includes("Filter applied") }));
-    check("Schedule › Critical Path highlights the critical tasks and keeps every task listed (no filter)", st.crit > 0 && st.rows > st.crit && !st.filt, JSON.stringify(st));
+    check("Home › Critical Path highlights the critical tasks and keeps every task listed (no filter)", st.crit > 0 && st.rows > st.crit && !st.filt, JSON.stringify(st));
     await p.click(".ribbon button:has-text('Critical Path')"); await p.waitForTimeout(200);
     check("…and a second click turns the highlight off", await p.evaluate(() => !document.querySelector(".gbody .row.crit")));
     // The labels: two Format tabs told apart, Compare Projects in Compare, one name for closing a period.
     const tabsT = await p.$$eval(".tabs button", x => x.map(b => b.textContent.trim()));
     check("the contextual tabs are Gantt Format and Sheet Format (no two tabs called Format)", tabsT.includes("Gantt Format") && tabsT.includes("Sheet Format") && !tabsT.includes("Format"), JSON.stringify(tabsT));
-    await p.click(".tabs > button:text-is('Project')"); await p.waitForTimeout(150);
+    await p.click(".tabs > button:text-is('Report')"); await p.waitForTimeout(150);
     const caps = await p.$$eval(".ribbon .grp .cap", x => x.map(c => c.childNodes[0]?.textContent?.trim()));
-    check("Project › Compare holds Compare Projects (no Proofing group there)", caps.includes("Compare") && !caps.includes("Proofing"), JSON.stringify(caps));
+    check("Report › Portfolio holds Compare Projects (no Proofing group)", caps.includes("Portfolio") && !caps.includes("Proofing") && !!(await p.$(".ribbon .rbw[data-l='Compare Projects']")), JSON.stringify(caps));
+    await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(150);
+    const tip = await p.$eval(".ribbon .rbw:has(span:text-is('Mark on Track')) button", b => b.title).catch(() => "");
     await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(150);
     const prog = await p.textContent(".ribbon");
-    const tip = await p.$eval(".ribbon .rbw:has(span:text-is('Mark on Track')) button", b => b.title).catch(() => "");
     check("Progress says Close Period (not Store Snapshot), and its tooltips explain instead of repeating the label", prog.includes("Close Period") && !prog.includes("Store Snapshot") && tip.length > "Mark on Track".length + 10, tip);
     // Keyboard: Status Date, Set Baseline and Update Project, listed in F1.
     for (const [k, t] of [["Control+Alt+d", "Status Date"], ["Control+Alt+b", "Set Baseline"], ["Control+Alt+u", "Update Project"]]) {
@@ -1235,6 +1239,80 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await rp.click(".ribbon .rbw:has(span:text-is('Project Information')) button"); await rp.waitForTimeout(250);
     check("Project Information says when the baseline was set", ((await rp.textContent(".dlg").catch(() => "")) ?? "").includes("Baseline set on 4 Nov 2026"));
     await rc.close(); }
+  // 0.13.11: the ribbon clean-up: each command on one tab, a task-first Home, KeyTips, the sidebar in sections, a New Tasks menu.
+  { const { ribbonIndex } = require("../scripts/ribbonindex.cjs");
+    const tabsOf = {};
+    for (const [t, g, l, , item, kind, sh] of ribbonIndex()) if (kind === "b" && !item && !sh && !["sheet", "chart"].includes(t)) (tabsOf[l] ??= new Set()).add(t);
+    const twice = Object.entries(tabsOf).filter(([, t]) => t.size > 1).map(([l, t]) => `${l}: ${[...t].join(", ")}`);
+    check("no command is on two ribbon tabs (read from the ribbon's source)", twice.length === 0, twice.join(" | "));
+    check("…Check Schedule, Set Baseline, Update Project, Schedule Options, Dashboard, S-Curves and Team Planner each on one tab", ["Check Schedule", "Set Baseline", "Update Project", "Schedule Options", "Reporting Periods", "Dashboard", "S-Curves", "Progress Report", "Compare Projects", "Team Planner"].every(l => tabsOf[l]?.size === 1), JSON.stringify(Object.fromEntries(["Check Schedule", "Schedule Options", "Team Planner"].map(l => [l, [...(tabsOf[l] ?? [])]])))); }
+  { await p.setViewportSize({ width: 1440, height: 900 }); await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(250); await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(150);
+    const caps = await p.$$eval(".ribbon > .grp .cap", x => x.map(c => c.childNodes[0]?.textContent?.trim()));
+    const words = await p.$$eval(".ribbon .rbw span", x => x.map(s => s.textContent.replace(/ ▾$/, "").trim()));
+    check("Home holds the scheduling verbs in named groups (tasks, links, outline, mode, constraint, information, progress, critical path)", ["New Task", "Link Tasks", "Unlink", "Indent", "Outdent", "Manually Schedule", "Auto Schedule", "Constraint", "Information", "Mark on Track", "Critical Path", "Paste"].every(w => words.includes(w)) && ["Clipboard", "Tasks", "Links", "Outline", "Scheduling", "Properties", "Progress", "Paths"].every(c => caps.includes(c)), JSON.stringify(caps));
+    check("…and no spreadsheet Font or Alignment on Home in the Gantt (they are on Gantt Format)", !caps.includes("Font") && !caps.includes("Alignment"));
+    await p.click(".tabs .ctxgrp:not(.sheetctx):not(.chartctx) button"); await p.waitForTimeout(150);
+    const fcaps = await p.$$eval(".ribbon > .grp .cap", x => x.map(c => c.childNodes[0]?.textContent?.trim()));
+    check("Gantt Format has Font and Alignment, with Wrap Text", fcaps.includes("Font") && fcaps.includes("Alignment") && !!(await p.$(".ribbon button[title^='Wrap Text']")), JSON.stringify(fcaps));
+    await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(150);
+    check("Schedule Options is a large button on Schedule", !!(await p.$(".ribbon .rbw.big:has(span:text-is('Schedule Options'))")));
+    const tips = await p.$$eval(".tabs [data-kt]", b => b.map(x => [x.textContent.trim(), x.title]));
+    check("every tab has a one-line tooltip with its KeyTip (Home, View, Help, Gantt Format too)", ["Home", "View", "Help", "Gantt Format"].every(t => { const x = tips.find(y => y[0] === t); return x && x[1].length > 25 && /\(Alt, [A-Z]\)$/.test(x[1]); }), JSON.stringify(tips.slice(0, 3)));
+    // Each command keeps a big enough target: the ribbon fits without folding a group at 1440 px, in English and French.
+    const fit = async (q, lang) => { const bad = []; for (const k of ["H", "S", "P", "R", "T", "J", "W", "O", "Y"]) { await q.click(`.tabs [data-kt="${k}"]`); await q.waitForTimeout(150); const f = await q.$$eval(".ribbon > .grp[data-fit]", g => g.map(x => x.querySelector(".cap").childNodes[0].textContent)); if (f.length) bad.push(`${lang} ${k}: ${f.join(", ")}`); } return bad; };
+    const bad = await fit(p, "en");
+    const rc = await b.newContext({ viewport: { width: 1440, height: 900 } }), rp = await rc.newPage(); await rp.addInitScript(mock, fix); await rp.goto(url); await rp.waitForTimeout(700);
+    if (await rp.$(".bs aside .back")) { await rp.click(".bs aside .back"); await rp.waitForTimeout(300); }
+    await rp.click('.tabs [data-kt="W"]'); await rp.waitForTimeout(150); await rp.selectOption(".ribbon .langpick", "fr"); await rp.waitForTimeout(500);
+    bad.push(...await fit(rp, "fr"));
+    await rp.click('.tabs [data-kt="P"]'); await rp.waitForTimeout(150);
+    check("at 1440 px no ribbon group folds away, in English or French (Set Baseline and Schedule Options in sight)", bad.length === 0 && await rp.isVisible(".ribbon .rbw[data-l='Set Baseline'] button"), bad.join(" | "));
+    await rc.close(); }
+  // KeyTips: Alt shows a letter on each tab, a letter opens the tab and letters its commands, their letters run one; Esc steps back.
+  { await p.click(".gbody .row .c.nm >> nth=1"); await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+    await p.keyboard.press("Alt"); await p.waitForTimeout(120);
+    const t0 = await p.$$eval(".ktl .kt", k => k.map(x => `${x.textContent}=${x.dataset.l}`));
+    check("Alt shows a KeyTip on each tab", t0.includes("H=Home") && t0.includes("S=Schedule") && t0.includes("F=File") && t0.length >= 10, JSON.stringify(t0));
+    await p.keyboard.press("s"); await p.waitForTimeout(200);
+    const t1 = await p.$$eval(".ktl .kt", k => k.map(x => [x.textContent, x.dataset.l]));
+    const codes = t1.map(x => x[0]), pre = codes.some(c => codes.some(d => d !== c && d.startsWith(c)));
+    check("…S opens Schedule and letters its commands (none the start of another)", (await p.textContent(".tabs button.on")) === "Schedule" && t1.some(x => x[1] === "Schedule Options") && !pre, JSON.stringify(t1.slice(0, 6)));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(120);
+    check("…Esc steps back to the tab letters", (await p.$$eval(".ktl .kt", k => k.map(x => x.dataset.l))).includes("Home"));
+    await p.keyboard.press("s"); await p.waitForTimeout(200);
+    const so = t1.find(x => x[1] === "Schedule Options")[0];
+    for (const c of so) await p.keyboard.press(c.toLowerCase());
+    await p.waitForTimeout(300);
+    check("…and typing a command's letters runs it (Schedule Options opens)", ((await p.textContent(".dlg header").catch(() => "")) ?? "").includes("Schedule Options") && !(await p.$(".ktl")), so);
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    await p.keyboard.press("Alt"); await p.waitForTimeout(100); await p.keyboard.press("Alt"); await p.waitForTimeout(100);
+    check("…Alt again closes the letters", !(await p.$(".ktl")));
+    await p.keyboard.press("Control+k"); await p.waitForTimeout(150); await p.keyboard.press("Alt"); await p.waitForTimeout(100);
+    check("…and they never show while typing in a box", !(await p.$(".ktl")));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+    await p.keyboard.press("Alt+Shift+ArrowRight").catch(() => {}); await p.waitForTimeout(100);
+    check("…nor after an Alt shortcut (Alt+Shift+→)", !(await p.$(".ktl"))); }
+  // The sidebar in sections that fold away, remembered for the next start.
+  { const secs = await p.$$eval(".side .sech", x => x.map(s => s.textContent.replace(/[▾▸]/, "").trim()));
+    check("the sidebar's views are in sections (Plan, Progress, Resources, Reports, Risk & quality)", ["Plan", "Progress", "Resources", "Reports", "Risk & quality"].every(s => secs.includes(s)) && (await p.$$(".side button.sv")).length >= 29, JSON.stringify(secs));
+    await p.click(".side .sech:has-text('Resources')"); await p.waitForTimeout(150);
+    check("…a click on a section's name folds it away", !(await p.$('.side button.sv[title="Team"]')) && JSON.parse(await p.evaluate(() => localStorage.getItem("side-closed"))).includes("Resources"));
+    { const kept = await p.evaluate(() => localStorage.getItem("side-closed")), qc = await b.newContext({ viewport: { width: 1440, height: 900 } }), q = await qc.newPage();
+      await q.addInitScript(v => localStorage.setItem("side-closed", v), kept); await q.addInitScript(mock, fix); await q.goto(url); await q.waitForTimeout(700);
+      check("…and it stays folded at the next start", !(await q.$('.side button.sv[title="Team"]')) && !!(await q.$('.side button.sv[title="Gantt"]'))); await qc.close(); }
+    await p.click(".side .sech:has-text('Resources')"); await p.waitForTimeout(150);
+    check("…until it is shown again", !!(await p.$('.side button.sv[title="Team"]')));
+    await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(150);
+    const sd = await p.$eval(".side", s => ({ over: s.scrollHeight > s.clientHeight, scroll: getComputedStyle(s).overflowY, label: parseFloat(getComputedStyle(s.querySelector("button.sv span")).fontSize) }));
+    check("at 900 px high every view can be reached (the sidebar scrolls, labels 10–11 px)", (!sd.over || sd.scroll === "auto") && sd.label >= 10 && sd.label <= 11, JSON.stringify(sd)); }
+  // New Tasks in the status bar: a small menu, not a one-click switch.
+  { const n0 = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Project).length);
+    await p.click(".status .newtasks"); await p.waitForTimeout(150);
+    const items = await p.$$eval(".menu button", b => b.map(x => x.textContent.trim()));
+    check("New Tasks opens a menu (Auto Scheduled, Manually Scheduled) and changes nothing by itself", items.some(t => t.includes("Auto Scheduled")) && items.some(t => t.includes("Manually Scheduled")) && await p.evaluate(n => window.__calls.filter(c => c[0] === "apply" && c[1].op.Project).length === n, n0), JSON.stringify(items));
+    await p.click(".menu button:has-text('Manually Scheduled')"); await p.waitForTimeout(200);
+    const op = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Project).pop()?.[1].op.Project);
+    check("…choosing Manually Scheduled sets it for new tasks", op?.manual_default === true, JSON.stringify(op)); }
   await p.click('.side button[title="Dashboard"]'); await p.waitForTimeout(600);
   await p.evaluate(() => { window.__calls.length = 0; });
   // 0.13.4: one style: square cards with 16 px padding and plain titles, one ⋯ menu per chart, the shared palette, month ticks and the data date.
@@ -2036,7 +2114,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("Escape closes a dialog after a click on its title", !(await p.$(".ov .dlg")));
   if (await p.$(".ov .dlg")) await p.click(".ov .dlg header .x");
   await p.click(".tabs > button:text-is('Help')"); await p.click(".ribbon button:has-text('Tutorial Notes')"); await p.waitForTimeout(150);
-  await p.click(".gbody .row:nth-child(3) .c:nth-child(3)"); await p.click(".tabs > button:text-is('Schedule')"); await p.click(".ribbon button:has-text('Information')"); await p.waitForTimeout(250);
+  await p.click(".gbody .row:nth-child(3) .c:nth-child(3)"); await p.click(".tabs > button:text-is('Home')"); await p.click(".ribbon button:has-text('Information')"); await p.waitForTimeout(250);
   check("the tutorial notes stay under a dialog's buttons", await p.evaluate(() => [(document.querySelector(".tour").style.cssText += ";top:0;max-height:none;width:60%")][0] && [...document.querySelectorAll(".ov .dlg footer .btn")].every(b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })));
   await p.evaluate(() => document.querySelector(".ov .dlg header .x")?.click()); await p.waitForTimeout(100); if (await p.$(".tour .x")) await p.click(".tour .x");
   await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
@@ -2296,7 +2374,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await ep.click(".bs aside .back"); await ep.waitForTimeout(150);
   }
   check("printing any view of an empty plan shows no NaN or undefined", vprint.length === 0 && qerr.length === 0, vprint.join(", ") + qerr.join(" | "));
-  for (const v of await ep.$$eval(".side button", bs => bs.map(x => x.title))) { await ep.click(`.side button[title="${v}"]`); await ep.waitForTimeout(250); }
+  for (const v of await ep.$$eval(".side button.sv", bs => bs.map(x => x.title))) { await ep.click(`.side button[title="${v}"]`); await ep.waitForTimeout(250); }
   check("every view of an empty plan opens without errors", qerr.length === 0, qerr.join(" | "));
   // Awkward tiles: errors, a deleted sheet, text, pies of negatives and zeros, one point, none, a huge range.
   await ep.click('.side button[title="Dashboard"]'); await ep.waitForTimeout(300); await ep.click('.dashtabs button:text-is("Edge cases")'); await ep.waitForTimeout(800);
@@ -2475,10 +2553,10 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
 
   // 0.11.7: critical chain — the dialog turns it on, the Buffers view shows buffers and the fever chart.
   { await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(250);
-    await p.click(".tabs > button:text-is('Project')"); await p.waitForTimeout(150);
+    await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(150);
     await p.click(".ribbon .rb[title^='Critical chain:']"); await p.waitForTimeout(250);
     const dlg = await p.textContent(".dlg");
-    check("Project › Critical Chain explains focused and safe durations and buffers", /focused/.test(dlg) && /Project buffer|project buffer/.test(dlg) && /feeding buffer/i.test(dlg));
+    check("Schedule › Critical Chain explains focused and safe durations and buffers", /focused/.test(dlg) && /Project buffer|project buffer/.test(dlg) && /feeding buffer/i.test(dlg));
     await p.fill(".dlg .form input >> nth=0", "40"); await p.selectOption(".dlg .form select", "ssq");
     await p.click(".dlg button:text-is('Turn On')"); await p.waitForTimeout(250);
     const op = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Ccpm).pop()?.[1].op.Ccpm);
@@ -2499,7 +2577,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
 
   // 0.11.8: critical chain II — sizing choices, late feeding chains, milestone and resource buffers;
   // the Buffers view lists what to check, the resource alerts and every chain.
-  { await p.click(".tabs > button:text-is('Project')"); await p.waitForTimeout(150);
+  { await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(150);
     await p.click(".ribbon .rb[title^='Critical chain:']"); await p.waitForTimeout(250);
     await p.selectOption(".dlg .form select >> nth=0", "pct"); await p.waitForTimeout(100);
     await p.fill(".dlg .form input >> nth=1", "30"); await p.fill(".dlg .form input >> nth=2", "2");
@@ -2562,6 +2640,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv131; });
     await p.keyboard.press("Escape"); await p.waitForTimeout(150);
     await p.evaluate(() => { window.__calls.length = 0; });
+    await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(150);
     await p.click(".ribbon .rb:has(span:text-is('Mark on Track'))"); await p.waitForTimeout(250);
     const t2 = await p.textContent(".dlg");
     await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
@@ -2573,7 +2652,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.click(".tabs > button:text-is('Task')").catch(() => {}); await p.click('.side button[title="Tracking"]'); await p.waitForTimeout(250); await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(300);
     const r0 = await p.evaluate(() => [...document.querySelectorAll(".gbody .row")].findIndex(r => !r.classList.contains("sum") && r.querySelector(".c")));
     const rows = await p.$$(".gbody .row"); await (await rows[Math.max(1, r0)].$$(":scope > *"))[2].click(); await p.waitForTimeout(150);
-    await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(150);
+    await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(150);
     await p.evaluate(() => { window.__calls.length = 0; });
     await p.click(".ribbon .pcts button[title='0% complete']"); await p.waitForTimeout(250);
     const t3 = await p.textContent(".dlg").catch(() => "");
@@ -2749,6 +2828,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     check("Status Date and Set Baseline can apply to the master and its subplans in one go", /4 more: master and subplans/.test(t) && !!g1?.StatusDate && /4 more/.test(tb) && !!g2?.Baseline && g2.Baseline.uids.length === 0, JSON.stringify({ g1, g2 }));
     // AutoSave: a change, then the plans with a file are saved about 10 s later
     const n0 = await p.evaluate(() => window.__calls.filter(c => c[0] === "save_open").length);
+    await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(150);
     await p.click(".ribbon .pcts button[title='0% complete']"); await p.waitForTimeout(200);
     await p.waitForTimeout(10600);
     const n1 = await p.evaluate(() => window.__calls.filter(c => c[0] === "save_open").length);
@@ -2757,7 +2837,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv6; }); }
 
   // 6. Every view opens without script errors.
-  for (const v of await p.$$eval(".side button", bs => bs.map(x => x.title))) {
+  for (const v of await p.$$eval(".side button.sv", bs => bs.map(x => x.title))) {
     await p.click(`.side button[title="${v}"]`);
     await p.waitForTimeout(250);
   }
@@ -2767,7 +2847,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   e2.on("pageerror", e => errs2.push(e.message));
   await e2.addInitScript(bridge, fix.empty);
   await e2.goto(url); await e2.waitForTimeout(700); await e2.click(".bs aside .back"); await e2.waitForTimeout(300);
-  for (const v of await e2.$$eval(".side button", bs => bs.map(x => x.title))) { await e2.click(`.side button[title="${v}"]`); await e2.waitForTimeout(250); }
+  for (const v of await e2.$$eval(".side button.sv", bs => bs.map(x => x.title))) { await e2.click(`.side button[title="${v}"]`); await e2.waitForTimeout(250); }
   check("every view opens without errors on an empty plan", errs2.length === 0, errs2.join(" | "));
   await e2.close();
 
