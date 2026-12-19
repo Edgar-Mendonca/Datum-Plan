@@ -72,13 +72,13 @@ When you start a new plan, **Project Setup** walks you through the basics. You c
 ![The Datum Plan window with the Gantt chart.](img/window.png)
 
 1. **File and the ribbon tabs.** **File** opens the File page. The tabs are **Home**, **Schedule**, **Progress**, **Resource**, **Report**, **Project**, **View**, **Format** and **Help**.
-2. **The ribbon.** The buttons of the chosen tab, in named groups. Each group has a **?**. **Home** holds what the task sheet and the Sheets share: Clipboard, Font, Alignment, Editing (Find, Fill, Clear, Sort) and Proofing; each acts on what is in view. **Proofing › Spelling** ([[F7]]) checks the spelling of task names, notes, text custom fields and the text in every sheet, in English (UK or US, chosen at the bottom of the dialog). It shows each unknown word in its text and selects the task; **Change** or **Change All** writes the word you pick (Undo takes it back), **Ignore** and **Ignore All** pass it over, and **Add to Dictionary** keeps it as a word of yours on this computer. Acronyms (HAZOP), codes with digits (PX-200B) and web or e-mail addresses are left alone. It also has the everyday task commands (New Task, Indent, Outdent, Information, Link, Unlink, Scroll to Task); they are on **Schedule** too, with the rest of building the schedule. **Gantt Chart Tools › Format** and **Sheet Tools › Format** are always on the ribbon; each opens the view it works on.
+2. **The ribbon.** The buttons of the chosen tab, in named groups. Each group has a **?**. **Home** holds what the task sheet and the Sheets share: Clipboard, Font, Alignment, Editing (Find, Fill, Clear, Sort) and Proofing; each acts on what is in view. **Proofing › Spelling** ([[F7]]) checks the spelling of task names, notes, text custom fields and the text in every sheet, in English (UK or US, chosen at the bottom of the dialog). It shows each unknown word in its text and selects the task; **Change** or **Change All** writes the word you pick (Undo takes it back), **Ignore** and **Ignore All** pass it over, and **Add to Dictionary** keeps it as a word of yours on this computer. Acronyms (HAZOP), codes with digits (PX-200B) and web or e-mail addresses are left alone. It also has the everyday task commands (New Task, Indent, Outdent, Information, Link, Unlink, Scroll to Task); they are on **Schedule** too, with the rest of building the schedule. **Gantt Format** (Gantt Chart Tools) and **Sheet Format** (Sheet Tools) are always on the ribbon; each opens the view it works on. A button's tooltip says in one line what it does.
 3. **The sidebar.** One click to each view: Setup, Gantt, Tracking, Network, Calendar, Task Usage, Resources, Res. Usage, Manpower, Team, Sheets, Update, Look-ahead, Dashboard, Progress, S-Curves, Reports, Builder, Checks, Risks, Sched. Risk and Portfolio.
-4. **The timeline.** The whole project on one line. Drag the blue box to scroll the Gantt chart; right-click a task and choose **Add to Timeline** to show it here: tasks show their names in their bars, milestones their names under the band, and the amber TODAY flag marks today. Drag the strip's lower edge (or right-click it: Compact, Normal, Tall) to make it shorter or taller. (Gantt Chart Tools › Format › Show/Hide › **Project Summary Task** adds a top row for the whole plan; rename it there to rename the plan.)
+4. **The timeline.** The whole project on one line. Drag the blue box to scroll the Gantt chart; right-click a task and choose **Add to Timeline** to show it here: tasks show their names in their bars, milestones their names under the band, and the amber TODAY flag marks today. Drag the strip's lower edge (or right-click it: Compact, Normal, Tall) to make it shorter or taller. (Gantt Format › Show/Hide › **Project Summary Task** adds a top row for the whole plan; rename it there to rename the plan.)
 5. **The task sheet.** Works like a spreadsheet: type in the cells, select ranges, copy and paste with other spreadsheets, fill down.
 6. **The Gantt chart.** Bars on a timescale. Blue bars are normal tasks, red bars are critical, black bars are summaries, diamonds are milestones. Drag a bar to move it (this sets a **Start No Earlier Than** constraint, as the tip says while you drag), drag its end to change its duration.
 7. **The details pane.** Everything about the selected task in tabs: General, Status, Resources, Predecessors, Successors, Codes, Steps, Notebook, Expenses, WPs & Docs, Custom Fields, Risks and Notes.
-8. **Tell Me** ([[Ctrl+K]]). Type what you want to do, for example "baseline" or "level", and press [[Enter]].
+8. **Tell Me** ([[Ctrl+K]]). Type what you want to do, for example "baseline" or "level", and press [[Enter]]. It finds every ribbon button, tick box and menu item, the views, the filters and the **?** cards, also by other words for them ("data date" finds Status Date, "freeze dates" Keep Dates), and shows where each one is on the ribbon. When nothing matches it says so and offers the guide.
 
 The status bar at the bottom shows the number of tasks, the start and finish, the duration, % complete and the cost. It also says **● Unsaved** while the plan has changes not yet saved, the filter and the sort in use (click either to clear it). The window's title, as on the taskbar, names the open file. Pointing at a ribbon button shows what it does and its shortcut; [[F1]] lists every shortcut.
 
@@ -111,7 +111,7 @@ Columns with a list of values (**Task Mode**, **Type**, **Calendar**, **Resource
 - **Edit a wrapped cell:** the box covers the whole cell and wraps like it, growing as you type; [[Enter]] saves, [[Esc]] cancels.
 - **Undo and Redo** name the step they take back in their tooltip ("Undo: Edit Duration"); the ▾ beside each lists the last steps: click one to undo it and every step after it.
 - **Replace** ([[Ctrl+H]]) opens the find bar with a Replace with box: **Replace** changes the match in the active cell and goes to the next, **Replace All** changes every match in one step. Calculated columns are left alone.
-- **The bar label** (**Gantt Chart Tools › Format › Bar Label**, or right-click the chart): Resource Names, Task Name, Task Name and Resources, Start and Finish, or % Complete. It is kept with the plan and printed.
+- **The bar label** (**Gantt Format › Bar Label**, or right-click the chart): Resource Names, Task Name, Task Name and Resources, Start and Finish, or % Complete. It is kept with the plan and printed.
 - Dialogs remember your last choices: Set Baseline, Update Project, Split Task, the column mapping of the Import Wizard, and the last filter, grouping and sort.
 - Deleting a summary task, which deletes every task under it, asks first; so does deleting a calendar. **Undo** brings back anything deleted.
 - On the Gantt chart, click the chart and press [[Ctrl++]], [[Ctrl+−]] or [[Ctrl+0]] to zoom in, out or to the whole project; **View › Zoom › Today** scrolls to today. When you drag from one bar down to another to link them (at least two rows down, or hold [[Alt]], so a move that drifts a row does not turn into a link), hold [[Shift]] for a start-to-start link or [[Ctrl]] for finish-to-finish; [[Esc]] cancels a drag.
@@ -127,7 +127,7 @@ Indent tasks to put them under a summary task: select them and click **Indent** 
 1. **Links.** **Link Tasks** links the selected tasks in order ([[Ctrl+F2]]). **Unlink** removes their links. **Relationships** shows each task's links in a diagram.
 2. **Outline.** **Outdent**, **Indent**, **Outline Level** (show levels 1, 2, 3…), **Move Up** and **Move Down**.
 3. **Properties.** **Information** opens all the fields of the selected task; **Notes**, **Details** (the pane under the chart) and **Add to Timeline**. Leveling, which resolves overallocated people, is on the **Resource** tab (see "People, man-hours and costs").
-4. **Paths.** **Critical Path** highlights the tasks that decide the finish date; **Longest Path** follows the chain of links to the last task; **Task Path** colours the selected task's path: its driving predecessors (the chain that sets its dates) in dark orange, other predecessors in light orange, the successors it drives in dark purple and other successors in light purple, in the task sheet and the Gantt (the legend is in the status bar; click it to turn Task Path off); **Check Schedule** checks the plan's quality.
+4. **Paths.** **Critical Path** highlights the tasks that decide the finish date: they turn red in the task sheet and the Gantt, and every task stays listed (click it again to turn it off; **View › Filter › Critical** lists only them); **Longest Path** follows the chain of links to the last task; **Task Path** colours the selected task's path: its driving predecessors (the chain that sets its dates) in dark orange, other predecessors in light orange, the successors it drives in dark purple and other successors in light purple, in the task sheet and the Gantt (the legend is in the status bar; click it to turn Task Path off); **Check Schedule** checks the plan's quality.
 
 There are four link types. Most links are Finish-to-Start.
 
@@ -194,7 +194,7 @@ The **health score** (0 to 100: Good, Fair or Poor) is the weighted share of the
 
 **Copy** on any chart copies it drawn for a document: page-wide, with larger text, light colours and its title, sharp enough to read when pasted 16 cm wide. **PNG** saves the same picture.
 
-**Report › Milestone Trend** shows how each milestone's forecast finish moved from snapshot to snapshot (take a snapshot at each update: Progress › Snapshot). A flat line keeps its date; a rising line is slipping.
+**Report › Milestone Trend** shows how each milestone's forecast finish moved from snapshot to snapshot (take a snapshot at each update: Progress › Close Period). A flat line keeps its date; a rising line is slipping.
 
 ## People, man-hours and costs
 
@@ -258,15 +258,15 @@ Costs come from the people's rates, from a task's **Fixed Cost** (and its accrua
 
 ### Save a baseline
 
-When the plan is agreed, click **Progress › Set Baseline**. In a master or one of its subplans, **Also the project's other open plans** sets the same baseline in the master and every open subplan in one go (each plan its own Undo step). A baseline is a copy of the plan's dates, durations, work and cost; Datum Plan compares the live plan with it. There are 11 baselines (Baseline 0 to 10), so you can keep re-baselined versions too.
+When the plan is agreed, click **Progress › Set Baseline**. In a master or one of its subplans, **Also the project's other open plans** sets the same baseline in the master and every open subplan in one go (each plan its own Undo step). A baseline is a copy of the plan's dates, durations, work and cost; Datum Plan compares the live plan with it. There are 11 baselines (Baseline 0 to 10), so you can keep re-baselined versions too. Set Baseline lists each one with the day it was saved (or *not set*), and asks before it saves over one that is set; **Project › Project Information** says when the baseline was set. [[Ctrl+Alt+B]] opens Set Baseline.
 
-To change the baseline, save it again (**Set Baseline** overwrites it; **For: Selected tasks** changes only those), clear it (**Progress › Clear Baseline**, which can also clear **All baselines** at once; or **Action: Clear baseline** in Set Baseline), or type new dates. A baseline is **locked**: its Baseline Start and Baseline Finish cannot be typed in. **Progress › Unlock Baseline** unlocks it; then type the new dates in those columns (the baseline duration follows the task's calendar, and Undo takes a change back). **Lock Baseline** locks it again, and a plan always opens locked. To see where each task should be by the status date, insert the **Baseline % Complete** column, with **% Complete Variance** (actual minus baseline) beside it; the project summary row shows the whole plan's figures. **Gantt Chart Tools › Format › Percent** sets how many decimals every percentage shows (0 to 2, saved with the plan), so 0.01 % of progress is visible.
+To change the baseline, save it again (**Set Baseline** overwrites it; **For: Selected tasks** changes only those), clear it (**Progress › Clear Baseline**, which can also clear **All baselines** at once; or **Action: Clear baseline** in Set Baseline), or type new dates. A baseline is **locked**: its Baseline Start and Baseline Finish cannot be typed in. **Progress › Unlock Baseline** unlocks it; then type the new dates in those columns (the baseline duration follows the task's calendar, and Undo takes a change back). **Lock Baseline** locks it again, and a plan always opens locked. To see where each task should be by the status date, insert the **Baseline % Complete** column, with **% Complete Variance** (actual minus baseline) beside it; the project summary row shows the whole plan's figures. **Gantt Format › Percent** sets how many decimals every percentage shows (0 to 2, saved with the plan), so 0.01 % of progress is visible.
 
 ![The Progress tab.](img/progress-tab.png)
 
 1. **Update.** Set % complete in steps (0%, 25%, 50%, 75%, 100%), **Mark on Track** (progress as planned up to the status date, to 2 decimals: a task planned at 8.32 % gets 8.32 %, so it shows no variance; you can also type % Complete with decimals, e.g. 8.32), **Update Tasks** and **Update Project**. Actual dates filled in from the plan are never after the status date: 100 % on a task planned to finish later finishes it on the status date, and 0 % asks first, because it clears the actual start and finish too. **Status Date** (and a click on the status date in the status bar) moves the reporting day only: it records no progress; in a master or one of its subplans, **Also the project's other open plans** moves the status date in all of them at once. What it does to unfinished work is your choice (**Progress › Keep Dates**, or click **Dates:** in the status bar; also asked in Setup): with **Keep Dates** on, work not done stays on its planned dates when the status date passes it, started or not, and shows as late; the dates change only when you enter progress, actual dates or an Expected Finish. Off, a task due before the status date but not started moves to start after it, and the work left of a started task resumes after it, with their successors: the finish dates then forecast when the work can end. In a master or one of its subplans the switch offers every open plan of the project. **Project › Schedule Options** has one box for started and one for unstarted work, to set them apart. Check Schedule lists work due before the status date and not done under *Invalid dates*. **From Spreadsheet** brings in progress measured in a workbook or CSV, one row per activity: choose the file and sheet, check the row with the titles, the key column (Activity ID, unique ID, WBS or task name) and what each column brings in (actual start, % complete, physical %, remaining or actual duration, actual finish). Rows are matched by the key, never by position; a % column of shares (0.45) reads as 45 %. The preview lists every change, the IDs not in the plan and anything it could not read; **Update** applies it as one step (Ctrl+Z takes it back), as measured progress, and can set the status date at the same time.
 2. **Period.** **Update Progress** (the update page), **Look-ahead**, **Status Date** and **Reporting Periods** (when your weeks and months end).
-3. **Baselines.** **Set Baseline**, **Store Snapshot**, **Show Baseline** (draw baseline bars), **Tracking Gantt** and **Unlock Baseline** / **Lock Baseline**.
+3. **Baselines.** **Set Baseline**, **Close Period** (stores a snapshot of this status for the trend reports; also in the Update view), **Show Baseline** (draw baseline bars), **Tracking Gantt** and **Unlock Baseline** / **Lock Baseline**.
 4. **Progress Reports.** **Progress Report**, **S-Curves**, **Manpower** and **Dashboard**.
 5. **Measure.** **Rules of Credit** (see below).
 
@@ -298,7 +298,7 @@ Open **Update** in the sidebar. It lists the tasks due in the period, with:
 
 ### Several baselines on the Gantt
 
-A plan keeps up to eleven baselines (Baseline, Baseline 1 to 10: **Set Baseline** asks which). **Format › Baseline** chooses the one drawn under the bars; below it, **Also show Baseline n** adds up to three more, each a thin stripe in its own colour under the main one, so you see how the plan moved from one re-baseline to the next. Tick it again to take one away. The Tracking Gantt shows them too.
+A plan keeps up to eleven baselines (Baseline, Baseline 1 to 10: **Set Baseline** asks which). **Gantt Format › Baseline** chooses the one drawn under the bars; below it, **Also show Baseline n** adds up to three more, each a thin stripe in its own colour under the main one, so you see how the plan moved from one re-baseline to the next. Tick it again to take one away. The Tracking Gantt shows them too.
 
 ### Milestones
 
@@ -480,7 +480,7 @@ Critical chain plans with honest, unpadded estimates and pools the safety where 
 **Report › Delay Analysis** measures delay on the data the plan holds. The top lists what the plan has (tasks with a baseline, tasks started, snapshots) and each method with what it needs: a method runs when the data is there. The figures measure what moved; they do not say who is responsible.
 
 1. **As-planned v as-built** compares each task's baseline dates and duration with its actual dates (marked A) or its forecast, in working days, and shows the planned finish, the finish now and the delay between them. The chart shows the critical tasks finishing late. Show only the late tasks, the critical ones or all.
-2. **Windows** looks at the time between snapshots: how far the project finish moved in each window and in total, the progress made, and the tasks that slipped most, the ones critical at the window's start first. Take a snapshot at each update (Progress › Snapshot) and write what happened in its comment: it shows as the window's notes.
+2. **Windows** looks at the time between snapshots: how far the project finish moved in each window and in total, the progress made, and the tasks that slipped most, the ones critical at the window's start first. Take a snapshot at each update (Progress › Close Period) and write what happened in its comment: it shows as the window's notes.
 3. **Delay events** records what happened: each event's name, the date it arose, a description (the facts, and the letters, minutes or diary entries behind them) and what it added to the plan: extra days on a task (**+ Extension**), a task that could not start before a date (**+ Hold**), or new activities between tasks (**+ New activity**, a fragnet). Untick an event to leave it out. **Add to plan** puts its new activities into the plan.
 4. **Time impact** adds the events to a copy of today's plan, one after another in the order they arose, and shows each one's effect on the finish and the total.
 5. **Impacted as-planned** rebuilds the plan as agreed (baseline durations, no progress) and adds the events to it. It says how close the rebuilt plan comes to the baseline finish.
@@ -552,16 +552,16 @@ Open **Sheets** in the sidebar. A sheet is a spreadsheet saved inside your plan 
 
 ### Format and print a sheet: Sheet Tools
 
-When you open **Sheets**, the ribbon opens on **Home**; **Sheet Tools › Format** is beside it.
+When you open **Sheets**, the ribbon opens on **Home**; **Sheet Format** is beside it.
 
 **Home** has the tools the task sheet and the Sheets share:
 
 - **Clipboard:** Paste (with Paste Special), Cut, Copy and Format Painter. A paste brings the copied cells' formulas, look and number formats in one step; one copied cell pasted on a larger selection fills all of it.
-- **Font:** font, size (up to 48), bold, italic, underline, strikethrough, font colour and fill. The colour arrows open a palette (theme colours with lighter and darker shades, standard and recent colours, **More Colors…**). In the task sheet they also format the project summary row; **Gantt Chart Tools › Format › Styles › Text Styles** sets bold, italic, font colour and fill for every row of a kind at once (the project row, summary tasks, critical tasks or milestones), kept with the plan and printed. A row's own formatting goes on top.
+- **Font:** font, size (up to 48), bold, italic, underline, strikethrough, font colour and fill. The colour arrows open a palette (theme colours with lighter and darker shades, standard and recent colours, **More Colors…**). In the task sheet they also format the project summary row; **Gantt Format › Styles › Text Styles** sets bold, italic, font colour and fill for every row of a kind at once (the project row, summary tasks, critical tasks or milestones), kept with the plan and printed. A row's own formatting goes on top.
 - **Alignment:** top, middle and bottom; left, centre and right; indent; **Wrap Text**; **Merge & Center** (the arrow: Merge Across, Merge Cells, Unmerge Cells). Merging keeps only the upper-left value; Undo brings the others back.
 - **Editing:** **Find** (Find and Replace), **Fill** (Down and Right), **Clear** (All, Formats or Contents) and **Sort** A to Z or Z to A (formulas move with their rows, empty cells go last).
 
-**Sheet Tools › Format** holds the tools only a sheet has. Sheet Tools is always on the ribbon; from another view it opens Sheets.
+**Sheet Format** holds the tools only a sheet has. Sheet Tools is always on the ribbon; from another view it opens Sheets.
 
 - **Lines:** **Borders**, each choice drawn beside its name, with line colour and style; **All Borders**, **Outside** and **No Border** at one click.
 - **Number:** the number format list, currency, percent, comma style and decimals.
@@ -644,7 +644,7 @@ Charts are drawn as vectors, so they are sharp on screen, in print and in PDFs; 
 
 ### Conditional formatting
 
-Select the cells, then Sheet Tools › Format › Look › **Conditional**:
+Select the cells, then Sheet Format › Look › **Conditional**:
 
 - **Highlight Cells:** greater than, less than, between, equal to, text that contains, a date occurring (before today, today, this week, in the next 7 days, this month and more), blank cells, duplicate values;
 - **Top and Bottom:** top 10, bottom 10, above or below average;
@@ -656,14 +656,14 @@ Select the cells, then Sheet Tools › Format › Look › **Conditional**:
 
 ### Sheets and workbooks (.xlsx)
 
-- **Bring a workbook in:** Sheet Tools › Format › Insert › **Workbook…** (or **Bring in a workbook…** when the plan has no sheets yet). Every sheet of an .xlsx, .xlsm, .xls, .xlsb or .ods file becomes a sheet tab, with:
+- **Bring a workbook in:** Sheet Format › Insert › **Workbook…** (or **Bring in a workbook…** when the plan has no sheets yet). Every sheet of an .xlsx, .xlsm, .xls, .xlsb or .ods file becomes a sheet tab, with:
   - values, formulas and number formats;
   - fonts, fills, borders and alignment;
   - merged cells, column widths and row heights;
   - frozen panes, the tab colour, the page setup and the pictures.
 
   Tab names already in use get " (2)". One Undo takes the whole import back.
-- **Share the sheets:** Sheet Tools › Format › Print › **Save as Workbook** writes the sheets as a workbook, with:
+- **Share the sheets:** Sheet Format › Print › **Save as Workbook** writes the sheets as a workbook, with:
   - real numbers and dates, formulas with their last results, and number formats;
   - styles, merged cells, sizes, pictures, frozen panes, tab colours and each sheet's page setup;
   - notes, filters and drop-down lists.
@@ -883,7 +883,7 @@ Months read as "Nov 2026"; the month holding the status date says how far it goe
 - **AutoSave** (the switch at the top left): when it is on, every open plan that already has a file is saved to it about ten seconds after a change. A plan never saved still needs Save As once. The setting is kept on this computer.
 - **A plan reopens as you left it.** Datum Plan remembers, for each saved plan, its table, filter, group, sort, collapsed summaries and outline level, Gantt zoom, the baseline shown, the sheet open with its zoom and view, and the dashboard shown. Each open plan keeps its own. The window layout (the Show/Hide ticks, the width of the task sheet, the details pane tab, the network box size) is the same for every plan. These are kept on your computer, not in the .dplan file, so they never mark a plan as changed.
 - **Import** opens plans from other scheduling programs (Project XML and XER files) and tables from workbook (.xlsx) or CSV files (you choose which column is which). After an import, a short **import report** says what was read (tasks, summaries, links, resources, calendars), lists anything Datum Plan changed or left out, and whether every task got the same dates as in the file. An **XER file with several projects** lists them first (name, ID, activities, WBS nodes): choose the one to import; the report names the others and any relationships between them that were left out. Nothing is ever dropped without being named. **Keep Dates travels with the file:** a Project XML file from another program opens with unfinished work kept on its planned dates (as that program schedules it), an XER file with it moved after the data date (as that program does), and the report says which; a Project XML file Datum Plan wrote comes back with the plan's own setting. The report shows Keep Dates on a highlighted row of its own, with the file's reason and a **Change…** button; when some tasks do not get the file's dates and another Keep Dates or out-of-sequence setting would give more of them, it says so ("With Moves after the status date, Retained logic, 27 of 27 would match") and **Apply** sets it. The report is kept with the plan: open it again from the File page (**Import report**) or **Project Information**. When you export and the receiving program would schedule unfinished work the other way, the export report says how many tasks will show other dates there.
-- **Export** writes workbooks (.xlsx, with formulas and formatting), OpenDocument spreadsheets (.ods, values), CSV, Project XML, XER, PMXML, MPX, HTML, iCalendar and JSON. A Project XML file opens in other scheduling programs with the same dates: each assignment carries its task's dates and tasks with people are Fixed Duration; a task that waits for another plan has Start No Earlier Than its exact start; a level-of-effort task is a fixed bar without links; a started task's duration runs from its actual start to its finish (its own duration travels as Plan Duration, and comes back when Datum Plan opens the file); the week and month lengths follow the project calendar.
+- **Export** writes workbooks (.xlsx, with formulas and formatting), OpenDocument spreadsheets (.ods, values), CSV, Project XML, XER, PMXML, MPX, HTML, iCalendar and JSON. A workbook, OpenDocument, CSV, HTML or JSON export writes the columns of a table: it opens on the table in view, can take another table's columns instead, and each column can be left out. A Project XML file opens in other scheduling programs with the same dates: each assignment carries its task's dates and tasks with people are Fixed Duration; a task that waits for another plan has Start No Earlier Than its exact start; a level-of-effort task is a fixed bar without links; a started task's duration runs from its actual start to its finish (its own duration travels as Plan Duration, and comes back when Datum Plan opens the file); the week and month lengths follow the project calendar.
 - **Send an XER.** **File › Export › XER** asks which version to write for: choose the version the receiving program runs, or an older one (a program cannot open a file written for a newer version). The file carries the WBS, activities, relationships, calendars, resources and assignments, activity codes, custom fields, steps and notes. A report then lists what went in and anything the format could not hold, such as baselines. Activity IDs must be unique in an XER: a repeated ID gets "-2".
 - **Recovery.** Datum Plan keeps a recovery copy as you work (**File › Options** sets how often). If it ever closes before you save, it offers to recover your work the next time it starts.
 
@@ -963,6 +963,7 @@ Each change Claude makes shows at once, with a note at the bottom, and is one **
 | [[Ctrl+Z]] / [[Ctrl+Y]] | Undo / redo |
 | [[Ctrl+S]] / [[Ctrl+O]] / [[Ctrl+P]] | Save / open / print |
 | [[Ctrl+K]] | Tell me what you want to do |
+| [[Ctrl+Alt+D]] / [[Ctrl+Alt+B]] / [[Ctrl+Alt+U]] | Status Date / Set Baseline / Update Project |
 | [[Ctrl+Tab]] / [[Ctrl+W]] | Next plan tab / close the plan shown |
 | [[Ctrl]] + mouse wheel | Zoom the timescale |
 

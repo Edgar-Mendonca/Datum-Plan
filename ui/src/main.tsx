@@ -1,5 +1,5 @@
 // Datum Plan window: layout, sidebar, status bar, keyboard shortcuts, startup and recovery.
-import { tx, tl } from "./i18n";
+import { tx, tl, locDate } from "./i18n";
 import { altAfter } from "./altcal";
 import { render } from "solid-js/web";
 import { For, Show, Switch, Match, createSignal, createEffect, onMount } from "solid-js";
@@ -122,7 +122,7 @@ const Status = () => {
       <Show when={filter().rules.length}><button class="mode" onClick={() => setFilter(ALL)}>Filter applied: {filter().name || "custom"} ✕</button></Show>
       <Show when={sort().length}><button class="mode" title="Click to go back to ID order" onClick={() => setSort([])}>Sorted by {sort().map(([k, d]) => `${fieldName(k)}${d ? " ↓" : " ↑"}`).join(", ")} ✕</button></Show>
       <span class="muted">{tx(`${grid().shown} of ${grid().total} tasks`)}{sel().length > 1 ? ` · ${sel().length} selected` : ""}</span>
-      <span class="muted">{s() ? `${s()!.start} – ${s()!.finish} · ${s()!.dur} · ${(s()!.pct + 0).toFixed(Math.min(2, out()?.project.pct_decimals ?? 0)).replace(/^-(0[.0]*)$/, "$1")}% · ${s()!.cost}` : ""}</span>
+      <span class="muted">{s() ? `${locDate(s()!.start)} – ${locDate(s()!.finish)} · ${tx(s()!.dur)} · ${(s()!.pct + 0).toFixed(Math.min(2, out()?.project.pct_decimals ?? 0)).replace(/^-(0[.0]*)$/, "$1")}% · ${s()!.cost}` : ""}</span>
       <Show when={pathOn()}><button class="mode pathkey" title="Task Path: select a task to see what drives it and what it drives. Click to turn it off." onClick={() => setPathOn(false)}>Task Path: <For each={PATH}>{p => <span><i style={{ background: p[2] }} />{tx(p[1])}</span>}</For> ✕</button></Show>
       <StatusDate />
       <MovedNote />
@@ -174,6 +174,8 @@ const App = () => {
     if (dialogs().length) return;
     if ((ctrl && k === "k") || (e.altKey && k === "q")) { e.preventDefault(); palette(); }
     else if (ctrl && e.altKey && k === "s") { e.preventDefault(); C.saveAll(); }
+    // Progress: Status Date, Set Baseline, Update Project (not while typing, where Ctrl+Alt can be AltGr).
+    else if (ctrl && e.altKey && "dbu".includes(k) && k.length === 1 && out() && !(e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]")) { e.preventDefault(); (k === "d" ? D.statusDate : k === "b" ? C.baseline : C.update)(); }
     else if (ctrl && k === "s") { e.preventDefault(); C.save(e.shiftKey); }
     else if (ctrl && e.key === "Tab") { e.preventDefault(); import("./plans").then(m => m.nextTab(e.shiftKey ? -1 : 1)); }
     else if (ctrl && k === "w") { e.preventDefault(); import("./plans").then(m => m.closeTab(out()!.tab)); }

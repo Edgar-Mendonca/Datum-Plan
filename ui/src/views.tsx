@@ -505,9 +505,12 @@ type Card = { path: string; folder: string; name: string; manager: string; clien
   contract: [number, number, number] | null; documents: [number, number, number] | null; procurement: [number, number, number, number] | null };
 type PoolRow = { name: string; group: string; plans: number[][]; load: number[]; cap: number[]; over: number; peak: number; in_pool: boolean };
 const PCOL = ["#3B82F6", "#F59E0B", "#10B981", "#8B5CF6", "#EF4444", "#38BDF8", "#EAB308", "#64748B"];
+/** The Portfolio view's tab (Resource › Resource Pool opens it at the pool). */
+export const [portTab, setPortTab] = createSignal("plans");
 export const Portfolio = () => {
   const [shut, setShut] = createSignal<string[]>([]);
-  const [again, setAgain] = createSignal(0), [tab, setTab] = createSignal("plans"), [unit, setUnit] = createSignal("week"), [open, setOpen] = createSignal("");
+  const [tab, setTab] = [portTab, setPortTab];
+  const [again, setAgain] = createSignal(0), [unit, setUnit] = createSignal("week"), [open, setOpen] = createSignal("");
   const [data, { refetch }] = createResource(() => again(), k => call<[string, Card[]]>("workspace", { choose: k < 0 }));
   const [pool, { refetch: rePool }] = createResource(() => (tab() === "pool" ? [unit(), again(), tick()] as const : null), ([u]) => call<{ folder: string; pool: string; view: { buckets: number[]; plans: string[]; rows: PoolRow[] } }>("pool_view", { unit: u }));
   const cards = () => (data()?.[1] ?? []).filter(c => !c.error);

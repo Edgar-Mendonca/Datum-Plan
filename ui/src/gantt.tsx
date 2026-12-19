@@ -1,11 +1,11 @@
 // The Gantt chart and the timeline strip: canvas drawing, timescale, zoom, and dragging bars
 // to move, resize, change progress or link.
-import { monName, tx } from "./i18n";
+import { monName, dayLetter, tx, tx as tr } from "./i18n";
 import { alt, altName } from "./altcal";
 import { opts } from "./store";
 import { createSignal, createEffect, createMemo, onMount, onCleanup, Show } from "solid-js";
 import { Row, fmtDay, iso, dateDay } from "./api";
-import { grid, out, sel, setSel, cur, setCur, zoom, setZoom, set, act, openMenu, view, timeline, tick, baseline, call, query, themeTick, ghost, pane, moreBls, BL_COLOURS, showBase, setShowBase } from "./store";
+import { critHi, grid, out, sel, setSel, cur, setCur, zoom, setZoom, set, act, openMenu, view, timeline, tick, baseline, call, query, themeTick, ghost, pane, moreBls, BL_COLOURS, showBase, setShowBase } from "./store";
 import { RH, rowTop, rowHt, rowIdx, tops } from "./grid";
 import { C } from "./cmds";
 import { pathMap, pathColor } from "./path";
@@ -31,7 +31,7 @@ export const nextU = (d: number, u: Unit) => {
 };
 export const label = (d: number, u: Unit, top: boolean, pd: number) => {
   const [y, m, day] = ymd(d);
-  if (u === "day") return pd >= 26 ? `${"MTWTFSS"[dow(d)]} ${day}` : "MTWTFSS"[dow(d)];
+  if (u === "day") return pd >= 26 ? `${dayLetter(dow(d))} ${day}` : dayLetter(dow(d));
   if (u === "week") return top ? `${day} ${monName(m)} '${String(y).slice(2)}` : `${day} ${monName(m)}`;
   if (u === "month") return top ? `${monName(m)} ${y}` : monName(m);
   if (u === "quarter") return `Q${m / 3 + 1}${top ? " " + y : ""}`;
@@ -172,7 +172,7 @@ export const Gantt = () => {
   // Row of each task, worked out once per change of the rows (not on every scroll frame).
   const rowAt = createMemo(() => new Map(grid().rows.map((r, i) => [r.uid, i])));
   const drawBars = () => {
-    const { w, h } = size(), top = body.scrollTop, pd = zoom(), rows = grid().rows, trk = view() === "tracking", crit = showCrit() || trk, base = showBase() || trk;
+    const { w, h } = size(), top = body.scrollTop, pd = zoom(), rows = grid().rows, trk = view() === "tracking", crit = showCrit() || trk || critHi(), base = showBase() || trk;
     const ctx = fit(barsCv, w, h);
     if (pd >= 6) { ctx.fillStyle = K.off; for (let d = d0() + Math.floor(body.scrollLeft / pd); X(d) < w; d++) if (off(d)) ctx.fillRect(X(d), 0, pd, h); }
     const a = rowIdx(top), b = Math.min(rows.length, rowIdx(top + h) + 1);
@@ -393,7 +393,7 @@ export const Gantt = () => {
     ro.disconnect(); removeEventListener("mousemove", move); removeEventListener("mouseup", up); removeEventListener("keydown", esc0); document.removeEventListener("gantt-today", goToday);
     document.removeEventListener("gantt-fit", fitAll); document.removeEventListener("gantt-range", range); document.removeEventListener("gantt-scroll", scrollDay); document.removeEventListener("chart-scroll", syncY);
   });
-  createEffect(() => { themeTick(); out(); grid(); tops(); sel(); pathMap(); zoom(); size(); showCrit(); showBase(); showSlack(); showLate(); showLabels(); view(); baseline(); moreBls(); ghost(); opts().altCal; draw(); });
+  createEffect(() => { themeTick(); out(); grid(); tops(); sel(); pathMap(); zoom(); size(); showCrit(); critHi(); showBase(); showSlack(); showLate(); showLabels(); view(); baseline(); moreBls(); ghost(); opts().altCal; draw(); });
 
   return (
     <div class="chart">
@@ -447,7 +447,7 @@ export const Timeline = () => {
       if (H >= 56) { ctx.fillStyle = K.muted; ctx.font = "600 9.5px 'IBM Plex Mono', monospace"; ctx.fillText(cap, x, mid - 9); }
       ctx.fillStyle = K.ink; ctx.font = "12px 'Segoe UI', sans-serif"; ctx.fillText(date, x, H >= 56 ? mid + 8 : mid);
     };
-    ends(L - 22, "START", s.start, "right"); ends(R + 22, "FINISH", s.finish, "left");
+    ends(L - 22, tr("Start").toLocaleUpperCase(), s.start, "right"); ends(R + 22, tr("Finish").toLocaleUpperCase(), s.finish, "left");
     ctx.textAlign = "left";
     // The date scale above the band: months, or quarters or years when they would crowd; the year on
     // the first label and on each January (Q1), short ticks under the labels.

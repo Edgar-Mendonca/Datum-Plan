@@ -441,6 +441,8 @@ pub struct Summary {
     /// Working weekdays of the project calendar (Monday first) and its whole-day exceptions.
     pub week: [bool; 7],
     pub off_days: Vec<i64>,
+    /// The baselines (0–10) some task has, for Set Baseline to list and to ask before overwriting one.
+    pub baselines: Vec<u8>,
 }
 
 impl Calc<'_> {
@@ -455,6 +457,8 @@ impl Calc<'_> {
         let cal = &p.calendars[pc];
         let dur: f64 = leaves.iter().map(|&i| p.tasks[i].weight() as f64).sum();
         let bl_end = p.tasks.iter().filter_map(|t| t.bls.get(&0).map(|b| b.finish)).max();
+        let mut bl_set = 0u16;
+        for t in p.tasks.iter().filter(|t| !t.bls.is_empty()) { t.bls.keys().for_each(|&k| bl_set |= 1 << k.min(10)); if bl_set == 0x7FF { break } }
         let mut off_days: Vec<i64> = cal.exceptions.iter().filter(|e| e.hours.is_empty()).flat_map(|e| {
             let (a, b) = (at(e.from) / DAY, at(e.to) / DAY);
             a..=b.min(a + 3700)
@@ -484,6 +488,7 @@ impl Calc<'_> {
             critical: leaves.iter().filter(|&&i| s.critical(p, i)).count(),
             milestones: leaves.iter().filter(|&&i| p.tasks[i].dur == 0).count(),
             error: self.error.clone(), week: std::array::from_fn(|k| !cal.week[k].is_empty()), off_days,
+            baselines: (0..=10).filter(|k| bl_set & (1 << k) != 0).collect(),
         }
     }
 }

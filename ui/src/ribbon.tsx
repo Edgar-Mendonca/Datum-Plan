@@ -3,8 +3,9 @@ import { modules, openContract, openDocuments, openProcurement } from "./contrac
 import { openHse } from "./hse";
 import { linkSelected, linkedPlans, updateLinks, subplans, shareSetup } from "./plans";
 import { For, Show, JSX, createSignal, createMemo, createEffect, onMount, onCleanup } from "solid-js";
-import { setLanguage, kept, opts, setOpts, setOut, call, out, grid, cur, tab, setTab, setBackstage, view, openMenu, Item, toast, fields, filter, setFilter, ALL, setGroup, group, setSort, sort, useTable, tables, table, setProjSum, projSum, showSubs, setShowSubs, setHideSum, hideSum, baseline, setBaseline, moreBls, setMoreBls, details, timeline, P, act, openDialog, closeDialog, setLevel, setZoom, saveCols, cols, theme, setTheme } from "./store";
-import { C, ALL_CMDS } from "./cmds";
+import { critHi, setCritHi, setLanguage, kept, opts, setOpts, setOut, call, out, grid, cur, tab, setTab, setBackstage, view, openMenu, Item, toast, fields, filter, setFilter, ALL, setGroup, group, setSort, sort, useTable, tables, table, setProjSum, projSum, showSubs, setShowSubs, setHideSum, hideSum, baseline, setBaseline, moreBls, setMoreBls, details, timeline, P, act, openDialog, closeDialog, setLevel, setZoom, saveCols, cols, theme, setTheme } from "./store";
+import { C, ALL_CMDS, SYNONYMS } from "./cmds";
+import RIBBON from "virtual:ribbon-index";
 import { aiOn, aiLink } from "./ai";
 import { pathOn, setPathOn } from "./path";
 import * as D from "./dialogs";
@@ -56,9 +57,42 @@ const KEYS = (): Record<string, string> => (KEYS_ ??= { ...Object.fromEntries(AL
   link: "Ctrl+F2", information: "Shift+F2", "task information": "Shift+F2", find: "Ctrl+F", "go to": "Ctrl+G", "zoom in": "Ctrl++ on the chart", "zoom out": "Ctrl+− on the chart", "entire project": "Ctrl+0 on the chart",
   "fill": "Ctrl+D", "paste special": "Ctrl+Alt+V", italic: "Ctrl+I", underline: "Ctrl+U", "wrap text": "", spelling: "F7", "print preview": "Ctrl+P" });
 let KEYS_: Record<string, string> | undefined;
-const tipOf = (title: string | undefined, l: string) => { const k = KEYS()[l.toLowerCase()]; return (title ?? tx(l)) + (k && !(title ?? "").includes(k) ? ` (${k})` : ""); };
+/** One line on what a button does, where its own title would only repeat its label. */
+const TIPS: Record<string, string> = {
+  "Task": tl("Insert a task above the selected row (the arrow: summary, milestone, recurring)"), "Summary": tl("Put the selected tasks under a new summary task"), "Milestone": tl("Insert a milestone: a moment with no duration"),
+  "Recurring": tl("Insert a task that repeats every day, week or month"), "Delete": tl("Delete the selected tasks (a summary takes its tasks with it)"), "Link Tasks": tl("Link the selected tasks finish-to-start, in order"),
+  "Unlink": tl("Remove every link between the selected tasks"), "Relationships": tl("The Relationship Diagram: the selected task and the tasks linked to it"), "Outdent": tl("Move the selected tasks one level up the outline"),
+  "Indent": tl("Put the selected tasks under the task above them"), "Outline Level": tl("Show the outline down to a level"), "Move Up": tl("Move the selected tasks up one row"), "Move Down": tl("Move the selected tasks down one row"),
+  "Manually Schedule": tl("The selected tasks keep the dates you type; links no longer move them"), "Auto Schedule": tl("Links, calendars and constraints set the selected tasks' dates again"),
+  "Split": tl("Pause the selected task part way and resume it later"), "Inactivate": tl("Keep the task in the plan but out of the schedule and totals (click again to bring it back)"),
+  "Information": tl("Every field of the selected task, in tabs (Shift+F2)"), "Notes": tl("The selected task's notes"), "Details": tl("The pane under the chart: the selected task's fields in tabs"),
+  "Add to Timeline": tl("Show the selected tasks on the timeline bar"), "Longest Path": tl("List only the tasks on the longest path to the project finish"), "Check Schedule": tl("Find missing links, open ends, constraints and other weak points"),
+  "Scroll to Task": tl("Scroll the Gantt chart to the selected task's bar"), "Inspect": tl("Every field of the selected task in one list"), "Global Change": tl("Set one field of many tasks at once, by a rule"),
+  "Schedule Options": tl("How the plan is calculated: the status date, out-of-sequence progress, critical tasks, lags, leveling"),
+  "Mark on Track": tl("Give the selected tasks the progress the plan expects at the status date"), "Update Tasks": tl("Actual dates, % complete and remaining duration of the selected task (Task Information › Status)"),
+  "Update Project": tl("Move the status date, and record progress as planned or reschedule unfinished work up to it (Ctrl+Alt+U)"),
+  "Update Progress": tl("The tasks due this period, to type actual dates and % complete row by row"), "Look-ahead": tl("The work due in the next weeks, for the site meeting"),
+  "Status Date": tl("The day progress is measured at (Ctrl+Alt+D)"), "Reporting Periods": tl("Weekly or monthly periods, and the day each one ends"),
+  "Set Baseline": tl("Save the current dates, durations, work and costs as the plan to measure against (Ctrl+Alt+B)"),
+  "Close Period": tl("Store a snapshot of this status for trend reports: Milestone Trend, Delay Analysis, S-Curves"), "Show Baseline": tl("Draw a baseline's bars under the Gantt bars, and more than one at a time"),
+  "Tracking Gantt": tl("The Gantt with the baseline under each bar and progress labels"), "Progress Report": tl("The progress report: done, late and coming up, with the S-curve"),
+  "S-Curves": tl("Planned against actual progress, period by period and cumulative"), "Manpower": tl("People needed per period, planned and actual"), "Dashboard": tl("The plan's key figures and charts on one page"),
+  "Rules of Credit": tl("Weighted steps that earn a task's % complete as each one is done"),
+  "Resource Sheet": tl("The people, crews, equipment and materials of the plan"), "Team Planner": tl("Each person's tasks on one row, to move work between people"),
+  "Assign Resources": tl("The selected task's resources and units (Task Information › Resources)"), "Resource Pool": tl("Every resource's load across the workspace's plans against its capacity (Portfolio › Resource Pool)"),
+  "Resource Usage": tl("Each resource's work per period, task by task"), "Resource Graph": tl("A resource's load per period against its availability"), "Add Resource": tl("Add a resource to the Resource Sheet"),
+  "Level All": tl("Delay tasks where a resource is overbooked, after a preview"), "Level Selection": tl("Level only the selected tasks"), "Clear Leveling": tl("Remove the delays leveling added"),
+  "Leveling Options": tl("The leveling order and whether leveling stays within slack"),
+  "Report Builder": tl("Build a report of your own from tables, charts and text"), "Reports": tl("Ready-made reports to view, print or export"), "Risks": tl("The risk register: causes, owners, scores and responses"),
+  "Schedule Risk": tl("Run the plan many times with uncertain durations: how likely each finish date is"), "Portfolio": tl("Every plan in the workspace folder, side by side"), "Compare Projects": tl("What changed between this plan and another file"),
+  "Print / PDF": tl("Print the current view or save it as PDF (Ctrl+P)"), "Page Setup": tl("Paper, margins, header and footer, and what prints"), "Export": tl("Save the plan in another format: workbook, XML, XER, CSV and more"),
+  "Project Information": tl("The project's name, dates, calendar and statistics; when its baseline was set"), "Custom Fields": tl("Your own columns: text, numbers, dates, flags, formulas and lookup lists"),
+  "Activity Codes": tl("Codes to group and filter tasks by area, discipline, phase or anything else"), "Change Working Time": tl("Calendars: working days, hours and holidays"),
+  "Project Setup": tl("The step-by-step setup: dates, calendar, IDs and scheduling"), "Linked Plans": tl("The plans this one links to, and their links"), "Update Links": tl("Bring in the dates and progress of linked tasks in other plans"),
+};
+const tipOf = (title: string | undefined, l: string) => { const k = KEYS()[l.toLowerCase()]; return (title ?? (TIPS[l] ? tx(TIPS[l]) : tx(l))) + (k && !(title ?? TIPS[l] ?? "").includes(k) ? ` (${k})` : ""); };
 /** The Undo (or Redo) list: the steps by name, newest first; a click takes back that step and every one after it. */
-const histMenu = (e: MouseEvent, redo: boolean) => openMenu(e, ((redo ? out()?.redo_names : out()?.undo_names) ?? []).map((n, k) => ({ label: `${k + 1}. ${n || "Change"}`, run: () => C.history(redo, k + 1) })));
+const histMenu = (e: MouseEvent, redo: boolean) => openMenu(e, ((redo ? out()?.redo_names : out()?.undo_names) ?? []).map((n, k) => ({ label: `${k + 1}. ${tx(n || "Change")}`, run: () => C.history(redo, k + 1) })));
 const B = (p: { i: string; l: string; run?: (e: MouseEvent) => void; big?: boolean; on?: boolean; off?: boolean; dd?: (e: MouseEvent) => void; title?: string }) => p.big && p.run && p.dd ? (
   // Split button: the picture runs the command, the label opens the menu.
   <div class="rbw big splitbig" classList={{ on: p.on }}>
@@ -133,11 +167,60 @@ const baselineMenu = (): Item[] => [
     run: () => { const m = moreBls().includes(k) ? moreBls().filter(x => x !== k) : [...moreBls(), k].slice(-3); setMoreBls(m); setShowBase(true); } })),
 ];
 
-/** Tell Me / command search (Ctrl+K, Alt+Q). */
+/** Tell Me / command search (Ctrl+K, Alt+Q): the commands, every ribbon button, tick box and menu item (read from this
+ *  file when the window is built), the sidebar's views, the filters and the "?" help cards, with words people also use. */
+type Hit = { label: string; path: string; keys?: string; title: string; extra: string; run: () => void };
+const TAB_NAMES: Record<string, string> = { task: "Home", schedule: "Schedule", progress: "Progress", resource: "Resource", report: "Report", project: "Project", view: "View", format: "Gantt Format", sheet: "Sheet Format", chart: "Chart Design", help: "Help" };
+/** Runs a ribbon entry the way a click would: opens its tab, then clicks the button (or its menu item, or the tick box). */
+const runRibbon = (tab: string, group: string, l: string, item: string, kind: string) => {
+  if (tab === "chart" && !chartCtl()) return toast("Chart Design works on a chart: select a chart on a sheet first.");
+  if (tab === "format" || tab === "sheet") openCtx(tab); else setTab(tab);
+  if (ribbonMin()) setPeek(true);
+  setTimeout(() => {
+    const groups = [...document.querySelectorAll<HTMLElement>(".ribbon .grp")].filter(g => g.querySelector(".cap")?.childNodes[0]?.textContent?.trim() === tx(group));
+    const find = (g: HTMLElement) => kind === "c" ? [...g.querySelectorAll<HTMLElement>("label.chk")].find(x => x.textContent?.trim() === tx(l))
+      : [...g.querySelectorAll<HTMLElement>(".rbw")].find(x => x.querySelector("span")?.textContent?.replace(/ ▾$/, "").trim() === tx(l));
+    const g = groups.find(find), el = g && find(g);
+    if (!g || !el) return toast(`${tx(l)} is on ${tx(TAB_NAMES[tab] ?? tab)} › ${tx(group)}.`, true);
+    const fold = g.querySelector<HTMLElement>(".gfold");
+    if (fold && getComputedStyle(fold).display !== "none") fold.click();
+    el.classList.add("tmflash"); setTimeout(() => el.classList.remove("tmflash"), 1600);
+    if (kind === "c") return el.querySelector("input")?.click();
+    const btn = item ? (el.querySelector<HTMLElement>(".rb.bot, .sarr") ?? el.querySelector<HTMLElement>("button.rb")) : (el.querySelector<HTMLElement>(".rb.top") ?? el.querySelector<HTMLElement>("button.rb"));
+    if (!btn || (btn as HTMLButtonElement).disabled) return toast(`${tx(l)} is not available here.`);
+    btn.click();
+    if (item) setTimeout(() => [...document.querySelectorAll<HTMLElement>(".menu button")].find(b => b.querySelector("span")?.textContent?.trim() === tx(item))?.click(), 30);
+  }, 30);
+};
+const hits = (): Hit[] => {
+  const cmds: Hit[] = ALL_CMDS.map(c => ({ label: c[0], path: "", keys: c[2], title: "", extra: "", run: c[1] }));
+  const known = new Set(cmds.map(c => c.label.toLowerCase()));
+  const rib: Hit[] = RIBBON.filter(e => !known.has((e[4] || e[2]).toLowerCase())).map(([tab, group, l, title, item, kind]) => ({ label: item || l, path: [TAB_NAMES[tab] ?? tab, group, ...(item ? [l] : [])].map(x => tx(x)).join(" › "),
+    keys: KEYS()[(item || l).toLowerCase()] || undefined, title, extra: "", run: () => runRibbon(tab, group, l, item, kind) }));
+  const side: Hit[] = [...document.querySelectorAll<HTMLElement>(".side button")].map(b => ({ label: b.title, path: tx("Sidebar"), title: "", extra: "view", run: () => b.click() }));
+  const filters: Hit[] = fields().filters.filter(f => f.rules.length).map(f => ({ label: `${f.name} (filter)`, path: `${tx("View")} › ${tx("Data")} › ${tx("Filter")}`, title: "", extra: "filter", run: () => setFilter(f) }));
+  const help: Hit[] = Object.entries(HELP).map(([k, h]) => ({ label: `${h.t} (help)`, path: tx("What Is This Tool?"), title: "", extra: `${h.what} ${tx(h.what)}`, run: () => helpCard(k) }));
+  return [...cmds, ...rib, ...side, ...filters, ...help];
+};
+/** The entries for query `q`, best first: the name begins with it, has it, has another word for it, then the path, tooltip or help text has it. */
+export const tellMe = (q: string, all = hits()): Hit[] => {
+  const s = q.trim().toLowerCase();
+  if (!s) return all.slice(0, 14);
+  const alt = SYNONYMS.filter(([ws]) => ws.some(w => s.includes(w) || (s.length >= 4 && w.startsWith(s)))).map(([, t]) => t).filter(t => t !== s);
+  const score = (h: Hit) => {
+    const n = `${h.label} ${tx(h.label)}`.toLowerCase(), more = `${h.path} ${h.title} ${tx(h.title)}`.toLowerCase(), x = h.extra.toLowerCase();
+    const words = s.split(/\s+/);
+    return n.startsWith(s) || tx(h.label).toLowerCase().startsWith(s) ? 0 : n.includes(s) ? 1 : alt.some(a => n.includes(a)) ? 2 : words.length > 1 && words.every(w => n.includes(w)) ? 2
+      : more.includes(s) || alt.some(a => more.includes(a)) ? 3 : x.includes(s) || alt.some(a => x.includes(a)) ? 4 : 9;
+  };
+  const seen = new Set<string>();
+  return all.map(h => [score(h), h] as const).filter(([k]) => k < 9).sort((a, b) => a[0] - b[0])
+    .filter(([, h]) => { const k = `${h.label}|${h.path}`; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 14).map(([, h]) => h);
+};
 export const palette = () => openDialog(() => {
   const [q, setQ] = createSignal(""), [k, setK] = createSignal(0);
-  const list = createMemo(() => { const s = q().toLowerCase(); return ALL_CMDS.filter(c => (c[0] + " " + tx(c[0])).toLowerCase().includes(s)).slice(0, 14); });
-  const go = (i: number) => { const c = list()[i]; if (c) { closeDialog(); setTimeout(() => c[1]()); } };
+  const all = hits(), list = createMemo(() => tellMe(q(), all));
+  const go = (i: number) => { const c = list()[i]; if (c) { closeDialog(); setTimeout(() => c.run()); } else if (q().trim()) { closeDialog(); D.guide(); } };
   let input!: HTMLInputElement;
   onMount(() => input.focus());
   return (
@@ -145,7 +228,8 @@ export const palette = () => openDialog(() => {
       <div class="pal">
         <input ref={input} placeholder="Tell me what you want to do" value={q()} onInput={e => { setQ(e.currentTarget.value); setK(0); }}
           onKeyDown={e => { if (e.key === "ArrowDown") { e.preventDefault(); setK(Math.min(list().length - 1, k() + 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setK(Math.max(0, k() - 1)); } else if (e.key === "Enter") { e.preventDefault(); go(k()); } else if (e.key === "Escape") closeDialog(); }} />
-        <div class="pl"><For each={list()}>{(c, i) => <button classList={{ on: i() === k() }} onMouseEnter={() => setK(i())} onClick={() => go(i())}><span>{tx(c[0])}</span>{c[2] && <kbd>{c[2]}</kbd>}</button>}</For></div>
+        <div class="pl"><For each={list()}>{(c, i) => <button classList={{ on: i() === k() }} title={c.title ? tx(c.title) : undefined} onMouseEnter={() => setK(i())} onClick={() => go(i())}><span>{tx(c.label)}{c.path && <small class="tmpath">{c.path}</small>}</span>{c.keys && <kbd>{c.keys}</kbd>}</button>}</For>
+          <Show when={!list().length}><div class="tmnone">{`No command found for “${q().trim()}”.`} <button class="link" onClick={() => { closeDialog(); D.guide(); }}>Search the guide</button></div></Show></div>
       </div>
     </div>
   );
@@ -172,9 +256,9 @@ export const TitleBar = (p: { update: string | null }) => (void createEffect(fol
           onClick={async () => { const o = { ...opts(), autoSave: !opts().autoSave }; if (await call("set_options", { opts: o })) { setOpts(o); toast(o.autoSave ? "AutoSave on: open plans with a file are saved to it shortly after each change." : "AutoSave off.", true); } }}><span class="k">AutoSave</span><span class="sw"><i /></span></button>
         <button title="Save (Ctrl+S)" onClick={() => C.save()}><Icon n="save" /></button>
         <button title="Save All: every open plan with unsaved changes (Ctrl+Alt+S)" onClick={() => C.saveAll()}><Icon n="saveall" /></button>
-        <button title={out()?.undo_names?.[0] ? `Undo: ${out()!.undo_names![0]} (Ctrl+Z)` : "Undo (Ctrl+Z)"} disabled={!out()?.undo} onClick={C.undo}><Icon n="undo" /></button>
+        <button title={out()?.undo_names?.[0] ? `Undo: ${tx(out()!.undo_names![0])} (Ctrl+Z)` : "Undo (Ctrl+Z)"} disabled={!out()?.undo} onClick={C.undo}><Icon n="undo" /></button>
         <button class="qdd" title="Undo several steps" disabled={!out()?.undo} onClick={e => histMenu(e, false)}>▾</button>
-        <button title={out()?.redo_names?.[0] ? `Redo: ${out()!.redo_names![0]} (Ctrl+Y)` : "Redo (Ctrl+Y)"} disabled={!out()?.redo} onClick={C.redo}><Icon n="redo" /></button>
+        <button title={out()?.redo_names?.[0] ? `Redo: ${tx(out()!.redo_names![0])} (Ctrl+Y)` : "Redo (Ctrl+Y)"} disabled={!out()?.redo} onClick={C.redo}><Icon n="redo" /></button>
         <button class="qdd" title="Redo several steps" disabled={!out()?.redo} onClick={e => histMenu(e, true)}>▾</button>
         <button title="Print (Ctrl+P)" onClick={C.print}><Icon n="print" /></button>
       </div>
@@ -185,7 +269,7 @@ export const TitleBar = (p: { update: string | null }) => (void createEffect(fol
     </div>
     <nav class="tabs" onClick={e => { if (ribbonMin() && tabBtn(e)) setPeek(true); }} onDblClick={e => { if (tabBtn(e)) toggleRibbon(); }}>
       <button class="file" onClick={() => setBackstage("home")}>File</button>
-      <For each={[["task", "Home"], ["schedule", "Schedule"], ["progress", "Progress"], ["resource", "Resource"], ["report", "Report"], ["project", "Project"], ["view", "View"], ["format", "Format"], ["sheet", "Format"], ["chart", "Chart Design"], ["help", "Help"]]}>{([k, l]) =>
+      <For each={[["task", "Home"], ["schedule", "Schedule"], ["progress", "Progress"], ["resource", "Resource"], ["report", "Report"], ["project", "Project"], ["view", "View"], ["format", "Gantt Format"], ["sheet", "Sheet Format"], ["chart", "Chart Design"], ["help", "Help"]]}>{([k, l]) =>
         k === "chart" ? <Show when={chartCtl() && view() === "sheets"}><div class="ctxgrp chartctx"><small>Chart Tools</small><button classList={{ on: tab() === "chart" }} title="Elements, layouts, colours, styles, data and type of the selected chart" onClick={() => setTab("chart")}>{tx(l)}</button></div></Show>
         : k === "sheet" ? <div class="ctxgrp sheetctx"><small>Sheet Tools</small><button classList={{ on: tab() === "sheet" }} title="Formatting, page setup and printing of the sheets (opens Sheets)" onClick={() => openCtx("sheet")}>{tx(l)}</button></div>
           : k === "format" ? <div class="ctxgrp"><small>Gantt Chart Tools</small><button classList={{ on: tab() === k }} title="Bar styles, columns and the look of the Gantt chart (opens the Gantt)" onClick={() => openCtx("format")}>{tx(l)}</button></div>
@@ -340,23 +424,23 @@ export const Ribbon = () => (
       <G l="Outline" h="outline"><S><B i="outdent" l="Outdent" run={C.outdent} /><B i="indent" l="Indent" run={C.indent} /><B i="list" l="Outline Level" dd={e => openMenu(e, outlineMenu())} /></S><S><B i="up" l="Move Up" run={() => C.move(true)} /><B i="down" l="Move Down" run={() => C.move(false)} /></S></G>
       <G l="Tasks" h="tasks"><B big i="manual" l="Manually Schedule" run={() => C.mode(true)} /><B big i="auto" l="Auto Schedule" run={() => C.mode(false)} /><S><B i="split" l="Split" run={C.split} /><B i="inact" l="Inactivate" run={C.inactive} /></S></G>
       <G l="Properties" h="properties"><B big i="info" l="Information" run={C.info} /><S><B i="note" l="Notes" run={C.notes} /><B i="detail" l="Details" run={C.details} on={details()} /><B i="tl" l="Add to Timeline" run={C.timeline} /></S></G>
-      <G l="Paths" h="paths"><S><B i="crit" l="Critical Path" run={() => { setShowCrit(true); setFilter(fields().filters.find(f => f.name === "Critical") ?? ALL); }} /><B i="crit" l="Longest Path" run={() => setFilter(fields().filters.find(f => f.name === "Longest Path") ?? ALL)} /><B i="path" l="Task Path" on={pathOn()} run={() => setPathOn(!pathOn())} title="Task Path: select a task to colour what drives it (orange) and what it drives (purple), in the task sheet and the Gantt" /><B i="check" l="Check Schedule" run={() => C.view("checks")} /></S></G>
+      <G l="Paths" h="paths"><S><B i="crit" l="Critical Path" on={critHi()} title={critHi() ? "On: critical tasks show in red in the task sheet and the Gantt, with every task still listed. Click to turn it off. (View › Filter › Critical lists only them.)" : "Highlight the critical path: critical tasks show in red in the task sheet and the Gantt, with every task still listed. (View › Filter › Critical lists only them.)"} run={() => { const on = !critHi(); setCritHi(on); if (on) setShowCrit(true); }} /><B i="crit" l="Longest Path" run={() => setFilter(fields().filters.find(f => f.name === "Longest Path") ?? ALL)} /><B i="path" l="Task Path" on={pathOn()} run={() => setPathOn(!pathOn())} title="Task Path: select a task to colour what drives it (orange) and what it drives (purple), in the task sheet and the Gantt" /><B i="check" l="Check Schedule" run={() => C.view("checks")} /></S></G>
       <G l="Change" h="change"><S><B i="scroll" l="Scroll to Task" run={C.scrollTo} /><B i="search" l="Inspect" run={() => D.inspect(C.ids()[0])} /></S><S><B i="change" l="Global Change" run={C.globalChange} /><B i="opts" l="Schedule Options" run={() => D.scheduleOptions()} /></S></G>
     </Show>
     <Show when={tab() === "progress"}>
       <G l="Update" h="update"><div class="pcts"><For each={[0, 25, 50, 75, 100]}>{v => <button class="rb" title={`${v}% complete`} onClick={() => C.pct(v)}><Icon n="pct" /><span>{v}%</span></button>}</For></div>
-        <S><B i="track" l="Mark on Track" title="Records progress as planned up to the status date on the selected tasks and clears their Expected Finish." run={C.onTrack} /><B i="info" l="Update Tasks" run={C.info} /><B i="track" l="Update Project" run={C.update} /></S>
+        <S><B i="track" l="Mark on Track" title="Records progress as planned up to the status date on the selected tasks and clears their Expected Finish." run={C.onTrack} /><B i="info" l="Update Tasks" run={() => C.infoTab("status")} /><B i="track" l="Update Project" run={C.update} /></S>
         <B big i="import" l="From Spreadsheet" title="Update from Spreadsheet: bring in progress measured in a workbook (actual start, % complete, actual finish), matched to tasks by Activity ID" run={() => import("./progin").then(m => m.updateFromSheet())} /></G>
       <G l="Period" h="period"><B big i="update" l="Update Progress" run={() => C.view("update")} /><B big i="cal" l="Look-ahead" run={() => C.view("lookahead")} /><S><B i="calendar2" l="Status Date" run={() => D.statusDate()} /><B i="lock" l="Keep Dates" on={D.keepMode() === "keep"} title={D.keepMode() === "keep" ? "Keep Dates on: unfinished work stays on its planned dates when the status date passes it (shown late). Click to see what would move, then switch." : "Keep Dates off: unfinished work moves after the status date (a forecast). Click to see what would move, then switch."} run={() => D.keepDates()} /><B i="calendar2" l="Reporting Periods" run={() => D.periodSettings()} /></S></G>
-      <G l="Baselines" h="baselines"><B big i="base" l="Set Baseline" run={C.baseline} /><S><B i="report" l="Store Snapshot" run={() => D.snapshot()} /><B i="base" l="Show Baseline" dd={e => openMenu(e, baselineMenu())} on={showBase()} /><B i="base" l="Tracking Gantt" run={() => C.view("tracking")} /></S><S><B i={P().baseline_unlocked ? "unlock" : "lock"} l={P().baseline_unlocked ? "Lock Baseline" : "Unlock Baseline"} on={!!P().baseline_unlocked} title={P().baseline_unlocked ? "The baseline dates can be typed in now. Lock them again (a plan always opens locked)." : "The baseline is locked. Unlock it to type new baseline start and finish dates in the task sheet; it locks again when the plan is next opened."} run={() => lockBaseline(!P().baseline_unlocked)} /><B i="clear" l="Clear Baseline" title="Clear Baseline: remove a baseline (or all of them) from the project or the selected tasks" run={C.clearBaseline} /></S></G>
+      <G l="Baselines" h="baselines"><B big i="base" l="Set Baseline" run={C.baseline} /><S><B i="report" l="Close Period" run={() => D.snapshot()} /><B i="base" l="Show Baseline" dd={e => openMenu(e, baselineMenu())} on={showBase()} /><B i="base" l="Tracking Gantt" run={() => C.view("tracking")} /></S><S><B i={P().baseline_unlocked ? "unlock" : "lock"} l={P().baseline_unlocked ? "Lock Baseline" : "Unlock Baseline"} on={!!P().baseline_unlocked} title={P().baseline_unlocked ? "The baseline dates can be typed in now. Lock them again (a plan always opens locked)." : "The baseline is locked. Unlock it to type new baseline start and finish dates in the task sheet; it locks again when the plan is next opened."} run={() => lockBaseline(!P().baseline_unlocked)} /><B i="clear" l="Clear Baseline" title="Clear Baseline: remove a baseline (or all of them) from the project or the selected tasks" run={C.clearBaseline} /></S></G>
       <G l="Progress Reports" h="progressReports"><B big i="track" l="Progress Report" run={() => C.view("progress")} /><B big i="ev" l="S-Curves" run={() => C.view("scurve")} /><B big i="team" l="Manpower" run={() => C.view("manpower")} /><B big i="dash" l="Dashboard" run={() => C.view("dashboard")} /></G>
       <G l="Measure" h="credit"><B big i="list" l="Rules of Credit" run={() => P2.rulesOfCredit()} /></G>
     </Show>
     <Show when={tab() === "resource"}>
       <G l="View" h="resviews"><B big i="res" l="Resource Sheet" run={() => C.view("ressheet")} dd={e => openMenu(e, viewMenu())} /><B big i="team" l="Team Planner" run={() => C.view("team")} /></G>
-      <G l="Assignments" h="assignments"><B big i="res" l="Assign Resources" run={() => C.info()} /><S><B i="res" l="Resource Pool" run={() => C.view("ressheet")} /><B i="load" l="Resource Usage" run={() => C.view("resusage")} /><B i="load" l="Resource Graph" run={() => C.view("resgraph")} /></S></G>
+      <G l="Assignments" h="assignments"><B big i="res" l="Assign Resources" run={() => C.infoTab("res")} /><S><B i="res" l="Resource Pool" run={() => import("./views").then(m => { m.setPortTab("pool"); C.view("portfolio"); })} /><B i="load" l="Resource Usage" run={() => C.view("resusage")} /><B i="load" l="Resource Graph" run={() => C.view("resgraph")} /></S></G>
       <G l="Insert" h="assignments"><B big i="task" l="Add Resource" run={() => act({ ResInsert: { name: `Resource ${P().resources.length + 1}` } }).then(() => C.view("ressheet"))} /></G>
-      <G l="Level" h="leveling"><B big i="level" l="Level All" run={() => C.level()} /><S><B i="level" l="Level Selection" run={() => C.level(false)} /><B i="del" l="Clear Leveling" run={C.clearLevel} /><B i="opts" l="Leveling Options" run={() => D.scheduleOptions()} /></S></G>
+      <G l="Level" h="leveling"><B big i="level" l="Level All" run={() => C.level()} /><S><B i="level" l="Level Selection" run={() => C.level(false)} /><B i="del" l="Clear Leveling" run={C.clearLevel} /><B i="opts" l="Leveling Options" run={() => D.scheduleOptions(true)} /></S></G>
     </Show>
     <Show when={tab() === "report"}>
       <G l="View Reports" h="reports"><B big i="dash" l="Dashboard" run={() => C.view("dashboard")} /><B big i="track" l="Progress Report" run={() => C.view("progress")} /><B big i="ev" l="S-Curves" run={() => C.view("scurve")} /><B big i="builder" l="Report Builder" run={() => C.view("builder")} /><B big i="report" l="Reports" run={() => C.view("reports")} /></G>
@@ -371,7 +455,7 @@ export const Ribbon = () => (
       <G l="Schedule" h="baselines"><B big i="base" l="Set Baseline" run={C.baseline} /><S><B i="track" l="Update Project" run={C.update} /><B i="calendar2" l="Reporting Periods" run={() => D.periodSettings()} /><B i="check" l="Check Schedule" run={() => C.view("checks")} /></S></G>
       <G l="Linked Plans" h="linkedplans"><B big i="link" l="Link to Plan" title="Link the selected task to a task in another plan" run={() => linkSelected()} /><S><B i="list" l="Linked Plans" run={linkedPlans} /><B i="update" l="Update Links" run={() => updateLinks(true)} /><B i="proj" l="Subplans" title="The plans that make up this project: the master and its subplans" run={subplans} /></S><S><B i="copy" l="Apply Setup to Subplans" title="Give the subplans this master's details, logos, print header and footer, calendars, currency, periods or codes; each keeps its own name and code" run={shareSetup} /></S></G>
       <G l="What-if" h="scenarios"><B big i="copy" l="Scenarios" title="Copies of the plan to try another way of working: compare them with the plan and merge back what you keep" run={() => D.scenarios()} /></G>
-      <G l="Proofing" h="portfolio"><B big i="copy" l="Compare Projects" run={() => D.compare()} /></G>
+      <G l="Compare" h="portfolio"><B big i="copy" l="Compare Projects" run={() => D.compare()} /></G>
       <G l="Modules" h="modules"><B big i="list" l="Modules" title="Add registers to this plan: Contract Register, Document Register, Procurement Register, HSE" run={modules} /><S><B i="money" l="Contract" title="Contract dates, delay damages and payments (a module)" run={openContract} on={view() === "contract"} /><B i="docs" l="Documents" title="The vendor document register and transmittal log (a module)" run={openDocuments} on={view() === "documents"} /><B i="proc" l="Procurement" title="Sub-orders, expediting and the vendor's promises (a module)" run={openProcurement} on={view() === "procurement"} /></S><S><B i="hse" l="HSE" title="Health, Safety and Environment (HSE): the monthly safety log and the HSE pyramid (a module)" run={openHse} on={view() === "hse"} /></S></G>
       <G l="Critical Chain" h="ccpm"><B big i="risk" l="Critical Chain" title="Critical chain: focused durations, the chain over links and people, project and feeding buffers" run={() => import("./ccpm").then(m => m.criticalChain())} /><S><B i="track" l="Buffer Status" title="Update Buffer Status: take a reading of every buffer on the status date" off={!P().ccpm?.on} run={() => import("./ccpm").then(m => m.bufferStatus())} /><B i="ev" l="Fever Chart" title="The Buffers view: each buffer and the fever chart" run={() => C.view("ccpm")} /></S></G>
     </Show>

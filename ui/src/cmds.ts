@@ -58,6 +58,8 @@ export const C = {
   save: async (asNew = false) => { const o = await call<Out | null>("save", { asNew }); if (o) { setOut(o); toast("Saved.", true); } },
   open: () => loadOut("open", { path: null }),
   importFile: () => D.importFile(),
+  /** Task Information at one tab (Update Tasks: Status; Assign Resources: Resources). */
+  infoTab: (tab: string) => { const r = curRow(); if (r?.uid > 0) D.taskInfo(r.uid, tab); else toast("Select a task first: this opens its Task Information."); },
   info: () => { const r = curRow(); if (r?.uid) D.taskInfo(r.uid); else D.projectInfo(); },
   notes: () => { const r = curRow(); if (r?.uid) D.taskInfo(r.uid, "notes"); },
   recurring: () => D.recurring(insertAt()),
@@ -110,16 +112,18 @@ export const ALL_CMDS: [string, () => void, string?][] = [
   ["Team Planner", () => C.view("team")], ["Dashboard", () => C.view("dashboard")], ["Reports", () => C.view("reports")], ["Portfolio", () => C.view("portfolio")],
   ["Risks", () => C.view("risks")], ["Check schedule", () => C.view("checks")], ["Zoom in", C.zoomIn], ["Zoom out", C.zoomOut], ["Entire project", C.fit], ["Go to today", C.today],
   ["Expand all", C.expandAll], ["Collapse all", C.collapseAll], ["Show details pane", C.details], ["Show timeline", C.timelineBar], ["Project setup", C.setup],
-  ["Open the guide (PDF, English or 中文)", () => D.guide()], ["Level resources", () => C.level()], ["Clear leveling", C.clearLevel], ["Set baseline", C.baseline], ["Update project", C.update],
+  ["Open the guide (PDF, English or 中文)", () => D.guide()], ["Level resources", () => C.level()], ["Clear leveling", C.clearLevel], ["Status date", () => D.statusDate(), "Ctrl+Alt+D"], ["Set baseline", C.baseline, "Ctrl+Alt+B"], ["Update project", C.update, "Ctrl+Alt+U"],
   ["Project information", () => D.projectInfo()], ["Change working time", () => D.calendars()], ["Schedule options", () => D.scheduleOptions()],
   ["Custom fields", () => D.customFields()], ["Activity codes", () => D.activityCodes()], ["Filter", () => D.filterEditor()], ["Group by", () => D.groupEditor()],
   ["Sort", () => D.sortEditor()], ["Insert column", () => D.insertColumn()], ["Tables", () => D.tablesDialog()], ["Compare projects", () => D.compare()], ["Milestone trend", () => D.milestoneTrend()], ["Delay analysis", () => C.view("delay")], ["What-if scenarios", () => D.scenarios()], ["Hide ghost bars", () => import("./store").then(s => s.setGhost(null))],
-  ["Store period performance (snapshot)", () => D.snapshot()], ["Options", C.options], ["Check for updates", () => C.file("about")], ["Keyboard shortcuts", () => D.shortcuts()],
+  ["Close period (store a snapshot)", () => D.snapshot()], ["Options", C.options], ["Check for updates", () => C.file("about")], ["Keyboard shortcuts", () => D.shortcuts()],
   ["Export to Workbook", () => C.exportAs("xlsx")], ["Export to OpenDocument Spreadsheet", () => C.exportAs("ods")], ["Copy Picture of the Gantt", () => import("./gantt").then(g => { const cv = g.ganttPicture(); if (cv) import("./picture").then(p => p.copyCanvas(cv, "The Gantt chart")); })], ["Export to Project XML", () => C.exportAs("xml")], ["Export to XER", () => C.exportAs("xer")],
   ["Export to PMXML", () => C.exportAs("pmxml")], ["Export to CSV", () => C.exportAs("csv")], ["Export to HTML", () => C.exportAs("html")], ["Export to iCalendar", () => C.exportAs("ics")],
   ["Export to MPX", () => C.exportAs("mpx")], ["Recurring task", () => C.recurring()], ["Global change", () => C.globalChange()],
   ["Update progress", () => C.view("update")], ["Report builder", () => C.view("builder")], ["Relationship diagram", () => C.view("relations")],
   ["Conditional formatting", () => D.condFormat()], ["Bar styles", () => D.barStyles()], ["Reporting periods", () => D.periodSettings()], ["Formula column", () => D.formulaColumn()], ["Export to JSON", () => C.exportAs("json")],
 ];
+/** Other words for a command: [what people type, what the command is called] (Tell Me). */
+export const SYNONYMS: [string[], string][] = ("data date|as of|time now|report date|reporting date>status date;freeze|keep|hold dates|don't move|do not move>keep dates;retained|progress override|out of sequence|out-of-sequence>schedule options;critical|driving|longest>critical;float|slack>slack;s curve|s-curve|scurve|cumulative>s-curves;lookahead|look ahead|3 week|three week|short term>look-ahead;manpower|histogram|headcount|labour|labor|crew>manpower;snapshot|period close|cut-off|cutoff|close the period>close period;progress|actual|% complete|percent>update;dependency|dependencies|predecessor|successor|relationship>link;levelling|leveling|overallocat|over-allocat>level;holiday|working time|work week|shift>change working time;excel|spreadsheet|xlsx|csv>export;pdf|printer|paper>print;wbs|hierarchy>outline;target|rebaseline|re-baseline>baseline;eot|extension of time|windows analysis>delay analysis;monte carlo|probability|p80|p50|risk analysis>schedule risk;kpi|spi|cpi|earned value>dashboard").split(";").map(x => { const [w, c] = x.split(">"); return [w.split("|"), c]; });
 export const ready = () => !!out();
 export const openDlg = openDialog;

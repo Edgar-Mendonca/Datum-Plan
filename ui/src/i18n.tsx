@@ -135,6 +135,9 @@ const NAMES: Record<string, [string[], string[]]> = {
 const names = (): [string[], string[]] | null => { const l = cur(); return datesOn() && l !== "en" ? NAMES[l] ?? null : null; };
 /** A month's short name (0 = January), in the chosen language when month names are translated. */
 export const monName = (m: number) => names()?.[0][m] ?? EN_MON[m];
+/** A weekday's letter on the Gantt timescale (0 = Monday), in the window's language. */
+const LETTERS: Record<string, string> = { en: "MTWTFSS", fr: "LMMJVSD", es: "LMXJVSD", ja: "月火水木金土日", "zh-CN": "一二三四五六日" };
+export const dayLetter = (d: number) => [...(LETTERS[cur()] ?? LETTERS.en)][d];
 /** A weekday's short name (0 = Monday). */
 export const dayName = (d: number) => names()?.[1][d] ?? EN_DAY[d];
 const MON_RE = /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/g, DAY_RE = /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b/g;
