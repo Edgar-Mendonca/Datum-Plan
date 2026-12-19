@@ -83,7 +83,7 @@ export const pane = (key: string, first: boolean) => {
   const [get, put] = createSignal(v);
   return [get, (x: boolean) => { put(x); try { localStorage.setItem(key, x ? "1" : "0"); } catch { /* no storage */ } }] as const;
 };
-/** Schedule › Critical Path: critical tasks stand out in the task sheet (a red edge and name) and the Gantt (red bars), with every task still shown. */
+/** Home › Critical Path: critical tasks stand out in the task sheet (a red edge and name) and the Gantt (red bars), with every task still shown. */
 export const [critHi, setCritHi] = pane("crit-highlight", false);
 /** A layout choice kept on this computer, the same for every plan (a width, a tab, a box size). */
 export const kept = <T,>(key: string, first: T) => {

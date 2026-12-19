@@ -1,0 +1,35 @@
+// The sidebar: the views in sections that fold away (kept on this computer), with the plan's registers when it has any.
+import { For } from "solid-js";
+import { View, view, kept } from "./store";
+import { hasModule } from "./contract";
+import { C } from "./cmds";
+import { Icon } from "./ui";
+import { tx, tl } from "./i18n";
+
+type SideView = [View, string, string];
+/** The sidebar's views in sections; each section folds away with a click on its name (kept on this computer). */
+const SECTIONS: [string, SideView[]][] = [
+  [tl("Plan"), [["setup", "v-setup", "Setup"], ["gantt", "v-gantt", "Gantt"], ["network", "v-net", "Network"], ["logic", "v-logic", "Logic"], ["linear", "v-linear", "Location"], ["calendar", "v-cal", "Calendar"], ["taskusage", "v-tusage", "Task Usage"], ["sheets", "v-sheets", "Sheets"]]],
+  [tl("Progress"), [["update", "v-update", "Update"], ["tracking", "v-track", "Tracking"], ["board", "v-board", "Board"], ["milestones", "v-ms", "Milestones"], ["lookahead", "v-look", "Look-ahead"]]],
+  [tl("Resources"), [["ressheet", "v-res", "Resources"], ["resusage", "v-rusage", "Res. Usage"], ["workload", "v-wload", "Workload"], ["manpower", "v-mpower", "Manpower"], ["team", "v-team", "Team"]]],
+  [tl("Reports"), [["dashboard", "v-dash", "Dashboard"], ["progress", "v-prog", "Progress"], ["scurve", "v-scurve", "S-Curves"], ["reports", "v-reports", "Reports"], ["builder", "v-builder", "Builder"], ["portfolio", "v-portfolio", "Portfolio"]]],
+  [tl("Risk & quality"), [["checks", "v-checks", "Checks"], ["delay", "v-delay", "Delay"], ["risks", "v-risks", "Risks"], ["simrisk", "v-simrisk", "Sched. Risk"], ["ccpm", "v-buffers", "Buffers"]]],
+];
+const [sideShut, setSideShut] = kept<string[]>("side-closed", []);
+/** The sidebar's sections, with Registers when the plan has a module switched on. */
+const sections = (): [string, SideView[]][] => {
+  const mods: SideView[] = [...(hasModule("contract") ? [["contract", "v-contract", "Contract"] as SideView] : []), ...(hasModule("documents") ? [["documents", "v-docs", "Documents"] as SideView] : []), ...(hasModule("procurement") ? [["procurement", "v-proc", "Procurement"] as SideView] : []), ...(hasModule("hse") ? [["hse", "v-hse", "HSE"] as SideView] : [])];
+  return [...SECTIONS, ...(mods.length ? [[tl("Registers"), mods] as [string, SideView[]]] : [])];
+};
+export const side = () => sections().flatMap(s => s[1]);
+/** A folded section still shows the view in use, so the sidebar always says where you are. */
+export const Side = () => (
+  <nav class="side"><For each={sections()}>{([h, vs]) => {
+    const shut = () => sideShut().includes(h);
+    return <div class="sec" classList={{ shut: shut() }}>
+      <button class="sech" aria-expanded={!shut()} title={shut() ? tx("Show these views") : tx("Fold these views away")} onClick={() => setSideShut(shut() ? sideShut().filter(x => x !== h) : [...sideShut(), h])}><span>{tx(h)}</span><b>{shut() ? "▸" : "▾"}</b></button>
+      <For each={vs.filter(x => !shut() || view() === x[0])}>{x => <button class="sv" classList={{ on: view() === x[0] }} onClick={() => C.view(x[0])} title={tx(x[2])}><Icon n={x[1]} /><span>{tx(x[2])}</span></button>}</For>
+    </div>;
+  }}</For></nav>
+);
+

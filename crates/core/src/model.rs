@@ -264,7 +264,7 @@ pub struct Task {
     pub safe: i64,
     #[serde(skip_serializing_if = "is_zero")]
     pub focused: i64,
-    /// This task is a critical-chain buffer (made and removed by Project › Critical Chain).
+    /// This task is a critical-chain buffer (made and removed by Schedule › Critical Chain).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub buffer: Option<crate::ccpm::Buffer>,
     /// Installed quantities: planned and installed so far, in `qty_unit` (m, t, m³, each…).
@@ -984,7 +984,7 @@ pub struct Project {
     /// The day each baseline (0–10) was last saved; files from before 0.13.3 have none.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub baseline_dates: BTreeMap<u8, NaiveDate>,
-    /// Critical chain settings (Project › Critical Chain); none until it is first turned on.
+    /// Critical chain settings (Schedule › Critical Chain); none until it is first turned on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ccpm: Option<crate::ccpm::Ccpm>,
     /// The Contract Register (kept when the module is switched off, until deleted).

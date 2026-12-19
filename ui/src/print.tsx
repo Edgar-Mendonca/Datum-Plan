@@ -161,7 +161,7 @@ const build = (extra: number) => {
   const keys = ps.colKeys ?? g.cols.map(c => c.key).filter(x => x !== "mode");
   let colsP = keys.flatMap(key => { const x = byKey.get(key); return x ? [{ ...x, w: cols().find(c => c[0] === key)?.[1] ?? 90 }] : []; });
   let fs = ps.font;
-  // Text sizes: chosen rows, then sizes by row type, then a row's own font (Home › Font), then all text.
+  // Text sizes: chosen rows, then sizes by row type, then a row's own font (Gantt Format › Font), then all text.
   const kp = ps.kindPx ?? {}, rp = ps.rowPx ?? {}, zk = ps.font / 10;
   const kindPx = (r: Row) => rp[r.uid] ?? (r.ms ? kp.ms : r.kind === "summary" || r.kind === "project" ? (r.lvl === 0 ? kp.top ?? kp.sum : kp.sum) : r.kind === "task" ? kp.task : undefined);
   const over = g.rows.map(r => kindPx(r) !== undefined);

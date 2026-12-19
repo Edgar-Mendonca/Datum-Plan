@@ -1,4 +1,4 @@
-// Critical chain (CCPM): the settings dialog (Project › Critical Chain), Update Buffer Status, and
+// Critical chain (CCPM): the settings dialog (Schedule › Critical Chain), Update Buffer Status, and
 // the Buffers view with its fever chart. The engine (ccpm.rs) does the work; this only shows it.
 import { For, Show, createResource, createSignal } from "solid-js";
 import { act, call, out, tick, toast, P, setSel, setView, closeDialog, openDialog } from "./store";
@@ -71,7 +71,7 @@ const Alerts = (p: { buffers: BufInfo[] }) => { const a = () => p.buffers.filter
 /** What the last build could not protect, or where a buffer runs into a later phase. */
 const Warnings = (p: { list?: string[] }) => <Show when={p.list?.length}><div class="warnbox"><b>Check</b><ul><For each={p.list}>{w => <li>{w}</li>}</For></ul></div></Show>;
 
-/** Project › Critical Chain: turn it on (or rebuild the buffers), set how, or turn it off. */
+/** Schedule › Critical Chain: turn it on (or rebuild the buffers), set how, or turn it off. */
 export const criticalChain = () => openDialog(() => {
   const c = P().ccpm, on = !!c?.on;
   const [share, setShare] = createSignal(String(Math.round((c?.share ?? 0.5) * 100)));
@@ -133,7 +133,7 @@ export const BuffersView = () => {
       <button class="btn" onClick={criticalChain}>Critical Chain…</button>
       <Show when={info()?.on}><button class="btn primary" onClick={bufferStatus} title="Take a reading on the status date">Update Buffer Status</button></Show>
     </>}>
-      <Show when={info()?.on ? info() : undefined} fallback={<div class="empty"><p>Critical chain is off for this plan.</p><p class="muted">Project › Critical Chain turns it on: tasks run on their focused durations, the critical chain is found and buffers protect the finish.</p><button class="btn primary" onClick={criticalChain}>Critical Chain…</button></div>}>
+      <Show when={info()?.on ? info() : undefined} fallback={<div class="empty"><p>Critical chain is off for this plan.</p><p class="muted">Schedule › Critical Chain turns it on: tasks run on their focused durations, the critical chain is found and buffers protect the finish.</p><button class="btn primary" onClick={criticalChain}>Critical Chain…</button></div>}>
         {inf => { const i = inf(); const late = (i.buffers ?? []).filter(b => b.kind !== "Resource").filter(b => { const r = b.readings[b.readings.length - 1]; return r && zoneOf(r) === "red"; }).length; return <>
           <div class="kpis">
             <Kpi v={i.focused_finish ?? "–"} l="focused finish" />
