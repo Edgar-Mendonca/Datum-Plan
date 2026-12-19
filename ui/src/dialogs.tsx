@@ -9,6 +9,7 @@ import { Dialog, Row, Text, Pick, Check, Tabs, askText, askYes } from "./ui";
 import * as F from "./fmt";
 import { TaskTab, useInfo, TABS } from "./details";
 import { Impact } from "./moved";
+import { series as palette } from "./palette";
 
 const KINDS = ["text", "number", "flag", "date", "cost", "duration", "start", "finish", "outline"];
 const COUNT: Record<string, number> = { text: 30, number: 20, flag: 20, date: 10, cost: 10, duration: 10, start: 10, finish: 10, outline: 10 };
@@ -754,14 +755,13 @@ export const scenarios = async () => {
   </Dialog>);
 };
 /** Milestone trend: each milestone's forecast finish at every snapshot and now. */
-const TREND_COL = ["#0B5CAD", "#D97706", "#059669", "#7C3AED", "#DC2626", "#0891B2", "#CA8A04", "#475569"];
 export const milestoneTrend = async () => {
   const tr = await call<Trend[]>("milestone_trend");
   if (!tr) return;
   openDialog(() => {
     const [pick, setPick] = createSignal<number[]>(tr.slice(0, 6).map(t => t.uid));
     const days = () => [...new Set(tr.flatMap(t => t.points.map(p => p[0])))].sort((a, b) => a - b);
-    const sets = () => tr.filter(t => pick().includes(t.uid)).map((t, k) => line(t.name, days().map(d => t.points.find(p => p[0] === d)?.[1] ?? null), TREND_COL[k % TREND_COL.length]));
+    const sets = () => tr.filter(t => pick().includes(t.uid)).map((t, k) => line(t.name, days().map(d => t.points.find(p => p[0] === d)?.[1] ?? null), palette()[k % 7]));
     const moved = (t: Trend) => t.points.length ? t.points[t.points.length - 1][1] - t.points[0][1] : 0;
     const flip = (u: number) => setPick(pick().includes(u) ? pick().filter(x => x !== u) : pick().length >= 8 ? pick() : [...pick(), u]);
     return <Dialog title="Milestone Trend" wide cancel="Close">

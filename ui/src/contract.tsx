@@ -250,7 +250,7 @@ export const ContractView = () => {
         </div>
         <Show when={s().cash.length > 1}>
           <ChartBox title="Cash in" type="line" fmt="money" labels={s().cash.map(c => dt(c[0]))} days={s().cash.map(c => Math.round(Date.parse(c[0]) / 864e5))}
-            datasets={[line("Planned", s().cash.map(c => c[1]), COL.grey, [5, 4]), line("Forecast", s().cash.map(c => c[2]), COL.blue), line("Received", s().cash.map(c => c[3]), COL.green)]} />
+            datasets={[line("Planned", s().cash.map(c => c[1]), COL.blue, [5, 4]), line("Forecast", s().cash.map(c => c[2]), COL.orange), line("Received", s().cash.map(c => c[3]), COL.green)]} />
         </Show>
         <Show when={s().milestones.some(m => m.trend.length > 1)}>
           <div class="panel ctr"><h2>Contract dates: forecast at each period close</h2>

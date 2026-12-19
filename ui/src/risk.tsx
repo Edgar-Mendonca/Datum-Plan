@@ -8,7 +8,8 @@ import { selectUid } from "./cmds";
 import { Page } from "./views";
 import { Kpi } from "./reports";
 import { ChartBox, bar, line, COL } from "./charts";
-import { fmtDay } from "./api";
+import { fmtDay, fmtDate } from "./api";
+import { tx } from "./i18n";
 
 const [res, setRes] = createSignal<SimResult | null>(null);
 /** The last run is kept with the plan (project.ui.risk), so it is still there after reopening and prints. */
@@ -17,21 +18,14 @@ const shown = () => res() ?? saved()?.result ?? null;
 const [busy, setBusy] = createSignal(false);
 const [opts, setOpts] = createSignal({ iterations: 1000, low: 10, high: 25, seed: 1, dist: "tri", corr_by: "", corr: 0.5, target_date: "", target_cost: 0 });
 
-/** Finish against cost for each run, with the targets: the runs in the lower-left box meet both. */
+/** Finish against cost for each run, with the targets: the runs left of the date and under the cost meet both. */
 const Scatter = (p: { r: SimResult }) => {
-  const W = 560, H = 260, L = 70, B = 34, pts = () => p.r.scatter ?? [];
-  const xs = () => pts().map(q => q[0]), ys = () => pts().map(q => q[1]);
-  const tx = () => Math.floor(((p.r.target_finish ?? p.r.planned) - 1) / 1440), ty = () => p.r.target_cost ?? p.r.cost;
-  const x0 = () => Math.min(...xs(), tx()) - 1, x1 = () => Math.max(...xs(), tx()) + 1, y0 = () => Math.min(...ys(), ty()) * 0.98, y1 = () => Math.max(...ys(), ty()) * 1.02 || 1;
-  const X = (v: number) => L + (v - x0()) / Math.max(1e-9, x1() - x0()) * (W - L - 10), Y = (v: number) => H - B - (v - y0()) / Math.max(1e-9, y1() - y0()) * (H - B - 10);
-  return <svg class="scatter" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Finish against cost for each run">
-    <rect x={L} y={Y(ty())} width={Math.max(0, X(tx()) - L)} height={Math.max(0, H - B - Y(ty()))} class="ok-box" />
-    <For each={pts()}>{q => <circle cx={X(q[0])} cy={Y(q[1])} r="2.2" class={q[0] <= tx() && q[1] <= ty() + 1e-6 ? "in" : "out"} />}</For>
-    <line x1={X(tx())} x2={X(tx())} y1="6" y2={H - B} class="target" /><line x1={L} x2={W - 6} y1={Y(ty())} y2={Y(ty())} class="target" />
-    <line x1={L} x2={W - 6} y1={H - B} y2={H - B} class="axis" /><line x1={L} x2={L} y1="6" y2={H - B} class="axis" />
-    <text x={X(tx())} y={H - B + 14} class="lab" text-anchor="middle">{fmtDay(tx())}</text><text x={L - 6} y={Y(ty()) + 4} class="lab" text-anchor="end">{cur(ty())}</text>
-    <text x={(L + W) / 2} y={H - 4} class="lab" text-anchor="middle">Finish</text><text x="12" y={(H - B) / 2} class="lab" transform={`rotate(-90 12 ${(H - B) / 2})`} text-anchor="middle">Cost</text>
-  </svg>;
+  const pts = () => p.r.scatter ?? [];
+  const tx0 = () => Math.floor(((p.r.target_finish ?? p.r.planned) - 1) / 1440), ty = () => p.r.target_cost ?? p.r.cost;
+  const meets = (q: [number, number]) => q[0] <= tx0() && q[1] <= ty() + 1e-6;
+  return <ChartBox title="Joint confidence: finish and cost together" type="scatter" size="short" fmt="money" xfmt="date" x="Finish" y="Cost" labels={[]} xs={pts().map(q => q[0])}
+    marker={tx0()} markerText={`${tx("Target")} ${fmtDate(tx0())}`} hline={{ at: ty(), label: `${tx("Target")} ${cur(ty())}` }}
+    datasets={[{ label: "Meets both targets", data: pts().map(q => (meets(q) ? q[1] : null)), borderColor: COL.blue }, { label: "Misses a target", data: pts().map(q => (meets(q) ? null : q[1])), borderColor: COL.orange }]} />;
 };
 
 export const runRisk = async () => {
@@ -91,7 +85,7 @@ export const ScheduleRisk = () => {
             </div>
           </div>
           <Show when={(r().scatter ?? []).length}>
-            <div class="panel"><h2>Joint confidence: finish and cost together</h2>
+            <div class="panel">
               <Scatter r={r()} />
               <p class="muted">Each dot is a run. The shaded box holds the runs that meet both targets: {pct(r().joint ?? 0)} of them; the date alone {pct(r().finish_chance ?? 0)}, the cost alone {pct(r().cost_chance ?? 0)}.</p></div>
           </Show>

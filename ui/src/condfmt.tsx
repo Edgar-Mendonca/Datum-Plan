@@ -67,7 +67,7 @@ export const condLooks = (sh: SheetData | undefined, cells: Map<string, Cell>, v
     };
     for (const id of ids) {
       const look = out.get(id) ?? {};
-      if (rule.op === "bar") { const x = num(id); if (x !== null && !look.bar) { const base = Math.min(0, lo); look.bar = [hi > base ? Math.max(0, Math.min(1, (x - base) / (hi - base))) : 1, rule.style || "#2F6FDE"]; } }
+      if (rule.op === "bar") { const x = num(id); if (x !== null && !look.bar) { const base = Math.min(0, lo); look.bar = [hi > base ? Math.max(0, Math.min(1, (x - base) / (hi - base))) : 1, rule.style || "#0B5CAD"]; } }
       else if (rule.op === "scale") { const x = num(id); if (x !== null && !look.bg) { const t = hi > lo ? (x - lo) / (hi - lo) : 0.5; look.bg = rule.style ? (t < 0.5 ? mix(rule.a, rule.style, t * 2) : mix(rule.style, rule.b, t * 2 - 1)) : mix(rule.a, rule.b, t); } }
       else if (!look.st && test(id)) look.st = rule.style;
       if (look.st || look.bar || look.bg) out.set(id, look);
@@ -79,7 +79,8 @@ export const condLooks = (sh: SheetData | undefined, cells: Map<string, Cell>, v
 export const lookCss = (l: Look | undefined) => {
   if (!l) return {};
   const o = { ...(F.css(l.st) as Record<string, string>) };
-  if (l.bg) o.background = l.bg;
+  // a scale's light fill keeps dark text, on the dark theme too
+  if (l.bg) { o.background = l.bg; o.color ??= "#1B2733"; }
   if (l.bar) o.background = `linear-gradient(90deg, ${l.bar[1]}66 ${Math.round(l.bar[0] * 100)}%, transparent ${Math.round(l.bar[0] * 100)}%)`;
   return o;
 };
@@ -129,8 +130,10 @@ export const manageDialog = (list: () => CondRule[], set: (l: CondRule[]) => voi
 export const condMenu = (sel: string, list: () => CondRule[], set: (l: CondRule[]) => void, clearSel: () => void): Item[] => {
   const add = (r: Partial<CondRule>) => set([...list(), { range: sel, op: "gt", a: "", b: "", style: LOOKS[0][1], ...r }]);
   const ask = (op: string, a = "") => () => ruleDialog({ range: sel, op, a, b: "", style: LOOKS[0][1] }, x => set([...list(), x]));
-  const BARS: [string, string][] = [["Blue", "#2F6FDE"], ["Green", "#1E8449"], ["Red", "#C0392B"], ["Orange", "#E67E22"], ["Purple", "#7D3C98"], ["Teal", "#138D90"]];
-  const SCALES: [string, string, string, string][] = [["Green – yellow – red", "#63BE7B", "#FFEB84", "#F8696B"], ["Red – yellow – green", "#F8696B", "#FFEB84", "#63BE7B"], ["White – green", "#FFFFFF", "", "#63BE7B"], ["White – red", "#FFFFFF", "", "#F8696B"], ["Blue – white – red", "#5A8AC6", "#FFFFFF", "#F8696B"], ["White – blue", "#FFFFFF", "", "#5A8AC6"]];
+  // The window's chart colours; colour scales run between soft tints of its green, gold, red and blue.
+  const BARS: [string, string][] = [["Blue", "#0B5CAD"], ["Green", "#2E9D57"], ["Red", "#C0392B"], ["Orange", "#D9701A"], ["Purple", "#6D3FC8"], ["Teal", "#1A8FAA"]];
+  const G = "#9FD5B1", Y = "#F7E3A1", R = "#F0B0A8", B = "#9EBFE6", W = "#FFFFFF";
+  const SCALES: [string, string, string, string][] = [["Green – yellow – red", G, Y, R], ["Red – yellow – green", R, Y, G], ["White – green", W, "", G], ["White – red", W, "", R], ["Blue – white – red", B, W, R], ["White – blue", W, "", B]];
   return [
     { label: "Highlight Cells", icon: "cfhi", sub: [{ label: "Greater Than…", run: ask("gt") }, { label: "Less Than…", run: ask("lt") }, { label: "Between…", run: ask("between") }, { label: "Equal To…", run: ask("eq") },
       { label: "Text That Contains…", run: ask("contains") }, { label: "A Date Occurring…", run: ask("date", "past") }, { label: "Blank Cells", run: () => add({ op: "blank", style: LOOKS[1][1] }) }, { label: "Duplicate Values", run: () => add({ op: "dup" }) }] },

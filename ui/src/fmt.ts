@@ -23,7 +23,10 @@ export const ser = (s: St) => [s.b && "b", s.i && "i", s.u && "u", s.s && "s", s
   ...SIDES.map(k => s[k] && `${k}:${s[k]}`)].filter(Boolean).join(";");
 const LINE: Record<string, string> = { thin: "1px solid", med: "2px solid", thick: "3px solid", dbl: "3px double", dash: "1px dashed", dot: "1px dotted" };
 /** A border side as CSS ("thin #000" → "1px solid #000"). */
-export const line = (v?: string) => { if (!v) return undefined; const [k, c] = v.split(" "); return `${LINE[k] ?? LINE.thin} ${c || "#000"}`; };
+export const line = (v?: string) => { if (!v) return undefined; const [k, c] = v.split(" "); return `${LINE[k] ?? LINE.thin} ${ink(c || "#000")}`; };
+/** Black, the "automatic" colour of borders and text, is drawn in the theme's ink (light on the dark theme;
+ *  black in print, where `--auto-ink` is not set). */
+const ink = (c: string) => (/^#0{3}(0{3})?$/.test(c) ? "var(--auto-ink, #000)" : c);
 /** CSS for a style; `fill: false` leaves the background out (used where selection colours must win). */
 export const css = (x?: string): JSX.CSSProperties => {
   if (!x) return {};
@@ -31,7 +34,7 @@ export const css = (x?: string): JSX.CSSProperties => {
   if (s.b) o["font-weight"] = "700";
   if (s.i) o["font-style"] = "italic";
   if (s.u || s.s) o["text-decoration"] = [s.u && "underline", s.s && "line-through"].filter(Boolean).join(" ");
-  if (s.c) o.color = s.c;
+  if (s.c) o.color = s.f ? s.c : ink(s.c);
   if (s.f) o.background = s.f;
   if (s.z) o["font-size"] = `${s.z}px`;
   if (s.n) o["font-family"] = `'${s.n}', sans-serif`;

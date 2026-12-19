@@ -1,7 +1,7 @@
 // Window state: the open plan, the current view and its table, filter, group and sort, selection.
 import { order as fillOrder } from "./cells";
 import { createSignal, createEffect, createMemo, createRoot, on, batch, JSX } from "solid-js";
-import { invoke, Out, Grid, Query, Filter, FieldList, Options, Moved } from "./api";
+import { invoke, Out, Grid, Query, Filter, FieldList, Options, Moved, dateStyle } from "./api";
 import { setLang, setTermsOn, setDatesOn } from "./i18n";
 
 export const [out, setOutRaw] = createSignal<Out | null>(null);
@@ -40,7 +40,7 @@ export const setLanguage = (c: Pick<Options, "lang" | "langTerms" | "langDates" 
   invoke("set_options", { opts: o }).then(x => setOut(x as Out)).catch(() => {});
 };
 // Fill series read 03/04/2026 the way the plan writes dates (day first unless the format starts with the month).
-createRoot(() => createEffect(() => { fillOrder.dayFirst = !opts().dateFmt.startsWith("%m"); }));
+createRoot(() => createEffect(() => { fillOrder.dayFirst = !opts().dateFmt.startsWith("%m"); dateStyle.fmt = opts().dateFmt || "%d-%b-%y"; }));
 
 export type View = "setup" | "gantt" | "tracking" | "network" | "calendar" | "taskusage" | "ressheet" | "resusage" | "resgraph" | "team" | "dashboard" | "reports" | "portfolio" | "risks" | "simrisk" | "checks" | "lookahead" | "manpower" | "timeline" | "progress" | "scurve" | "sheets" | "update" | "relations" | "builder" | "contract" | "documents" | "procurement" | "hse" | "delay" | "board" | "milestones" | "workload" | "logic" | "linear" | "ccpm";
 export const [view, setView] = createSignal<View>("gantt");

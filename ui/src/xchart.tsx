@@ -7,6 +7,8 @@ import { JSX, Show, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { P } from "./store";
 import { money, fmtDay } from "./api";
+import { PALETTE, themed, inkFor } from "./palette";
+export { PALETTE };
 
 export type Axis = { title?: string; min?: number | null; max?: number | null; major?: number | null; fmt?: string; grid?: boolean; hide?: boolean; angle?: number | null; every?: number };
 export type Series = { name: string; vals: string; kind?: string; y2?: boolean; color?: string; width?: number; dash?: string; marker?: string; smooth?: boolean; labels?: boolean; trend?: string; hide?: boolean; pts?: { i: number; color: string }[]; lpos?: string; lwhat?: string;
@@ -16,13 +18,15 @@ export type ChartDef = { id: number; cell: string; w: number; h: number; kind: s
   /** In the window's views only: a subtitle, the status date's line, the last value at each line's end,
    *  rounded bars, a time axis (x by date, ticks named), and no "no data" text. */
   subtitle?: string; marker?: { at: number; label: string } | null; ends?: boolean; radius?: number; quiet?: boolean;
-  time?: { min: number; max: number; ticksAt: number[]; tickLabel: (i: number) => string; rotate?: boolean } };
+  time?: { min: number; max: number; ticksAt: number[]; tickLabel: (i: number) => string; rotate?: boolean };
+  /** The text under each category on the axis ("" for none: months on a weekly axis); tooltips keep the category's name. */
+  ticks?: string[];
+  /** A dashed level line at a value of the primary axis (a target), with its label. */
+  hline?: { at: number; label: string } };
 export type ChartData = { cats: string[]; xs: (number | null)[]; cat_fmt: string; names: string[]; vals: (number | null)[][]; fmts: string[];
   /** On a time axis: each series' own x (days), and the text of each point's tooltip. */
   sx?: (number | null)[][]; tips?: (string | undefined)[][] };
 
-/** Calm, print-safe colours in the family's tones; series take them in turn. */
-export const PALETTE = ["#1F5FAD", "#E07B24", "#8C96A3", "#2E9D57", "#C0392B", "#6D3FC8", "#1E9BB8", "#B8860B", "#5B7FA6", "#D4A017"];
 export const KINDS: [string, string][] = [["column", "Column"], ["bar", "Bar"], ["line", "Line"], ["area", "Area"], ["scatter", "Scatter (X Y)"], ["pie", "Pie"], ["doughnut", "Doughnut"]];
 const FONT = "'IBM Plex Sans', 'Segoe UI', sans-serif";
 
@@ -58,14 +62,14 @@ export const fmtNum = (v: number, code = ""): string => {
 const niceStep = (span: number, n: number) => { const raw = span / Math.max(1, n), mag = 10 ** Math.floor(Math.log10(raw || 1)), f = raw / mag; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag; };
 /** Bounds and step of a value axis: the user's where given, otherwise as a spreadsheet picks them
  *  (zero included unless all values sit high above it). */
-export const scale = (lo: number, hi: number, a: Axis | undefined, room: number, zero: boolean) => {
+export const scale = (lo: number, hi: number, a: Axis | undefined, room: number, zero: boolean, most = 10) => {
   if (!isFinite(lo) || !isFinite(hi)) { lo = 0; hi = 1; }
   if (zero || lo > 0 && (hi - lo) / hi > 1 / 6) lo = Math.min(lo, 0);
   if (zero && hi < 0) hi = 0;
   const min0 = a?.min ?? null, max0 = a?.max ?? null;
   let mn = min0 ?? lo, mx = max0 ?? hi;
   if (mx <= mn) mx = mn + (mn === 0 ? 1 : Math.abs(mn) * 0.1);
-  const step = a?.major && a.major > 0 ? a.major : niceStep(mx - mn, Math.max(2, Math.min(10, Math.floor(room / 42))));
+  const step = a?.major && a.major > 0 ? a.major : niceStep(mx - mn, Math.max(2, Math.min(most, Math.floor(room / 42))));
   if (min0 === null) mn = Math.floor(mn / step + 1e-9) * step;
   if (max0 === null) mx = Math.ceil(mx / step - 1e-9) * step;
   if (mx <= mn) mx = mn + step;
@@ -92,11 +96,11 @@ const pathOf = (pts: ([number, number] | null)[], smooth: boolean) => {
   return d;
 };
 const Marker = (p: { x: number; y: number; kind: string; c: string; r: number }) => {
-  const { x, y, r, c } = p;
-  if (p.kind === "square") return <rect x={x - r} y={y - r} width={r * 2} height={r * 2} fill={c} stroke="#fff" stroke-width=".8" />;
-  if (p.kind === "diamond") return <path d={`M${x} ${y - r * 1.25}L${x + r * 1.25} ${y}L${x} ${y + r * 1.25}L${x - r * 1.25} ${y}Z`} fill={c} stroke="#fff" stroke-width=".8" />;
-  if (p.kind === "triangle") return <path d={`M${x} ${y - r * 1.2}L${x + r * 1.15} ${y + r * 0.9}L${x - r * 1.15} ${y + r * 0.9}Z`} fill={c} stroke="#fff" stroke-width=".8" />;
-  return <circle cx={x} cy={y} r={r} fill={c} stroke="#fff" stroke-width=".8" />;
+  const { x, y, r } = p, st = { fill: p.c, stroke: BG };
+  if (p.kind === "square") return <rect x={x - r} y={y - r} width={r * 2} height={r * 2} style={st} stroke-width=".8" />;
+  if (p.kind === "diamond") return <path d={`M${x} ${y - r * 1.25}L${x + r * 1.25} ${y}L${x} ${y + r * 1.25}L${x - r * 1.25} ${y}Z`} style={st} stroke-width=".8" />;
+  if (p.kind === "triangle") return <path d={`M${x} ${y - r * 1.2}L${x + r * 1.15} ${y + r * 0.9}L${x - r * 1.15} ${y + r * 0.9}Z`} style={st} stroke-width=".8" />;
+  return <circle cx={x} cy={y} r={r} style={st} stroke-width=".8" />;
 };
 
 /** The colour of series `i` (its own, or the palette's). */
@@ -105,8 +109,11 @@ export const colorOf = (c: ChartDef, i: number) => c.series[i]?.color || PALETTE
 export const kindOf = (c: ChartDef, i: number) => (["bar", "scatter", "pie", "doughnut"].includes(c.kind) ? c.kind : c.series[i]?.kind || c.kind);
 
 // Colours that follow the theme inside the window (CSS variables) and stay light in pictures and print.
-const INK = "var(--ch-ink, #3A4553)", TITLE = "var(--ch-title, #1B2733)", GRID = "var(--ch-grid, #E3E7EC)", AXIS = "var(--ch-axis, #8D99A8)", BG = "var(--ch-bg, #FFFFFF)", SUB = "var(--ch-sub, #5B6573)";
+const INK = "var(--ch-ink, #3A4553)", TITLE = "var(--ch-title, #1B2733)", GRID = "var(--ch-grid, #E3E7EC)", AXIS = "var(--ch-axis, #8D99A8)", BG = "var(--ch-bg, #FFFFFF)", SUB = "var(--ch-sub, #5B6573)", LINE = "var(--ch-line, #D3D7D6)";
 let gid = 0;
+
+/** A label cut to `w` px with an ellipsis (the whole name is in the tooltip). */
+const clip = (t: string, w: number, px: number) => { if (tw(t, px) <= w + 0.5) return t; let k = t.length; while (k > 1 && tw(t.slice(0, k) + "…", px) > w) k--; return t.slice(0, k).trimEnd() + "…"; };
 
 /** The parts of a chart a click selects (`data-part`): its area, plot, title, legend, axes and series. */
 export const partName = (c: ChartDef, part: string, names?: string[]): string => part === "title" ? "Chart Title" : part === "legend" ? "Legend" : part === "plot" ? "Plot Area" : part === "x" ? (c.kind === "bar" ? "Vertical (Category) Axis" : "Horizontal (Category) Axis")
@@ -120,7 +127,9 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
   // The chart's filter: hidden series and skipped categories are left out (colours stay with their series).
   const d0 = p.d ?? { cats: [], xs: [], cat_fmt: "", names: [], vals: [], fmts: [] }, keep = p.c.series.map((_, i) => i).filter(i => !p.c.series[i].hide);
   const skip = new Set(p.c.skip ?? []), cut = <T,>(a: T[] | undefined) => (skip.size && a ? a.filter((_, j) => !skip.has(j)) : a);
-  const c: ChartDef = { ...p.c, series: keep.map(i => ({ ...p.c.series[i], color: colorOf(p.c, i) })) };
+  const c: ChartDef = { ...p.c, series: keep.map(i => ({ ...p.c.series[i], color: themed(colorOf(p.c, i)), colors: p.c.series[i].colors?.map(themed) })) };
+  /** A view's chart (dashboards, reports): the calm look, y gridlines only, at most six ticks, level labels. */
+  const view = !!p.c.quiet;
   const n0 = Math.max(d0.cats.length, ...d0.vals.map(v => v.length), 0), jmap = Array.from({ length: n0 }, (_, j) => j).filter(j => !skip.has(j)), jo = (j: number) => jmap[j] ?? j;
   const z0 = p.c.empty === "zero" && !p.c.time;
   const d: ChartData = { ...d0, cats: cut(d0.cats)!, xs: cut(d0.xs)!, names: keep.map(i => d0.names[i]), fmts: keep.map(i => d0.fmts[i]), vals: keep.map(i => cut((d0.vals[i] ?? []).map(v => (v === null && z0 ? 0 : v)))!),
@@ -145,12 +154,13 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
   if (c.subtitle) { els.push(text(W / 2, top + fs * 0.6, c.subtitle, { size: fs * 1.02, anchor: "middle", color: SUB })); top += fs * 1.3 + 4; }
   if (c.title || c.subtitle) top += 4;
   const legend = c.legend || (pie ? "right" : "bottom");
-  const items = pie ? d.cats.map((t, i) => [t, c.series[0]?.colors?.[i] ?? PALETTE[i % PALETTE.length], "column"] as const) : names.map((t, i) => [t, colorOf(c, i), kindOf(c, i)] as const);
+  const items = pie ? d.cats.map((t, i) => [t, c.series[0]?.colors?.[i] ?? themed(PALETTE[i % PALETTE.length]), "column"] as const) : names.map((t, i) => [t, colorOf(c, i), kindOf(c, i)] as const);
   if (legend !== "none" && items.length) {
     const sw = fs * 1.6, gap = fs * 1.2, iw = items.map(([t]) => sw + 5 + tw(t, fs)), lh = fs * 1.6;
-    const sym = (x: number, y: number, col: string, k: string, i: number) => (k === "line" || k === "scatter"
-      ? <line x1={x} x2={x + sw} y1={y} y2={y} stroke={col} stroke-width={Math.min(3, c.series[i]?.width || 2.25)} stroke-dasharray={dashOf(c.series[i]?.dash, 1.5)} stroke-linecap="round" />
-      : <rect x={x + sw * 0.2} y={y - fs * 0.4} width={sw * 0.6} height={fs * 0.8} fill={col} rx="1.5" />);
+    const sym = (x: number, y: number, col: string, k: string, i: number) => (k === "scatter" && c.series[i]?.marker && !c.series[i]?.width ? <circle cx={x + sw / 2} cy={y} r={fs * 0.32} style={{ fill: col }} />
+      : k === "line" || k === "scatter"
+      ? <line x1={x} x2={x + sw} y1={y} y2={y} style={{ stroke: col }} stroke-width={Math.min(3, c.series[i]?.width || 2.25)} stroke-dasharray={dashOf(c.series[i]?.dash, 1.5)} stroke-linecap="round" />
+      : <rect class="lsw" x={x + sw * 0.2} y={y - fs * 0.4} width={sw * 0.6} height={fs * 0.8} style={{ fill: col }} rx={view ? 0 : 1.5} />);
     if (legend === "right" || legend === "left") {
       const lw = Math.min(W * 0.4, Math.max(...iw) + 8), x0 = legend === "right" ? right - lw : left, y0 = (top + bottom) / 2 - items.length * lh / 2;
       items.forEach(([t, col, k], i) => { const y = y0 + i * lh + lh / 2; els.push(sym(x0, y, col, k, i)); els.push(text(x0 + sw + 5, y, t)); });
@@ -161,9 +171,9 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
       iw.forEach((w, i) => { if (x + w > avail && rows[rows.length - 1].length) { rows.push([]); x = 0; } rows[rows.length - 1].push(i); x += w + gap; });
       const lhTot = rows.length * lh, y0 = legend === "top" ? top : bottom - lhTot;
       let lx0 = Infinity, lx1 = -Infinity;
-      rows.forEach((r, ri) => { const rw = r.reduce((a, i) => a + iw[i] + gap, -gap); let xx = left + (avail - rw) / 2; lx0 = Math.min(lx0, xx); lx1 = Math.max(lx1, xx + rw); for (const i of r) { const y = y0 + ri * lh + lh / 2; els.push(sym(xx, y, items[i][1], items[i][2], i)); els.push(text(xx + sw + 5, y, items[i][0])); xx += iw[i] + gap; } });
+      rows.forEach((r, ri) => { const rw = r.reduce((a, i) => a + iw[i] + gap, -gap); let xx = view && legend === "top" ? left : left + (avail - rw) / 2; lx0 = Math.min(lx0, xx); lx1 = Math.max(lx1, xx + rw); for (const i of r) { const y = y0 + ri * lh + lh / 2; els.push(sym(xx, y, items[i][1], items[i][2], i)); els.push(text(xx + sw + 5, y, items[i][0])); xx += iw[i] + gap; } });
       els.push(hit("legend", [lx0 - 4, y0 - 1, lx1 - lx0 + 8, lhTot + 2]));
-      if (legend === "top") top += lhTot + 6; else bottom -= lhTot + 6;
+      if (legend === "top") top += lhTot + (view ? 12 : 6); else bottom -= lhTot + 6;
     }
   }
   const bg = <rect data-part="area" x="0" y="0" width={W} height={H} style={{ fill: c.bg || BG }} />;
@@ -171,7 +181,7 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
     let svg!: SVGSVGElement;
     const at = (e: MouseEvent): [number, number] => { const r = svg.getBoundingClientRect(); return [(e.clientX - r.left) * W / (r.width || W), (e.clientY - r.top) * H / (r.height || H)]; };
     return (
-      <svg ref={svg} width={W} height={H} viewBox={`0 0 ${W} ${H}`} xmlns="http://www.w3.org/2000/svg" style={{ display: "block", "user-select": "none", "-webkit-user-select": "none" }}
+      <svg ref={svg} width={W} height={H} viewBox={`0 0 ${W} ${H}`} xmlns="http://www.w3.org/2000/svg" style={{ display: "block", "user-select": "none", "-webkit-user-select": "none", ...inkFor(c.bg) }}
         onMouseMove={p.hover === false ? undefined : e => setHv(at(e))} onMouseLeave={() => setHv(null)}>
         {body}
         {(() => (p.sel ? selection(p.sel) : null)) as unknown as JSX.Element}
@@ -199,11 +209,11 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
     return <g pointer-events="none">
       {t.band ? <rect x={t.band[0]} y={t.band[1]} width={t.band[2]} height={t.band[3]} style={{ fill: INK }} opacity=".07" /> : null}
       {t.guide !== undefined ? <line x1={t.guide} x2={t.guide} y1={box.plot?.[1] ?? 0} y2={(box.plot?.[1] ?? 0) + (box.plot?.[3] ?? H)} style={{ stroke: AXIS }} stroke-width="1" stroke-dasharray="3 3" /> : null}
-      {(t.dots ?? []).map(([a, b, col]) => <circle cx={a} cy={b} r="4.2" fill={col} stroke="#fff" stroke-width="1.6" />)}
-      <rect x={x} y={y} width={w} height={ht} rx="5" style={{ fill: "var(--ch-tip, #FFFFFF)", stroke: AXIS, filter: "drop-shadow(0 2px 5px rgba(0,0,0,.18))" }} stroke-width=".8" />
+      {(t.dots ?? []).map(([a, b, col]) => <circle cx={a} cy={b} r="4.2" style={{ fill: col, stroke: BG }} stroke-width="1.6" />)}
+      <rect x={x} y={y} width={w} height={ht} rx="2" style={{ fill: "var(--ch-tip, #FFFFFF)", stroke: LINE, filter: "drop-shadow(0 1px 3px rgba(0,0,0,.12))" }} stroke-width="1" />
       {t.head ? text(x + pad, y + pad + f * 0.55, t.head, { size: f, bold: true, color: TITLE }) : null}
       {rows.map((r, k) => { const yy = y + pad + f * 0.55 + lh * (k + (t.head ? 1 : 0)); return <g>
-        <rect x={x + pad} y={yy - f * 0.38} width={f * 0.76} height={f * 0.76} rx="1.5" fill={r.col} />
+        <rect x={x + pad} y={yy - f * 0.38} width={f * 0.76} height={f * 0.76} style={{ fill: r.col }} />
         {text(x + pad + 16, yy, r.name, { size: f })}{text(x + w - pad, yy, r.val, { size: f, bold: true, anchor: "end", color: TITLE })}</g>; })}
     </g>;
   };
@@ -214,7 +224,7 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
     tipAt = (mx, my) => {
       const dx = mx - cx, dy = my - cy, rr = Math.hypot(dx, dy); if (!tot || rr > r || rr < hole) return null;
       let a = Math.atan2(dy, dx) + Math.PI / 2; if (a < 0) a += Math.PI * 2;
-      let acc = 0; for (let i = 0; i < v.length; i++) { acc += (v[i] / tot) * Math.PI * 2; if (a <= acc && v[i]) return { head: d.cats[i] ?? "", rows: [{ col: c.series[0]?.colors?.[i] ?? PALETTE[i % PALETTE.length], name: names[0], val: `${fmtNum(d.vals[0][i] ?? 0, c.y?.fmt || d.fmts[0] || "")} (${Math.round((v[i] / tot) * 1000) / 10}%)` }] }; }
+      let acc = 0; for (let i = 0; i < v.length; i++) { acc += (v[i] / tot) * Math.PI * 2; if (a <= acc && v[i]) return { head: d.cats[i] ?? "", rows: [{ col: c.series[0]?.colors?.[i] ?? themed(PALETTE[i % PALETTE.length]), name: names[0], val: `${fmtNum(d.vals[0][i] ?? 0, c.y?.fmt || d.fmts[0] || "")} (${Math.round((v[i] / tot) * 1000) / 10}%)` }] }; }
       return null;
     };
     return shell(<>{bg}{els}{pieOf(c, d, cx, cy, r, fs, text)}</>);
@@ -244,7 +254,7 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
   const y1fmt = fmtFor(c.y, c.series.findIndex((_, i) => !onY2(i))), y2fmt = fmtFor(c.y2, c.series.findIndex((_, i) => onY2(i)));
   // Room for the axis titles and tick labels (a first pass with a guessed scale).
   const valLen = horiz ? right - left : bottom - top;
-  const guess1 = e1 ? scale(e1.lo, e1.hi, c.y, valLen, e1.zero) : null, guess2 = e2 ? scale(e2.lo, e2.hi, c.y2, valLen, e2.zero) : null;
+  const guess1 = e1 ? scale(e1.lo, e1.hi, c.y, valLen, e1.zero, view ? 5 : 10) : null, guess2 = e2 ? scale(e2.lo, e2.hi, c.y2, valLen, e2.zero, view ? 5 : 10) : null;
   const xs = d.xs.map(v => v ?? NaN), xfin = xs.filter(isFinite);
   const xsc = scatter ? scale(Math.min(...xfin, Infinity), Math.max(...xfin, -Infinity), c.x, right - left, false) : null;
   // Dates a month or more apart read as months (Jun-27), a year or more apart as years, unless the axis has its own format.
@@ -256,6 +266,7 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
     return g >= 360 ? "yyyy" : g >= 27 && /d/i.test(d.cat_fmt.replace(/"[^"]*"/g, "")) ? "mmm-yy" : "";
   })();
   const catFmt = c.x?.fmt || autoFmt || d.cat_fmt, xf = c.x?.fmt || autoFmt;
+  const tickOf = (j: number) => c.ticks?.[jo(j)] ?? catLabel(j);
   const catLabel = (j: number) => (scatter ? "" : xf && d.xs[j] !== null && d.xs[j] !== undefined ? fmtNum(d.xs[j]!, xf) : d.cats[j] ?? "");
   let yT = 0, y2T = 0, xT = 0;
   if (c.y?.title && !c.y.hide) { if (horiz) { yT = bottom - fs * 0.7; bottom -= fs * 1.6; } else { yT = left + fs * 0.7; left += fs * 1.6; } }
@@ -271,6 +282,10 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
   if (c.ends && lineIdx.length && !horiz) right -= Math.max(...lineIdx.map(i => { const v = [...(d.vals[i] ?? [])].reverse().find(x => x !== null); return v === undefined || v === null ? 0 : tw(fmtNum(v, onY2(i) ? y2fmt : y1fmt), fs, true) + 8; }), 0);
   // Category (or time) labels under the plot: level, slanted, or every k-th when crowded.
   let rot = 0, every = 1, xlabH = 0;
+  // Named ticks (months on a weekly axis): only those are labelled, thinned evenly when crowded.
+  const tk = !time && !scatter && !horiz && c.ticks ? Array.from({ length: n }, (_, j) => j).filter(j => tickOf(j)) : null;
+  const gapN = tk && tk.length > 1 ? Math.min(...tk.slice(1).map((j, k) => j - tk[k])) : 1;
+  const tickShown = (j: number) => (tk ? !!tickOf(j) && tk.indexOf(j) % every === 0 : j % every === 0);
   // A data table under the plot: a row per series under the categories (it takes the axis labels' place).
   const tableOn = !!c.table && !horiz && !scatter && (time ? time.ticksAt.length > 0 : n > 0), rh = fs * 1.5;
   const nameW = tableOn ? Math.max(...names.map(t => tw(t, fs * 0.9))) + fs * 1.5 + 8 : 0;
@@ -278,17 +293,17 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
   if (tableOn) { xlabH = rh * (c.series.length + 1) + 2; bottom -= xlabH + 4; }
   else if (!horiz) {
     const nt = time ? time.ticksAt.length : n;
-    const band = (right - left) / Math.max(1, nt), lw = scatter && xsc ? Math.max(...xsc.ticks.map(t => tw(fmtNum(t, catFmt), fs))) : time ? Math.max(0, ...time.ticksAt.map((_, k) => tw(time.tickLabel(k), fs))) : Math.max(0, ...Array.from({ length: n }, (_, j) => tw(catLabel(j), fs)));
-    const ang = c.x?.angle;
+    const band = (right - left) / Math.max(1, nt), lw = scatter && xsc ? Math.max(...xsc.ticks.map(t => tw(fmtNum(t, catFmt), fs))) : time ? Math.max(0, ...time.ticksAt.map((_, k) => tw(time.tickLabel(k), fs))) : Math.max(0, ...Array.from({ length: n }, (_, j) => tw(tickOf(j), fs)));
+    const ang = c.x?.angle, room = band * gapN;
     if (!scatter && ang !== null && ang !== undefined) { rot = ang; every = rot ? Math.max(1, Math.ceil(fs * 1.5 / band)) : Math.max(1, Math.ceil((lw + 6) / band)); }
-    else if (!scatter && (lw + 6 > band || time?.rotate)) { rot = -45; every = Math.max(1, Math.ceil(fs * 1.5 / band)); }
+    else if (!scatter && (lw + 6 > room || time?.rotate)) { if (view && !time?.rotate) every = Math.max(1, Math.ceil((lw + 12) / room)); else { rot = -45; every = Math.max(1, Math.ceil(fs * 1.5 / band)); } }
     if (c.x?.every && !scatter) every = c.x.every;
     xlabH = c.x?.hide ? 0 : !rot ? fs * 1.6 : Math.abs(rot) >= 80 ? lw + 10 : lw * 0.72 + fs * 0.8 + 6;
     bottom -= c.x?.hide ? 4 : xlabH;
   } else if (c.x?.every) every = c.x.every;
   const pl = left, pr = Math.max(left + 20, right), pt = top + (c.marker ? fs * 1.7 : 0), pb = Math.max(pt + 20, bottom);
   const vlen = horiz ? pr - pl : pb - pt;
-  const s1 = e1 ? scale(e1.lo, e1.hi, c.y, vlen, e1.zero) : null, s2 = e2 ? scale(e2.lo, e2.hi, c.y2, vlen, e2.zero) : null;
+  const s1 = e1 ? scale(e1.lo, e1.hi, c.y, vlen, e1.zero, view ? 5 : 10) : null, s2 = e2 ? scale(e2.lo, e2.hi, c.y2, vlen, e2.zero, view ? 5 : 10) : null;
   const pos = (v: number, s: { mn: number; mx: number }) => { const t = (v - s.mn) / (s.mx - s.mn); return horiz ? pl + t * (pr - pl) : pb - t * (pb - pt); };
   const sc = (i: number) => (onY2(i) ? s2! : s1!);
   const band = (horiz ? pb - pt : pr - pl) / Math.max(1, n);
@@ -300,7 +315,7 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
   const grid: JSX.Element[] = [], axes: JSX.Element[] = [];
   if (s1) for (const t of s1.ticks) {
     const v = pos(t, s1);
-    if (c.y?.grid) grid.push(horiz ? <line x1={v} x2={v} y1={pt} y2={pb} style={{ stroke: GRID }} stroke-width=".8" /> : <line x1={pl} x2={pr} y1={v} y2={v} style={{ stroke: GRID }} stroke-width=".8" />);
+    if (c.y?.grid) grid.push(horiz ? <line x1={v} x2={v} y1={pt} y2={pb} style={{ stroke: GRID }} stroke-width={view ? 1 : 0.8} stroke-dasharray={view ? "2 3" : undefined} /> : <line x1={pl} x2={pr} y1={v} y2={v} style={{ stroke: GRID }} stroke-width={view ? 1 : 0.8} stroke-dasharray={view ? "2 3" : undefined} />);
     if (!c.y?.hide) axes.push(horiz ? text(v, pb + fs * 0.9, fmtNum(t, y1fmt), { anchor: "middle" }) : text(pl - 6, v, fmtNum(t, y1fmt), { anchor: "end" }));
   }
   if (s2 && !c.y2?.hide) for (const t of s2.ticks) { const v = pos(t, s2); axes.push(text(pr + 6 + (c.ends && lineIdx.length ? 0 : 0), v, fmtNum(t, y2fmt))); if (c.y2?.grid) grid.push(<line x1={pl} x2={pr} y1={v} y2={v} style={{ stroke: GRID }} stroke-width=".8" stroke-dasharray="3 3" />); }
@@ -309,8 +324,8 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
   else for (let j = 0; j < n; j++) {
     const at = catAt(j);
     if (c.x?.grid) grid.push(horiz ? <line x1={pl} x2={pr} y1={pt + band * j} y2={pt + band * j} style={{ stroke: GRID }} stroke-width=".8" /> : <line x1={pl + band * j} x2={pl + band * j} y1={pt} y2={pb} style={{ stroke: GRID }} stroke-width=".8" />);
-    if (c.x?.hide || j % every || tableOn) continue;
-    axes.push(horiz ? text(pl - 6, at, catLabel(j), { anchor: "end" }) : rot ? text(at + fs * 0.3, pb + 6, catLabel(j), { anchor: "end", rot, base: "hanging" }) : text(at, pb + fs * 0.9, catLabel(j), { anchor: "middle" }));
+    if (c.x?.hide || !tickShown(j) || tableOn) continue;
+    axes.push(horiz ? text(pl - 6, at, clip(catLabel(j), catW, fs), { anchor: "end" }) : rot ? text(at + fs * 0.3, pb + 6, tickOf(j), { anchor: "end", rot, base: "hanging" }) : text(at, pb + fs * 0.9, tickOf(j), { anchor: "middle" }));
   }
   if (tableOn) {
     const y0 = pb + 4, x0 = pl - nameW, rows = c.series.length, yb = y0 + rh * (rows + 1);
@@ -328,7 +343,7 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
     for (let j = 0; j <= cols; j++) axes.push(L(edge(j), edge(j), y0, yb));
     axes.push(L(x0, x0, y0 + rh, yb));
     for (let j = 0; j < cols; j++) { const cl = cells(j); cl.forEach((t, r) => t && axes.push(text(at(j), y0 + rh * r + rh / 2, t, { size: tf, anchor: "middle", bold: r === 0 }))); }
-    c.series.forEach((_, i) => { const y = y0 + rh * (i + 1) + rh / 2; axes.push(<rect x={x0 + 4} y={y - fs * 0.32} width={fs * 0.9} height={fs * 0.64} fill={colorOf(c, i)} rx="1" />); axes.push(text(x0 + 6 + fs, y, names[i], { size: fs * 0.9 })); });
+    c.series.forEach((_, i) => { const y = y0 + rh * (i + 1) + rh / 2; axes.push(<rect x={x0 + 4} y={y - fs * 0.32} width={fs * 0.9} height={fs * 0.64} style={{ fill: colorOf(c, i) }} rx="1" />); axes.push(text(x0 + 6 + fs, y, names[i], { size: fs * 0.9 })); });
   }
   // Each axis's labels (and title) are a part a click selects.
   { const l1 = s1 ? tl(s1, y1fmt) : 0, l2 = s2 ? tl(s2, y2fmt) : 0, tt = fs * 1.6;
@@ -341,7 +356,8 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
       if (!c.x?.hide || tableOn) axes.push(hit("x", [tableOn ? pl - nameW : pl - 4, pb + 2, pr - pl + 8 + (tableOn ? nameW : 0), xlabH + (xT ? tt : 0) + 4]));
     } }
   const zero1 = s1 ? pos(Math.min(Math.max(0, s1.mn), s1.mx), s1) : horiz ? pl : pb;
-  axes.push(horiz ? <line x1={zero1} x2={zero1} y1={pt} y2={pb} style={{ stroke: AXIS }} stroke-width="1" /> : <line x1={pl} x2={pr} y1={zero1} y2={zero1} style={{ stroke: AXIS }} stroke-width="1" />);
+  const zc = view ? LINE : AXIS;
+  axes.push(horiz ? <line x1={zero1} x2={zero1} y1={pt} y2={pb} style={{ stroke: zc }} stroke-width="1" /> : <line x1={pl} x2={pr} y1={zero1} y2={zero1} style={{ stroke: zc }} stroke-width="1" />);
   if (yT) axes.push(horiz ? text((pl + pr) / 2, yT, c.y!.title!, { anchor: "middle", bold: true }) : text(yT, (pt + pb) / 2, c.y!.title!, { anchor: "middle", bold: true, rot: -90 }));
   if (y2T && s2) axes.push(text(y2T, (pt + pb) / 2, c.y2!.title!, { anchor: "middle", bold: true, rot: 90 }));
   if (xT) axes.push(horiz ? text(xT, (pt + pb) / 2, c.x!.title!, { anchor: "middle", bold: true, rot: -90 }) : text((pl + pr) / 2, xT, c.x!.title!, { anchor: "middle", bold: true }));
@@ -360,7 +376,7 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
   };
   const scaled = (j: number, i: number, v: number) => { if (!pctStack || time) return v; let tot = 0; for (let k = 0; k < c.series.length; k++) { const x = val(k, j); if (x !== null && onY2(k) === onY2(i) && kindOf(c, k) === kindOf(c, i)) tot += Math.abs(x); } return tot ? v / tot : 0; };
   const rad = c.radius ?? 0;
-  const pcol = (i: number, j: number) => c.series[i].pts?.find(q => q.i === jo(j))?.color || colorOf(c, i);
+  const pcol = (i: number, j: number) => { const o = c.series[i].pts?.find(q => q.i === jo(j))?.color; return o ? themed(o) : colorOf(c, i); };
   const ltext = (i: number, j: number, v: number) => { const w2 = c.series[i].lwhat; return w2 === "name" ? names[i] : w2 === "cat" ? catLabel(j) : w2 === "catval" ? `${catLabel(j)}, ${fmtV(i, v)}` : fmtV(i, v); };
   bars.forEach((i, bi) => {
     const s = sc(i); if (!s) return;
@@ -370,7 +386,7 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
       const v = scaled(j, i, v0), b = base(j, i, v), a = pos(b, s), z = pos(b + v, s), cx = time ? xAt(i, j) : catAt(j), mid = cx - (slots * bw) / 2 + (stacked ? 0 : bi * bw);
       if (time && !isFinite(cx)) continue;
       const [x, y, w, h] = horiz ? [Math.min(a, z), mid, Math.abs(z - a), bw] : [mid, Math.min(a, z), bw, Math.abs(z - a)];
-      marks.push(<rect data-part={sp(i)} data-j={jo(j)} x={x} y={y} width={Math.max(0.5, w)} height={Math.max(0.5, h)} rx={Math.min(rad, w / 2, h / 2)} fill={pcol(i, j)} />);
+      marks.push(<rect data-part={sp(i)} data-j={jo(j)} x={x} y={y} width={Math.max(0.5, w)} height={Math.max(0.5, h)} rx={Math.min(rad, w / 2, h / 2)} style={{ fill: pcol(i, j) }} />);
       spts[i].push(horiz ? [x + w, y + h / 2] : [x + w / 2, y]);
       pbox[`${keep[i]}:${jo(j)}`] = [x, y, Math.max(0.5, w), Math.max(0.5, h)];
       if (c.series[i].labels || c.labels) {
@@ -395,7 +411,7 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
       const lowY = (j: number) => (k === "area" ? floor(j) : pos(Math.max(s.mn, Math.min(0, s.mx)), s));
       const flush = () => { if (run.length) { d2 += `M${run.map(j => `${pts[j]![0]} ${pts[j]![1]}`).join("L")}L${[...run].reverse().map(j => `${pts[j]![0]} ${lowY(j)}`).join("L")}Z`; } run = []; };
       pts.forEach((p2, j) => { if (p2) run.push(j); else flush(); }); flush();
-      marks.push(<g><defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color={col} stop-opacity={k === "area" ? ".75" : ".32"} /><stop offset="1" stop-color={col} stop-opacity={k === "area" ? ".55" : ".03"} /></linearGradient></defs><path data-part={sp(i)} d={d2} fill={`url(#${id})`} stroke={k === "area" ? col : "none"} stroke-width="1" pointer-events={k === "area" ? undefined : "none"} /></g>);
+      marks.push(<g><defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0" style={{ "stop-color": col }} stop-opacity={k === "area" ? ".75" : view ? ".18" : ".32"} /><stop offset="1" style={{ "stop-color": col }} stop-opacity={k === "area" ? ".55" : ".02"} /></linearGradient></defs><path data-part={sp(i)} d={d2} fill={`url(#${id})`} style={{ stroke: k === "area" ? col : "none" }} stroke-width="1" pointer-events={k === "area" ? undefined : "none"} /></g>);
       if (k === "area") pts.forEach(q => q && spts[i].push(q));
       if (k === "area") return;
     }
@@ -403,14 +419,15 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
     pts.forEach(q => q && spts[i].push(q));
     const path = pathOf(c.empty === "span" ? pts.filter(Boolean) : pts, smooth);
     over.push(<path data-part={sp(i)} d={path} fill="none" stroke="transparent" stroke-width="12" />);
-    over.push(<path data-part={sp(i)} d={path} fill="none" stroke={col} stroke-width={w} stroke-dasharray={dashOf(ser.dash, w)} stroke-linejoin="round" stroke-linecap="round" style={scatter && ser.marker !== "none" && !ser.width ? { display: "none" } : {}} />);
+    over.push(<path data-part={sp(i)} d={path} fill="none" style={{ stroke: col, ...(scatter && ser.marker !== "none" && !ser.width ? { display: "none" } : {}) }} stroke-width={w} stroke-dasharray={dashOf(ser.dash, w)} stroke-linejoin="round" stroke-linecap="round" />);
     const mk = ser.marker === "none" ? "" : ser.marker && ser.marker !== "auto" ? ser.marker : scatter || (!time && n <= 30 && !c.ends) ? "circle" : "";
     const mr = Math.max(2.5, w * 1.3);
     if (mk) pts.forEach((p2, j) => { if (p2) { over.push(<g data-part={sp(i)} data-j={jo(j)}><Marker x={p2[0]} y={p2[1]} kind={mk} c={pcol(i, j)} r={mr} /></g>); pbox[`${keep[i]}:${jo(j)}`] = [p2[0] - mr - 1, p2[1] - mr - 1, mr * 2 + 2, mr * 2 + 2]; } });
     const lp = ser.lpos === "below" ? fs * 0.9 : ser.lpos === "center" ? 0 : -fs * 0.9;
     if (ser.labels || c.labels) pts.forEach((p2, j) => { if (p2) labels.push(text(p2[0], p2[1] + lp, ltext(i, j, val(i, j)!), { size: fs * 0.9, anchor: "middle" })); });
     // The last value at the line's end, in its colour (labels kept apart).
-    if (c.ends) { let j = pts.length - 1; while (j >= 0 && !pts[j]) j--; if (j >= 0) { let y = pts[j]![1]; while (endsAt.some(u => Math.abs(u - y) < fs * 1.2)) y -= fs * 1.2; endsAt.push(y); labels.push(text(pts[j]![0] + 6, y, fmtV(i, val(i, j)!), { bold: true, color: col })); } }
+    if (c.ends) { let j = pts.length - 1; while (j >= 0 && !pts[j]) j--; if (j >= 0) { let y = pts[j]![1]; while (endsAt.some(u => Math.abs(u - y) < fs * 1.2)) y -= fs * 1.2; endsAt.push(y); labels.push(text(pts[j]![0] + 6, y, fmtV(i, val(i, j)!), { bold: true, color: view ? TITLE : col }));
+      if (view && !ser.dash && !mk) over.push(<circle cx={pts[j]![0]} cy={pts[j]![1]} r="3.5" style={{ fill: col, stroke: BG }} stroke-width="1.5" pointer-events="none" />); } }
   });
   // Linear trend lines (least squares over the points shown).
   c.series.forEach((ser, i) => {
@@ -423,17 +440,16 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
     const b = P.reduce((a, q) => a + (q[0] - mx) * (q[1] - my), 0) / sxx, a0 = my - b * mx, x0 = P[0][0], x1 = P[P.length - 1][0];
     const X = (x: number) => (time ? tX(x) : scatter && xsc ? pl + ((x - xsc.mn) / (xsc.mx - xsc.mn)) * (pr - pl) : catAt(x));
     const Y = (x: number) => pos(a0 + b * x, s);
-    over.push(horiz ? <line x1={Y(x0)} x2={Y(x1)} y1={X(x0)} y2={X(x1)} stroke={colorOf(c, i)} stroke-width="1.5" stroke-dasharray="6 4" opacity=".85" /> : <line x1={X(x0)} x2={X(x1)} y1={Y(x0)} y2={Y(x1)} stroke={colorOf(c, i)} stroke-width="1.5" stroke-dasharray="6 4" opacity=".85" pointer-events="none" />);
+    over.push(horiz ? <line x1={Y(x0)} x2={Y(x1)} y1={X(x0)} y2={X(x1)} style={{ stroke: colorOf(c, i) }} stroke-width="1.5" stroke-dasharray="6 4" opacity=".85" /> : <line x1={X(x0)} x2={X(x1)} y1={Y(x0)} y2={Y(x1)} style={{ stroke: colorOf(c, i) }} stroke-width="1.5" stroke-dasharray="6 4" opacity=".85" pointer-events="none" />);
   });
   // The status date: a dashed line with its label above the plot.
   const mk = c.marker;
   if (mk && !horiz) {
-    const x = time ? tX(mk.at) : catAt(mk.at);
-    if (isFinite(x) && x >= pl - 1 && x <= pr + 1) {
-      const lw = tw(mk.label, fs * 0.92, true) + 14, lx = Math.min(Math.max(x - lw / 2, pl), pr - lw), hh = fs * 1.45;
-      over.push(<g><line x1={x} x2={x} y1={pt} y2={pb} stroke="#2E9D57" stroke-width="1.4" stroke-dasharray="4 4" /><rect x={lx} y={pt - hh - 3} width={lw} height={hh} rx={hh / 2} fill="#2E9D57" />{text(lx + lw / 2, pt - 3 - hh / 2, mk.label, { size: fs * 0.92, bold: true, anchor: "middle", color: "#FFFFFF" })}</g>);
-    }
+    const x = time ? tX(mk.at) : scatter && xsc ? pl + ((mk.at - xsc.mn) / (xsc.mx - xsc.mn)) * (pr - pl) : catAt(mk.at);
+    if (isFinite(x) && x >= pl - 1 && x <= pr + 1) over.push(dataDate(x, pt, pb, mk.label, fs, pl, pr));
   }
+  // A level line across the plot (a target value), labelled at its right end.
+  if (c.hline && s1 && !horiz) { const y = pos(c.hline.at, s1); if (y >= pt - 1 && y <= pb + 1) over.push(<g pointer-events="none"><line x1={pl} x2={pr} y1={y} y2={y} style={{ stroke: TITLE }} stroke-width="1" stroke-dasharray="3 3" opacity=".7" />{text(pr - 4, y - fs * 0.75, c.hline.label, { size: fs * 0.92, bold: true, anchor: "end", color: TITLE })}</g>); }
   const empty = !n || d.vals.every(v => v.every(x => x === null || x === undefined));
   // What the pointer is over: a category (every series' value there), a time (each series' nearest
   // point), or a point of a scatter chart.
@@ -467,6 +483,15 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
   </>);
 };
 
+/** The data date on every chart of the window: a thin dashed line over the plot, its label above it
+ *  ("Data date 04-Dec-26"), kept inside the plot's width. */
+export const dataDate = (x: number, top: number, bottom: number, label: string, fs: number, l: number, r: number) => {
+  const f = fs * 0.92, w = tw(label, f, true) + 8, lx = Math.min(Math.max(x - w / 2, l), r - w);
+  return <g pointer-events="none"><line x1={x} x2={x} y1={top - 2} y2={bottom} style={{ stroke: TITLE }} stroke-width="1" stroke-dasharray="3 3" opacity=".7" />
+    <rect x={lx} y={top - f * 1.75} width={w} height={f * 1.4} style={{ fill: BG }} />
+    <text x={lx + w / 2} y={top - f * 1.05} font-size={String(f)} font-family={FONT} font-weight="600" style={{ fill: TITLE }} text-anchor="middle" dominant-baseline="middle">{label}</text></g>;
+};
+
 /** A pie or doughnut of the first series, slices labelled with their share. */
 const pieOf = (c: ChartDef, d: ChartData, cx: number, cy: number, r: number, fs: number, text: (x: number, y: number, t: string, o?: { size?: number; anchor?: string; bold?: boolean; color?: string }) => JSX.Element) => {
   const v = (d.vals[0] ?? []).map(x => Math.max(0, x ?? 0)), tot = v.reduce((a, b) => a + b, 0);
@@ -478,7 +503,7 @@ const pieOf = (c: ChartDef, d: ChartData, cx: number, cy: number, r: number, fs:
     const b = a + (x / tot) * Math.PI * 2, big = b - a > Math.PI ? 1 : 0, P = (ang: number, rr: number) => `${cx + rr * Math.cos(ang)} ${cy + rr * Math.sin(ang)}`;
     const dd = x === tot ? (hole ? `M${P(0, r)}A${r} ${r} 0 1 1 ${P(Math.PI, r)}A${r} ${r} 0 1 1 ${P(0, r)}M${P(0, hole)}A${hole} ${hole} 0 1 0 ${P(Math.PI, hole)}A${hole} ${hole} 0 1 0 ${P(0, hole)}Z` : `M${P(0, r)}A${r} ${r} 0 1 1 ${P(Math.PI, r)}A${r} ${r} 0 1 1 ${P(0, r)}Z`)
       : hole ? `M${P(a, r)}A${r} ${r} 0 ${big} 1 ${P(b, r)}L${P(b, hole)}A${hole} ${hole} 0 ${big} 0 ${P(a, hole)}Z` : `M${cx} ${cy}L${P(a, r)}A${r} ${r} 0 ${big} 1 ${P(b, r)}Z`;
-    out.push(<path d={dd} fill={c.series[0]?.colors?.[i] ?? PALETTE[i % PALETTE.length]} style={{ stroke: BG }} stroke-width="1.5" fill-rule="evenodd" data-part="s0" />);
+    out.push(<path d={dd} style={{ fill: c.series[0]?.colors?.[i] ?? themed(PALETTE[i % PALETTE.length]), stroke: BG }} stroke-width="1.5" fill-rule="evenodd" data-part="s0" />);
     if (x / tot >= 0.04) { const m = (a + b) / 2, rr = hole ? (r + hole) / 2 : r * 0.68; out.push(text(cx + rr * Math.cos(m), cy + rr * Math.sin(m), (c.labels || c.series[0]?.labels) ? fmtNum(d.vals[0][i] ?? 0, c.y?.fmt || d.fmts[0] || "") : `${Math.round((x / tot) * 100)}%`, { anchor: "middle", color: "#FFFFFF", bold: true, size: fs * 0.95 })); }
     a = b;
   });

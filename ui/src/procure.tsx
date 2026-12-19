@@ -451,7 +451,7 @@ export const ProcurementView = () => {
         <div class="phead"><h2>Progress</h2><span class="grow" /><Seg value={per()} set={v => setPer(v as "monthly")} options={[["weekly", "Weekly"], ["monthly", "Monthly"]]} /></div>
         <Show when={o()[per()].length > 1} fallback={<p class="empty">Give the orders planned dates (or link them to tasks) to see the S-curve.</p>}>
           <ChartBox title="Procurement progress (weighted)" type="line" fmt="pct" max={100} labels={o()[per()].map(p => dt(p.end))} days={o()[per()].map(p => Math.round(Date.parse(p.end) / 864e5))}
-            datasets={[line("Planned", o()[per()].map(p => p.planned), COL.grey, [5, 4]), line("Actual", o()[per()].map(p => p.actual), COL.blue)]} />
+            datasets={[line("Planned", o()[per()].map(p => p.planned), COL.blue, [5, 4]), line("Actual", o()[per()].map(p => p.actual), COL.green)]} />
         </Show>
         <div class="cols2"><For each={[["By sub-vendor", (it: PItem) => it.vendor], ["By country of origin", (it: PItem) => it.origin]] as [string, (it: PItem) => string][]}>{([t, f]) =>
           <div class="panel ctr"><h2>{t}</h2><table class="tbl"><thead><tr><th>{t.replace("By ", "")}</th><th class="r">Orders</th><th class="r">Late</th><th class="r">Delivered</th><th class="r">Earned</th></tr></thead>

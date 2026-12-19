@@ -645,8 +645,8 @@ export const DocumentsView = () => {
         <Show when={o()[per()].length > 1} fallback={<p class="empty">Give the documents planned dates (P + n) to see the S-curve.</p>}>
           <div class="cols2">
             <ChartBox title="Document progress (weighted)" type="line" fmt="pct" max={100} labels={o()[per()].map(p => dt(p.end))} days={o()[per()].map(p => Math.round(Date.parse(p.end) / 864e5))}
-              datasets={[line("Planned", o()[per()].map(p => p.planned), COL.grey, [5, 4]), line("Actual", o()[per()].map(p => p.actual), COL.blue)]} />
-            <ChartBox title="First issues per period" type="bar" labels={o()[per()].map(p => dt(p.end))} datasets={[bar("Planned", o()[per()].map(p => p.first_planned), COL.grey), bar("Sent", o()[per()].map(p => p.first_done), COL.green)]} />
+              datasets={[line("Planned", o()[per()].map(p => p.planned), COL.blue, [5, 4]), line("Actual", o()[per()].map(p => p.actual), COL.green)]} />
+            <ChartBox title="First issues per period" type="bar" labels={o()[per()].map(p => dt(p.end))} datasets={[bar("Planned", o()[per()].map(p => p.first_planned), COL.sky), bar("Sent", o()[per()].map(p => p.first_done), COL.green)]} />
           </div>
         </Show>
         <div class="cols2"><Breakdown title="By vendor" key={d => d.vendor} /><Breakdown title="By discipline" key={d => d.disc} /><Breakdown title="By document type" key={d => d.kind} /><Breakdown title="By class" key={d => `Class ${className(d)}`} /></div>

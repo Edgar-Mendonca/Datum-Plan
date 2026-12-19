@@ -9,6 +9,7 @@ import { ChartBox, bar, line } from "./charts";
 import { C, selectUid } from "./cmds";
 import { Seg, Icon, Check as Chk, Dialog } from "./ui";
 import { Help } from "./help";
+import { series as palette } from "./palette";
 
 export const Page = (p: { title: string; help?: string; tools?: JSX.Element; children: JSX.Element }) => (
   <section class="page"><div class="ptools"><h1>{p.title}{p.help && <Help k={p.help} />}</h1><span class="grow" />{p.tools}</div>{p.children}</section>
@@ -504,7 +505,6 @@ const eps = (cards: Card[]) => {
 type Card = { path: string; folder: string; name: string; manager: string; client: string; start: string; finish: string; s: number; f: number; bf: number | null; var_finish: string; pct: number; weight: number; cost: string; spi: number | null; cpi: number | null; tasks: number; late: number; critical: number; error: string | null; modules: string[];
   contract: [number, number, number] | null; documents: [number, number, number] | null; procurement: [number, number, number, number] | null };
 type PoolRow = { name: string; group: string; plans: number[][]; load: number[]; cap: number[]; over: number; peak: number; in_pool: boolean };
-const PCOL = ["#3B82F6", "#F59E0B", "#10B981", "#8B5CF6", "#EF4444", "#38BDF8", "#EAB308", "#64748B"];
 /** The Portfolio view's tab (Resource › Resource Pool opens it at the pool). */
 export const [portTab, setPortTab] = createSignal("plans");
 export const Portfolio = () => {
@@ -586,7 +586,7 @@ export const Portfolio = () => {
                   <td class="r" classList={{ late: r.peak > 1.0001 }}>{(r.peak * 100).toFixed(0)} %</td><td class="r" classList={{ late: r.over > 0 }}>{r.over}</td>
                   <For each={r.load}>{(v, j) => <td class="pc" classList={{ ov: v > r.cap[j()] + 0.01 }} style={{ background: heat(v, r.cap[j()]) }} title={`${day(pv().view.buckets[j()])}: ${v.toFixed(0)} h of ${r.cap[j()].toFixed(0)} h`} />}</For></tr>
                 <Show when={open() === r.name}><tr><td colspan={4 + pv().view.buckets.length}>
-                  <ChartBox title={`${r.name}: hours by plan`} type="bar" stacked labels={pv().view.buckets.map(day)} datasets={[...r.plans.map((h, k) => bar(pv().view.plans[k], h, PCOL[k % PCOL.length], "p")).filter((_, k) => r.plans[k].some(x => x > 0)), line("Capacity", r.cap, "#C73B3B", [4, 3]) as any]} />
+                  <ChartBox title={`${r.name}: hours by plan`} type="bar" stacked labels={pv().view.buckets.map(day)} datasets={[...r.plans.map((h, k) => bar(pv().view.plans[k], h, palette()[k % 7], "p")).filter((_, k) => r.plans[k].some(x => x > 0)), line("Capacity", r.cap, "#C73B3B", [4, 3]) as any]} />
                 </td></tr></Show>
               </>}</For></tbody></table></div>
             <Show when={!pv().view.rows.length}><p class="empty">No resources in the workspace's plans yet.</p></Show>

@@ -956,8 +956,8 @@ h4.sub .xin { color: #6D3FC8; } h4.sub .xout { color: #1E7D46; }
 .rb.numfmt { min-width: 130px; justify-content: space-between; border: 1px solid var(--line); padding: 2px 6px; font-size: 11.5px; }
 .vsep { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
 .menu .tick .swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid #0003; vertical-align: middle; }
-.ctxgrp.sheetctx { border-top-color: #1E8449; }
-.ctxgrp.sheetctx small { color: #1E8449; }
+.ctxgrp.sheetctx { border-top-color: var(--blue); }
+.ctxgrp.sheetctx small { color: var(--blue); }
 /* 0.5.18: split buttons as one button, menu pictures, colour palette and Colors dialog */
 .rbw.sp { border: 1px solid transparent; border-radius: 3px; }
 .rbw.sp:hover { border-color: var(--sel2); }
@@ -1210,11 +1210,6 @@ ul.report li { margin: 4px 0; line-height: 1.4; }
 p.note { background: var(--bg2, #F3F6FA); border-left: 3px solid #0B5CAD; padding: 6px 10px; margin: 0 0 8px; }
 
 /* Schedule Risk: joint confidence scatter */
-svg.scatter { width: 100%; max-width: 720px; height: auto; display: block; }
-svg.scatter .in { fill: #0B5CAD; opacity: .55; } svg.scatter .out { fill: #C0392B; opacity: .45; }
-svg.scatter .ok-box { fill: rgba(11, 92, 173, .07); } svg.scatter .target { stroke: #0B5CAD; stroke-dasharray: 4 3; }
-svg.scatter .axis { stroke: var(--line3, #9AA3AF); } svg.scatter .lab { font-size: 11px; fill: var(--muted, #5F6B7A); }
-:root[data-cb="1"] svg.scatter .out { fill: #D55E00; }
 
 /* Risk register: room for the type, the range on one line, wrapped names readable */
 .riskreg select { min-width: 112px; }
@@ -1299,7 +1294,6 @@ svg.scatter .axis { stroke: var(--line3, #9AA3AF); } svg.scatter .lab { font-siz
 .cfstyle b { flex: 1; }
 /* View charts drawn as vectors (0.9.19): colours follow the theme; the Format pane floats on the right. */
 .chartbox .cv svg { position: absolute; inset: 0; }
-:root[data-theme="dark"] .chartbox { --ch-ink: #C3CBD6; --ch-title: #E8EDF3; --ch-grid: #2E3846; --ch-axis: #6B7787; --ch-bg: var(--bg2); --ch-sub: #9AA5B1; --ch-tip: #1C2430; }
 .chartpane-fixed .chartpane { position: fixed; top: 64px; bottom: 24px; right: 0; z-index: 60; }
 .chartbox header { flex-wrap: wrap; row-gap: 4px; }
 .chartbox header button { white-space: nowrap; }
@@ -1757,7 +1751,6 @@ ol.chain { margin: 4px 0 0 18px; padding: 0; columns: 2; font-size: 12.5px; }
   --ic-b: #CFE0FA; --ic-g: #CFEBD8; --ic-o: #FBE0C4; --ic-r: #F3B9B4; --ic-y: #FFF6D6; --ic-p: #E4D9F7;
   color-scheme: light; -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
-:root .plight .chartbox { --ch-ink: #3A4553; --ch-title: #1B2733; --ch-grid: #E3E7EC; --ch-axis: #8D99A8; --ch-bg: #FFFFFF; --ch-sub: #5B6573; --ch-tip: #FFFFFF; }
 :root .plight .rg th.calc { background: #E2E4DF; } :root .plight .rg td.calc { background: #F1F2EE; } :root .plight .rg tr.newrow td { background: #FFFDF2; }
 #pmeasure { position: fixed; left: -30000px; top: 0; visibility: hidden; pointer-events: none; contain: layout style; }
 @media print { html.printing #pmeasure { display: none; } html.printing, html.printing body { background: #fff !important; color-scheme: light; } }
@@ -1823,3 +1816,66 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 .tmnone button.link { display: inline; width: auto; padding: 0; color: var(--blue); text-decoration: underline; }
 .tmflash { outline: 2px solid var(--blue); outline-offset: 1px; animation: tmflash 1.6s ease-out; }
 @keyframes tmflash { 0%, 60% { background: var(--pale); } 100% { background: transparent; } }
+
+/* 0.13.4 One style. Chart tokens: series colours by role (palette.ts draws them as var(--cs-<role>, light hex)),
+   lifted a step on the dark theme; ink, grid and axes of every chart (views, dashboards and sheets) follow the
+   theme; printed pages, the print preview and pictures stay light. */
+:root[data-theme="dark"] {
+  --ch-ink: #C3CBD6; --ch-title: #E8EDF3; --ch-grid: #273241; --ch-axis: #6B7787; --ch-bg: var(--bg2); --ch-sub: #9AA5B1; --ch-tip: #1C2430; --ch-line: #2F4157;
+  --cs-blue: #4C9BEA; --cs-green: #3DAE78; --cs-orange: #DB7C30; --cs-purple: #A487F0; --cs-teal: #2AA6C2; --cs-gold: #BD9028; --cs-grey: #8D99A8; --cs-red: #F2766B; --cs-sky: #2F5F92; --cs-mint: #2F6E4E; --cs-ink: #E6EDF5;
+}
+:root[data-theme="dark"][data-cb="1"] { --cs-blue: #3A9AD9; --cs-green: #2DB88E; --cs-orange: #E69F00; --cs-purple: #CC79A7; --cs-teal: #56B4E9; --cs-gold: #C9B200; --cs-red: #E8733A; --cs-sky: #2B5A80; --cs-mint: #1F6B57; }
+.plight {
+  --ch-ink: #3A4553; --ch-title: #1B2733; --ch-grid: #E3E7EC; --ch-axis: #8D99A8; --ch-bg: #FFFFFF; --ch-sub: #5B6573; --ch-tip: #FFFFFF; --ch-line: #D3D7D6;
+  --cs-blue: initial; --cs-green: initial; --cs-orange: initial; --cs-purple: initial; --cs-teal: initial; --cs-gold: initial; --cs-grey: initial; --cs-red: initial; --cs-sky: initial; --cs-mint: initial; --cs-ink: initial;
+}
+/* One card: panels, KPI cards, chart boxes and dashboard tiles share the corner (square, as the family's
+   look), the 1 px line, 16 px padding and a 13 px sentence-case title. */
+.panel, .kpi, .chartbox, .dtile, .dtools, .dtools button { border-radius: 0; }
+.panel, .chartbox, .dtile { padding: 16px; border: 1px solid var(--line); background: var(--bg2); }
+.panel h2, .chartbox header h3, .dtile > h3, .dring > h3 { font: 600 13px/1.3 var(--sans); letter-spacing: 0; text-transform: none; color: var(--text); }
+.panel h2 { margin: 0 0 10px; }
+.dtile > h3, .dring > h3 { margin: 0 0 8px; }
+.chartbox header { margin-bottom: 4px; min-height: 24px; flex-wrap: nowrap; }
+.chartbox header h3 { min-width: 0; }
+.chartbox header.center h3 { font-size: 14px; font-weight: 600; }
+.chartbox header h3 small { font: 400 12px var(--sans); color: var(--muted); }
+/* The chart's commands: one ⋯ button, shown on hover or focus (the right-click menu has them too). */
+.chartbox header .chmore { flex: none; width: 26px; height: 24px; padding: 0; font: 700 16px/1 var(--sans); letter-spacing: 0; color: var(--muted); border: 1px solid transparent; opacity: 0; transition: opacity .12s; }
+.chartbox:hover header .chmore, .chartbox:focus-within header .chmore, .chartbox header .chmore:focus-visible { opacity: 1; }
+.chartbox header .chmore:hover { color: var(--blue); border-color: var(--line); background: var(--panel); }
+@media (hover: none) { .chartbox header .chmore { opacity: 1; } }
+/* KPI cards: the value large in tabular figures, the label in plain words; a status chip and a sparkline when given. */
+.kpi { padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; }
+.kpi .v { font: 600 24px/1.2 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: var(--text); }
+.kpi .l { font: 400 12px/1.35 var(--sans); letter-spacing: 0; text-transform: none; color: var(--muted); }
+.kpi .d { font: 500 11.5px var(--sans); }
+.kpi.bad .v::after, .kpi.good .v::after { font-size: 11px; margin-left: 6px; vertical-align: 3px; }
+.kpi.bad .v::after { content: "▼"; } .kpi.good .v::after { content: "▲"; }
+.kpi .chip.st { align-self: flex-start; margin: 4px 0 0; padding: 1px 8px; border: 0; border-radius: 0; font: 600 11px/18px var(--sans); cursor: default; }
+.kpi .chip.st.ok { background: var(--ok-bg); color: var(--ok-fg); } .kpi .chip.st.watch { background: var(--warn-bg); color: var(--warn-fg); } .kpi .chip.st.behind { background: var(--err-bg); color: var(--err-fg); }
+.kpi .spark { height: 28px; margin-top: 6px; }
+.kpi .spark svg { display: block; width: 100%; height: 100%; overflow: visible; }
+/* Dashboard tiles: numbers and rings in the window's status and accent colours. */
+.dnum .v { font: 600 28px/1.15 var(--sans); font-variant-numeric: tabular-nums; color: var(--text); }
+.dnum .l { font: 400 12px var(--sans); letter-spacing: 0; text-transform: none; color: var(--muted); }
+.dnum.good .v { color: var(--green); } .dnum.bad .v { color: var(--crit); }
+.dnum.good { box-shadow: inset 3px 0 0 var(--green); margin-left: -16px; padding-left: 16px; } .dnum.bad { box-shadow: inset 3px 0 0 var(--crit); margin-left: -16px; padding-left: 16px; }
+.dring .val { stroke: var(--blue); stroke-linecap: butt; }
+.dring .track { stroke: var(--line2); }
+.dring text { font: 600 24px var(--sans); fill: var(--text); font-variant-numeric: tabular-nums; }
+.dtile .chartbox.bare { padding: 0; border: 0; }
+/* Charts on sheets follow the theme unless they have a fill of their own. */
+.schart { background: var(--ch-bg, #fff); outline-color: var(--line); }
+/* Printed pages keep the cards light, with no hover button. */
+.pflowbody .chartbox header .chmore { display: none !important; }
+.pflowbody .kpi { padding: 8px 10px; }
+.pflowbody .kpi .v { font-size: 18px; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.pflowbody .panel, .pflowbody .chartbox, .pflowbody .dtile { padding: 10px 12px; }
+:root[data-theme="dark"] { --auto-ink: var(--text); }
+.plight { --auto-ink: initial; }
+/* A chart inside a panel is part of that card (no second frame), and a KPI's value stays on one line. */
+.panel > .chartbox, .panel > div > .chartbox { border: 0; padding: 0; }
+.kpi .v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpis { grid-template-columns: repeat(auto-fill, minmax(164px, 1fr)); }
+.pflowbody :is(.dnum.good, .dnum.bad) { margin-left: -12px; padding-left: 12px; }

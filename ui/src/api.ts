@@ -139,7 +139,13 @@ export interface TaskRisk { uid: number; name: string; value: number; effect?: n
 export interface SimResult { runs: number; planned: number; planned_chance: number; p10: number; p50: number; p80: number; p90: number; days: [number, number][]; cost: number; cost_p50: number; cost_p80: number; criticality: TaskRisk[]; drivers: TaskRisk[]; risks: TaskRisk[]; notes: string[]; target_finish?: number; target_cost?: number; finish_chance?: number; cost_chance?: number; joint?: number; scatter?: [number, number][] }
 export interface LevelPreview { moved: { uid: number; name: string; start: number; new_start: number; finish: number; new_finish: number }[]; finish: number; new_finish: number; over_before: number; over_after: number }
 /** An instant (minutes) as a short date: finishes at midnight belong to the day before. */
-export const fmtAt = (t: number, fin = false) => fmtDay(Math.floor(((fin ? t - 1 : t)) / 1440));
+/** The app's date format (Options › Date format), kept here by the store. */
+export const dateStyle = { fmt: "%d-%b-%y" };
+const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** A day (since 1970) in the app's date format, as the task sheet shows it (24-Oct-26, 24/10/2026…). */
+export const fmtDate = (d: number) => { const x = dayDate(d), p2 = (n: number) => String(n).padStart(2, "0");
+  return dateStyle.fmt.replace(/%([dmYyba])/g, (_, k: string) => k === "d" ? p2(x.getDate()) : k === "m" ? p2(x.getMonth() + 1) : k === "Y" ? String(x.getFullYear()) : k === "y" ? p2(x.getFullYear() % 100) : k === "b" ? monName(x.getMonth()) : WD[x.getDay()]); };
+export const fmtAt = (t: number, fin = false) => fmtDate(Math.floor(((fin ? t - 1 : t)) / 1440));
 export interface Curve { buckets: number[]; planned: number[]; forecast: number[]; actual: number[]; earned: number[]; status_day: number }
 export interface Check { key: string; name: string; about: string; count: number; total: number; value: number; limit: string; pass: boolean; uids: number[]; lim: number }
 export interface Limits { pct: number; high_float: number; high_dur: number; long_lag: number; index: number }

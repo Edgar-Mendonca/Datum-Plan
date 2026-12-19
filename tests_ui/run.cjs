@@ -468,7 +468,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   const rk = await p.textContent(".page");
   check("Schedule Risk runs and shows P50, P80 and criticality", rk.includes("P80") && rk.includes("P50") && (await p.$$(".page tr.click")).length >= 3 && JSON.stringify(await p.evaluate(() => window.__calls.filter(c => c[0] === "risk_run").pop())).includes('"iterations":1000'));
   // 0.8.5: joint confidence of finish and cost, correlation and the draw, risks with their own chance and range.
-  check("Schedule Risk shows the joint confidence of finish and cost, with each run on a scatter", (await p.textContent(".kpis")).includes("cost within") && (await p.$$("svg.scatter circle")).length > 50);
+  check("Schedule Risk shows the joint confidence of finish and cost, with each run on a scatter", (await p.textContent(".kpis")).includes("cost within") && (await p.$$(".page .chartbox svg g[data-part] circle")).length > 50);
   await p.selectOption(".page .ptools select >> nth=1", "uniform");
   await p.selectOption(".page .ptools select >> nth=2", "all");
   await p.waitForTimeout(100);
@@ -561,13 +561,13 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     check("an S-curve shows bars per period and cumulative curves, the data date and progress under a centred title", /Data date: .+Planned .+Actual/.test(hd), hd);
     const leg = await p.evaluate(() => { const c = [...document.querySelectorAll(".chartbox")].find(b => b.querySelector("header.center")); return c ? c.querySelector(".cv svg").getBoundingClientRect().height : 0; });
     check("…drawn as a vector chart", leg > 100, String(leg));
-    await p.click(".chartbox header.center button:has-text('Format')"); await p.waitForTimeout(250);
+    await p.click(".chartbox header.center .chmore"); await p.click(".menu button:has-text('Format Chart…')"); await p.waitForTimeout(250);
     check("Format opens the S-curve Format dialog", (await p.textContent(".dlg")).includes("Bars per period"));
     await p.click(".dlg .seg button:has-text('Curves only')"); await p.fill(".dlg input[placeholder^='As each chart']", "Weekly S-curve");
     await p.click(".dlg button:has-text('OK')"); await p.waitForTimeout(400);
     const sc = JSON.stringify(await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()));
     check("…and saves the look with the plan", sc.includes('"key":"scurve"') && sc.includes('"style":"lines"') && sc.includes("Weekly S-curve"), sc.slice(0, 200));
-    await p.click(".chartbox header button:has-text('Format')"); await p.waitForTimeout(250); await p.click(".dlg button:has-text('Reset')"); await p.click(".dlg button:has-text('OK')"); await p.waitForTimeout(300); }
+    await p.click(".chartbox header .chmore"); await p.click(".menu button:has-text('Format Chart…')"); await p.waitForTimeout(250); await p.click(".dlg button:has-text('Reset')"); await p.click(".dlg button:has-text('OK')"); await p.waitForTimeout(300); }
   // 0.8.14: the baseline opens locked; Progress › Unlock Baseline lets its dates be typed, Lock Baseline stops it again.
   await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(150);
   check("Progress › Baselines shows the baseline as locked", !!(await p.$(".ribbon button:has-text('Unlock Baseline')")));
@@ -616,12 +616,12 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("…Change writes the suggestion into the task name", JSON.stringify(await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1])).includes('"field":"name","value":"Receive drawings"'));
   await p.keyboard.press("Escape"); await p.waitForTimeout(150);
   // 0.8.13: the S-curve as a workbook with a spreadsheet chart, or as a sheet of the plan.
-  await p.click(".chartbox header.center button:has-text('Workbook')"); await p.waitForTimeout(300);
+  await p.click(".chartbox header.center .chmore"); await p.click(".menu button:has-text('Save as Workbook…')"); await p.waitForTimeout(300);
   { const x = await p.evaluate(() => window.__calls.filter(c => c[0] === "export_scurve").pop()?.[1]);
     check("Workbook saves the S-curve as a workbook with its look (weighting and colours sent)", !!x && !!x.how && /^#/.test(x.style?.cp ?? "") && "pbars" in (x.style ?? {}), JSON.stringify(x)?.slice(0, 160)); }
   // The test plan keeps its sheets (later checks count them): the new sheet is recorded, not added.
   await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv0 = inv; window.__TAURI__.core.invoke = async (c, a) => (c === "apply" && JSON.stringify(a).includes("S-Curve Weekly") ? (window.__calls.push([c, a]), inv("apply", { op: { Ui: { key: "_t", value: 1 } } })) : inv(c, a)); });
-  await p.click(".chartbox header.center button:has-text('To Sheet')"); await p.waitForTimeout(500);
+  await p.click(".chartbox header.center .chmore"); await p.click(".menu button:has-text('Put the Figures on a Sheet')"); await p.waitForTimeout(500);
   { const op = JSON.stringify(await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && JSON.stringify(c[1]).includes("S-Curve Weekly")).pop()?.[1]) ?? "");
     check("To Sheet adds the S-curve figures as a sheet of the plan and opens it", op.includes('"S-Curve Weekly"') && op.includes('"Sheet"') && !!(await p.$(".sheetgrid")), op.slice(0, 160));
     await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv0; }); }
@@ -730,7 +730,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.click(".menu button:has-text('Show the cards that have data')"); await p.waitForTimeout(400);
   check("the cards that have data come back", !!(await p.$(".charts.wide")));
   // 0.5.15: a chart's values open in Datum Plot as a one-way copy, with dates for a time chart.
-  await p.click(".charts.wide .chartbox header button:has-text('Datum Plot')"); await p.waitForTimeout(200);
+  await p.click(".charts.wide .chartbox header .chmore"); await p.click(".menu button:has-text('Open in Datum Plot')"); await p.waitForTimeout(200);
   const toPlot = await p.evaluate(() => window.__calls.filter(c => c[0] === "open_in_plot").pop()?.[1]?.chart);
   check("Datum Plot gets the chart's series, colours and dates", !!toPlot && toPlot.series.length >= 3 && toPlot.series.every(x => x.values.length === toPlot.days.length) && toPlot.days.length === toPlot.labels.length && toPlot.days.length > 2 && /^#/.test(toPlot.series[1].color) && toPlot.units === "%", JSON.stringify(toPlot)?.slice(0, 200));
   check("charts are drawn as vectors, sharp at any size", await p.$eval(".charts.wide .chartbox .cv svg", c => c.getAttribute("viewBox")?.split(" ").length === 4 && c.querySelectorAll("rect, path").length > 3));
@@ -1237,11 +1237,33 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await rc.close(); }
   await p.click('.side button[title="Dashboard"]'); await p.waitForTimeout(600);
   await p.evaluate(() => { window.__calls.length = 0; });
-  await p.click(".chartbox header button:has-text('Copy') >> nth=0"); await p.waitForTimeout(400);
+  // 0.13.4: one style: square cards with 16 px padding and plain titles, one ⋯ menu per chart, the shared palette, month ticks and the data date.
+  { const st = await p.evaluate(() => { const cs = e => e && getComputedStyle(e), cb = document.querySelector(".chartbox:not(.bare)"), k = document.querySelector(".kpi");
+      return { rad: cs(cb).borderRadius, pad: cs(cb).paddingLeft, h3: cs(cb.querySelector("header h3")).textTransform, h3s: cs(document.querySelector(".chartbox:not(.bare) header:not(.center) h3")).fontSize, kl: cs(k.querySelector(".l")).textTransform, kv: cs(k.querySelector(".v")).fontVariantNumeric,
+        btns: Math.max(...[...document.querySelectorAll(".chartbox:not(.bare) header")].map(h => h.querySelectorAll("button").length)),
+        cs: [...document.querySelectorAll(".chartbox svg [style]")].some(e => e.getAttribute("style").includes("var(--cs-blue, #0B5CAD)")),
+        dd: [...document.querySelectorAll(".chartbox svg text")].some(t => /^Data date \d\d-[A-Z][a-z]{2}-\d\d$/.test(t.textContent)),
+        mon: [...document.querySelectorAll(".chartbox svg text")].map(t => t.textContent).filter(t => /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)( \d\d)?$/.test(t)).length,
+        slant: [...document.querySelectorAll(".chartbox svg text[transform]")].filter(t => /rotate\(-45/.test(t.getAttribute("transform"))).length }; });
+    check("0.13.4: chart boxes are square cards with 16 px padding and a 13 px sentence-case title; KPI labels are plain words and values tabular", st.rad === "0px" && st.pad === "16px" && st.h3 === "none" && st.h3s === "13px" && st.kl === "none" && st.kv.includes("tabular-nums"), JSON.stringify(st));
+    check("…each chart has one ⋯ button for its commands", st.btns === 1, JSON.stringify(st));
+    check("…series take the shared palette (themed: blue first), dates read as months and are never slanted, and the data date is one marker in the app's date format", st.cs && st.mon >= 3 && st.slant === 0 && st.dd, JSON.stringify(st));
+    await p.evaluate(() => { document.documentElement.dataset.theme = "dark"; }); await p.waitForTimeout(100);
+    const dk = await p.evaluate(() => { const svg = document.querySelector(".chartbox:not(.bare) .cv svg"), g = getComputedStyle(svg); return [g.getPropertyValue("--cs-blue").trim(), g.getPropertyValue("--ch-ink").trim()]; });
+    await p.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+    check("…and on the dark theme the palette and ink are lifted (the planned line stays visible)", dk[0].toUpperCase() === "#4C9BEA" && dk[1].toUpperCase() === "#C3CBD6", JSON.stringify(dk));
+    await p.click(".chartbox:not(.bare) header .chmore >> nth=0"); await p.waitForTimeout(150);
+    const items = await p.$$eval(".menu button", b => b.map(x => x.textContent.trim()));
+    check("…the ⋯ menu has Format Chart, Copy as Picture, Save as PNG and Open in Datum Plot", ["Format Chart…", "Copy as Picture", "Save as PNG…", "Open in Datum Plot"].every(t => items.some(i => i.includes(t))), items.join("|"));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100); }
+  await p.click(".chartbox header .chmore >> nth=0"); await p.click(".menu button:has-text('Copy as Picture')"); await p.waitForTimeout(400);
   check("every chart has Copy, to paste it as a picture", (await p.evaluate(() => window.__calls.filter(c => c[0] === "copy_picture").length)) === 1);
   // 0.9.19: a view's chart has Format chart, the same pane as a sheet's charts; its look is kept with the plan by the chart's title.
   { const t = await p.$eval(".chartbox:not(.bare) header h3 >> nth=0", h => h.firstChild?.textContent ?? "");
-    await p.click(".chartbox:not(.bare) header button:has-text('Format chart') >> nth=0"); await p.waitForTimeout(300);
+    await p.click(".chartbox:not(.bare) header .chmore >> nth=0"); await p.click(".menu button:has-text('Format Chart…')"); await p.waitForTimeout(300);
+    // 0.13.4: one Format for an S-curve: its own dialog, whose Axes and Labels… opens the Format pane.
+    check("an S-curve's Format Chart… opens its S-curve Format, with Axes and Labels… for the pane", (await p.textContent(".dlg")).includes("Bars per period"));
+    await p.click(".dlg button:has-text('Axes and Labels…')"); await p.waitForTimeout(300);
     check("Format chart opens the Format pane on a view's chart, without its data fields", !!(await p.$(".chartpane-fixed .chartpane")) && !(await p.$(".chartpane .cfrow:has-text('Categories')")));
     await p.click(".chartpane .cfchk:has-text('Data labels on every series') input"); await p.waitForTimeout(300);
     const looks = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Ui?.key === "chartLooks").pop()?.[1].op.Ui.value);
@@ -1562,6 +1584,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.click(".ribbon button[title='Borders options']"); await p.waitForTimeout(150);
   await p.click(".menu button:has-text('All Borders')"); await p.waitForTimeout(300);
   check("Borders > All Borders draws lines round the cells", (await lastStyle()).includes("bb:thin #000000"));
+  check("0.13.4: automatic (black) borders are drawn in the theme's ink, so they show on the dark theme", await p.evaluate(() => [...document.querySelectorAll(".sheetgrid .c")].some(e => (e.getAttribute("style") ?? "").includes("var(--auto-ink"))));
   await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
   await p.click(".ribbon button[title='Wrap Text']"); await p.waitForTimeout(300);
   check("Wrap Text wraps the cells", /(^|[";])w([";]|$)/.test(await lastStyle()));
@@ -1641,6 +1664,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.hover(".menu button:has-text('Data Bars')"); await p.waitForTimeout(150);
   await p.click(".menu button:has-text('Blue')"); await p.waitForTimeout(300);
   check("Data Bars adds a rule over the selection", (await lastCond()).includes('"op":"bar"') && (await lastCond()).includes('"range":"C2:C4"'), await lastCond());
+  check("0.13.4: the blue data bar is the window's blue", (await lastCond()).includes('"style":"#0B5CAD"'), await lastCond());
   check("data bars show in the cells", await p.evaluate(() => [...document.querySelectorAll(".sheetgrid .c")].some(e => e.getAttribute("style")?.includes("linear-gradient"))));
   await p.click(".ribbon button:has-text('Conditional')"); await p.waitForTimeout(150);
   await p.hover(".menu button:has-text('Highlight Cells')"); await p.waitForTimeout(150);
@@ -2494,7 +2518,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     const ev = await cp.evaluate(() => {
       const box = [...document.querySelectorAll(".chartbox")].find(c => c.querySelector("h3")?.textContent === "Cost and earned value"); if (!box) return null;
       const right = k => { const e = [...box.querySelectorAll(`path[data-part="s${k}"]`)].find(x => x.getAttribute("fill") === "none"); if (!e) return null; const r = e.getBBox(); return r.x + r.width; };
-      const mk = box.querySelector('line[stroke-dasharray="4 4"]'), lab = [...box.querySelectorAll("text")].map(t => t.textContent).find(t => /Status · /.test(t));
+      const mk = box.querySelector('line[stroke-dasharray="3 3"]'), lab = [...box.querySelectorAll("text")].map(t => t.textContent).find(t => /^Data date /.test(t));
       return { pv: right(0), ev: right(1), ac: right(2), mx: mk ? +mk.getAttribute("x1") : null, at: box.dataset.marker, lab };
     });
     const dd = new Date(day0 * 864e5).getUTCDate();
@@ -2503,7 +2527,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     const ph = await cp.evaluate(() => { const box = [...document.querySelectorAll(".chartbox")].find(c => c.querySelector("h3")?.textContent === "Progress by phase"); const svg = box?.querySelector("svg"); if (!svg) return null; const w = svg.getBoundingClientRect().right; return Math.max(...[...svg.querySelectorAll("text")].map(t => t.getBoundingClientRect().right)) - w; });
     check("a bar chart's last value label fits inside the chart", ph !== null && ph <= 0.5, String(ph));
     await cp.click('.dashtabs button:text-is("Checks 0.13.1")'); await cp.waitForTimeout(800);
-    const pie = await cp.evaluate(() => { const t = [...document.querySelectorAll(".dtile")].find(x => x.querySelector("h3, .l")?.textContent === "Vendors share"); if (!t) return null; return { slices: [...t.querySelectorAll('path[data-part="s0"]')].map(x => x.getAttribute("fill")), legend: [...t.querySelectorAll('rect[rx="1.5"]')].map(x => x.getAttribute("fill")) }; });
+    const pie = await cp.evaluate(() => { const t = [...document.querySelectorAll(".dtile")].find(x => x.querySelector("h3, .l")?.textContent === "Vendors share"); if (!t) return null; return { slices: [...t.querySelectorAll('path[data-part="s0"]')].map(x => x.style.fill), legend: [...t.querySelectorAll("rect.lsw")].map(x => x.style.fill) }; });
     check("a doughnut's legend takes the colours of its slices", !!pie && pie.slices.length === 3 && JSON.stringify(pie.slices) === JSON.stringify(pie.legend), JSON.stringify(pie));
     const z = await cp.evaluate(() => { const t = [...document.querySelectorAll(".dtile")].find(x => x.querySelector("h3, .l")?.textContent === "Slip line"); return t ? t.innerText : null; });
     check("a series of zeros is drawn, not 'No data yet'", z !== null && !/No data/.test(z), String(z));

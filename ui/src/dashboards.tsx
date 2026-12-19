@@ -11,6 +11,7 @@ import { Curve, PeriodReport, SCurve, Usage } from "./api";
 import { pictures, picData, addPicture } from "./pictures";
 import { Dialog, Row } from "./ui";
 import { ChartBox, COL, bar, line } from "./charts";
+import { series as palette } from "./palette";
 import { Brand, PeriodBars, Rows, SCurveChart, Table, cum, cumTo, statusMark, label, q, r, useRows } from "./reports";
 import { CountryList, Flag, countryCode, countryName } from "./flags";
 import { ERRORS } from "./formulas";
@@ -229,17 +230,17 @@ const series = (m: Shown[][]) => {
 /** A range or formula that is one error (a deleted sheet: #REF!) explains itself instead of an empty chart or table. */
 const errorOf = (m: Shown[][]) => (m.length === 1 && m[0].length === 1 && ERRORS[m[0][0][0]] ? `${m[0][0][0]}: ${ERRORS[m[0][0][0]]}` : "");
 const ChartTile = (p: TileProps) => {
-  const pal = Object.values(COL);
+  const pal = palette();
   return (
     <Switch fallback={<RangeChart {...p} pal={pal} />}>
       <Match when={p.t.plan === "scurve"}><Show when={p.sc}>{c => <SCurveChart c={c()} unit={p.unit} title={p.t.title} size="fill" bare />}</Show></Match>
       <Match when={p.t.plan === "periodbars"}><Show when={p.sc}>{c => <PeriodBars c={c()} unit={p.unit} size="fill" bare />}</Show></Match>
       <Match when={p.t.plan === "phases"}><Show when={p.rep}>{x => <ChartBox title={p.t.title} type="bar" horizontal fmt="pct" max={100} size="fill" bare labels={x().wbs.map(w => w.name)}
-        datasets={[bar("Planned", x().wbs.map(w => w.planned), COL.grey), bar("Actual", x().wbs.map(w => w.actual), COL.blue)]} />}</Show></Match>
+        datasets={[bar("Planned", x().wbs.map(w => w.planned), COL.sky), bar("Actual", x().wbs.map(w => w.actual), COL.green)]} />}</Show></Match>
       <Match when={p.t.plan === "costev"}><Show when={p.curve}>{c => <ChartBox title={p.t.title} type="line" fmt="money" size="fill" bare days={c().buckets} labels={c().buckets.map(d => label(d, p.unit))} {...statusMark(c().buckets, c().status_day)}
-        datasets={[line("Planned value", cum(c().planned), COL.grey, [6, 4]), line("Earned value", cumTo(c().earned, c().buckets, c().status_day), COL.green), line("Actual cost", cumTo(c().actual, c().buckets, c().status_day), COL.red), line("Forecast", cum(c().forecast), COL.blue, [2, 3])]} />}</Show></Match>
+        datasets={[line("Planned value", cum(c().planned), COL.blue, [6, 4]), line("Earned value", cumTo(c().earned, c().buckets, c().status_day), COL.green), line("Actual cost", cumTo(c().actual, c().buckets, c().status_day), COL.purple), line("Forecast", cum(c().forecast), COL.orange, [2, 3])]} />}</Show></Match>
       <Match when={p.t.plan === "manpower"}><Show when={p.use}>{u => <ChartBox title={p.t.title} type="bar" fmt="hours" stacked size="fill" bare days={u().buckets} labels={u().buckets.map(d => label(d, p.unit))}
-        datasets={u().rows.filter(x => x.of === null).slice(0, 8).map((x, i) => bar(x.name, x.vals, pal[i % 8], "h"))} />}</Show></Match>
+        datasets={u().rows.filter(x => x.of === null).slice(0, 8).map((x, i) => bar(x.name, x.vals, pal[i % pal.length], "h"))} />}</Show></Match>
       <Match when={p.t.plan === "hse"}><Show when={p.hse} fallback={<p class="muted">Switch the HSE module on (Project › Modules) to show its pyramid.</p>}>{h => <div class="hsetile"><Pyramid h={h()} /></div>}</Show></Match>
     </Switch>
   );
@@ -257,7 +258,7 @@ const RangeChart = (p: TileProps & { pal: string[] }) => {
       <ChartBox title={p.t.title} size="fill" bare labels={s().labels} horizontal={kind() === "hbar"} stacked={kind() === "stacked"}
         type={kind() === "doughnut" || kind() === "pie" ? kind() as "pie" : kind() === "line" || kind() === "area" ? "line" : "bar"}
         datasets={kind() === "doughnut" || kind() === "pie" ? [{ label: s().names[0], data: s().data[0] ?? [] } as never]
-          : s().names.map((n, j) => (kind() === "line" || kind() === "area" ? line(n, s().data[j], p.pal[j % 8], undefined, kind() === "area") : bar(n, s().data[j], p.pal[j % 8], kind() === "stacked" ? "s" : undefined)))} />
+          : s().names.map((n, j) => (kind() === "line" || kind() === "area" ? line(n, s().data[j], p.pal[j % p.pal.length], undefined, kind() === "area") : bar(n, s().data[j], p.pal[j % p.pal.length], kind() === "stacked" ? "s" : undefined)))} />
       </Show></Show>
     </Show>
   );

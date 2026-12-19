@@ -148,7 +148,7 @@ export const HseView = () => {
             <ChartBox title="Man-hours per month · no incidents logged" type="bar" fmt="num" y="Man-hours" labels={labels()}
               datasets={[bar("Man-hours", x().rows.map(r => (r.to_date ? null : r.hours)), COL.sky, "h"), bar("Man-hours, month so far", x().rows.map(r => (r.to_date ? r.hours : null)), "#C9DDF2", "h")]} />}>
             <ChartBox title="Incidents and man-hours per month" type="bar" stacked fmt="num" y="Count" y2="Man-hours" ends={false} labels={labels()}
-              datasets={[...x().levels.map((l, k) => bar(l, x().rows.map(r => r.counts[k]), HSE_COL[k], "c")), { ...line("Man-hours", x().rows.map(r => r.hours), COL.black), yAxisID: "y2" }]} />
+              datasets={[...x().levels.map((l, k) => bar(l, x().rows.map(r => r.counts[k]), HSE_COL[k], "c")), { ...line("Man-hours", x().rows.map(r => r.hours), COL.ink), yAxisID: "y2" }]} />
           </Show>
         </div>
         <Show when={x().rows.length > 1}>
