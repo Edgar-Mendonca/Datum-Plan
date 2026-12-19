@@ -443,7 +443,7 @@ const Report = (p: { kind: string; back: () => void }) => {
       }}</Show>
       <Show when={p.kind === "work" && res()}>{x => <ChartBox title="Hours per resource" type="bar" horizontal fmt="hours" labels={x().map(v => v[2][0])} datasets={[bar("Hours", x().map(v => parseFloat(v[2][1].replace(/,/g, "")) || 0), COL.orange)]} />}</Show>
       <Show when={p.kind === "trend"}>
-        <Show when={P().snapshots.length} fallback={<div class="panel"><p class="empty">No snapshots yet. Use Project › Store Snapshot each reporting period.</p></div>}>
+        <Show when={P().snapshots.length} fallback={<div class="panel"><p class="empty">No snapshots yet. Use Progress › Close Period each reporting period.</p></div>}>
           <div class="charts">
             <ChartBox title="Complete at each snapshot" type="line" fmt="pct" max={100} labels={P().snapshots.map(x => x.date ?? "")} datasets={[line("% complete", P().snapshots.map(x => x.pct), COL.blue)]} />
             <ChartBox title="Forecast finish at each snapshot (days from first)" type="line" labels={P().snapshots.map(x => x.date ?? "")} datasets={[line("Finish slip (days)", P().snapshots.map(x => (x.finish - P().snapshots[0].finish) / 1440), COL.red)]} />

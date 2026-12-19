@@ -1,8 +1,8 @@
 // Dialogs: information, settings and editors.
-import { monName, term, tx } from "./i18n";
+import { monName, term, tx, t } from "./i18n";
 import { For, Show, createSignal, createMemo, createEffect, createResource, Index, JSX, onCleanup } from "solid-js";
 import { createStore, produce } from "solid-js/store";
-import { Calendar, CustomDef, Filter, Rule, Out, iso, dateDay, invoke, LevelPreview, fmtAt, Changes, Trend, fmtDay } from "./api";
+import { Calendar, CustomDef, Filter, Rule, Out, iso, dateDay, invoke, LevelPreview, fmtAt, Changes, Trend, fmtDay, isoLong } from "./api";
 import { actGroup, kept, allCols, saveAll, deleteCol, act, call, closeDialog, cols, fields, filter, group, openDialog, out, P, saveCols, setFilter, setGroup, setSort, sort, toast, setOut, useTable, tables, table, opts, setBackstage, grid, query, ghost, setGhost } from "./store";
 import { ChartBox, line } from "./charts";
 import { Dialog, Row, Text, Pick, Check, Tabs, askText, askYes } from "./ui";
@@ -79,6 +79,7 @@ export const projectInfo = () => openDialog(() => {
       <table class="tbl stats"><thead><tr><th /><th>Start</th><th>Finish</th></tr></thead><tbody>
         <tr><td>Current</td><td>{s.start}</td><td>{s.finish}</td></tr><tr><td>Baseline</td><td>—</td><td>{s.bl_finish || "—"}</td></tr><tr><td>Variance</td><td /><td>{s.var_finish || "—"}</td></tr>
       </tbody></table>
+      <p class="muted blset">{p.baseline_dates?.["0"] ? `Baseline set on ${isoLong(p.baseline_dates["0"])}.` : s.baselines?.includes(0) ? "Baseline set (the date it was saved is not known: it was saved before Datum Plan 0.13.3)." : "No baseline yet: Progress › Set Baseline saves one."}</p>
       <table class="tbl stats"><thead><tr><th>Duration</th><th>Work</th><th>Cost</th><th>Complete</th><th>Tasks</th><th>PV</th><th>EV</th><th>AC</th></tr></thead>
         <tbody><tr><td>{s.dur}</td><td>{s.work}</td><td>{s.cost}</td><td>{Math.round(s.pct)}%</td><td>{s.done} / {s.tasks}</td><td>{s.pv}</td><td>{s.ev}</td><td>{s.ac}</td></tr></tbody></table>
     </Dialog>
@@ -189,11 +190,12 @@ export const calendars = (start?: string) => openDialog(() => {
 });
 
 // ---------- Schedule Options ----------
-export const scheduleOptions = () => openDialog(() => {
+/** Schedule Options; Leveling Options (`level`) shows only the leveling settings of the same dialog. */
+export const scheduleOptions = (level = false) => openDialog(() => {
   const [o, setO] = createStore({ ...P().opts });
   return (
-    <Dialog title="Schedule Options" help="change" ok={() => act({ ProjectSet: { field: "opts", value: { ...o, critical_float: Math.round(+o.critical_float) } } })}>
-      <div class="form">
+    <Dialog title={level ? "Leveling Options" : "Schedule Options"} help={level ? "leveling" : "change"} ok={() => act({ ProjectSet: { field: "opts", value: { ...o, critical_float: Math.round(+o.critical_float) } } })}>
+      <div class="form"><Show when={!level}>
         <Row label="Status date"><Check label="Move unstarted work after the status date" value={!o.keep_unstarted} set={x => setO("keep_unstarted", !x)} /></Row>
         <Row label=""><Check label="Move the remaining work of started tasks after the status date" value={!o.keep_started} set={x => setO("keep_started", !x)} /></Row>
         <Show when={o.keep_unstarted || o.keep_started}><Row label=""><span class="muted">Work left unmoved stays on its planned dates when the status date passes it, marked late and listed in Check Schedule (Invalid dates). The dates change only when you enter progress or actuals, or edit the plan.</span></Row></Show>
@@ -210,9 +212,11 @@ export const scheduleOptions = () => openDialog(() => {
         <Row label=""><Check label="Calculate multiple critical paths" value={!!o.multi_critical} set={x => setO("multi_critical", x)} /></Row>
         <Show when={o.multi_critical}><Row label=""><span class="muted">Each chain of tasks that ends in the plan ends its own critical path: a task with no successor has no float, even when it finishes before the project does.</span></Row></Show>
         <Row label=""><Check label="Show open-ended tasks as critical" value={o.open_ends_critical} set={x => setO("open_ends_critical", x)} /></Row>
+        </Show>
         <Row label="Leveling order"><Pick value={o.level_order} set={x => setO("level_order", x)} options={[["Standard", "Standard"], ["Priority", "Priority, Standard"], ["IdOnly", "ID only"]]} /></Row>
         <Row label=""><Check label="Level only within available slack" value={o.level_within_slack} set={x => setO("level_within_slack", x)} /></Row>
       </div>
+      <Show when={level}><p class="muted">The other scheduling settings are in Schedule › Schedule Options.</p></Show>
     </Dialog>
   );
 });
@@ -227,13 +231,18 @@ export const setBaseline = (uids: number[], clear0 = false) => openDialog(() => 
   const many = () => all() && (gn() ?? 1) > 1 && subs();
   // Clearing can take every baseline at once (n = -1).
   const ok = async () => {
+    if (!(await ask())) return false;
     const one = (k: number) => ({ Baseline: { uids: all() ? [] : uids, clear: clear(), n: k } });
     const op = clear() && n() < 0 ? { Batch: Array.from({ length: 11 }, (_, k) => one(k)) } : one(Math.max(0, n()));
     const what = clear() ? (n() < 0 ? "Every baseline cleared" : "Baseline cleared") : "Baseline saved";
     if (many()) { const names = await actGroup(op); if (names.length) toast(`${what} in ${names.length} plans: ${names.join(", ")}.`, true); return names.length > 0 || false; }
     const r = await act(op); if (r) toast(`${what}.`, true); return r;
   };
-  const NS = () => [...(clear() ? [["-1", "All baselines"] as [string, string]] : []), ...Array.from({ length: 11 }, (_, k) => [String(k), k ? `Baseline ${k}` : "Baseline"] as [string, string])];
+  // Each baseline with the day it was saved, or "not set"; saving over one that is set asks first.
+  const isSet = (k: number) => !!out()?.summary.baselines?.includes(k) || !!P().baseline_dates?.[k];
+  const saved = (k: number) => { const d = P().baseline_dates?.[k]; return d ? t("saved on {0}", isoLong(d)) : isSet(k) ? t("set (date not known)") : t("not set"); };
+  const NS = () => [...(clear() ? [["-1", "All baselines"] as [string, string]] : []), ...Array.from({ length: 11 }, (_, k) => [String(k), `${k ? t("Baseline {0}", k) : tx("Baseline")} (${saved(k)})`] as [string, string])];
+  const ask = async () => clear() || !isSet(Math.max(0, n())) || await askYes("Set Baseline", `${n() > 0 ? `Baseline ${n()}` : "The baseline"} is already ${saved(Math.max(0, n()))}. Save over it with today's dates? (Undo brings the old one back.)`, "Save Over It");
   return (
     <Dialog title={clear0 ? "Clear Baseline" : "Set Baseline"} help="baselines" ok={ok}>
       <div class="form">
@@ -327,9 +336,9 @@ export const splitTask = (uid: number) => openDialog(() => {
 export const snapshot = () => openDialog(() => {
   const [label, setLabel] = createSignal(`Period ending ${P().status ?? iso(dateDay(new Date()))}`), [comment, setComment] = createSignal("");
   return (
-    <Dialog title="Store Period Performance" ok={() => act({ Snapshot: { label: label(), comment: comment() } }).then(ok => { if (ok) toast("Snapshot stored.", true); return ok; })}>
+    <Dialog title="Close Period" ok={() => act({ Snapshot: { label: label(), comment: comment() } }).then(ok => { if (ok) toast("Period closed: a snapshot of this status is stored for trend reports.", true); return ok; })}>
       <div class="form"><Row label="Label"><Text value={label()} set={setLabel} /></Row><Row label="Comment"><Text value={comment()} set={setComment} /></Row></div>
-      <p class="muted">Freezes dates, % complete and cost at the status date for trend reports.</p>
+      <p class="muted">Closes the reporting period: freezes dates, % complete and cost at the status date for trend reports (Milestone Trend, Delay Analysis, S-Curves).</p>
     </Dialog>
   );
 });
@@ -594,9 +603,28 @@ const XER_VERSIONS = ["8.4", "15.2", "16.2", "18.8", "19.12", "20.12", "21.12", 
 const XER_KEY = "xer-version";
 export const exportAs = async (kind: string) => {
   if (kind === "xer") return exportXer();
+  if (["xlsx", "ods", "csv", "html", "json"].includes(kind)) return exportCols(kind);
   const path = await call<string | null>("export", { kind, cols: cols().map(c => c[0]) });
   if (path) toast(`Exported to ${path}`, true);
 };
+/** A table export says which columns it writes: a table's (the one in view to begin with), each of them ticked or not. */
+const exportCols = (kind: string) => openDialog(() => {
+  const colsOf = (t: string) => (t === table() ? cols() : t === "Entry" && out()?.project.columns.length ? out()!.project.columns : tables()[t] ?? []).map(c => c[0]);
+  const [tb, setTb] = createSignal(table()), [off, setOff] = createSignal<string[]>([]);
+  const list = () => colsOf(tb()), chosen = () => list().filter(k => !off().includes(k));
+  return (
+    <Dialog title={`Export to ${kind === "xlsx" ? "Workbook" : kind === "ods" ? "OpenDocument Spreadsheet" : kind.toUpperCase()}`} okText="Export…" ok={async () => {
+      if (!chosen().length) { toast("Tick at least one column to export."); return false; }
+      const path = await call<string | null>("export", { kind, cols: chosen() });
+      if (path) toast(`Exported to ${path}`, true);
+      return !!path;
+    }}>
+      <div class="form"><Row label="Columns of"><Pick value={tb()} set={x => { setTb(x); setOff([]); }} options={Object.keys(tables()).map(t => [t, t === table() ? `${t} (in view)` : t] as [string, string])} /></Row></div>
+      <p class="muted">{`Writes one row per task with the ${chosen().length} ticked column${chosen().length === 1 ? "" : "s"} of the ${tb()} table, as the task sheet shows them.`}</p>
+      <div class="expcols"><For each={list()}>{k => <Check label={nameOf(k)} value={!off().includes(k)} set={v => setOff(v ? off().filter(x => x !== k) : [...off(), k])} />}</For></div>
+    </Dialog>
+  );
+});
 /** Export to XER: the version to write for, then a report of what went in. */
 const exportXer = () => openDialog(() => {
   let saved = "19.12";
@@ -809,7 +837,7 @@ const SHORTCUTS: [string, [string, string][]][] = [
   ["Gantt chart", [["Ctrl+wheel", "Zoom the timescale"], ["Ctrl++ / Ctrl+− / Ctrl+0", "Zoom in, out, entire project (click the chart first)"], ["Drag a bar", "Move it; drag its end to resize, its progress line to update"],
     ["Drag down to a task", "Link finish-to-start (Shift: start-to-start, Ctrl: finish-to-finish)"], ["Esc", "Cancel the drag"]]],
   ["Everywhere", [["Ctrl+C / X / V", "Copy, cut, paste"], ["Ctrl+Z / Y", "Undo, redo"], ["Ctrl+S", "Save"], ["Ctrl+O", "Open"], ["Ctrl+N", "New"], ["Ctrl+P", "Print"], ["Ctrl+Tab / Ctrl+W", "Next plan tab, close plan"],
-    ["Ctrl+K or Alt+Q", "Tell me what you want to do"], ["Ctrl+F1", "Collapse or pin the ribbon"], ["F1", "This list"], ["F7", "Spelling"]]],
+    ["Ctrl+K or Alt+Q", "Tell me what you want to do"], ["Ctrl+Alt+D", "Status date"], ["Ctrl+Alt+B", "Set baseline"], ["Ctrl+Alt+U", "Update project"], ["Ctrl+F1", "Collapse or pin the ribbon"], ["F1", "This list"], ["F7", "Spelling"]]],
 ];
 /** Confirms closing with unsaved changes. */
 export const confirmClose = (then: () => void) => openDialog(() => {
@@ -898,7 +926,7 @@ export const barStyles = () => openDialog(() => {
     <Dialog title="Bar Styles" help="format" ok={() => act({ Ui: { key: "gantt", value: { ...st, name: "Custom" } } })}>
       <div class="form"><For each={rows}>{([k, l]) => <Row label={l}><input type="color" value={st[k] as string} onInput={e => setSt(k, e.currentTarget.value)} /></Row>}</For>
         <Row label=""><Check label="Horizontal gridlines in the chart" value={!!st.grid} set={v => setSt("grid", v)} /></Row></div>
-      <p class="muted">Pick a ready-made look in Format › Gantt Chart Style, or set each colour here.</p>
+      <p class="muted">Pick a ready-made look in Gantt Format › Gantt Chart Style, or set each colour here.</p>
     </Dialog>
   );
 });

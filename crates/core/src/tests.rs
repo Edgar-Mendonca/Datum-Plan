@@ -1819,3 +1819,44 @@ fn a_stale_link_shows_on_its_task() {
     let c = Calc::new(&p, "%Y-%m-%d", d(2026, 11, 2));
     assert!(c.indicators(0).contains(&"Stale link") && c.indicators(0).contains(&"Driven by another plan"));
 }
+
+#[test]
+fn baseline_save_dates() {
+    let mut doc = Doc::new(plan(&[(2, ""), (3, "1")]));
+    let u0 = doc.p.tasks[0].uid;
+    op(&mut doc, Op::Baseline { uids: vec![], clear: false, n: 0 }).unwrap();
+    op(&mut doc, Op::Baseline { uids: vec![u0], clear: false, n: 2 }).unwrap();
+    let today = chrono::Local::now().date_naive();
+    assert_eq!(doc.p.baseline_dates.get(&0), Some(&today));
+    assert_eq!(doc.p.baseline_dates.get(&2), Some(&today));
+    assert_eq!(Calc::new(&doc.p, "%d-%b-%y", today).summary().baselines, [0, 2]);
+    // Kept in the file; a file from before has none and still loads.
+    let back: Project = serde_json::from_str(&serde_json::to_string(&doc.p).unwrap()).unwrap();
+    assert_eq!(back.baseline_dates, doc.p.baseline_dates);
+    let mut v = serde_json::to_value(&doc.p).unwrap();
+    v.as_object_mut().unwrap().remove("baseline_dates");
+    assert!(serde_json::from_value::<Project>(v).unwrap().baseline_dates.is_empty());
+    // Clearing it from one task of two keeps the date; from every task forgets it.
+    op(&mut doc, Op::Baseline { uids: vec![u0], clear: true, n: 0 }).unwrap();
+    assert!(doc.p.baseline_dates.contains_key(&0));
+    op(&mut doc, Op::Baseline { uids: vec![], clear: true, n: 0 }).unwrap();
+    assert!(!doc.p.baseline_dates.contains_key(&0));
+    op(&mut doc, Op::Baseline { uids: vec![u0], clear: true, n: 2 }).unwrap();
+    assert!(!doc.p.baseline_dates.contains_key(&2));
+    // Undo brings the date back with the baseline.
+    doc.undo();
+    assert!(doc.p.baseline_dates.contains_key(&2));
+}
+
+#[test]
+fn undo_names_are_readable() {
+    let mut doc = Doc::new(plan(&[(2, "")]));
+    assert_eq!(doc::op_name(&Op::ProjectSet { field: "opts".into(), value: serde_json::json!({}) }, &doc.p), "Schedule options");
+    op(&mut doc, Op::Ui { key: "gantt".into(), value: serde_json::json!({ "name": "x" }) }).unwrap();
+    op(&mut doc, Op::ProjectSet { field: "pct_decimals".into(), value: serde_json::json!(1) }).unwrap();
+    op(&mut doc, Op::Snapshot { label: String::new(), comment: String::new() }).unwrap();
+    op(&mut doc, Op::ResInsert { name: "R".into() }).unwrap();
+    let (u, _) = doc.history_names(10);
+    assert_eq!(u, ["Add resource", "Close period", "Percent decimals", "Gantt style"]);
+    assert!(u.iter().all(|n| !n.contains(" set") && n != "Ui"));
+}

@@ -109,7 +109,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.click(".menu button:has-text('50% Complete')"); await p.waitForTimeout(150);
     const op = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()[1].op);
     check("50% Complete on a summary and its tasks goes as cells", JSON.stringify(op.Cells?.cells.map(c => c[2])) === '["50","50","50"]', JSON.stringify(op));
-    await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(150); await p.click(".rb[title='Summary']"); await p.waitForTimeout(200);
+    await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(150); await p.click(".ribbon .rbw:has(span:text-is('Summary')) button"); await p.waitForTimeout(200);
     const ops = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").slice(-2).map(c => Object.keys(c[1].op)[0] + ":" + JSON.stringify(c[1].op.Batch?.map(o => Object.keys(o)[0]) ?? "")));
     check("Insert Summary Task is one step (one Undo)", ops[1] === 'Batch:["Insert","Indent"]', JSON.stringify(ops));
     await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100); }
@@ -174,7 +174,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("Paste is a split button", (await p.$$(".splitbig")).length >= 1);
   // 0.5.25: Home has the task tools too; Sheet Tools is always on the bar and opens Sheets, with one Format tab.
   check("Home has the task tools (new task, indent, outdent, link)", await p.evaluate(() => { const r = document.querySelector(".ribbon").textContent; return ["New Task", "Indent", "Outdent", "Link", "Information"].every(t => r.includes(t)); }));
-  check("Sheet Tools is on the bar in the Gantt too, with a single Format tab", (await p.$$(".tabs .ctxgrp.sheetctx button")).length === 1 && (await p.textContent(".tabs .ctxgrp.sheetctx button")) === "Format");
+  check("Sheet Tools is on the bar in the Gantt too, with a single Sheet Format tab", (await p.$$(".tabs .ctxgrp.sheetctx button")).length === 1 && (await p.textContent(".tabs .ctxgrp.sheetctx button")) === "Sheet Format");
   await p.click(".tabs .ctxgrp.sheetctx button"); await p.waitForTimeout(400);
   check("Sheet Tools › Format from the Gantt opens Sheets and says so", !!(await p.$(".sheetgrid")) && ((await p.textContent("#toast")) ?? "").includes("opened Sheets") && (await p.textContent(".ribbon")).includes("Borders") && (await p.textContent(".ribbon")).includes("Print Area"));
   for (const w of [1280, 1600]) { await p.setViewportSize({ width: w, height: 900 }); await p.waitForTimeout(150); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", `-sfmt${w}.png`), clip: { x: 0, y: 0, width: w, height: 170 } }); const o = await p.$eval(".ribbon", r => r.scrollWidth - r.clientWidth); check(`Sheet Tools › Format fits the ribbon at ${w}px`, o <= 1, String(o)); }
@@ -314,7 +314,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   const heads = await p.$$eval(".pprev svg text", t => t.map(x => x.textContent));
   check("Print includes every column of the table", ["Task Name", "Duration", "Start", "Finish"].every(h => heads.includes(h)), heads.slice(0, 12).join("|"));
   await p.click(".bs aside .back"); await p.waitForTimeout(150);
-  for (const w of [1280, 1600]) { await p.setViewportSize({ width: w, height: 900 }); for (const t of ["Home", "Schedule", "Progress", "Report", "View", "Format"]) { await p.click(`.tabs button:text-is('${t}')`); await p.waitForTimeout(120); const o = await p.$eval(".ribbon", r => r.scrollWidth - r.clientWidth); if (o > 1) check(`ribbon fits at ${w}px (${t})`, false, String(o)); } }
+  for (const w of [1280, 1600]) { await p.setViewportSize({ width: w, height: 900 }); for (const t of ["Home", "Schedule", "Progress", "Report", "View", "Gantt Format"]) { await p.click(`.tabs button:text-is('${t}')`); await p.waitForTimeout(120); const o = await p.$eval(".ribbon", r => r.scrollWidth - r.clientWidth); if (o > 1) check(`ribbon fits at ${w}px (${t})`, false, String(o)); } }
   check("ribbon never scrolls sideways (1280/1600 px)", true);
   await p.setViewportSize({ width: 1440, height: 900 });
   await p.click('.side button[title="Setup"]'); await p.waitForTimeout(200);
@@ -385,7 +385,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("Font list on the Task tab", (await p.$$eval(".ffam option", o => o.map(x => x.textContent))).includes("Times New Roman"));
 
   // 0.9.35: several baselines on the Gantt: Format › Baseline › Also show Baseline n asks the engine for them.
-  await p.click(".tabs button:text-is('Format') >> nth=0"); await p.waitForTimeout(150);
+  await p.click(".tabs button:text-is('Gantt Format')"); await p.waitForTimeout(150);
   await p.click(".ribbon button:has-text('Baseline')"); await p.waitForTimeout(150);
   await p.click(".menu button:has-text('Also show Baseline 2')"); await p.waitForTimeout(400);
   { const q = await p.evaluate(() => window.__calls.filter(c => c[0] === "query").pop()?.[1]?.q);
@@ -1058,8 +1058,8 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   { const fx = { ...fix, state: { ...fix.state, path: "C:/Plans/Keep.dplan" } };
     const open = async (st) => { const rc = await b.newContext({ viewport: { width: 1440, height: 900 }, storageState: st ?? await p.context().storageState() }); const rp = await rc.newPage(); await rp.addInitScript(mock, fx); await rp.goto(url); await rp.waitForTimeout(700); if (await rp.$(".bs aside .back")) { await rp.click(".bs aside .back"); await rp.waitForTimeout(300); } return [rc, rp]; };
     let [rc, rp] = await open();
-    await rp.click(".tabs > button:text-is('Schedule')"); await rp.waitForTimeout(150);
-    await rp.click(".ribbon button:has-text('Critical Path')"); await rp.waitForTimeout(300);
+    await rp.click(".tabs > button:text-is('View')"); await rp.waitForTimeout(150);
+    await rp.click(".ribbon button:has-text('Filter:')"); await rp.waitForTimeout(150); await rp.click(".menu button:has(span:text-is('Critical'))"); await rp.waitForTimeout(300);
     await rp.click("button[title='Zoom In']"); await rp.waitForTimeout(200);
     const z0 = await rp.$eval("input.zoom", x => x.value);
     await rp.click(".dhead button:has-text('Status')").catch(() => {}); await rp.waitForTimeout(200);
@@ -1168,7 +1168,64 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.click(".ribbon button:has-text('Export')"); await p.waitForTimeout(200);
   check("Export offers an OpenDocument spreadsheet (.ods)", (await p.textContent(".menu")).includes("OpenDocument spreadsheet (.ods)"));
   await p.click(".menu button:has-text('OpenDocument spreadsheet')"); await p.waitForTimeout(300);
-  check("…and exports the task table to it", JSON.stringify(await p.evaluate(() => window.__calls.filter(c => c[0] === "export").pop()?.[1]?.kind)) === '"ods"');
+  // 0.13.3: a table export says whose columns it writes, and each can be left out.
+  { const d = await p.evaluate(() => ({ h: document.querySelector(".dlg header")?.textContent ?? "", t: document.querySelector(".dlg")?.textContent ?? "", n: document.querySelectorAll(".dlg .expcols input").length }));
+    check("Export to a workbook says which table's columns it writes, each with a tick box", d.h.includes("Export to OpenDocument Spreadsheet") && /ticked columns? of the \w+ table/.test(d.t) && d.n >= 5, JSON.stringify(d));
+    await p.click(".dlg .expcols label >> nth=1"); await p.click(".dlg button:has-text('Export…')"); await p.waitForTimeout(300); }
+  { const x = await p.evaluate(() => window.__calls.filter(c => c[0] === "export").pop()?.[1]); check("…and exports the task table to it, without the column left out", x?.kind === "ods" && x.cols.length >= 4 && !x.cols.includes("name"), JSON.stringify(x)); }
+  // 0.13.3: Tell Me finds every ribbon command, view, filter and help card, with other words for them, and says when it finds nothing.
+  { const tell = async q => { await p.mouse.move(2, 2); await p.keyboard.press("Escape"); await p.keyboard.press("Control+k"); await p.waitForTimeout(150); await p.fill(".pal input", q); await p.waitForTimeout(120);
+      return p.evaluate(() => ({ hits: [...document.querySelectorAll(".pl > button")].map(b => b.querySelector("span")?.childNodes[0]?.textContent ?? ""), none: document.querySelector(".tmnone")?.textContent ?? "" })); };
+    const want = { keep: "Keep Dates", "status date": "Status date", critical: "Critical Path", baseline: "Set baseline", "s-curve": "S-Curves", "look-ahead": "Look-ahead", manpower: "Manpower", "data date": "Status date", "freeze dates": "Keep Dates", retained: "Schedule options" };
+    const got = {}; for (const [q, w] of Object.entries(want)) { const r = await tell(q); got[q] = r.hits.slice(0, 5); if (!r.hits.includes(w)) got[q].push("MISSING " + w); }
+    check("Tell Me finds keep, status date, critical, baseline, s-curve, look-ahead, manpower (and data date, freeze dates, retained)", Object.values(got).every(h => !h.some(x => x.startsWith("MISSING"))), JSON.stringify(got));
+    const crit = await tell("critical");
+    check("…the Critical filter too, and each ribbon hit shows where it is", crit.hits.includes("Critical (filter)") && await p.evaluate(() => [...document.querySelectorAll(".pl .tmpath")].some(x => x.textContent === "Schedule › Paths")), JSON.stringify(crit.hits));
+    const none = await tell("zzqxw");
+    check("…and says so when nothing matches, with a way to search the guide", none.hits.length === 0 && none.none.includes("No command found") && none.none.includes("Search the guide"), JSON.stringify(none));
+    await tell("critical path"); await p.keyboard.press("Enter"); await p.waitForTimeout(250);
+    check("…a ribbon hit runs the button: Critical Path turns on from Tell Me", await p.evaluate(() => !!document.querySelector(".ribbon .rbw .rb.on") && [...document.querySelectorAll(".ribbon .rbw")].some(w => w.textContent.includes("Critical Path") && w.querySelector(".rb.on"))));
+    // Critical Path highlights instead of filtering: every task stays, the critical rows are marked; a second click turns it off.
+    const st = await p.evaluate(() => ({ rows: document.querySelectorAll(".gbody .row").length, crit: document.querySelectorAll(".gbody .row.crit").length, filt: !!document.querySelector("button.mode")?.textContent?.includes("Filter applied") }));
+    check("Schedule › Critical Path highlights the critical tasks and keeps every task listed (no filter)", st.crit > 0 && st.rows > st.crit && !st.filt, JSON.stringify(st));
+    await p.click(".ribbon button:has-text('Critical Path')"); await p.waitForTimeout(200);
+    check("…and a second click turns the highlight off", await p.evaluate(() => !document.querySelector(".gbody .row.crit")));
+    // The labels: two Format tabs told apart, Compare Projects in Compare, one name for closing a period.
+    const tabsT = await p.$$eval(".tabs button", x => x.map(b => b.textContent.trim()));
+    check("the contextual tabs are Gantt Format and Sheet Format (no two tabs called Format)", tabsT.includes("Gantt Format") && tabsT.includes("Sheet Format") && !tabsT.includes("Format"), JSON.stringify(tabsT));
+    await p.click(".tabs > button:text-is('Project')"); await p.waitForTimeout(150);
+    const caps = await p.$$eval(".ribbon .grp .cap", x => x.map(c => c.childNodes[0]?.textContent?.trim()));
+    check("Project › Compare holds Compare Projects (no Proofing group there)", caps.includes("Compare") && !caps.includes("Proofing"), JSON.stringify(caps));
+    await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(150);
+    const prog = await p.textContent(".ribbon");
+    const tip = await p.$eval(".ribbon .rbw:has(span:text-is('Mark on Track')) button", b => b.title).catch(() => "");
+    check("Progress says Close Period (not Store Snapshot), and its tooltips explain instead of repeating the label", prog.includes("Close Period") && !prog.includes("Store Snapshot") && tip.length > "Mark on Track".length + 10, tip);
+    // Keyboard: Status Date, Set Baseline and Update Project, listed in F1.
+    for (const [k, t] of [["Control+Alt+d", "Status Date"], ["Control+Alt+b", "Set Baseline"], ["Control+Alt+u", "Update Project"]]) {
+      await p.click(".gbody .row .c.nm >> nth=1"); await p.keyboard.press("Escape"); await p.keyboard.press(k); await p.waitForTimeout(250);
+      check(`${k.replace("Control", "Ctrl")} opens ${t}`, ((await p.textContent(".dlg header").catch(() => "")) ?? "").includes(t)); await p.keyboard.press("Escape"); await p.waitForTimeout(150); }
+    await p.keyboard.press("F1"); await p.waitForTimeout(200);
+    check("…and F1 lists the three shortcuts", await p.evaluate(() => ["Ctrl+Alt+D", "Ctrl+Alt+B", "Ctrl+Alt+U"].every(k => document.querySelector(".dlg")?.textContent?.includes(k))));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150); }
+  // 0.13.3: Set Baseline lists each baseline with the day it was saved, and asks before saving over one.
+  { const fx = { ...fix, state: { ...fix.state, summary: { ...fix.state.summary, baselines: [0] }, project: { ...fix.state.project, baseline_dates: { 0: "2026-11-04" } } } };
+    const rc = await b.newContext({ viewport: { width: 1440, height: 900 } }), rp = await rc.newPage(); await rp.addInitScript(mock, fx); await rp.goto(url); await rp.waitForTimeout(700);
+    if (await rp.$(".bs aside .back")) { await rp.click(".bs aside .back"); await rp.waitForTimeout(300); }
+    await rp.click(".tabs > button:text-is('Progress')"); await rp.waitForTimeout(150);
+    const openBl = async () => { await rp.click(".ribbon .rbw:has(span:text-is('Set Baseline')) button"); await rp.waitForTimeout(250); };
+    await openBl();
+    const opts = await rp.$$eval(".dlg select option", o => o.map(x => x.textContent));
+    check("Set Baseline lists each baseline with the day it was saved", opts.some(o => o === "Baseline (saved on 4 Nov 2026)") && opts.some(o => o === "Baseline 1 (not set)"), JSON.stringify(opts.slice(0, 3)));
+    const n0 = await rp.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Baseline).length);
+    await rp.click(".dlg button:has-text('OK')"); await rp.waitForTimeout(250);
+    const ask = await rp.evaluate(() => [...document.querySelectorAll(".dlg")].pop()?.textContent ?? "");
+    check("…and asks before saving over a baseline that is set", ask.includes("already saved on 4 Nov 2026") && await rp.evaluate(n => window.__calls.filter(c => c[0] === "apply" && c[1].op.Baseline).length === n, n0), ask.slice(0, 160));
+    await rp.click(".dlg button:text-is('Save Over It')"); await rp.waitForTimeout(300);
+    check("…saving over it only when confirmed", await rp.evaluate(n => window.__calls.filter(c => c[0] === "apply" && c[1].op.Baseline).length === n + 1, n0));
+    await rp.click(".tabs > button:text-is('Project')"); await rp.waitForTimeout(150);
+    await rp.click(".ribbon .rbw:has(span:text-is('Project Information')) button"); await rp.waitForTimeout(250);
+    check("Project Information says when the baseline was set", ((await rp.textContent(".dlg").catch(() => "")) ?? "").includes("Baseline set on 4 Nov 2026"));
+    await rc.close(); }
   await p.click('.side button[title="Dashboard"]'); await p.waitForTimeout(600);
   await p.evaluate(() => { window.__calls.length = 0; });
   await p.click(".chartbox header button:has-text('Copy') >> nth=0"); await p.waitForTimeout(400);
@@ -1248,7 +1305,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
   // The master's combined view: its subplans under its tasks, read-only.
   await p.evaluate(() => { window.__subsView = true; });
-  await p.click(".tabs .ctxgrp button:text-is('Format')"); await p.waitForTimeout(100);
+  await p.click(".tabs .ctxgrp button:text-is('Gantt Format')"); await p.waitForTimeout(100);
   await p.click("label.chk:has-text('Subplans') input"); await p.waitForTimeout(150); await p.click("label.chk:has-text('Subplans') input"); await p.waitForTimeout(300);
   await p.evaluate(() => document.dispatchEvent(new CustomEvent("grid-scroll", { detail: 100000 }))); await p.waitForTimeout(200);
   check("the master shows its subplans under its tasks, as read-only rows", !!(await p.$(".row.subp .subico")) && (await p.textContent(".row.subp")).includes("Engineering") && (await p.textContent(".row.subc")).includes("IFC drawings issued"));

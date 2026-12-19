@@ -6,7 +6,7 @@ import { altTip } from "./altcal";
 import { IndCell, INDICATORS, shownInd } from "./indicators";
 import { For, Show, createSignal, createMemo, createEffect, onMount, onCleanup, untrack, on, JSX } from "solid-js";
 import { Col, Row } from "./api";
-import { out, group, toggleSub, grid, cols, setCols, saveCols, hideCol, unhideCol, hiddenCols, sel, setSel, cur, setCur, act, openMenu, Item, fields, P, setSort, sort, setGroup, refresh, table, filter, setFilter, ALL, toast, call, opts as appOpts } from "./store";
+import { critHi, out, group, toggleSub, grid, cols, setCols, saveCols, hideCol, unhideCol, hiddenCols, sel, setSel, cur, setCur, act, openMenu, Item, fields, P, setSort, sort, setGroup, refresh, table, filter, setFilter, ALL, toast, call, opts as appOpts } from "./store";
 /** Columns measured at the status date: their heading says at which date. */
 const MEASURED = ["plannedpct", "pctvar"];
 import { C, selectUid } from "./cmds";
@@ -427,13 +427,13 @@ export const Grid = (p: { width?: number }) => {
     }
     const k = e.key.toLowerCase();
     if (ctrl && e.altKey && k === "v") { e.preventDefault(); return D.pasteSpecial(); }
-    if (ctrl && !e.shiftKey && (k === "b" || k === "i" || k === "u")) { e.preventDefault(); return F.toggle(k); }
+    if (ctrl && !e.shiftKey && !e.altKey && (k === "b" || k === "i" || k === "u")) { e.preventDefault(); return F.toggle(k); }
     if (ctrl && k === "f") { e.preventDefault(); return openFind(); }
     if (ctrl && k === "g") { e.preventDefault(); return goTo(); }
     if (ctrl && k === "h") { e.preventDefault(); return openReplace(); }
     if (e.key === "F3") { e.preventDefault(); return findOn() ? findNext(e.shiftKey ? -1 : 1) : openFind(); }
     if (ctrl && k === "a") { e.preventDefault(); setRanges([{ r0: 0, c0: 0, r1: rows().length - 1, c1: ncols() - 1 }]); return; }
-    if (ctrl && k === "d" && last) { e.preventDefault(); const n = norm(last); return n.r1 > n.r0 ? fill({ ...n, r1: n.r0 }, n.r1, true) : undefined; }
+    if (ctrl && !e.altKey && k === "d" && last) { e.preventDefault(); const n = norm(last); return n.r1 > n.r0 ? fill({ ...n, r1: n.r0 }, n.r1, true) : undefined; }
     if (ctrl && (k === "-" || k === "delete")) { e.preventDefault(); return C.del(); }
     if (ctrl && (k === "+" || k === "=")) { e.preventDefault(); return C.newTask(); }
     if (!ctrl && !e.altKey && e.key.length === 1) { e.preventDefault(); startEdit(row, col, e.key); }
@@ -640,7 +640,7 @@ export const Grid = (p: { width?: number }) => {
           <div class="gbody">
             <For each={visible()}>{([r, k]) => (
               <div class="row" style={{ top: `${rowTop(k)}px`, width: `${total()}px`, ...(tops() ? { height: `${rowHt(k)}px` } : {}) }}
-                classList={{ sum: r.kind === "summary" || r.kind === "project" || r.kind === "subplan", subp: r.kind === "subplan", subc: !!r.sub && r.kind !== "subplan", grp: r.kind === "group", sel: selSet().has(r.uid), off: r.off, late: r.late, hl: r.hl, proj: r.kind === "project", [`tp${pathMap().get(r.uid) ?? 0}`]: pathMap().size > 0 && (pathMap().get(r.uid) ?? 0) > 1 }}>
+                classList={{ sum: r.kind === "summary" || r.kind === "project" || r.kind === "subplan", subp: r.kind === "subplan", subc: !!r.sub && r.kind !== "subplan", grp: r.kind === "group", sel: selSet().has(r.uid), off: r.off, late: r.late, hl: r.hl, crit: critHi() && r.crit, proj: r.kind === "project", [`tp${pathMap().get(r.uid) ?? 0}`]: pathMap().size > 0 && (pathMap().get(r.uid) ?? 0) > 1 }}>
                 <div class="c idc" style={{ width: `${IDW}px`, position: "sticky", left: "0", "z-index": 1 }} title={r.late ? "Late" : ""}>{r.uid > 0 ? r.id : ""}{r.late && <i class="ind late">!</i>}{r.manual && <i class="ind">✎</i>}{r.uid > 0 && r.ext?.length ? <i class="ind xin" classList={{ moved: r.ext_moved }} title={`Waits for a task in another plan:\n${r.ext.join("\n")}${r.ext_moved ? "\n\nThat plan has moved since: Project › Update Links." : ""}\n(click: go to it, edit or update)`} onClick={e => { e.stopPropagation(); import("./plans").then(m => m.linkMenu(e, r.uid)); }}>{r.ext_moved ? "⇠!" : "⇠"}</i> : null}{r.uid > 0 && r.ext_out?.length ? <i class="ind xout" title={`Another plan waits for this task:\n${r.ext_out.join("\n")}\n(click: go to it)`} onClick={e => { e.stopPropagation(); import("./plans").then(m => m.linkMenu(e, r.uid)); }}>⇢</i> : null}</div>
                 <For each={grid().cols}>{(c, j) => (
                   <div class="c" classList={{ r: right(c), nm: c.key === "name", wr: wrapKeys().has(c.key), ro: !c.edit, in: inRange(k, j()), at: cur().row === k && cur().col === j(), hit: findOn() && !!findText().trim() && (r.cells[j()] ?? "").toLowerCase().includes(findText().trim().toLowerCase()), fz: j() === frozen(), fx: !!formulaOf(c.key), neg: !!appOpts().negRed && bad(c.key, r.cells[j()]), negc: appOpts().negRed === "cell" && bad(c.key, r.cells[j()]) }}

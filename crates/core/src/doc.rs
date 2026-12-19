@@ -442,7 +442,6 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::Unlink { .. } => "Unlink tasks".into(),
         Op::Paste { tasks, .. } => n(tasks.len(), "Paste task", "Paste tasks"),
         Op::Batch(v) => v.first().map_or_else(|| "Change".into(), |o| op_name(o, p)),
-        Op::Ui { key, .. } => match key.as_str() { "wrap" => "Wrap Text".into(), "tables" | "rgw" => "Column widths".into(), _ => "View settings".into() },
         Op::Columns { .. } => "Columns".into(),
         Op::Style { .. } => "Format cells".into(),
         Op::Title { .. } => "Rename column".into(),
@@ -456,6 +455,48 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::UpdateProject { reschedule, .. } => if *reschedule { "Reschedule uncompleted work".into() } else { "Update work as complete".into() },
         Op::Baseline { clear, .. } => if *clear { "Clear baseline".into() } else { "Set baseline".into() },
         Op::Sheet { .. } | Op::SheetCells { .. } => "Edit sheet".into(),
+        // Readable names for the rest (never an internal one such as "Project set").
+        Op::ProjectSet { field: f, .. } => match f.as_str() {
+            "opts" => "Schedule options", "periods" => "Reporting periods", "pct_decimals" => "Percent decimals", "name" => "Rename project",
+            "status" => "Status date", "logo" | "pictures" => "Pictures", "currency" => "Currency", "company" | "client" | "manager" | "location" | "code" | "description" => "Project information",
+            "health" => "Schedule check settings", "calendar" | "calendars" => "Change calendar", _ => "Project settings",
+        }.into(),
+        Op::Ui { key, .. } => match key.as_str() {
+            "wrap" => "Wrap Text", "tables" | "rgw" => "Column widths",
+            "gantt" => "Gantt style", "textStyles" => "Text styles", "cf" => "Conditional formatting", "filters" => "Filters", "dashboards" | "dashcards" => "Dashboard",
+            "reports" => "Reports", "page" => "Page setup", "scurve" => "S-curve settings", "risk" => "Risk settings", "freeze" => "Freeze panes", "projectColor" | "projectRow" => "Project row",
+            "chartLooks" => "Chart look", "tabName" => "Rename tab", _ => "View settings",
+        }.into(),
+        Op::Level { .. } => "Level resources".into(),
+        Op::Split { .. } => "Split task".into(),
+        Op::Snapshot { .. } => "Close period".into(),
+        Op::MarkOnTrack { .. } => "Mark on track".into(),
+        Op::BaselineLock { unlocked } => if *unlocked { "Unlock baseline".into() } else { "Lock baseline".into() },
+        Op::ResInsert { .. } => "Add resource".into(),
+        Op::ResSet { .. } | Op::ResJson { .. } => "Edit resource".into(),
+        Op::ResDelete { .. } => "Delete resources".into(),
+        Op::FieldDef { .. } => "Custom field".into(),
+        Op::DeleteField { .. } => "Delete custom field".into(),
+        Op::CodeDef { .. } => "Activity code".into(),
+        Op::TaskList { .. } => "Edit task details".into(),
+        Op::Recurring { .. } => "Recurring task".into(),
+        Op::ExtSet { .. } => "Links to other plans".into(),
+        Op::LinkProgress { .. } => "Update links".into(),
+        Op::SheetStyle { .. } => "Format sheet cells".into(),
+        Op::SheetInsert { .. } | Op::SheetShift { .. } => "Insert or delete cells".into(),
+        Op::AddSheets { .. } => "Add sheets".into(),
+        Op::SheetMove { .. } => "Move sheet".into(),
+        Op::SheetCharts { .. } => "Edit chart".into(),
+        Op::SheetImages { .. } => "Edit picture".into(),
+        Op::SheetNotes { .. } => "Edit note".into(),
+        Op::Names { .. } => "Defined names".into(),
+        Op::Credit { .. } | Op::ApplyCredit { .. } => "Rules of credit".into(),
+        Op::PoolTake { .. } => "Resource pool".into(),
+        Op::RoleAssign { .. } | Op::WorkMove { .. } => "Reassign work".into(),
+        Op::BoardMove { .. } => "Move card".into(),
+        Op::Merge { .. } => "Merge scenario".into(),
+        Op::AdoptSetup { .. } => "Apply setup".into(),
+        Op::DayWork { .. } | Op::Interim { .. } => "Record progress".into(),
         _ => {
             // Otherwise the operation's own name in words: CalPut → "Cal put".
             let d = format!("{op:?}");
@@ -1326,6 +1367,8 @@ fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             for (i, t) in p.tasks.iter_mut().enumerate().filter(|(_, t)| all || pick.contains(&t.uid)) {
                 if clear { t.bls.remove(&n); } else { t.bls.insert(n.min(10), Baseline { start: s.es[i], finish: s.ef[i], dur: if s.summary[i] { s.cals[s.ci[i]].between(s.es[i], s.ef[i]) } else { t.dur }, cost: l.cost[i], work: Some(l.work[i]) }); }
             }
+            // The day it was saved (shown in Set Baseline and Project Information); clearing it from every task forgets it.
+            if !clear { p.baseline_dates.insert(n.min(10), chrono::Local::now().date_naive()); } else if all || !p.tasks.iter().any(|t| t.bls.contains_key(&n)) { p.baseline_dates.remove(&n); }
         }
         Op::Project { name, start, status, calendar, day_hours, manual_default } => {
             if !(0.5..=24.0).contains(&day_hours) {

@@ -75,6 +75,8 @@ export interface Project {
   baseline_unlocked?: boolean;
   /** Decimal places for percentages in the task sheet (0–2). */
   pct_decimals?: number;
+  /** The day each baseline was last saved (yyyy-mm-dd), by number. */
+  baseline_dates?: Record<string, string>;
   ccpm?: { on: boolean; share: number; method: string; feeding: boolean; level: boolean; chain: number[]; focused_finish: string | null; committed: string | null;
     pct?: number; min_days?: number; conf?: number; milestones?: boolean; late?: boolean; resource?: boolean; res_days?: number; warnings?: string[] } | null;
   format: number; name: string; start: string; status: string | null; day_min: number; manual_default: boolean; calendar: string; calendars: Calendar[];
@@ -88,6 +90,8 @@ export interface Summary {
   name: string; start: string; finish: string; s: number; f: number; status: string; status_day: number | null; measured_at: string; dur: string; pct: number; work: string; cost: string;
   bl_finish: string; var_finish: string; pv: string; ev: string; ac: string; spi: number | null; spi_progress: boolean; cpi: number | null; tasks: number; done: number; late: number;
   critical: number; milestones: number; error: string | null; week: boolean[]; off_days: number[];
+  /** The baselines (0–10) some task has. */
+  baselines?: number[];
 }
 export interface SubPlan { file: string; name: string; level?: number }
 export interface TabInfo { name: string; path: string | null; dirty: boolean; moved: number; role: "master" | "sub" | ""; group: number; level: number; project: string; short: string; color: string }
@@ -153,6 +157,8 @@ export const fmtDay = (d: number, style: "short" | "long" | "month" = "short") =
   if (style === "month") return `${monName(x.getMonth())} ${x.getFullYear()}`;
   return style === "long" ? `${x.getDate()} ${monName(x.getMonth())} ${x.getFullYear()}` : `${x.getDate()} ${monName(x.getMonth())}`;
 };
+/** A yyyy-mm-dd date as "19 Dec 2026". */
+export const isoLong = (s: string) => { const [y, m, d] = s.split("-").map(Number); return fmtDay(dateDay(new Date(y, m - 1, d)), "long"); };
 export const iso = (d: number) => { const x = dayDate(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
 export const money = (v: number, c: Currency) => {
   const s = Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: c.decimals, maximumFractionDigits: c.decimals });

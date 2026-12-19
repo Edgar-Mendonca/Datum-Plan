@@ -37,7 +37,7 @@ export const [tab, setTab] = createSignal("task");
 type Cols = [string, number][];
 const N: [string, number] = ["name", 260];
 export const TABLES: Record<string, Cols> = {
-  Entry: [["mode", 34], N, ["dur", 74], ["start", 92], ["finish", 92], ["preds", 90], ["res", 140]],
+  Entry: [["mode", 34], N, ["dur", 74], ["start", 92], ["finish", 92], ["preds", 90], ["res", 140], ["pct", 64], ["tf", 70]],
   Schedule: [N, ["start", 92], ["finish", 92], ["ls", 92], ["lf", 92], ["ff", 70], ["tf", 70]],
   Tracking: [N, ["astart", 92], ["afinish", 92], ["pct", 64], ["phys", 64], ["adur", 74], ["rem", 74], ["acost", 92], ["awork", 80]],
   Cost: [N, ["fixedcost", 90], ["accrual", 80], ["cost", 100], ["b0cost", 100], ["vcost", 90], ["acost", 92], ["rcost", 92]],
@@ -69,6 +69,8 @@ export const pane = (key: string, first: boolean) => {
   const [get, put] = createSignal(v);
   return [get, (x: boolean) => { put(x); try { localStorage.setItem(key, x ? "1" : "0"); } catch { /* no storage */ } }] as const;
 };
+/** Schedule › Critical Path: critical tasks stand out in the task sheet (a red edge and name) and the Gantt (red bars), with every task still shown. */
+export const [critHi, setCritHi] = pane("crit-highlight", false);
 /** A layout choice kept on this computer, the same for every plan (a width, a tab, a box size). */
 export const kept = <T,>(key: string, first: T) => {
   let v = first;
