@@ -99,6 +99,7 @@ const Home = () => {
           <div class="tiles big">
             <button class="tile" onClick={() => neu(null)}><div class="pic"><svg class="ic"><use href="#i-new" /></svg></div><b>Blank project</b><span>Start with the Project Setup panel: name, client, dates and calendar.</span></button>
             <button class="tile" onClick={() => C.importFile()}><div class="pic"><svg class="ic"><use href="#i-import" /></svg><small>.xml · .xer · .xlsx · .csv</small></div><b>Import from a file</b><span>XML and XER project files, workbooks (.xlsx), CSV or JSON.</span></button>
+            <Show when={out()?.project.import}><button class="tile" onClick={() => { setBackstage(null); D.importReport(); }}><div class="pic"><svg class="ic"><use href="#i-list" /></svg></div><b>Import report</b><span>What Datum Plan noticed when it imported {out()!.project.import!.file}: Keep Dates, dates against the file, notes.</span></button></Show>
           </div>
         </Section>
         <Section t="Templates" extra={<div class="chips"><For each={GROUPS}>{g => <button classList={{ on: grp() === g }} onClick={() => setGrp(g)}>{tx(g)}</button>}</For></div>}>

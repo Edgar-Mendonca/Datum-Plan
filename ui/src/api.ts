@@ -71,6 +71,8 @@ export interface ProcRegister { preset: string; weights: number[]; weighting: st
 export interface ItemOut { id: number; skey: string; own: string[]; planned: D5; actual: D5; forecast: string | null; var: number | null; required: string | null; float: number | null; rag: string; status: string; next: string; next_date: string | null; days_late: number; weight: number; earned: number; planned_pct: number; task_name: string; need_name: string; docs: number; docs_ok: number; docs_late: boolean }
 export interface ProcOut { data_date: string | null; items: ItemOut[]; earned: number; planned: number; weights: number[]; weights_ok: boolean; weekly: { end: string; planned: number; actual: number | null }[]; monthly: { end: string; planned: number; actual: number | null }[] }
 export interface Project {
+  /** The report of the import this plan came from, to read again (File › Info, Project Information). */
+  import?: ImportReport;
   /** The baseline dates can be typed in (never saved: a plan opens locked). */
   baseline_unlocked?: boolean;
   /** Decimal places for percentages in the task sheet (0–2). */
@@ -91,7 +93,10 @@ export interface Summary {
 }
 export interface SubPlan { file: string; name: string; level?: number }
 export interface TabInfo { name: string; path: string | null; dirty: boolean; moved: number; role: "master" | "sub" | ""; group: number; level: number; project: string; short: string; color: string }
-export interface Out { tabs: TabInfo[]; tab: number; project: Project; summary: Summary; path: string | null; dirty: boolean; undo: boolean; redo: boolean; undo_names?: string[]; redo_names?: string[]; clip: number; rev: number }
+export interface Out { tabs: TabInfo[]; tab: number; project: Project; summary: Summary; path: string | null; dirty: boolean; undo: boolean; redo: boolean; undo_names?: string[]; redo_names?: string[]; clip: number; rev: number; moved?: Moved | null }
+/** What a change moved (or would move): how many tasks, the first of them, the project finish before and after. */
+export interface Moved { count: number; finish: number; new_finish: number; days: number; tasks: { uid: number; name: string; start: number; new_start: number; finish: number; new_finish: number }[]; stamp: number }
+export interface ImportReport { file: string; notes: string[]; keep_started: boolean; keep_unstarted: boolean; keep_why: string; checked: number; matched: number; fix: { keep_started: boolean; keep_unstarted: boolean; retained: boolean; matched: number } | null }
 
 export interface Bar { s: number; f: number; ls: number; lf: number; bs: number | null; bf: number | null; dl: number | null; pct: number; segs: [number, number][]; links: [number, LinkType][]; more?: [number, number, number][] }
 export interface Row {

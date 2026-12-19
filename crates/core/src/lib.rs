@@ -34,6 +34,7 @@ pub mod regtable;
 pub mod portfolio;
 pub mod procure;
 pub mod hse;
+pub mod impact;
 pub mod setupshare;
 pub mod sheetmove;
 pub mod sheetx;

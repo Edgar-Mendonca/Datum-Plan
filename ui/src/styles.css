@@ -1752,3 +1752,20 @@ ol.chain { margin: 4px 0 0 18px; padding: 0; columns: 2; font-size: 12.5px; }
 .indrow i { display: inline-flex; width: 16px; height: 16px; }
 .indrow span { font-size: 11.5px; }
 .xerpick tbody tr { cursor: pointer; } .xerpick tr.on td { background: var(--pale); }
+
+/* What moves: the line in a dialog, the status-bar note, the Start and Finish cells lit for a moment. */
+.impact { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 10px 0 0; padding: 6px 9px; border: 1px solid var(--line2); border-radius: 3px; background: var(--panel); }
+.impact.moves { border-color: var(--warn-line); background: var(--warn-bg); color: var(--warn-fg); }
+.impact.moves .what { font-weight: 600; }
+.impact .movedtbl { flex-basis: 100%; color: var(--text); }
+.movedtbl { max-height: 260px; overflow: auto; }
+.movedtbl td.chg { font-weight: 600; }
+.status .movednote { display: inline-flex; align-items: center; gap: 2px; background: var(--warn-bg); color: var(--warn-fg); }
+.status .movednote button { color: inherit; }
+.status .movednote .x { padding: 0 3px; }
+.keeprow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; padding: 7px 10px; border-left: 3px solid var(--amber); background: var(--warn-bg); }
+.keeprow.ok { border-left-color: var(--green); background: var(--ok-bg); }
+.keeprow .btn { flex: none; }
+@keyframes movedcell { from { box-shadow: inset 0 0 0 30px var(--hl), inset 0 0 0 1px var(--amber); } to { box-shadow: inset 0 0 0 30px transparent, inset 0 0 0 1px transparent; } }
+.grid .c.moved { animation: movedcell 2.5s ease-out; }
+@media print { .status .movednote { display: none; } }

@@ -1,6 +1,6 @@
 // The Gantt chart and the timeline strip: canvas drawing, timescale, zoom, and dragging bars
 // to move, resize, change progress or link.
-import { monName } from "./i18n";
+import { monName, tx } from "./i18n";
 import { alt, altName } from "./altcal";
 import { opts } from "./store";
 import { createSignal, createEffect, createMemo, onMount, onCleanup, Show } from "solid-js";
@@ -332,17 +332,18 @@ export const Gantt = () => {
       const h = hit(e), r = h.r;
       body.style.cursor = h.part === "size" ? "ew-resize" : h.part === "pct" ? "col-resize" : h.part ? "grab" : "default";
       if (r && r.uid !== 0 && (h.part || r.kind === "summary" || (h.x >= (r.bar.s - d0()) * zoom() - 8 && h.x <= (r.bar.f - d0()) * zoom() + 8))) tipAt(e, `<b>${esc(r.name)}</b><br>${fmtDay(r.bar.s, "long")} → ${fmtDay(endDay(r), "long")}<br>${opts().altCal ? `<span class="muted">${altName()}: ${alt(r.bar.s)} → ${alt(endDay(r))}</span><br>` : ""}${r.bar.pct}% complete${r.res ? "<br>" + esc(r.res) : ""}${r.bar.bs !== null ? `<br>Baseline ${fmtDay(r.bar.bs)} → ${fmtDay(r.bar.bf! - 0.01)}` : ""}`
-        + (r.kind === "task" ? '<br><span class="muted">Drag to move · drag the end to resize · drag the progress · drag down to link</span>' : ""));
+        + (r.kind === "task" ? `<br><span class="muted">${tx("Drag to move (sets Start No Earlier Than) · drag the end to resize · drag the progress · drag two rows down, or hold Alt, to link")}</span>` : ""));
       else setTip(null);
       return;
     }
     const [x, y] = pos(e), d = drag, pd = zoom();
     d.mx = x; d.my = y; d.dd = Math.round((x - d.x) / pd);
-    if (d.mode === "move" && Math.abs(y - d.y) > RH) d.mode = "link";
+    // A move turns into a link only with Alt, or when the pointer goes clearly down or up (two rows, more than it went sideways).
+    if (d.mode === "move" && (e.altKey ? Math.abs(y - d.y) > RH / 2 : Math.abs(y - d.y) > 2 * RH && Math.abs(y - d.y) > 2 * Math.abs(x - d.x))) d.mode = "link";
     if (d.mode === "pct") { const x1 = (d.r.bar.s - d0()) * pd, x2 = (d.r.bar.f - d0()) * pd; d.pct = Math.max(0, Math.min(100, Math.round((x - x1) / Math.max(1, x2 - x1) * 20) * 5)); }
     const t = grid().rows[rowIdx(y)];
     tipAt(e, d.mode === "link" ? `Link <b>${d.r.id}</b> → <b>${t && t !== d.r && t.uid > 0 ? t.id + " " + esc(t.name) : "…"}</b> ${linkKind(e)}<br><span class="muted">Shift: start-to-start · Ctrl: finish-to-finish · Esc: cancel</span>` : d.mode === "pct" ? `Progress <b>${d.pct}%</b>`
-      : d.mode === "move" ? `Start <b>${fmtDay(d.r.bar.s + d.dd, "long")}</b>` : `Finish <b>${fmtDay(Math.max(Math.floor(d.r.bar.s), endDay(d.r) + d.dd), "long")}</b>`);
+      : d.mode === "move" ? `Start <b>${fmtDay(d.r.bar.s + d.dd, "long")}</b><br><span class="muted">${tx(`Sets Start No Earlier Than ${fmtDay(d.r.bar.s + d.dd)}: links cannot pull the task earlier.`)}</span>` : `Finish <b>${fmtDay(Math.max(Math.floor(d.r.bar.s), endDay(d.r) + d.dd), "long")}</b>`);
     draw();
   };
   const up = async (e?: MouseEvent) => {
