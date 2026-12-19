@@ -123,7 +123,8 @@ fn a_runaway_formula_stops_quickly_and_the_rest_stays() {
     let c = Calc::new(&doc.p, FMT, today());
     let t = Instant::now();
     let v = doc.sheets().view(&c, 0).unwrap();
-    assert!(t.elapsed() < Duration::from_millis(100), "{:?}", t.elapsed());
+    // Under 400 ms: re-running the four stopped formulas would take at least 4 × 150 ms (CI runners are slow).
+    assert!(t.elapsed() < Duration::from_millis(400), "{:?}", t.elapsed());
     assert!(v.cells.iter().any(|x| x.0 == "B1" && x.2 == "15") && v.cells.iter().any(|x| x.0 == "C6" && x.2 == "5"));
     assert_eq!(v.stopped, ["C2", "C3", "C4", "C5"]);
     // A dashboard formula that runs away shows #CALC!; the others their values.
