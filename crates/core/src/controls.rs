@@ -208,3 +208,93 @@ pub fn progress_heat(c: &Calc, unit: &str, level: u8, n: usize) -> Heat {
     for i in phases(c, level) { rows.push(row(p.tasks[i].uid, p.tasks[i].name.clone(), p.subtree(i).filter(|&j| w[j] > 0.0).collect())) }
     Heat { days, rows }
 }
+
+/// When a key figure is on track, to watch, or behind: indices (SPI, CPI) at or above `idx.0` are on
+/// track and below `idx.1` behind; progress (actual − planned, points) and the finish (working days
+/// late against baseline 0) the same way, the other way round. The window explains these in a tooltip.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct Limits { pub idx: (f64, f64), pub pts: (f64, f64), pub days: (f64, f64) }
+pub const LIMITS: Limits = Limits { idx: (0.95, 0.85), pts: (2.0, 5.0), days: (0.0, 10.0) };
+
+/// "ok", "watch" or "behind" for a value where more is better, against the limits (good, bad).
+pub fn rag(v: f64, good: f64, bad: f64) -> String { (if v >= good { "ok" } else if v >= bad { "watch" } else { "behind" }).into() }
+
+/// One figure of the dashboard's strip: a count (of `of`), and the filter that lists those tasks
+/// in the Gantt chart (None: the figure opens its own view, as open risks do).
+#[derive(Serialize, Debug, Default, Clone)]
+pub struct DashStat { pub key: String, pub n: usize, pub of: Option<usize>, pub filter: Option<crate::query::Filter> }
+
+/// A task finishing later than in baseline 0, by working days.
+#[derive(Serialize, Debug, Default, Clone, PartialEq)]
+pub struct Slip { pub uid: u32, pub code: String, pub name: String, pub days: f64, pub crit: bool }
+
+/// The Project Dashboard's figures: progress against plan, the finish against the baseline, the
+/// cost at completion, a status for each (`LIMITS`), the strip of counts and the tasks slipping most.
+#[derive(Serialize, Debug, Default, Clone)]
+pub struct DashFigures {
+    /// Actual and planned % at the status date (weighted as the plan's periods).
+    pub actual: f64,
+    pub planned: f64,
+    /// Forecast finish against baseline 0 in working days (+ later); None without a baseline.
+    pub finish_days: Option<f64>,
+    /// Budget at completion and the estimate at completion (BAC ÷ CPI); None without costs.
+    pub bac: Option<f64>,
+    pub eac: Option<f64>,
+    /// "ok", "watch", "behind" or "" (no figure) for progress, the finish, SPI and CPI.
+    pub progress_st: String,
+    pub finish_st: String,
+    pub spi_st: String,
+    pub cpi_st: String,
+    pub limits: Option<Limits>,
+    pub stats: Vec<DashStat>,
+    pub slipping: Vec<Slip>,
+    /// The days the "milestones due" figure looks ahead.
+    pub due_days: i64,
+}
+
+pub fn dash_figures(c: &Calc, unit: &str) -> DashFigures {
+    use crate::query::{Filter, Rule};
+    let (p, s) = (c.p, &c.s);
+    let sm = c.summary();
+    let rep = crate::report::period_report(c, if unit == "month" { "month" } else { "week" }, None);
+    let pc = &s.cals[p.calendars.iter().position(|k| k.name == p.calendar).unwrap_or(0)];
+    let dm = p.day_min.max(1) as f64;
+    let wd = |a: i64, b: i64| if b >= a { pc.between(a, b) as f64 / dm } else { -(pc.between(b, a) as f64) / dm };
+    let bl_end = p.tasks.iter().filter_map(|t| t.bls.get(&0).map(|b| b.finish)).max();
+    let finish_days = bl_end.map(|b| wd(b, s.finish));
+    let top = |v: &[f64]| (0..p.tasks.len()).filter(|&i| p.tasks[i].level == 0 && !s.off[i]).map(|i| v[i]).sum::<f64>();
+    let bac = Some(top(&c.ev.bac)).filter(|v| *v > 0.0);
+    let eac = bac.zip(sm.cpi).filter(|(_, k)| *k > 0.0).map(|(b, k)| b / k);
+    let leaves: Vec<usize> = (0..p.tasks.len()).filter(|&i| leaf(c, i)).collect();
+    let rule = |f: &str, t: &str, v: &str, v2: &str| Rule { field: f.into(), test: t.into(), value: v.into(), value2: v2.into(), or: false };
+    let filter = |name: &str, rules: Vec<Rule>| Filter { name: name.into(), rules, summaries: true, highlight: false };
+    let fmt = |d: i64| crate::cal::date_of(d * DAY).format(&c.fmt).to_string();
+    const DUE: i64 = 30;
+    let today = now_day(c);
+    let open = |f: Filter| leaves.iter().filter(|&&i| c.matches(i, &f)).count();
+    let stat = |key: &str, of: Option<usize>, f: Filter| DashStat { key: key.into(), n: open(f.clone()), of, filter: Some(f) };
+    let stats = vec![
+        stat("done", Some(leaves.len()), filter("Completed Tasks", vec![rule("pct", "equals", "100", "")])),
+        stat("late", None, filter("Late Tasks", vec![rule("late", "equals", "Yes", "")])),
+        stat("critical", None, filter("Critical", vec![rule("critical", "equals", "Yes", ""), rule("pct", "is less than", "100", "")])),
+        stat("near", None, filter("Near-critical", vec![rule("critical", "equals", "No", ""), rule("pct", "is less than", "100", ""), rule("tf", "is less than or equal to", &format!("{NEAR_DAYS}d"), "")])),
+        stat("msdue", None, filter("Milestones due", vec![rule("milestone", "equals", "Yes", ""), rule("pct", "is less than", "100", ""), rule("finish", "is within", &fmt(today), &fmt(today + DUE))])),
+        DashStat { key: "risks".into(), n: p.risks.iter().filter(|r| r.status != "Closed").count(), of: None, filter: None },
+    ];
+    let mut slipping: Vec<Slip> = leaves.iter().filter(|&&i| c.pct[i] < 100).filter_map(|&i| {
+        let bl = p.tasks[i].bls.get(&0)?;
+        let days = wd(bl.finish, s.ef[i]);
+        (days > 0.05).then(|| Slip { uid: p.tasks[i].uid, code: p.tasks[i].code.clone(), name: p.tasks[i].name.clone(), days, crit: s.critical(p, i) })
+    }).collect();
+    slipping.sort_by(|a, b| b.days.total_cmp(&a.days));
+    slipping.truncate(5);
+    let (l, has) = (LIMITS, !p.tasks.is_empty());
+    DashFigures {
+        actual: rep.actual, planned: rep.planned, finish_days, bac, eac,
+        progress_st: if has { rag(rep.actual - rep.planned, -l.pts.0, -l.pts.1) } else { String::new() },
+        finish_st: finish_days.map_or(String::new(), |d| rag(-d, -l.days.0, -l.days.1)),
+        spi_st: sm.spi.map_or(String::new(), |v| rag(v, l.idx.0, l.idx.1)),
+        cpi_st: sm.cpi.map_or(String::new(), |v| rag(v, l.idx.0, l.idx.1)),
+        limits: Some(l), stats, slipping, due_days: DUE,
+    }
+}

@@ -106,7 +106,7 @@ const VarianceChart = (p: VP) => {
   const rows = () => v() ?? [];
   return (
     <Show when={rows().length} fallback={<Empty>{`${tx("No summary tasks at outline level")} ${lv()}. ${tx("Group the tasks under summary tasks (phases) to compare each one's progress with its plan.")}`}</Empty>}>
-      <ChartBox title={p.title} type="bar" horizontal fmt="pct" x={tx("Actual − planned (behind < 0 < ahead)")} {...box(p)}
+      <ChartBox title={p.title} type="bar" horizontal fmt="pct" y={tx("Actual − planned (behind < 0 < ahead)")} {...box(p)}
         labels={rows().map(r => (r.days !== null && Math.abs(r.days) >= 0.05 ? `${r.name} (${sign(r.days)} d)` : r.name))}
         datasets={[{ ...bar(tx("Actual − planned"), rows().map(r => r.var), COL.green), colors: rows().map(r => (r.var < -0.05 ? COL.red : COL.green)) }]} />
     </Show>

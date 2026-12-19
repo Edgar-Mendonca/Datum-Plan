@@ -718,22 +718,22 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("a tile can be removed", (await tiles()) === 8);
   await p.click(".dashtabs button:text-is('Project')"); await p.waitForTimeout(300);
   check("the Project tab still shows the built-in dashboard", !!(await p.$(".kpis")) && !(await p.$(".dboard")));
-  // 0.5.12: the S-curve takes the whole width; the other charts fill their rows; Cards ▾ chooses the cards.
-  const wide = await p.evaluate(() => { const c = document.querySelector(".charts.wide .chartbox"), pg = document.querySelector(".page.report"); return c && pg ? c.getBoundingClientRect().width / pg.clientWidth : 0; });
-  check("the project S-curve spans the dashboard's width", wide > 0.9, String(wide));
-  const gaps = await p.$$eval(".charts.flow > *", els => { const rows = new Map(); for (const e of els) { const r = e.getBoundingClientRect(); rows.set(Math.round(r.top), (rows.get(Math.round(r.top)) ?? 0) + r.width); } const w = document.querySelector(".charts.flow").clientWidth; return [...rows.values()].every(x => x > w * 0.95); });
+  // 0.13.6: the S-curve takes two thirds of the width beside Why; the other charts fill their rows; Cards ▾ chooses the cards.
+  const wide = await p.evaluate(() => { const c = document.querySelector(".pdsc .chartbox"), pg = document.querySelector(".pdash"); return c && pg ? c.getBoundingClientRect().width / pg.clientWidth : 0; });
+  check("the project S-curve takes two thirds of the dashboard beside the Why panel", wide > 0.6 && wide < 0.7 && !!(await p.$(".pdmain .pdwhy")), String(wide));
+  const gaps = await p.$$eval(".pdcharts > *", els => { const rows = new Map(); for (const e of els) { const r = e.getBoundingClientRect(); rows.set(Math.round(r.top), (rows.get(Math.round(r.top)) ?? 0) + r.width); } const w = document.querySelector(".pdcharts").clientWidth; return [...rows.values()].every(x => x > w * 0.95); });
   check("the other charts fill their rows without empty space", gaps);
   await p.click(".ptools button:has-text('Cards')"); await p.waitForTimeout(150);
   await p.click(".menu button:has-text('Project S-curve')"); await p.waitForTimeout(400);
-  check("Cards ▾ hides a card and keeps the choice with the plan", !(await p.$(".charts.wide")) && JSON.stringify(await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop())).includes("dashcards"));
+  check("Cards ▾ hides a card and keeps the choice with the plan", !(await p.$(".pdsc")) && JSON.stringify(await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop())).includes("dashcards"));
   await p.click(".ptools button:has-text('Cards')"); await p.waitForTimeout(150);
   await p.click(".menu button:has-text('Show the cards that have data')"); await p.waitForTimeout(400);
-  check("the cards that have data come back", !!(await p.$(".charts.wide")));
+  check("the cards that have data come back", !!(await p.$(".pdsc")));
   // 0.5.15: a chart's values open in Datum Plot as a one-way copy, with dates for a time chart.
-  await p.click(".charts.wide .chartbox header .chmore"); await p.click(".menu button:has-text('Open in Datum Plot')"); await p.waitForTimeout(200);
+  await p.click(".pdsc .chartbox header .chmore"); await p.click(".menu button:has-text('Open in Datum Plot')"); await p.waitForTimeout(200);
   const toPlot = await p.evaluate(() => window.__calls.filter(c => c[0] === "open_in_plot").pop()?.[1]?.chart);
   check("Datum Plot gets the chart's series, colours and dates", !!toPlot && toPlot.series.length >= 3 && toPlot.series.every(x => x.values.length === toPlot.days.length) && toPlot.days.length === toPlot.labels.length && toPlot.days.length > 2 && /^#/.test(toPlot.series[1].color) && toPlot.units === "%", JSON.stringify(toPlot)?.slice(0, 200));
-  check("charts are drawn as vectors, sharp at any size", await p.$eval(".charts.wide .chartbox .cv svg", c => c.getAttribute("viewBox")?.split(" ").length === 4 && c.querySelectorAll("rect, path").length > 3));
+  check("charts are drawn as vectors, sharp at any size", await p.$eval(".pdsc .chartbox .cv svg", c => c.getAttribute("viewBox")?.split(" ").length === 4 && c.querySelectorAll("rect, path").length > 3));
   await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200);
 
   // 0.5.5: plans in tabs, links to tasks in other plans, the Linked Plans panel.
@@ -2124,7 +2124,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   // 0.13.0: reports print as real pages: the preview shows exactly the pages printed; no chart buttons; few pages.
   check("a printed dashboard has no chart buttons", dash.btns === 0 && prog.btns === 0, `${dash.btns} ${prog.btns}`);
   check("the print preview of a report shows the pages that print", dash.prevN === dash.texts.length && prog.prevN === prog.texts.length, `${dash.prevN}/${dash.texts.length} ${prog.prevN}/${prog.texts.length}`);
-  check("a printed Project Dashboard starts with its cards and the S-curve on page 1, and no page is empty", dash.first.includes("Project S-curve") && dash.first.includes("Critical tasks") && dash.texts.every(n => n > 20), `${JSON.stringify(dash.texts)} ${dash.first.slice(0, 80)}`);
+  check("a printed Project Dashboard starts with its cards, the S-curve and Why on page 1, and no page is empty", dash.first.includes("Project S-curve") && dash.first.includes("Tasks complete") && dash.first.includes("Why") && dash.texts.length <= 4 && dash.texts.every(n => n > 20), `${JSON.stringify(dash.texts)} ${dash.first.slice(0, 80)}`);
   await p.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
   const dark = await printView("Dashboard");
   await p.evaluate(() => { document.documentElement.dataset.theme = "light"; });
@@ -2212,6 +2212,9 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await ep.goto(url); await ep.waitForTimeout(700); await ep.click(".bs aside .back"); await ep.waitForTimeout(300);
   const onEmpty = await sweep(ep);
   check("reports, dashboards and the builder never show NaN, Infinity or undefined (empty plan)", onEmpty.length === 0, onEmpty.join(" | "));
+  await ep.click('.side button[title="Dashboard"]'); await ep.waitForTimeout(300); await ep.click('.dashtabs button:text-is("Project")'); await ep.waitForTimeout(600);
+  { const e = await ep.evaluate(() => ({ text: document.querySelector(".pdash")?.innerText ?? "", chips: document.querySelectorAll(".kpi.hero .chip.st").length, heroes: document.querySelectorAll(".kpi.hero").length }));
+    check("0.13.6: the Project Dashboard of an empty plan shows its figures without status chips, NaN or undefined", e.heroes >= 2 && e.chips === 0 && !/\bNaN\b|undefined|Infinity/.test(e.text) && /No data date/.test(e.text), JSON.stringify({ ...e, text: e.text.slice(0, 200) })); }
   // 0.13.5: the project-controls tiles on a plan in progress (the guide's plan): each draws its chart or card, with dates in the app's format, and prints.
   if (fs.existsSync(path.join(__dirname, "guide_fixture.json"))) {
     const gf = JSON.parse(fs.readFileSync(path.join(__dirname, "guide_fixture.json")));
@@ -2219,13 +2222,63 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     const gerr = []; gp.on("pageerror", e => gerr.push(e.message));
     await gp.addInitScript(mock, gf);
     await gp.goto(url); await gp.waitForTimeout(800); if (await gp.$(".bs aside .back")) await gp.click(".bs aside .back"); await gp.waitForTimeout(300);
+    // 0.13.6: the Project Dashboard: four main figures with status chips, a strip of counts that filter the Gantt chart, the Why panel, two printed pages.
+    await gp.click('.side button[title="Dashboard"]'); await gp.waitForTimeout(1500);
+    { const d = await gp.evaluate(() => ({ heroes: [...document.querySelectorAll(".kpi.hero")].map(k => ({ l: k.querySelector(".l")?.textContent, v: k.querySelector(".v")?.textContent, st: k.querySelector(".chip.st")?.textContent, tip: k.querySelector(".chip.st")?.title, text: k.innerText, bullet: !!k.querySelector(".bullet i"), spark: !!k.querySelector(".spark svg path") })),
+        date: document.querySelector(".chip.ddate")?.textContent, stale: !!document.querySelector(".chip.ddate.stale"), strip: [...document.querySelectorAll(".dstrip .dstat")].map(b => b.innerText.replace(/\s+/g, " ").trim()),
+        why: { chart: [...document.querySelectorAll(".pdwhy .chartbox h3")].map(h => h.textContent), bars: document.querySelectorAll(".pdwhy .cv svg rect[data-part]").length, slips: [...document.querySelectorAll(".pdwhy .tbl.slip tr")].map(r => r.innerText.replace(/\s+/g, " ").trim()) }, text: document.querySelector(".pdash")?.innerText ?? "" }));
+      const h = Object.fromEntries(d.heroes.map(x => [x.l, x]));
+      check("0.13.6: the Project Dashboard leads with four main figures, each with a status chip whose limits are explained", d.heroes.length === 4 && ["Progress", "Finish", "Schedule performance", "Cost"].every(k => h[k]?.st) && /On track ≥ 0\.95 · Watch ≥ 0\.85 · Behind < 0\.85/.test(h["Schedule performance"]?.tip ?? ""), JSON.stringify(d.heroes.map(x => [x.l, x.st, x.tip])));
+      check("…progress against plan with a bullet bar and its variance, the finish against the baseline, SPI with SPI(t), CPI with EAC and BAC", /27\.7%/.test(h.Progress?.v) && h.Progress?.bullet && /−3\.6 pts/.test(h.Progress?.text) && /Planned 31\.3%/.test(h.Progress?.text) && /19-Feb-27/.test(h.Finish?.v) && /\+3\.6 d/.test(h.Finish?.text) && /Baseline 15-Feb-27/.test(h.Finish?.text)
+        && /0\.88/.test(h["Schedule performance"]?.v) && /SPI\(t\) 0\.93/.test(h["Schedule performance"]?.text) && /1\.00/.test(h.Cost?.v) && /EAC \$112,490 · BAC \$112,490/.test(h.Cost?.text) && h.Progress.st === "Watch" && h.Cost.st === "On track", JSON.stringify(d.heroes.map(x => x.text)));
+      check("…sparklines of the closed periods, and the data date with its age (amber when older than a period)", d.heroes.filter(x => x.spark).length >= 3 && /^Data date 04-Dec-26 · \d+ days old$/.test(d.date ?? "") && d.stale, JSON.stringify([d.heroes.map(x => x.spark), d.date, d.stale]));
+      check("…a strip of counts: complete, late, critical, near-critical, milestones due and open risks", d.strip.length === 6 && d.strip[0].startsWith("6 / 22") && d.strip.some(x => /^12 Critical/.test(x)) && d.strip.some(x => /Near-critical/.test(x)) && d.strip.some(x => /Milestones due \(30 d\)/.test(x)) && d.strip.some(x => /Open risks/.test(x)), JSON.stringify(d.strip));
+      check("…the Why panel: variance by phase and the five tasks slipping most", d.why.chart.includes("Variance by phase") && d.why.bars > 0 && d.why.slips.length === 5 && d.why.slips.every(x => /\+3\.6 d$/.test(x)), JSON.stringify(d.why));
+      check("…and no NaN or undefined", !/\bNaN\b|undefined|Infinity/.test(d.text)); }
+    await gp.evaluate(() => { window.__calls = []; });
+    await gp.click(".dstrip .dstat.s-critical"); await gp.waitForTimeout(500);
+    check("a count on the strip opens the Gantt chart filtered to those tasks", /Filter applied: Critical/.test((await gp.textContent("button.mode:has-text('Filter applied')").catch(() => "")) ?? "") && (await gp.$eval(".side button.on", x => x.title).catch(() => "")) === "Gantt" && await gp.evaluate(() => window.__calls.some(c => c[0] === "query" && c[1]?.subs && JSON.stringify(c[1].q.filter.rules).includes('"field":"critical"'))), `${await gp.textContent("button.mode:has-text('Filter applied')").catch(() => "none")} ${await gp.$eval(".side button.on", x => x.title).catch(() => "")}`);
+    await gp.click("button.mode:has-text('Filter applied')"); await gp.waitForTimeout(200);
+    await gp.click('.side button[title="Dashboard"]'); await gp.waitForTimeout(800);
+    await gp.click(".dstrip .dstat.s-near"); await gp.waitForTimeout(400);
+    check("…near-critical too (unfinished, not critical, float of 10 days or less)", /Filter applied: Near-critical/.test((await gp.textContent("button.mode:has-text('Filter applied')").catch(() => "")) ?? ""));
+    await gp.click("button.mode:has-text('Filter applied')"); await gp.waitForTimeout(200);
+    await gp.click('.side button[title="Dashboard"]'); await gp.waitForTimeout(800);
+    await gp.click(".ptools button:has-text('Cards')"); await gp.waitForTimeout(150);
+    const cm = await gp.$$eval(".menu button", b => b.map(x => x.textContent.trim()));
+    check("Cards ▾ lists the new cards", ["Progress", "Schedule performance", "Why: variance by phase and slipping tasks", "Manpower and capacity", "Milestone trend", "Look-ahead", "Critical tasks list"].every(t => cm.some(c => c.replace(/^✓/, "").startsWith(t))), cm.join("|"));
+    await gp.keyboard.press("Escape"); await gp.waitForTimeout(100);
+    // (the mocked bridge gives every list the same nine columns; the engine answers with the columns asked for)
+    await gp.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__invD = inv; window.__TAURI__.core.invoke = async (c, a) => { const r = await inv(c, a); if (c !== "query" || !a?.q?.cols || a.q.cols.length > 6 || !r?.cols) return r; const ix = a.q.cols.map(k => r.cols.findIndex(x => x.key === k)).filter(i => i >= 0); return { ...r, cols: ix.map(i => r.cols[i]), rows: r.rows.filter(x => x.kind === "task").slice(0, 10).map(x => ({ ...x, cells: ix.map(i => x.cells[i]) })) }; }; });
+    await gp.click('.side button[title="Gantt"]'); await gp.waitForTimeout(200); await gp.click('.side button[title="Dashboard"]'); await gp.waitForTimeout(1200);
+    await gp.keyboard.press("Control+p"); await gp.waitForTimeout(600); await gp.click(".pset button:has-text('Reset to defaults')");
+    for (let i = 0; i < 40 && !(await gp.$(".pprev .ppage")); i++) await gp.waitForTimeout(100);
+    await gp.waitForTimeout(2500);
+    const pp = await gp.$$eval(".pprev .ppage", ps => ps.map(x => x.innerText));
+    check("the Project Dashboard prints on two landscape pages: the figures, S-curve and Why, then the charts and lists", pp.length === 2 && /Project S-curve/.test(pp[0]) && /Why/.test(pp[0]) && /Schedule performance/.test(pp[0]) && /Cost and earned value/.test(pp[1]) && /Late tasks/.test(pp[1]), `${pp.length} ${pp.map(t => t.slice(0, 60)).join(" | ")}`);
+    await gp.click(".pset button:has-text('Fit on one page')"); for (let i = 0; i < 60 && (await gp.$$(".pprev .ppage")).length !== 1; i++) await gp.waitForTimeout(150);
+    await gp.waitForTimeout(800);
+    const fit = await gp.evaluate(() => ({ n: document.querySelectorAll(".pprev .ppage").length, grid: getComputedStyle(document.querySelector(".pprev .pdash") ?? document.body).gridTemplateColumns.split(" ").length }));
+    check("…and Fit on one page puts it on one page in a grid of twelve columns", fit.n === 1 && fit.grid === 12, JSON.stringify(fit));
+    await gp.click(".pset button:has-text('Reset to defaults')"); await gp.click(".bs aside .back"); await gp.waitForTimeout(200);
+    await gp.evaluate(() => { window.__TAURI__.core.invoke = window.__invD; });
+    // Choices saved before 0.13.6 still load: Actual, Planned and Variance hidden hide Progress; Manpower hidden hides Manpower and capacity.
+    { const op = await b.newPage({ viewport: { width: 1440, height: 1200 } });
+      await op.addInitScript(mock, { ...gf, state: { ...gf.state, project: { ...gf.state.project, ui: { ...(gf.state.project.ui ?? {}), dashcards: { actual: false, planned: false, variance: false, manpower: false, late: true } } } } });
+      await op.goto(url); await op.waitForTimeout(800); if (await op.$(".bs aside .back")) await op.click(".bs aside .back");
+      await op.waitForTimeout(200);
+      await op.click('.side button[title="Dashboard"]'); await op.waitForTimeout(1200);
+      const ls = await op.$$eval(".kpi.hero .l", x => x.map(e => e.textContent)), cap = await op.evaluate(() => [...document.querySelectorAll(".chartbox h3")].some(h => h.textContent === "Manpower and capacity"));
+      const strip = !!(await op.$(".dstrip"));
+      check("Cards ▾ choices saved before 0.13.6 still apply to the new cards", !ls.includes("Progress") && ls.includes("Schedule performance") && ls.includes("Finish") && !cap && strip, JSON.stringify([ls, cap, strip]));
+      await op.close(); }
     await gp.click('.side button[title="Dashboard"]'); await gp.waitForTimeout(300); await gp.click('.dashtabs button:text-is("Project controls")'); await gp.waitForTimeout(1500);
     const t = await gp.evaluate(() => Object.fromEntries([...document.querySelectorAll(".dtile")].map(x => [x.querySelector("h3")?.textContent, { svg: !!x.querySelector(".cv:not(.blank) svg"), empty: !!x.querySelector(".vempty, .nodata"), text: x.innerText,
-      band: !!x.querySelector("rect[data-band]"), red: [...x.querySelectorAll('rect[data-part="s0"]')].map(r => r.getAttribute("fill")), rows: x.querySelectorAll(".vrow").length, cells: x.querySelectorAll(".vheat tbody td.r").length, cap: [...x.querySelectorAll("path")].some(q => q.getAttribute("stroke-dasharray")) }])));
+      band: !!x.querySelector("rect[data-band]"), red: [...x.querySelectorAll('rect[data-part="s0"]')].map(r => `${r.getAttribute("fill") ?? ""} ${r.getAttribute("style") ?? ""}`), rows: x.querySelectorAll(".vrow").length, cells: x.querySelectorAll(".vheat tbody td.r").length, cap: [...x.querySelectorAll("path")].some(q => q.getAttribute("stroke-dasharray")) }])));
     const charts = ["SPI and CPI trend", "Critical path trend", "Milestone trend", "Variance by phase", "Manpower and capacity"];
     check("project-controls charts draw on a plan in progress", charts.every(k => t[k]?.svg && !t[k].empty), JSON.stringify(charts.map(k => [k, t[k]?.svg, t[k]?.empty])));
     check("the SPI and CPI trend shows the on-plan band and the dates of the periods", !!t["SPI and CPI trend"]?.band && t["SPI and CPI trend"].empty === false, JSON.stringify(t["SPI and CPI trend"]));
-    check("variance by phase draws the phase behind its plan in red", (t["Variance by phase"]?.red ?? []).some(f => f && f.toUpperCase() === "#C0392B"), JSON.stringify(t["Variance by phase"]?.red));
+    check("variance by phase draws the phase behind its plan in red", (t["Variance by phase"]?.red ?? []).some(f => f.toUpperCase().includes("#C0392B")), JSON.stringify(t["Variance by phase"]?.red));
     check("the look-ahead strip draws the coming tasks and the heat map a cell per phase and week", t["Look-ahead"]?.rows > 0 && t["Progress by phase and week"]?.cells >= 7, JSON.stringify([t["Look-ahead"]?.rows, t["Progress by phase and week"]?.cells]));
     check("what changed names the period and the finish move", /Since Week ending 20 Nov/.test(t["What changed this period"]?.text ?? "") && /\+3\.6 d/.test(t["What changed this period"]?.text ?? ""), t["What changed this period"]?.text);
     check("the schedule quality and risk matrix cards show their figures", /73/.test(t["Schedule quality"]?.text ?? "") && /R1/.test(t["Risk matrix"]?.text ?? ""), JSON.stringify([t["Schedule quality"]?.text, t["Risk matrix"]?.text]));
@@ -2544,7 +2597,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     const dm = { ...(fix.dash_map ?? {}), "\u0001=Data!A1:B3": [[["Steel Co", null, ""], ["5", 5, ""]], [["Pipe Co", null, ""], ["3", 3, ""]], [["Valve Co", null, ""], ["2", 2, ""]]], "\u0001=Data!D1:E3": [[["W1", null, ""], ["0", 0, ""]], [["W2", null, ""], ["0", 0, ""]], [["W3", null, ""], ["0", 0, ""]]] };
     const cp = await b.newPage({ viewport: { width: 1440, height: 900 } });
     const cerr = []; cp.on("pageerror", e => cerr.push(e.message));
-    await cp.addInitScript(mock, { ...fix, curve: cv, dash_map: dm, state: { ...fix.state, project: { ...fix.state.project, ui: { ...(fix.state.project.ui ?? {}), dashboards: dash } } } });
+    await cp.addInitScript(mock, { ...fix, curve: cv, dash_map: dm, state: { ...fix.state, project: { ...fix.state.project, ui: { ...(fix.state.project.ui ?? {}), dashboards: dash, dashcards: { phase: true } } } } });
     await cp.addInitScript(() => { const inv = window.__TAURI__.core.invoke; window.__TAURI__.core.invoke = async (c, a) => (c === "recovery" ? { name: "Plan", saved: "10:00" } : c === "recover" ? (window.__calls.push([c, a]), null) : inv(c, a)); });
     await cp.goto(url); await cp.waitForTimeout(800);
     const rec = await cp.textContent(".dlg").catch(() => "");

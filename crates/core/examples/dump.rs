@@ -114,7 +114,7 @@ fn empty_plan() -> serde_json::Value {
         "state": { "tabs": [{ "name": p.name, "path": null, "dirty": false, "moved": 0, "role": "", "group": -1, "level": 0, "project": "" }], "tab": 0, "project": proj, "summary": c.summary(), "path": null, "dirty": false, "undo": false, "redo": false, "clip": 0, "rev": 1 },
         "query": c.grid(&q), "query:timeline": c.grid(&q), "query:tracking": c.grid(&q), "scurve": report::scurve(&c, "week", "duration", None), "period_report": report::period_report(&c, "week", None),
         "periods": report::period_ends(&c, "week"), "curve": report::curve(&c, "week"), "usage": report::usage(&c, "resource", "work", "week"), "usage:group": report::usage(&c, "group", "work", "week"),
-        "manpower": progress::manpower(&c, "week"), "earned_schedule": progress::earned_schedule(&c), "lookahead": progress::lookahead(&c, 3), "risk_run": null, "perf_trend": controls::perf_trend(&c), "period_delta": controls::period_delta(&c), "wbs_variance": controls::wbs_variance(&c, 1), "progress_heat": controls::progress_heat(&c, "week", 1, 8), "level_preview": level::preview(&p, &[]).ok(),
+        "manpower": progress::manpower(&c, "week"), "earned_schedule": progress::earned_schedule(&c), "lookahead": progress::lookahead(&c, 3), "risk_run": null, "perf_trend": controls::perf_trend(&c), "dash_figures": controls::dash_figures(&c, "week"), "period_delta": controls::period_delta(&c), "wbs_variance": controls::wbs_variance(&c, 1), "progress_heat": controls::progress_heat(&c, "week", 1, 8), "level_preview": level::preview(&p, &[]).ok(),
         "sheet_view": sheet::sheet_view(&c, 0), "dash_map": dash_map(&c), "network": network::layout(&c, &[]), "link_targets": [], "link_go": [], "subplan_rows": [], "link_users": [], "link_states": [], "query_subs": c.grid(&q),
         "resources": c.res_grid(&["name", "kind", "label", "initials", "group", "max", "rate", "ovt", "per_use", "cal", "code", "country", "email", "work", "cost"].map(String::from)),
     })
@@ -228,7 +228,7 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
         "resources": c.res_grid(&["name", "kind", "label", "initials", "group", "max", "rate", "ovt", "per_use", "cal", "code", "country", "email", "work", "cost"].map(String::from)), "network": network::layout(&c, &rows), "empty": if guide { serde_json::Value::Null } else { empty_plan() }, "field_list": { "task": fields::task_fields(), "resource": fields::resource_fields(), "filters": query::builtin_filters() },
     });
     v["manhours"] = serde_json::to_value(manhours(&p, today)).unwrap();
-    for (k, x) in [("perf_trend", serde_json::to_value(controls::perf_trend(&c))), ("period_delta", serde_json::to_value(controls::period_delta(&c))), ("wbs_variance", serde_json::to_value(controls::wbs_variance(&c, 1))), ("progress_heat", serde_json::to_value(controls::progress_heat(&c, "week", 1, 8)))] { v[k] = x.unwrap() }
+    for (k, x) in [("perf_trend", serde_json::to_value(controls::perf_trend(&c))), ("dash_figures", serde_json::to_value(controls::dash_figures(&c, "week"))), ("period_delta", serde_json::to_value(controls::period_delta(&c))), ("wbs_variance", serde_json::to_value(controls::wbs_variance(&c, 1))), ("progress_heat", serde_json::to_value(controls::progress_heat(&c, "week", 1, 8)))] { v[k] = x.unwrap() }
     if guide { (v["templates"], v["recent"]) = home_cards(today) }
     // HSE (guide only): a sample log over the plan's months, on a copy with the module on.
     if guide {

@@ -4,13 +4,13 @@ import { tx } from "./i18n";
 import { CustomDashboard, DashTabs, dashK, dashboards } from "./dashboards";
 import { For, Show, createSignal, createResource, createMemo, createEffect, on, JSX } from "solid-js";
 import { createStore } from "solid-js/store";
-import { Curve, Grid, Rule, fmtDay, fmtDate, money, dateDay, iso, SCurve, PeriodReport, PeriodNote, PRow, Usage, EarnedSchedule, fmtAt } from "./api";
-import { call, out, P, tick, toast, act, openMenu, openDialog, closeDialog, setView } from "./store";
+import { Curve, Filter, Grid, Rule, fmtDay, fmtDate, money, dateDay, iso, SCurve, PeriodReport, PeriodNote, PRow, Usage, EarnedSchedule, fmtAt } from "./api";
+import { call, out, P, tick, toast, act, openMenu, openDialog, closeDialog, setView, setFilter } from "./store";
+import { Visual } from "./visuals";
 import { setSheetK } from "./sheetlayout";
 import { C, selectUid } from "./cmds";
 import { Seg, Dialog, Row, Check, Pick, Text } from "./ui";
 import { ChartBox, COL, line, bar, Spark } from "./charts";
-import { series as palette } from "./palette";
 import { Help } from "./help";
 
 export const q = (cols: string[], rules: Rule[] = [], extra: object = {}) => ({
@@ -24,8 +24,6 @@ const pdp = () => Math.max(1, Math.min(2, P().pct_decimals ?? 0));
 /** A number to `dp` places, never "-0.0". */
 export const fix = (v: number, dp: number) => { const t = v.toFixed(dp); return /^-0(\.0+)?$/.test(t) ? t.slice(1) : t; };
 export const pct = (v: number) => `${fix(v, pdp())}%`;
-/** A difference in percentage points with its sign: +0.05%, -1.20%, 0.00%. */
-const pctDiff = (v: number) => { const t = fix(v, pdp()); return `${v > 0 && Number(t) !== 0 ? "+" : ""}${t}%`; };
 /** The bucket (first days in `b`) that holds `day`, for the status marker; null before the first. */
 export const bucketAt = (b: number[], day: number) => { const k = b.findIndex(x => x > day); return k < 0 ? b.length - 1 : k > 0 ? k - 1 : null; };
 /** Cumulative values up to the period that holds the status day (actual cost, earned value): none
@@ -215,17 +213,46 @@ export const PeriodBars = (p0: { c: SCurve; unit: string; last?: number; size?: 
 };
 
 // ---------- dashboard ----------
-/** The Dashboard page: the built-in project dashboard, or one of the plan's own (tabs on top). */
+/** The Dashboard page: the built-in project dashboard, or one of the plan's own (tabs on top, with the actions beside them). */
 export const Dashboard = () => (
   <section class="page report">
-    <Tools title="Dashboard" help="dashboard"><Show when={!(dashK() >= 0 && dashboards()[dashK()])}><button class="btn" title="Choose the cards on this dashboard" onClick={e => cardsMenu()?.(e)}>Cards ▾</button></Show></Tools>
-    <DashTabs />
+    <div class="dashtop"><DashTabs /><Tools title="Dashboard" help="dashboard"><Show when={!(dashK() >= 0 && dashboards()[dashK()])}><button class="btn" title="Choose the cards on this dashboard" onClick={e => cardsMenu()?.(e)}>Cards ▾</button></Show></Tools></div>
     <Show when={dashK() >= 0 && dashboards()[dashK()]} fallback={<ProjectDashboard />}><CustomDashboard k={dashK()} /></Show>
   </section>
 );
 const [cardsMenu, setCardsMenu] = createSignal<((e: MouseEvent) => void) | null>(null);
-/** The project dashboard. A card shows when the plan has data for it (no costs: no cost cards), unless the
- *  user chose otherwise in Cards ▾ (kept with the plan); a card chosen without data stays blank, also in print. */
+/** The engine's figures for the Project Dashboard (controls::dash_figures). */
+type Stat = { key: string; n: number; of: number | null; filter: Filter | null };
+type DashFig = { actual: number; planned: number; finish_days: number | null; bac: number | null; eac: number | null; progress_st: string; finish_st: string; spi_st: string; cpi_st: string;
+  limits: { idx: [number, number]; pts: [number, number]; days: [number, number] } | null; stats: Stat[]; slipping: { uid: number; code: string; name: string; days: number; crit: boolean }[]; due_days: number };
+/** The cards of the Project Dashboard, in Cards ▾ order: key, name, and whether the plan has data for it. */
+const CARD_KEYS = ["progress", "finish", "spi", "cost", "strip", "scurve", "why", "evm", "capacity", "mstrend", "lookahead", "latelist", "critlist", "milestones", "period", "phase"] as const;
+/** Choices saved before 0.13.6 (one card per figure): a new card is hidden when every old card it replaces was hidden. */
+const OLD_CARDS: Record<string, string[]> = { progress: ["actual", "planned", "variance"], spi: ["spi", "es"], cost: ["cpi", "cost"], strip: ["late", "done", "critical"], capacity: ["manpower"] };
+export const cardChoice = (pick: Record<string, boolean>, k: string): boolean | undefined => {
+  if (pick[k] !== undefined) return pick[k];
+  const old = (OLD_CARDS[k] ?? []).map(o => pick[o]).filter(v => v !== undefined);
+  return old.length ? old.some(Boolean) : undefined;
+};
+const sgn = (v: number, d = 1) => `${v > 0.05 ? "+" : v < -0.05 ? "−" : ""}${fix(Math.abs(v), d)}`;
+/** A main figure: label and status chip, the value, what it is measured against, and a sparkline of the closed periods. */
+const Hero = (p: { k: string; l: string; v: JSX.Element; delta?: JSX.Element; sub?: JSX.Element; st?: string; tip?: string | null; spark?: (number | null)[]; children?: JSX.Element }) => (
+  <div class={`kpi hero k-${p.k}`}>
+    <div class="hl"><span class="l">{tx(p.l)}</span><Show when={p.st}>{st => <span class={`chip st ${st()}`} title={p.tip ?? undefined}>{tx(st() === "ok" ? "On track" : st() === "watch" ? "Watch" : "Behind")}</span>}</Show></div>
+    <div class="hv"><span class="v">{p.v}</span>{p.delta}</div>
+    {p.children}
+    <Show when={p.sub}><div class="hs">{p.sub}</div></Show>
+    <Show when={(p.spark ?? []).filter(x => x !== null && isFinite(x)).length > 1}><div class="spark" title={tx("At each closed period, then now")}><Spark v={p.spark!} /></div></Show>
+  </div>
+);
+/** "On track ≥ 0.95 · Watch ≥ 0.85 · Behind below": the limits of a status chip, for its tooltip. */
+const limitsTip = (what: string, ok: string, watch: string, behind: string) => `${tx(what)}: ${tx("On track")} ${ok} · ${tx("Watch")} ${watch} · ${tx("Behind")} ${behind}`;
+/** Show tasks in the Gantt chart through a filter (the dashboard's strip and "View all"). */
+const showInGantt = (f: Filter) => { setFilter(f); setView("gantt"); };
+/** The project dashboard, as one story: where the project is (four main figures and a strip of counts), why
+ *  (the S-curve beside variance by phase and the tasks slipping most), and what comes next (charts, the
+ *  look-ahead and the lists). A card shows when the plan has data for it, unless chosen otherwise in Cards ▾
+ *  (kept with the plan). On paper the first page holds the figures, the S-curve and Why. */
 const ProjectDashboard = () => {
   const s = () => out()!.summary;
   const unit = () => (s().f - s().s > 240 ? "month" : "week");
@@ -233,55 +260,115 @@ const ProjectDashboard = () => {
   const [rep] = createResource(() => tick(), () => call<PeriodReport>("period_report", { kind: unit(), end: null }));
   const [curve] = createResource(() => tick(), () => call<Curve>("curve", { unit: unit() }));
   const [use] = createResource(() => tick(), () => call<Usage>("usage", { by: "resource", what: "work", unit: unit() }));
-  const [late] = useRows(() => 2, () => q(["code", "name", "finish", "pct", "res"], [r("late", "equals", "Yes"), r("summary", "equals", "No")]));
+  const [fig] = createResource(() => tick(), () => call<DashFig>("dash_figures", { unit: unit() }));
+  const [perf] = createResource(() => tick(), () => call<{ points: { spi: number | null; cpi: number | null }[] }>("perf_trend"));
+  const [es] = createResource(() => tick(), () => call<EarnedSchedule | null>("earned_schedule"));
+  const N = 8;
+  const [late] = useRows(() => 2, () => q(["code", "name", "finish", "pct"], [r("late", "equals", "Yes"), r("summary", "equals", "No")]));
+  const [crit] = useRows(() => 4, () => q(["code", "name", "finish", "tf"], [r("critical", "equals", "Yes"), r("summary", "equals", "No"), r("pct", "is less than", "100")]));
   const [ms] = useRows(() => 3, () => q(["code", "name", "finish", "b0finish", "vfinish", "pct"], [r("milestone", "equals", "Yes")]));
   const some = (v?: number[]) => !!v?.some(x => x);
   const cost = () => !!curve() && (some(curve()!.planned) || some(curve()!.actual) || some(curve()!.forecast));
-  const CARDS: [string, string, () => boolean][] = [
-    ["actual", "Actual progress", () => true], ["planned", "Planned progress", () => !!rep()], ["variance", "Variance", () => !!rep()],
-    ["finish", "Forecast finish", () => true], ["spi", "SPI", () => s().spi !== null], ["es", "Earned schedule", () => s().spi !== null && !s().spi_progress],
-    ["cpi", "CPI", () => s().cpi !== null], ["cost", "Forecast cost", cost], ["late", "Late tasks", () => true], ["done", "Tasks complete", () => true], ["critical", "Critical tasks", () => true],
-    ["scurve", "Project S-curve", () => true], ["period", "Progress per period", () => true], ["phase", "Progress by phase", () => !!rep()?.wbs.length],
-    ["evm", "Cost and earned value", cost], ["manpower", "Manpower histogram", () => !!use()?.rows.some(x => some(x.vals))],
-    ["milestones", "Milestones", () => s().milestones > 0], ["latelist", "Late tasks list", () => true]];
+  const has: Record<string, () => boolean> = {
+    progress: () => true, finish: () => true, spi: () => s().spi !== null, cost: () => s().cpi !== null || cost(), strip: () => true,
+    scurve: () => true, why: () => !!fig(), evm: cost, capacity: () => !!use()?.rows.some(x => some(x.vals)), mstrend: () => s().milestones > 0,
+    lookahead: () => s().tasks > 0, latelist: () => true, critlist: () => true, milestones: () => false, period: () => false, phase: () => false,
+  };
+  const NAMES: Record<string, string> = { progress: "Progress", finish: "Finish", spi: "Schedule performance", cost: "Cost", strip: "Counts (complete, late, critical…)", scurve: "Project S-curve", why: "Why: variance by phase and slipping tasks",
+    evm: "Cost and earned value", capacity: "Manpower and capacity", mstrend: "Milestone trend", lookahead: "Look-ahead", latelist: "Late tasks list", critlist: "Critical tasks list", milestones: "Milestones list", period: "Progress per period", phase: "Progress by phase" };
   const pick = () => (P().ui?.dashcards ?? {}) as Record<string, boolean>;
-  const on = (k: string) => pick()[k] ?? CARDS.find(c => c[0] === k)![2]();
-  setCardsMenu(() => (e: MouseEvent) => openMenu(e, [...CARDS.map(([k, l]) => ({ label: l, on: on(k), run: () => act({ Ui: { key: "dashcards", value: { ...pick(), [k]: !on(k) } } }) })), "-",
+  const on = (k: string) => cardChoice(pick(), k) ?? has[k]();
+  setCardsMenu(() => (e: MouseEvent) => openMenu(e, [...CARD_KEYS.map(k => ({ label: NAMES[k], on: on(k), run: () => act({ Ui: { key: "dashcards", value: { ...pick(), [k]: !on(k) } } }) })), "-",
     { label: "Show the cards that have data", run: () => act({ Ui: { key: "dashcards", value: {} } }) }]));
-  const scurve = () => on("scurve") && sc();
+  // The data date and how old it is (amber when older than a period).
+  const today = dateDay(new Date());
+  const dd = () => (s().status_day !== null ? s().status_day! - 1 : null);
+  const age = () => (dd() === null ? 0 : Math.max(0, today - dd()!));
+  const stale = () => dd() !== null && age() > (unit() === "month" ? 31 : 7);
+  const L = () => fig()?.limits;
+  const snaps = () => [...P().snapshots].filter(x => x.date).sort((a, b) => (a.date! < b.date! ? -1 : 1));
+  const pts = () => perf()?.points ?? [];
+  const money0 = (v: number) => money(v, { ...P().currency, decimals: 0 });
+  const stat = (k: string) => fig()?.stats.find(x => x.key === k);
+  const STRIP: [string, string][] = [["done", "Tasks complete"], ["late", "Late"], ["critical", "Critical"], ["near", "Near-critical"], ["msdue", "Milestones due"], ["risks", "Open risks"]];
+  const stripTip: Record<string, string> = { near: "Unfinished tasks that are not critical, with total float of 10 working days or less", msdue: "Unfinished milestones due in the next 30 days from the data date", risks: "Risks not closed (opens the Risks view)", critical: "Unfinished critical tasks", late: "Tasks finishing after their baseline or deadline, or behind their planned progress", done: "Tasks at 100 %" };
+  const short = (g: Grid | undefined) => (g ? { ...g, rows: g.rows.slice(0, N) } : g);
+  const more = (g: Grid | undefined, f: Filter) => <Show when={(g?.rows.length ?? 0) > 0}><button class="link vall noprint" onClick={() => showInGantt(f)}>{tx("View all")}{(g?.rows.length ?? 0) > N ? ` (${g!.rows.length})` : ""} ›</button></Show>;
+  const FL = (name: string, rules: Rule[]): Filter => ({ name, rules, summaries: true, highlight: false });
   return (
-    <>
-      <Brand title="Project Dashboard" />
+    <div class="pdash">
+      <header class="brand pdhead">
+        <Show when={P().logo}><img src={P().logo} alt="" /></Show>
+        <div class="pdtitle"><div class="pdkick">{tx("Project Dashboard")}</div><h1 class="bproj">{P().name}</h1>
+          <Show when={[P().company, P().client].filter(Boolean).length}><div class="muted">{[P().company, P().client].filter(Boolean).join(" · ")}</div></Show></div>
+        <span class="grow" />
+        <span class="chip ddate" classList={{ stale: stale() }} title={dd() === null ? tx("No status date: progress is measured at the latest progress. Set one in Progress › Status Date.") : stale() ? tx("The data date is older than a reporting period: update progress and move the status date.") : tx("The status date progress is measured at")}>
+          {dd() === null ? `${tx("No data date")} · ${tx("progress at")} ${s().measured_at}` : `${tx("Data date")} ${fmtDate(dd()!)}`}<Show when={dd() !== null}> · {age() === 0 ? tx("today") : age() === 1 ? tx("1 day old") : `${age()} ${tx("days old")}`}</Show>
+        </span>
+        <div class="printonly bprinted">{tx("Printed")} {fmtDay(dateDay(new Date()), "long")}</div>
+      </header>
       <Show when={s().error}><div class="panel late">{s().error}</div></Show>
-      <div class="kpis">
-        <Show when={on("actual")}><Kpi v={pct(rep()?.actual ?? s().pct)} l={s().measured_at ? `Actual progress (no status date: at ${s().measured_at})` : "Actual progress"} d={rep() ? rep()!.actual - rep()!.actual_prev : undefined} unit="%" /></Show>
-        <Show when={on("planned")}><Kpi v={pct(rep()?.planned ?? 0)} l="Planned progress" d={rep() ? rep()!.planned - rep()!.planned_prev : undefined} unit="%" /></Show>
-        <Show when={on("variance")}><Kpi v={rep() ? pctDiff(rep()!.actual - rep()!.planned) : ""} l="Variance (actual − planned)" bad={!!rep() && rep()!.actual < rep()!.planned - 0.5} good={!!rep() && rep()!.actual >= rep()!.planned} /></Show>
-        <Show when={on("finish")}><Kpi v={s().finish} l={`Forecast finish${s().var_finish ? ` (${s().var_finish} vs baseline)` : ""}`} /></Show>
-        <Show when={on("spi")}><Kpi v={s().spi?.toFixed(2) ?? ""} l={s().spi_progress ? "SPI (progress)" : "SPI"} bad={s().spi !== null && s().spi! < 0.95} good={s().spi !== null && s().spi! >= 1} /></Show>
-        <Show when={on("es")}><EsKpis /></Show>
-        <Show when={on("cpi")}><Kpi v={s().cpi?.toFixed(2) ?? ""} l="CPI" bad={s().cpi !== null && s().cpi! < 0.95} good={s().cpi !== null && s().cpi! >= 1} /></Show>
-        <Show when={on("cost")}><Kpi v={cost() ? s().cost : ""} l="Forecast cost" /></Show>
-        <Show when={on("late")}><Kpi v={s().late} l="Late tasks" bad={s().late > 0} /></Show>
-        <Show when={on("done")}><Kpi v={`${s().done} / ${s().tasks}`} l="Tasks complete" /></Show>
-        <Show when={on("critical")}><Kpi v={s().critical} l="Critical tasks" /></Show>
+      <div class="kpis heroes">
+        <Show when={on("progress")}><Hero k="progress" l="Progress" v={pct(fig()?.actual ?? rep()?.actual ?? s().pct)} st={fig()?.progress_st} spark={[...snaps().map(x => x.pct), s().pct]}
+          tip={L() && limitsTip("Actual − planned", `≥ −${L()!.pts[0]}`, `≥ −${L()!.pts[1]}`, `< −${L()!.pts[1]} ${tx("points")}`)}
+          delta={<Show when={fig()}>{f => <span class="dchip" classList={{ bad: f().actual < f().planned - 0.05, good: f().actual > f().planned + 0.05 }} title={tx("Actual − planned")}>{sgn(f().actual - f().planned, pdp())} {tx("pts")}</span>}</Show>}
+          sub={<>{tx("Planned")} {pct(fig()?.planned ?? rep()?.planned ?? 0)}</>}>
+          <div class="bullet" title={`${tx("Actual")} ${pct(fig()?.actual ?? 0)} · ${tx("Planned")} ${pct(fig()?.planned ?? 0)}`}><i style={{ width: `${Math.max(0, Math.min(100, fig()?.actual ?? 0))}%` }} /><b style={{ left: `${Math.max(0, Math.min(100, fig()?.planned ?? 0))}%` }} /></div>
+        </Hero></Show>
+        <Show when={on("finish")}><Hero k="finish" l="Finish" v={s().finish} st={fig()?.finish_st} spark={[...snaps().map(x => x.finish / 1440), s().f]}
+          tip={L() && limitsTip("Working days after the baseline finish", `≤ ${L()!.days[0]}`, `≤ ${L()!.days[1]}`, `> ${L()!.days[1]}`)}
+          delta={<Show when={fig()?.finish_days != null}><span class="dchip" classList={{ bad: fig()!.finish_days! > 0.05, good: fig()!.finish_days! < -0.05 }} title={tx("Working days against the baseline finish")}>{Math.abs(fig()!.finish_days!) < 0.05 ? tx("on baseline") : `${sgn(fig()!.finish_days!)} d`}</span></Show>}
+          sub={s().bl_finish ? <>{tx("Baseline")} {s().bl_finish}</> : <>{tx("No baseline: Project › Set Baseline")}</>} /></Show>
+        <Show when={on("spi")}><Hero k="spi" l="Schedule performance" v={<>{s().spi === null ? "—" : s().spi!.toFixed(2)}<small> SPI{s().spi_progress ? ` (${tx("progress")})` : ""}</small></>} st={fig()?.spi_st} spark={pts().map(x => x.spi)}
+          tip={L() && limitsTip("SPI", `≥ ${L()!.idx[0]}`, `≥ ${L()!.idx[1]}`, `< ${L()!.idx[1]}`)}
+          sub={<Show when={es()} fallback={s().spi_progress ? <>{tx("No costs: % complete ÷ planned %")}</> : s().spi === null ? <>{tx("Set a baseline and a status date")}</> : undefined}>{e => <>SPI(t) {e().spi_t.toFixed(2)} · {tx("finish at this pace")} {fmtAt(e().forecast_finish, true)}</>}</Show>} /></Show>
+        <Show when={on("cost")}><Hero k="cost" l="Cost" v={s().cpi !== null ? <>{s().cpi!.toFixed(2)}<small> CPI</small></> : cost() ? s().cost : "—"} st={fig()?.cpi_st} spark={pts().map(x => x.cpi)}
+          tip={L() && limitsTip("CPI", `≥ ${L()!.idx[0]}`, `≥ ${L()!.idx[1]}`, `< ${L()!.idx[1]}`)}
+          delta={<Show when={fig()?.eac != null && fig()?.bac != null && Math.abs(fig()!.eac! - fig()!.bac!) > 0.5}><span class="dchip" classList={{ bad: fig()!.eac! > fig()!.bac!, good: fig()!.eac! < fig()!.bac! }} title={tx("Estimate at completion against the budget")}>{fig()!.eac! > fig()!.bac! ? "+" : "−"}{money0(Math.abs(fig()!.eac! - fig()!.bac!))}</span></Show>}
+          sub={<Show when={fig()?.bac != null} fallback={cost() ? <>{tx("Forecast cost. Set a baseline to follow CPI and EAC.")}</> : <>{tx("No costs in this plan: add rates in the Resource Sheet or costs on tasks")}</>}>
+            {fig()?.eac != null ? <>EAC {money0(fig()!.eac!)} · BAC {money0(fig()!.bac!)}</> : <>BAC {money0(fig()!.bac!)} · {tx("CPI after the first actual costs")}</>}</Show>} /></Show>
       </div>
-      <Show when={scurve()}>{c => <div class="charts wide"><SCurveChart c={c()} unit={unit()} title="Project S-curve" size="tall" /></div>}</Show>
-      <div class="charts flow">
-        <Show when={on("period") && sc()}>{c => <PeriodBars c={c()} unit={unit()} />}</Show>
-        <Show when={on("phase") && rep()}>{x => <ChartBox title="Progress by phase" type="bar" horizontal fmt="pct" max={100} y="Complete" labels={x().wbs.map(w => w.name)}
-          datasets={[bar("Planned", x().wbs.map(w => w.planned), COL.sky), bar("Actual", x().wbs.map(w => w.actual), COL.green)]} />}</Show>
+      <Show when={on("strip") && fig()}>
+        <div class="dstrip">
+          <For each={STRIP}>{([k, l]) => <Show when={stat(k)}>{x => (
+            <button class={`dstat s-${k}`} classList={{ bad: k === "late" && x().n > 0 }} title={`${tx(stripTip[k])}. ${x().filter ? tx("Click to show them in the Gantt chart.") : ""}`}
+              onClick={() => (x().filter ? showInGantt(x().filter!) : setView("risks"))}>
+              <b>{x().n}<Show when={x().of !== null}><small> / {x().of}</small></Show></b><span>{tx(l)}<Show when={k === "msdue"}> ({fig()!.due_days} {tx("d")})</Show></span>
+            </button>)}</Show>}</For>
+        </div>
+      </Show>
+      <Show when={(on("scurve") && sc()) || on("why")}>
+        <div class="pdrow pdmain">
+          <Show when={on("scurve") && sc()}>{c => <div class="pdsc"><SCurveChart c={c()} unit={unit()} title="Project S-curve" /></div>}</Show>
+          <Show when={on("why")}>
+            <div class="panel pdwhy"><h2>{tx("Why")}</h2>
+              <Visual kind="variance" title={tx("Variance by phase")} unit={unit()} />
+              <h3>{tx("Slipping most")} <small class="muted">{tx("working days against the baseline")}</small></h3>
+              <Show when={fig()?.slipping.length} fallback={<p class="empty">{s().tasks === 0 || !s().bl_finish ? tx("Set a baseline to see which tasks slip.") : tx("No unfinished task finishes later than its baseline.")}</p>}>
+                <table class="tbl slip"><tbody><For each={fig()!.slipping}>{x => <tr class="link" onClick={() => selectUid(x.uid)}><td class="muted">{x.code}</td><td classList={{ late: x.crit }} title={x.crit ? tx("Critical") : ""}>{x.name}</td><td class="r late">+{fix(x.days, 1)} d</td></tr>}</For></tbody></table>
+              </Show>
+            </div>
+          </Show>
+        </div>
+      </Show>
+      <div class="pagebreak soft pdbreak" />
+      <div class="pdrow pdcharts">
         <Show when={on("evm") && curve()}>{c => <ChartBox title="Cost and earned value" type="line" fmt="money" y={`Cumulative (${P().currency.code})`} days={c().buckets} labels={c().buckets.map(d => label(d, unit()))}
           {...statusMark(c().buckets, c().status_day)}
           datasets={[line("Planned value", cum(c().planned), COL.blue, [6, 4]), line("Earned value", cumTo(c().earned, c().buckets, c().status_day), COL.green), line("Actual cost", cumTo(c().actual, c().buckets, c().status_day), COL.purple), line("Forecast", cum(c().forecast), COL.orange, [2, 3])]} />}</Show>
-        <Show when={on("manpower") && use()}>{u => <ChartBox title="Manpower histogram" type="bar" fmt="hours" y="Hours" stacked days={u().buckets} labels={u().buckets.map(d => label(d, unit()))}
-          datasets={u().rows.filter(x => x.of === null).slice(0, 8).map((x, i) => bar(x.name, x.vals, palette()[i % 7], "h"))} />}</Show>
+        <Show when={on("capacity")}><Visual kind="capacity" title={tx("Manpower and capacity")} unit={unit()} /></Show>
+        <Show when={on("mstrend")}><Visual kind="mstrend" title={tx("Milestone trend")} unit={unit()} /></Show>
+        <Show when={on("period") && sc()}>{c => <PeriodBars c={c()} unit={unit()} last={12} />}</Show>
+        <Show when={on("phase") && rep()?.wbs.length}><ChartBox title="Progress by phase" type="bar" horizontal fmt="pct" max={100} y="Complete" labels={rep()!.wbs.map(w => w.name)}
+          datasets={[bar("Planned", rep()!.wbs.map(w => w.planned), COL.sky), bar("Actual", rep()!.wbs.map(w => w.actual), COL.green)]} /></Show>
       </div>
-      <div class="cols">
-        <Show when={on("milestones")}><div class="panel"><h2>Milestones</h2><Table g={ms()} empty="No milestones." /></div></Show>
-        <Show when={on("latelist")}><div class="panel"><h2>Late tasks</h2><Table g={late()} empty="Nothing is late." /></div></Show>
+      <div class="pdrow pdlists">
+        <Show when={on("lookahead")}><Visual kind="lookstrip" title={tx("Look-ahead")} unit={unit()} opt={2} /></Show>
+        <Show when={on("latelist")}><div class="panel"><h2>{tx("Late tasks")}{more(late(), FL("Late Tasks", [r("late", "equals", "Yes")]))}</h2><Table g={short(late())} empty="Nothing is late." /></div></Show>
+        <Show when={on("critlist")}><div class="panel"><h2>{tx("Critical tasks")}{more(crit(), FL("Critical", [r("critical", "equals", "Yes"), r("pct", "is less than", "100")]))}</h2><Table g={short(crit())} empty="No unfinished critical tasks." /></div></Show>
+        <Show when={on("milestones")}><div class="panel"><h2>{tx("Milestones")}{more(ms(), FL("Milestones", [r("milestone", "equals", "Yes")]))}</h2><Table g={short(ms())} empty="No milestones." /></div></Show>
       </div>
-    </>
+    </div>
   );
 };
 

@@ -126,3 +126,47 @@ fn manpower_capacity_is_the_hours_the_work_resources_have() {
     assert!(u.capacity.iter().any(|&h| close(h, 80.0)), "{:?}", u.capacity);
     assert!(report::usage(&c, "resource", "cost", "week").capacity.is_empty());
 }
+
+#[test]
+fn dashboard_figures_status_strip_and_slipping_tasks() {
+    let mut x = plan();
+    // A milestone after T3 (due within 30 days of the status date), and a risk open and one closed.
+    let mut m = x.p.new_task("Handover", 0, 0); m.dur = 0; x.p.tasks.push(m);
+    let t3 = x.p.tasks[4].uid.to_string();
+    set(&mut x, 5, "preds", &t3);
+    x.p.risks.push(Risk { id: 1, name: "Late steel".into(), status: "Open".into(), prob: 3, impact: 3, ..Default::default() });
+    x.p.risks.push(Risk { id: 2, name: "Rain".into(), status: "Closed".into(), prob: 2, impact: 2, ..Default::default() });
+    let c = calc(&x, d(2026, 11, 10));
+    let f = controls::dash_figures(&c, "week");
+    let st = |k: &str| f.stats.iter().find(|s| s.key == k).unwrap().clone();
+    // Progress at 10 Nov (as the period report weighs it): well behind the plan.
+    assert!(f.planned - f.actual > controls::LIMITS.pts.1 && f.progress_st == "behind", "{f:?}");
+    // SPI 640 / 1,360 is behind; CPI 1.0 on track; EAC = BAC at CPI 1.
+    assert_eq!((f.spi_st.as_str(), f.cpi_st.as_str()), ("behind", "ok"));
+    assert!(f.bac.is_some_and(|b| close(b, 400.0 + 1200.0 + 480.0)) && close(f.eac.unwrap(), f.bac.unwrap()), "{f:?}");
+    // T3 was to finish on 4 Nov and has not started: the finish is late, the slipping list starts with it.
+    assert!(f.finish_days.is_some_and(|d| d > 0.0) && f.finish_st != "ok" && !f.finish_st.is_empty());
+    assert_eq!(f.slipping.first().map(|s| s.name.as_str()), Some("T3"));
+    assert!(f.slipping.windows(2).all(|w| w[0].days >= w[1].days) && f.slipping.len() <= 5);
+    // The strip: each count is what its filter lists (leaf tasks only).
+    assert_eq!((st("done").n, st("done").of), (1, Some(4)));
+    assert_eq!(st("risks").n, 1);
+    assert!(st("risks").filter.is_none());
+    assert_eq!(st("msdue").n, 1);
+    for s in f.stats.iter().filter(|s| s.filter.is_some()) {
+        let fl = s.filter.as_ref().unwrap();
+        let n = (0..x.p.tasks.len()).filter(|&i| !c.s.summary[i] && c.matches(i, fl)).count();
+        assert_eq!(n, s.n, "{}", s.key);
+    }
+    // Near-critical and critical agree with the critical path trend (unfinished tasks).
+    let now = controls::perf_trend(&c).points.pop().unwrap();
+    assert_eq!((Some(st("critical").n), Some(st("near").n)), (now.crit, now.near));
+    // Thresholds: an index of 0.95 is on track, 0.9 to watch, 0.8 behind.
+    let l = controls::LIMITS;
+    assert_eq!([0.95, 0.9, 0.8].map(|v| controls::rag(v, l.idx.0, l.idx.1)), ["ok", "watch", "behind"]);
+    // An empty plan: no status, no NaN.
+    let e = Project::new("E", d(2026, 11, 2));
+    let fe = controls::dash_figures(&Calc::new(&e, F, d(2026, 11, 6)), "week");
+    assert!(fe.progress_st.is_empty() && fe.spi_st.is_empty() && fe.finish_days.is_none() && fe.bac.is_none() && fe.slipping.is_empty());
+    assert!(fe.actual.is_finite() && fe.planned.is_finite() && fe.stats.iter().all(|s| s.n == 0));
+}
