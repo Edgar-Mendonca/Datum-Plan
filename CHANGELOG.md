@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.13.5 — 2026-12-19
+
+**Project-controls visuals for dashboards and reports.** A Chart tile on your own dashboards, and a section in the Report Builder, can now show twelve new visuals. All of them are worked out by the plan:
+- **SPI and CPI trend.** SPI, CPI and SPI(t) at each closed period and now, with a shaded band around 1.0.
+- **Critical path trend.** The unfinished critical and near-critical tasks (total float of 10 days or less) per period, and the float of the driving path.
+- **Milestone trend.** The forecast finish of the first six milestones per period. Until now it was only in a dialog.
+- **Variance by phase.** Actual minus planned % for each summary task at the outline level you choose. Red bars are behind and green bars are ahead, and each phase shows its days late against the baseline.
+- **Look-ahead strip.** A small Gantt chart of the next 2 to 6 weeks, with critical tasks in red.
+- **Progress heat map.** Actual and planned % of the plan and each phase at the last period ends, coloured by how far behind.
+- **Manpower and capacity.** Hours per period by resource, with the hours your resources have as a line.
+- **Status cards.** Procurement status, document status, a 5 × 5 risk matrix, schedule quality (the Check Schedule score and the failing checks), and **What changed this period**: the finish move, progress made, tasks finished and started, tasks newly late or critical, and the tasks whose finish moved most since the last closed period.
+
+A visual with nothing to show yet says what to do. The visuals follow the dark theme and print with the dashboard.
+
+**Close Period now also stores SPI, CPI and SPI(t).** The trends use these stored values. Periods closed before this release show SPI and SPI(t) worked out from their recorded progress, and no CPI.
+
+AI Link can add the new visuals to a dashboard.
+
 ## 0.13.4 — 2026-12-19
 
 - **One look for every chart, card and dashboard.** Dashboards, reports, S-curves, Manpower, Schedule Risk and the charts on sheets now share one calm style: square cards with a fine line and even spacing, titles in plain words instead of spaced capitals, KPI values large with aligned figures, and labels you can read at a glance.
