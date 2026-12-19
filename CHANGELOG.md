@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.7 — 2026-12-19
+
+**Sheets work out only what changed.** The plan keeps its workbook between views. A cell edit now recalculates only that cell and the formulas that read it. A paste recalculates only the pasted cells and their dependents. A plan edit recalculates only the cells that read the plan (`Tasks[…]`, `Resources[…]`, the Plan sheet and names such as `ProjectFinish`). Results are the same as a full recalculation. On a 5,000-row sheet with five formula columns and a report of `Tasks[…]` lists, a cell edit with its refreshed view now takes about 115 ms (it took about 250 ms). A paste of 1,000 cells takes about 130 ms (was about 260 ms). A plan edit with the report open takes about 70 ms (was about 200 ms).
+
+**A runaway formula no longer freezes the window.** Each recalculation has a time budget. If a formula takes too long (a huge array, a deep LAMBDA, an endless-looking iteration), it is stopped and shows #CALC!. Point at the cell to see "Stopped: this formula took too long to work out". The same formula filled down is stopped in one go, and the rest of the sheet keeps working at once. A stopped formula is tried again when you change it. A dashboard formula that runs away also shows #CALC!, and the other tiles still show their values. Sheet and dashboard commands now run off the window's thread.
+
+**No lost keystrokes when typing fast.** A Tab or Enter typed right after a character no longer merges two entries into one cell (`a`, `bc` instead of `a`, `b`, `c`). Keys typed while the engine checks a value against its data validation wait their turn and then go where the cursor lands.
+
 ## 0.13.6 — 2026-12-19
 
 **A new Project Dashboard: where the project is, why, and what comes next.**
