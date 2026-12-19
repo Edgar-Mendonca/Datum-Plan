@@ -347,6 +347,9 @@ pub struct SheetOut {
     /// Each conditional formatting rule's values as worked out (references and formulas such as =$B$1
     /// read at the rule's first cell); empty when no rule has one.
     pub cond: Vec<[String; 2]>,
+    /// Cells whose formula was stopped because it took too long to work out (they show #CALC!).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stopped: Vec<String>,
 }
 
 /// The plan's date format as a spreadsheet number format code (`%d-%b-%y` → `dd-mmm-yy`).
@@ -709,19 +712,25 @@ fn passes(c: &Calc, wb: &Workbook, k: usize, i: usize, at: CellRef, (text, n): (
 /// Checks a value typed into cell `a1` of tab `k` against the cell's data validation: None when it may
 /// go in; otherwise the message and whether it is only a warning (the user may keep it).
 pub fn check_input(c: &Calc, k: usize, a1: &str, input: &str) -> Option<(String, bool)> {
+    check_in(c, k, a1, input, &mut || (book(c), None))
+}
+
+/// [`check_input`] with `book` giving the calculated workbook and, when it has one, the calculation
+/// state that goes with it (so a custom rule works out only what the new value changes).
+pub(crate) fn check_in(c: &Calc, k: usize, a1: &str, input: &str, book: &mut dyn FnMut() -> (Workbook, Option<gridcraft_calc::Calc>)) -> Option<(String, bool)> {
     let s = c.p.sheets.get(k)?;
     let at = CellRef::parse(a1)?;
     let i = s.valid.iter().position(|v| crate::model::sheet_range(&v.range).is_some_and(|g| at.row >= g.0 && at.row <= g.2 && at.col >= g.1 && at.col <= g.3))?;
-    let mut wb = book(c);
+    let (mut wb, calc) = book();
     let formula = input.starts_with('=') && input.len() > 1;
     let v = if formula { gridcraft_calc::evaluate(&wb, k + BUILT_IN, at, &grid_names(c, &task_columns(c), input)) } else { typed(c, s, a1, input) };
     // A custom rule's formula reads the sheet with the new value in its cell.
     if s.valid[i].kind == "custom" {
-        if let Some(sh) = wb.sheet_mut(k + BUILT_IN) { sh.set_cell(at, if formula { formula_cell(&grid_names(c, &task_columns(c), input), &c.fmt) } else { Cell::value(v.clone()) }) }
-        gridcraft_calc::Calc::new().recalc_all(&mut wb);
+        if let Some(sh) = wb.sheet_mut(k + BUILT_IN) { sh.set_cell(at, if formula { formula_cell(&engine_formula(c, &task_columns(c), input), &c.fmt) } else { Cell::value(v.clone()) }) }
+        match calc { Some(mut calc) => calc.cells_changed(&mut wb, &[(k + BUILT_IN, at)]), None => gridcraft_calc::Calc::new().recalc_all(&mut wb) }
     }
     let n = match v { Value::Number(x) if x.is_finite() => Some(x), _ => None };
-    let lists = if s.valid[i].kind.is_empty() { sheet_view(c, k).map(|o| o.lists).unwrap_or_default() } else { vec![] };
+    let lists = if s.valid[i].kind.is_empty() { view_in(c, &wb, k, vec![]).map(|o| o.lists).unwrap_or_default() } else { vec![] };
     let text = if input.starts_with('=') { v.display() } else { input.to_string() };
     (!passes(c, &wb, k, i, at, (&text, n), &lists)).then(|| (crate::sheetx::message(&s.valid[i]), s.valid[i].warn))
 }
@@ -745,7 +754,7 @@ fn grid_names(c: &Calc, cols: &[(String, String)], f: &str) -> String {
 }
 
 /// The "Resources" sheet and table.
-fn res_sheet(c: &Calc) -> Sheet {
+pub(crate) fn res_sheet(c: &Calc) -> Sheet {
     let p = c.p;
     let mut rs = Sheet::new("Resources");
     for (k, (key, name)) in RES_COLS.iter().enumerate() {
@@ -768,50 +777,94 @@ fn res_sheet(c: &Calc) -> Sheet {
 
 /// [`book`] with one extra sheet per formula in `extra` (after the user's tabs), each in its A1.
 fn book_with(c: &Calc, extra: &[String]) -> Workbook {
-    let p = c.p;
-    let mut wb = Workbook::new();
     let cols = task_columns(c);
-    let n = p.tasks.len() as u32;
-    if let Some(sh) = wb.sheet_mut(0) {
-        sh.name = "Plan".into();
-        for (k, (key, name)) in cols.iter().enumerate() {
-            sh.set_value(CellRef::new(0, k as u32), Value::text(name.as_str()));
-            for i in 0..p.tasks.len() {
-                sh.set_value(CellRef::new(i as u32 + 1, k as u32), cell_value(c, i, key));
-            }
-        }
-        sh.tables.push(table(1, "Tasks", cols.iter().map(|x| x.1.clone()).collect(), n));
-    }
-    wb.sheets.push(Arc::new(res_sheet(c)));
-    for (name, v, _) in project_names(c) {
-        wb.names.push(gridcraft_model::DefinedName { name: name.into(), scope: None, formula: value_formula(&v), comment: String::new(), hidden: false });
-    }
-    // The plan's defined names (Rates, VAT), read like formulas (`Tasks[Total Slack]` works too); a
-    // sheet's own names hold on that sheet.
-    for n in &p.names {
-        let scope = if n.sheet.is_empty() { None } else { match p.sheets.iter().position(|s| s.name.eq_ignore_ascii_case(&n.sheet)) { Some(i) => Some(i + BUILT_IN), None => continue } };
-        let f = grid_names(c, &cols, &n.formula);
-        wb.names.push(gridcraft_model::DefinedName { name: n.name.clone(), scope, formula: f.trim_start_matches('=').to_string(), comment: n.comment.clone(), hidden: false });
-    }
-    for s in &p.sheets {
-        let mut sh = Sheet::new(s.name.as_str());
-        for (a1, input) in &s.cells {
-            let Some(at) = CellRef::parse(a1) else { continue };
-            let cell = if input.starts_with('=') && input.len() > 1 { formula_cell(&grid_names(c, &cols, input), &c.fmt) } else { Cell::value(typed(c, s, a1, input)) };
-            sh.set_cell(at, cell);
-        }
-        wb.sheets.push(Arc::new(sh));
-    }
-    for (k, f) in extra.iter().enumerate() {
-        let mut sh = Sheet::new(format!("__eval{k}"));
-        let f = grid_names(c, &cols, &if f.starts_with('=') { f.clone() } else { format!("={f}") });
-        sh.set_cell(CellRef::new(0, 0), formula_cell(&f, &c.fmt));
-        wb.sheets.push(Arc::new(sh));
-    }
+    let mut wb = Workbook::new();
+    wb.sheets = vec![Arc::new(plan_sheet(c, &cols)), Arc::new(res_sheet(c))];
+    wb.names = book_names(c, &cols);
+    for s in &c.p.sheets { wb.sheets.push(Arc::new(user_sheet(c, &cols, s, &|_| false))) }
+    wb.sheets.extend(eval_sheets(c, &cols, extra, 0, &|_| false));
     // The Document Register's tables (Documents[…], Transmittals[…]), after every other sheet.
-    crate::regtable::add_tables(c, &mut wb);
+    wb.sheets.extend(reg_sheets(c));
     gridcraft_calc::Calc::new().recalc_all(&mut wb);
     wb
+}
+
+/// The "Plan" sheet: one row per task under the headings, as the `Tasks` table.
+pub(crate) fn plan_sheet(c: &Calc, cols: &[(String, String)]) -> Sheet {
+    let p = c.p;
+    let mut sh = Sheet::new("Plan");
+    for (k, (key, name)) in cols.iter().enumerate() {
+        sh.set_value(CellRef::new(0, k as u32), Value::text(name.as_str()));
+        for i in 0..p.tasks.len() {
+            sh.set_value(CellRef::new(i as u32 + 1, k as u32), cell_value(c, i, key));
+        }
+    }
+    sh.tables.push(table(1, "Tasks", cols.iter().map(|x| x.1.clone()).collect(), p.tasks.len() as u32));
+    sh
+}
+
+/// The workbook's names: the plan's numbers (`=ProjectFinish`, `=SPI`), then the plan's defined names
+/// (Rates, VAT), read like formulas (`Tasks[Total Slack]` works too); a sheet's own names hold on that sheet.
+pub(crate) fn book_names(c: &Calc, cols: &[(String, String)]) -> Vec<gridcraft_model::DefinedName> {
+    let p = c.p;
+    let mut out: Vec<_> = project_names(c).into_iter().map(|(name, v, _)| gridcraft_model::DefinedName { name: name.into(), scope: None, formula: value_formula(&v), comment: String::new(), hidden: false }).collect();
+    for n in &p.names {
+        let scope = if n.sheet.is_empty() { None } else { match p.sheets.iter().position(|s| s.name.eq_ignore_ascii_case(&n.sheet)) { Some(i) => Some(i + BUILT_IN), None => continue } };
+        let f = engine_formula(c, cols, &n.formula);
+        out.push(gridcraft_model::DefinedName { name: n.name.clone(), scope, formula: f.trim_start_matches('=').to_string(), comment: n.comment.clone(), hidden: false });
+    }
+    out
+}
+
+/// One cell of a tab as the workbook holds it: a formula, or the value typed.
+pub(crate) fn user_cell(c: &Calc, cols: &[(String, String)], s: &SheetData, a1: &str, input: &str) -> Cell {
+    if input.starts_with('=') && input.len() > 1 { formula_cell(&engine_formula(c, cols, input), &c.fmt) } else { Cell::value(typed(c, s, a1, input)) }
+}
+
+/// A user's tab; `stop(a1)` tells the cells whose formula took too long to work out: they hold #CALC!.
+pub(crate) fn user_sheet(c: &Calc, cols: &[(String, String)], s: &SheetData, stop: &dyn Fn(&str) -> bool) -> Sheet {
+    let mut sh = Sheet::new(s.name.as_str());
+    for (a1, input) in &s.cells {
+        let Some(at) = CellRef::parse(a1) else { continue };
+        sh.set_cell(at, if stop(a1) { Cell::value(Value::Error(gridcraft_core::CellError::Calc)) } else { user_cell(c, cols, s, a1, input) });
+    }
+    sh
+}
+
+/// One sheet per dashboard formula, named from `__eval{from}` on, the formula in A1 (#CALC! when `stop`).
+pub(crate) fn eval_sheets(c: &Calc, cols: &[(String, String)], extra: &[String], from: usize, stop: &dyn Fn(&str) -> bool) -> Vec<Arc<Sheet>> {
+    extra.iter().enumerate().map(|(k, f)| {
+        let mut sh = Sheet::new(format!("__eval{}", from + k));
+        let f = engine_formula(c, cols, &if f.starts_with('=') { f.clone() } else { format!("={f}") });
+        sh.set_cell(CellRef::new(0, 0), if stop(&f) { Cell::value(Value::Error(gridcraft_core::CellError::Calc)) } else { formula_cell(&f, &c.fmt) });
+        Arc::new(sh)
+    }).collect()
+}
+
+/// The registers' sheets and tables (Documents[…], Orders[…], Variations[…]…).
+pub(crate) fn reg_sheets(c: &Calc) -> Vec<Arc<Sheet>> {
+    let mut wb = Workbook::new();
+    wb.sheets.clear();
+    crate::regtable::add_tables(c, &mut wb);
+    wb.sheets
+}
+
+/// A formula as the workbook gets it: task-sheet column names become the table's ([`grid_names`]),
+/// and a plain column of the Tasks or Resources table (`Tasks[Cost]`) becomes the cells it covers
+/// (`Plan!$M$2:$M$41`). The engine then knows which cells the formula reads and works it out again
+/// only when one of them changes; a table reference is worked out again after every edit.
+pub(crate) fn engine_formula(c: &Calc, cols: &[(String, String)], f: &str) -> String {
+    if !f.contains('[') { return f.to_string() }
+    let f = grid_names(c, cols, f);
+    let (n, r) = (c.p.tasks.len().max(1) + 1, c.p.resources.len().max(1) + 1);
+    translate(&f, |name| {
+        let Some((tb, col)) = name.strip_suffix(']').and_then(|x| x.split_once('[')).filter(|(_, x)| !x.contains(['[', ']', '#', '@'])) else { return (!name.contains('[')).then(|| format!("[{name}]")) };
+        let col = col.trim();
+        let (sheet, k, rows) = if tb.eq_ignore_ascii_case("tasks") { ("Plan", cols.iter().position(|x| x.1.eq_ignore_ascii_case(col))?, n) }
+            else if tb.eq_ignore_ascii_case("resources") { ("Resources", RES_COLS.iter().position(|x| x.1.eq_ignore_ascii_case(col))?, r) }
+            else { return None };
+        Some(format!("{sheet}!${0}$2:${0}${rows}", col_name(k as u32)))
+    }).map_or(f, |x| format!("={x}"))
 }
 
 /// What a chart shows, read from its ranges: the categories (text as shown, and the number behind
@@ -822,6 +875,11 @@ pub struct ChartData { pub cats: Vec<String>, pub xs: Vec<Option<f64>>, pub cat_
 /// The data of every chart on sheet `k` (in order). A range without a sheet name reads sheet `k`;
 /// a two-dimensional range is read row by row. At most 500 points per range.
 pub fn chart_data(c: &Calc, k: usize) -> Vec<ChartData> {
+    charts_with(c, k, &mut |items| eval(c, items))
+}
+
+/// [`chart_data`] with `ev` working out the ranges (see [`eval`]).
+pub(crate) fn charts_with(c: &Calc, k: usize, ev: &mut Eval) -> Vec<ChartData> {
     let Some(sd) = c.p.sheets.get(k) else { return vec![] };
     let q = |r: &str| { let r = r.trim().trim_start_matches('='); if r.is_empty() { String::new() } else if r.contains('!') { format!("={r}") } else { format!("='{}'!{r}", sd.name.replace('\'', "''")) } };
     let mut items = vec![];
@@ -829,7 +887,7 @@ pub fn chart_data(c: &Calc, k: usize) -> Vec<ChartData> {
         items.push((q(&ch.cats), String::new()));
         for se in &ch.series { items.push((q(&se.vals), String::new())); items.push((if se.name.starts_with('=') { q(&se.name) } else { String::new() }, String::new())); }
     }
-    let got = if items.iter().any(|x| !x.0.is_empty()) { eval(c, &items.iter().map(|x| (if x.0.is_empty() { "=\"\"".to_string() } else { x.0.clone() }, x.1.clone())).collect::<Vec<_>>()) } else { vec![] };
+    let got = if items.iter().any(|x| !x.0.is_empty()) { ev(&items.iter().map(|x| (if x.0.is_empty() { "=\"\"".to_string() } else { x.0.clone() }, x.1.clone())).collect::<Vec<_>>()) } else { vec![] };
     let flat = |i: usize| -> Vec<Shown> { if items.get(i).is_none_or(|x| x.0.is_empty()) { return vec![] } got.get(i).map(|t| t.iter().flatten().take(500).cloned().collect()).unwrap_or_default() };
     let mut at = 0;
     sd.charts.iter().map(|ch| {
@@ -847,14 +905,21 @@ pub fn chart_data(c: &Calc, k: usize) -> Vec<ChartData> {
 
 /// One value as a dashboard shows it: the text, the number (if any) and the cell's format.
 pub type Shown = (String, Option<f64>, String);
+/// A formula's shown values, row by row.
+pub type Table = Vec<Vec<Shown>>;
+/// Works out `(formula, format)` items as [`eval`] does.
+pub type Eval<'a> = dyn FnMut(&[(String, String)]) -> Vec<Table> + 'a;
 
 /// Works out dashboard formulas: each `(formula, format)` gives a table of shown values, one cell
 /// for a single value, more when the result spills (FILTER, a range). A plain reference to a range
 /// on a sheet keeps that sheet's formats (dates, money, flags). Tables are capped at 500 × 40.
 pub fn eval(c: &Calc, items: &[(String, String)]) -> Vec<Vec<Vec<Shown>>> {
+    eval_in(c, &book_with(c, &items.iter().map(|x| x.0.clone()).collect::<Vec<_>>()), BUILT_IN + c.p.sheets.len(), items)
+}
+
+/// [`eval`] from a calculated workbook whose sheet `base` holds the first formula's sheet.
+pub(crate) fn eval_in(c: &Calc, wb: &Workbook, base: usize, items: &[(String, String)]) -> Vec<Vec<Vec<Shown>>> {
     let p = c.p;
-    let wb = book_with(c, &items.iter().map(|x| x.0.clone()).collect::<Vec<_>>());
-    let base = BUILT_IN + p.sheets.len();
     let num = |v: &Value| match v { Value::Number(n) => Some(*n), _ => None };
     let auto = Dates::new(c);
     items.iter().enumerate().map(|(k, (f, fmt))| {
@@ -907,8 +972,12 @@ pub(crate) fn table(id: u32, name: &str, cols: Vec<String>, rows: u32) -> gridcr
 /// One spreadsheet tab as shown: `k` is its index in `Project.sheets` (the Plan and Resources
 /// sheets are not editable; they are shown through the task and resource views).
 pub fn sheet_view(c: &Calc, k: usize) -> Option<SheetOut> {
+    view_in(c, &book(c), k, vec![])
+}
+
+/// [`sheet_view`] from a calculated workbook; `stopped`: the cells of the tab whose formula took too long.
+pub(crate) fn view_in(c: &Calc, wb: &Workbook, k: usize, stopped: Vec<String>) -> Option<SheetOut> {
     let s: &SheetData = c.p.sheets.get(k)?;
-    let wb = book(c);
     let sh = wb.sheet(k + BUILT_IN)?;
     let (mut rows, mut cols, mut cells) = (0, 0, vec![]);
     let auto = Dates::new(c);
@@ -942,7 +1011,7 @@ pub fn sheet_view(c: &Calc, k: usize) -> Option<SheetOut> {
     let links = s.cells.iter().filter_map(|(a1, input)| {
         let url = match input.strip_prefix('=') {
             Some(body) if body.trim_start().to_ascii_uppercase().starts_with("HYPERLINK") => match parse(body) {
-                Some(Expr::Call(name, args)) if name == "HYPERLINK" => gridcraft_calc::recalc::evaluate_expr(&wb, k + BUILT_IN, CellRef::parse(a1)?, args.first()?).display(),
+                Some(Expr::Call(name, args)) if name == "HYPERLINK" => gridcraft_calc::recalc::evaluate_expr(wb, k + BUILT_IN, CellRef::parse(a1)?, args.first()?).display(),
                 _ => return None,
             },
             Some(_) => return None,
@@ -956,18 +1025,18 @@ pub fn sheet_view(c: &Calc, k: usize) -> Option<SheetOut> {
         let Some((r0, c0, r1, c1)) = crate::model::sheet_range(&v.range) else { continue };
         for x in cells.iter().filter(|x| !x.2.is_empty()) {
             let Some(at) = CellRef::parse(&x.0).filter(|a| a.row >= r0 && a.row <= r1 && a.col >= c0 && a.col <= c1) else { continue };
-            if invalid.len() < 5_000 && !invalid.contains(&x.0) && !passes(c, &wb, k, i, at, (if x.1.starts_with('=') || x.1.is_empty() { &x.2 } else { &x.1 }, x.4), &lists) { invalid.push(x.0.clone()) }
+            if invalid.len() < 5_000 && !invalid.contains(&x.0) && !passes(c, wb, k, i, at, (if x.1.starts_with('=') || x.1.is_empty() { &x.2 } else { &x.1 }, x.4), &lists) { invalid.push(x.0.clone()) }
         }
     }
     // Conditional formatting values that are references or formulas (=$B$1), worked out at each rule's first cell.
     let cond = if s.cond.iter().any(|r| r.a.starts_with('=') || r.b.starts_with('=')) {
         s.cond.iter().map(|r| {
             let at = crate::model::sheet_range(&r.range).map_or(CellRef::new(0, 0), |g| CellRef::new(g.0, g.1));
-            let one = |x: &str| if x.starts_with('=') && x.len() > 1 { match gridcraft_calc::evaluate(&wb, k + BUILT_IN, at, &excel_formula(c, x)) { Value::Number(n) => n.to_string(), v => v.display() } } else { x.to_string() };
+            let one = |x: &str| if x.starts_with('=') && x.len() > 1 { match gridcraft_calc::evaluate(wb, k + BUILT_IN, at, &excel_formula(c, x)) { Value::Number(n) => n.to_string(), v => v.display() } } else { x.to_string() };
             [one(&r.a), one(&r.b)]
         }).collect()
     } else { vec![] };
-    Some(SheetOut { name: s.name.clone(), rows, cols, cells, filtered, lists, links, invalid, cond })
+    Some(SheetOut { name: s.name.clone(), rows, cols, cells, filtered, lists, links, invalid, cond, stopped })
 }
 
 /// Every worksheet function: name, signature, one-line description and category.

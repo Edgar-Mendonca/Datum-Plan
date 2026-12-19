@@ -3775,6 +3775,7 @@
   "Step {0} of {1}": "Step {0} of {1}",
   "Steps done": "Steps done",
   "Stop: refuse it": "Stop: refuse it",
+  "Stopped: this formula took too long to work out. Change it to try again.": "Stopped: this formula took too long to work out. Change it to try again.",
   "Store a snapshot of this status for trend reports (also Progress › Close Period)": "Store a snapshot of this status for trend reports (also Progress › Close Period)",
   "Store a snapshot of this status for trend reports: Milestone Trend, Delay Analysis, S-Curves": "Store a snapshot of this status for trend reports: Milestone Trend, Delay Analysis, S-Curves",
   "Strikethrough": "Strikethrough",

@@ -186,8 +186,12 @@ export const Sheets = () => {
     }
     // Numbers, dates, times and lengths: the engine checks the value as it will read it.
     if (vd?.kind && vd.kind !== "any" && val && val !== input(hm.k, hm.r, hm.c)) {
-      const bad = await call<[string, boolean] | null>("sheet_check", { k: hm.k, cell: a1(hm.r, hm.c), input: val });
-      if (bad && (!bad[1] ? (toast(bad[0]), true) : !(await askYes("Data Validation", `${bad[0]} Keep this value anyway?`, "Keep")))) { back(); return; }
+      // Keys typed while the engine checks the value wait, then go where the cursor lands.
+      hold++;
+      try {
+        const bad = await call<[string, boolean] | null>("sheet_check", { k: hm.k, cell: a1(hm.r, hm.c), input: val });
+        if (bad && (!bad[1] ? (toast(bad[0]), true) : !(await askYes("Data Validation", `${bad[0]} Keep this value anyway?`, "Keep")))) { back(); return; }
+      } finally { hold--; queueMicrotask(flush); }
     }
     if (move) { const m = mergeAt(hm.r, hm.c), [fr, fc] = m ? [move[0] > 0 ? m.r1 : m.r0, move[1] > 0 ? m.c1 : m.c0] : [hm.r, hm.c]; go(Math.max(0, fr + move[0]), Math.max(0, fc + move[1])); box?.focus(); }
     if (val !== input(hm.k, hm.r, hm.c)) await put([[a1(hm.r, hm.c), val]], hm.k);
@@ -247,7 +251,12 @@ export const Sheets = () => {
 
   // ---------- keys, clipboard, fill ----------
   const clear = () => { const out: [string, string][] = []; eachShown((r, c) => { if (input(k(), r, c)) out.push([a1(r, c), ""]); }); put(out); };
-  const key = (e: KeyboardEvent) => {
+  /** Keys that arrive while a commit waits for the engine, kept in order and replayed after it. */
+  let hold = 0, replaying = false;
+  const queued: KeyboardEvent[] = [];
+  const flush = () => { if (replaying) return; replaying = true; while (!hold && queued.length) key(queued.shift()!, true); replaying = false; };
+  const key = (e: KeyboardEvent, again = false) => {
+    if (!again && (hold || queued.length) && !e.repeat) { e.preventDefault(); queued.push(e); return; }
     if (picSel() >= 0 && edit() === null && (e.key === "Delete" || e.key === "Backspace")) { e.preventDefault(); putImgs(imgs().filter((_, j) => j !== picSel())); setPicSel(-1); return; }
     if (chartSel() >= 0 && edit() === null && (e.key === "Delete" || e.key === "Backspace")) {
       // Delete removes the selected part (a series, the title, the legend, an axis) or, with none selected, the chart.
@@ -264,7 +273,12 @@ export const Sheets = () => {
     }
     if (chartSel() >= 0 && e.key === "Escape") { if (chartPart()) setChartPart(""); else setChartSel(-1); return; }
     // Keys typed before the cell editor has focus still go into it (fast typing loses nothing).
-    if (edit() !== null) { if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); const t = edit()!, at = caret(); setText(t.slice(0, at) + e.key + t.slice(at), at + 1); } return; }
+    if (edit() !== null) {
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); const t = edit()!, at = caret(); setText(t.slice(0, at) + e.key + t.slice(at), at + 1); }
+      // Enter, Tab, Escape (and arrows while typing) act as in the editor: a fast Tab is not lost.
+      else if (["Enter", "Tab", "Escape"].includes(e.key) || e.key.startsWith("Arrow")) edKey(e);
+      return;
+    }
     const [r, c] = e.shiftKey ? end() : cur();
     // Arrows step over a merged range as over one cell, and land on its top-left cell.
     const mv = (dr: number, dc: number) => {
@@ -765,6 +779,8 @@ export const Sheets = () => {
   const circle = () => { const n = data()?.invalid?.length ?? 0; setCircles(true); toast(n ? `${n} cell${n === 1 ? "" : "s"} break${n === 1 ? "s" : ""} the sheet's data validation.` : "Every value passes the sheet's data validation.", true); };
   // ---------- links ----------
   const links = createMemo(() => new Map(data()?.links ?? []));
+  // Formulas the engine stopped because they took too long to work out (they show #CALC!).
+  const stopped = createMemo(() => new Set(data()?.stopped ?? []));
   const linkOf = (r: number, c: number) => { const m = mergeAt(r, c); return links().get(m ? a1(m.r0, m.c0) : a1(r, c)); };
   /** A link opens only after the app's own dialog has shown its full address. */
   const openLink = (url: string) => X.openLinkDialog(url, () => { call("open_link", { url }); refocus(); });
@@ -1201,7 +1217,7 @@ export const Sheets = () => {
       <div class="c idc rowh" classList={{ on: S.ranges().some(g => r >= Math.min(g.r0, g.r1) && r <= Math.max(g.r0, g.r1)) }} style={{ width: `${HW}px`, position: "sticky", left: "0", "z-index": 5, "text-align": "center", "line-height": `${rh(r) - 1}px` }}>{r + 1}<i class="rszr" title="Drag to change the row height; double-click for the standard height" onMouseDown={e => rowResize(e, r)} onDblClick={e => { e.stopPropagation(); saveHeights(r, null); }} /></div>
       <For each={Array.from({ length: ncols() }, (_, c) => c)}>{c => {
         const x = () => cells().get(a1(r, c));
-        const err = () => ERRORS[x()?.[2] ?? ""];
+        const err = () => (stopped().has(a1(r, c)) ? "Stopped: this formula took too long to work out. Change it to try again." : ERRORS[x()?.[2] ?? ""]);
         const nt = () => sheet()?.notes?.[a1(r, c)], fh = () => { const b = fbox(); return !!b && r === b.r0 && c >= b.c0 && c <= b.c1; };
         const lk = () => links().get(a1(r, c));
         return <div class="c" classList={{ chid: width(c) === 0, r: !!x()?.[3], sin: inR(r, c), at: cur()[0] === r && cur()[1] === c, err: !!err(), fz: c < frozen()[1], spill: x()?.[1] === "", note: !!nt(), fh: fh(), lnk: !!lk() }} title={err() ?? (lk() ? `${lk()}\nCtrl+click to open` : undefined)} data-note={nt()}

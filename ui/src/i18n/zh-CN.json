@@ -1779,6 +1779,7 @@
   "Forecast / actual": "预测 / 实际",
   "Forecast against planned delivery (days)": "预测与计划交货的对比（天）",
   "Forecast cost": "预测成本",
+  "Forecast cost. Set a baseline to follow CPI and EAC.": "预测费用。设置基准后可跟踪 CPI 和 EAC。",
   "Forecast curve": "预测曲线",
   "Forecast finish": "预测完成",
   "Forecast finish at each snapshot (days from first)": "各快照时的预测完成（距第一个的天数）",
@@ -3774,6 +3775,7 @@
   "Step {0} of {1}": "第 {0} 步，共 {1} 步",
   "Steps done": "已完成步骤",
   "Stop: refuse it": "停止：拒绝它",
+  "Stopped: this formula took too long to work out. Change it to try again.": "已停止：此公式计算时间过长。修改公式后可重试。",
   "Store a snapshot of this status for trend reports (also Progress › Close Period)": "保存此状态的快照供趋势报告使用（也可用 进度 › 关闭期间）",
   "Store a snapshot of this status for trend reports: Milestone Trend, Delay Analysis, S-Curves": "保存此状态的快照供趋势报告使用：里程碑趋势、延误分析、S 曲线",
   "Strikethrough": "删除线",
@@ -5089,8 +5091,7 @@
   "▏ deadline or contract date": "▏ 期限或合同日期",
   "▾ lists: Settings › Lists": "▾ 列表：设置 › 列表",
   "● Unsaved": "● 未保存",
-  "✦ AI Link on": "✦ AI 链接已开启",
-  "Forecast cost. Set a baseline to follow CPI and EAC.": "预测费用。设置基准后可跟踪 CPI 和 EAC。"
+  "✦ AI Link on": "✦ AI 链接已开启"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "“{0}”不是约束类型。请尝试 As Soon As Possible 或 SNET。",

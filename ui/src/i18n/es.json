@@ -1779,6 +1779,7 @@
   "Forecast / actual": "Previsión / real",
   "Forecast against planned delivery (days)": "Previsión frente a la entrega prevista (días)",
   "Forecast cost": "Costo previsto",
+  "Forecast cost. Set a baseline to follow CPI and EAC.": "Coste previsto. Establezca una línea base para seguir el CPI y el EAC.",
   "Forecast curve": "Curva de previsión",
   "Forecast finish": "Fin previsto",
   "Forecast finish at each snapshot (days from first)": "Fin previsto en cada instantánea (días desde la primera)",
@@ -3774,6 +3775,7 @@
   "Step {0} of {1}": "Paso {0} de {1}",
   "Steps done": "Pasos hechos",
   "Stop: refuse it": "Detener: rechazarlo",
+  "Stopped: this formula took too long to work out. Change it to try again.": "Detenida: esta fórmula tardaba demasiado en calcularse. Cámbiela para volver a intentarlo.",
   "Store a snapshot of this status for trend reports (also Progress › Close Period)": "Guardar una instantánea de este estado para los informes de tendencia (también Avance › Cerrar periodo)",
   "Store a snapshot of this status for trend reports: Milestone Trend, Delay Analysis, S-Curves": "Guardar una instantánea de este estado para los informes de tendencia: Tendencia de hitos, Análisis de retrasos, Curvas S",
   "Strikethrough": "Tachado",
@@ -5089,8 +5091,7 @@
   "▏ deadline or contract date": "▏ fecha límite o fecha del contrato",
   "▾ lists: Settings › Lists": "▾ listas: Configuración › Listas",
   "● Unsaved": "● Sin guardar",
-  "✦ AI Link on": "✦ Vínculo IA activado",
-  "Forecast cost. Set a baseline to follow CPI and EAC.": "Coste previsto. Establezca una línea base para seguir el CPI y el EAC."
+  "✦ AI Link on": "✦ Vínculo IA activado"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "«{0}» no es un tipo de restricción. Pruebe As Soon As Possible o SNET.",

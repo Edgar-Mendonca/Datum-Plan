@@ -1779,6 +1779,7 @@
   "Forecast / actual": "予測 / 実績",
   "Forecast against planned delivery (days)": "予測と計画納期の差 (日)",
   "Forecast cost": "予測コスト",
+  "Forecast cost. Set a baseline to follow CPI and EAC.": "予測コスト。ベースラインを設定すると CPI と EAC を追跡できます。",
   "Forecast curve": "予測曲線",
   "Forecast finish": "予測終了日",
   "Forecast finish at each snapshot (days from first)": "各スナップショットでの予測終了日 (最初からの日数)",
@@ -3774,6 +3775,7 @@
   "Step {0} of {1}": "ステップ {0} / {1}",
   "Steps done": "完了したステップ",
   "Stop: refuse it": "停止: 拒否する",
+  "Stopped: this formula took too long to work out. Change it to try again.": "停止しました：この数式は計算に時間がかかりすぎます。数式を変更すると再試行します。",
   "Store a snapshot of this status for trend reports (also Progress › Close Period)": "傾向レポート用にこの状況のスナップショットを保存（進捗 › 期間を締める でも可）",
   "Store a snapshot of this status for trend reports: Milestone Trend, Delay Analysis, S-Curves": "傾向レポート用にこの状況のスナップショットを保存：マイルストーン傾向、遅延分析、S カーブ",
   "Strikethrough": "取り消し線",
@@ -5089,8 +5091,7 @@
   "▏ deadline or contract date": "▏ 期限または契約日",
   "▾ lists: Settings › Lists": "▾ リスト: 設定 › リスト",
   "● Unsaved": "● 未保存",
-  "✦ AI Link on": "✦ AI リンク オン",
-  "Forecast cost. Set a baseline to follow CPI and EAC.": "予測コスト。ベースラインを設定すると CPI と EAC を追跡できます。"
+  "✦ AI Link on": "✦ AI リンク オン"
  },
  "engine": {
   "\"{0}\" is not a constraint type. Try As Soon As Possible or SNET.": "「{0}」は制約の種類ではありません。As Soon As Possible や SNET を使ってください。",
