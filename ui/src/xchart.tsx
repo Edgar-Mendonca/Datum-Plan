@@ -18,6 +18,8 @@ export type ChartDef = { id: number; cell: string; w: number; h: number; kind: s
   /** In the window's views only: a subtitle, the status date's line, the last value at each line's end,
    *  rounded bars, a time axis (x by date, ticks named), and no "no data" text. */
   subtitle?: string; marker?: { at: number; label: string } | null; ends?: boolean; radius?: number; quiet?: boolean;
+  /** In the window's views only: a shaded band of the value axis (a target zone, such as an index of 0.95–1.05). */
+  band?: [number, number] | null;
   time?: { min: number; max: number; ticksAt: number[]; tickLabel: (i: number) => string; rotate?: boolean };
   /** The text under each category on the axis ("" for none: months on a weekly axis); tooltips keep the category's name. */
   ticks?: string[];
@@ -318,6 +320,7 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
     if (c.y?.grid) grid.push(horiz ? <line x1={v} x2={v} y1={pt} y2={pb} style={{ stroke: GRID }} stroke-width={view ? 1 : 0.8} stroke-dasharray={view ? "2 3" : undefined} /> : <line x1={pl} x2={pr} y1={v} y2={v} style={{ stroke: GRID }} stroke-width={view ? 1 : 0.8} stroke-dasharray={view ? "2 3" : undefined} />);
     if (!c.y?.hide) axes.push(horiz ? text(v, pb + fs * 0.9, fmtNum(t, y1fmt), { anchor: "middle" }) : text(pl - 6, v, fmtNum(t, y1fmt), { anchor: "end" }));
   }
+  if (c.band && s1 && !horiz) { const y0 = Math.max(pt, Math.min(pb, pos(c.band[1], s1))), y1 = Math.max(pt, Math.min(pb, pos(c.band[0], s1))); if (y1 > y0) grid.push(<rect data-band="1" x={pl} y={y0} width={pr - pl} height={y1 - y0} fill="#2E9D57" opacity=".12" />); }
   if (s2 && !c.y2?.hide) for (const t of s2.ticks) { const v = pos(t, s2); axes.push(text(pr + 6 + (c.ends && lineIdx.length ? 0 : 0), v, fmtNum(t, y2fmt))); if (c.y2?.grid) grid.push(<line x1={pl} x2={pr} y1={v} y2={v} style={{ stroke: GRID }} stroke-width=".8" stroke-dasharray="3 3" />); }
   if (time) time.ticksAt.forEach((t, k) => { if (k % every) return; const x = tX(t); if (c.x?.grid) grid.push(<line x1={x} x2={x} y1={pt} y2={pb} style={{ stroke: GRID }} stroke-width=".8" />); if (!c.x?.hide && !tableOn) axes.push(rot ? text(x + fs * 0.3, pb + 6, time.tickLabel(k), { anchor: "end", rot, base: "hanging" }) : text(x, pb + fs * 0.9, time.tickLabel(k), { anchor: "middle" })); });
   else if (scatter && xsc) { for (const t of xsc.ticks) { const x = pl + ((t - xsc.mn) / (xsc.mx - xsc.mn)) * (pr - pl); if (c.x?.grid) grid.push(<line x1={x} x2={x} y1={pt} y2={pb} style={{ stroke: GRID }} stroke-width=".8" />); if (!c.x?.hide) axes.push(text(x, pb + fs * 0.9, fmtNum(t, catFmt), { anchor: "middle" })); } }

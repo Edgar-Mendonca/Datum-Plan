@@ -368,7 +368,7 @@ fn setup_print_remaps_picture_ids() {
 #[test]
 fn scenario_keeps_no_snapshots() {
     let mut p = chain();
-    p.snapshots.push(Snapshot { date: Some(d(2026, 11, 6)), label: "Week 1".into(), comment: String::new(), finish: 0, pct: 10.0, cost: 0.0, rows: vec![], health: None });
+    p.snapshots.push(Snapshot { date: Some(d(2026, 11, 6)), label: "Week 1".into(), comment: String::new(), finish: 0, pct: 10.0, cost: 0.0, rows: vec![], ..Default::default() });
     let s = scenario::make(&p, "S", "Plan.dplan");
     assert!(s.snapshots.is_empty(), "the scenario carries {} snapshot(s) of the plan", s.snapshots.len());
 }

@@ -151,7 +151,7 @@ pub fn tools() -> Value {
         { "name": "define_name", "description": "Add, change or (empty formula) remove a defined name for the sheets' formulas, e.g. Rate =Inputs!$B$2.", "inputSchema": obj(json!({ "name": { "type": "string" }, "formula": { "type": "string" }, "comment": { "type": "string" } }), &["name"]) },
         { "name": "format_tasks", "description": "Format rows of the task sheet (or one column of them): bold, italic, colours, size…", "inputSchema": obj(json!({ "uids": uids(), "column": { "type": "string", "description": "A field key (name, start…); none for the whole row" }, "style": style() }), &["uids", "style"]) },
         { "name": "list_dashboards", "description": "The plan's own dashboards and their tiles.", "inputSchema": none() },
-        { "name": "add_dashboard", "description": "Add a dashboard (or replace one of the same name) with tiles: [{\"kind\":\"number\",\"title\":\"SPI\",\"formula\":\"=SPI\",\"size\":3}, {\"kind\":\"ring\",\"title\":\"Progress\",\"formula\":\"=PercentComplete\"}, {\"kind\":\"chart\",\"title\":\"S-curve\",\"plan\":\"scurve\",\"size\":12}, {\"kind\":\"table\",\"title\":\"Late\",\"plan\":\"late\"}, {\"kind\":\"text\",\"text\":\"Notes\"}]. Plan charts: scurve, periodbars, phases, costev, manpower; lists: milestones, late, critical, upcoming, completed. Size 3, 4, 6, 8 or 12 (of 12).", "inputSchema": obj(json!({ "name": { "type": "string" }, "tiles": { "type": "array", "items": { "type": "object" } } }), &["name", "tiles"]) },
+        { "name": "add_dashboard", "description": "Add a dashboard (or replace one of the same name) with tiles: [{\"kind\":\"number\",\"title\":\"SPI\",\"formula\":\"=SPI\",\"size\":3}, {\"kind\":\"ring\",\"title\":\"Progress\",\"formula\":\"=PercentComplete\"}, {\"kind\":\"chart\",\"title\":\"S-curve\",\"plan\":\"scurve\",\"size\":12}, {\"kind\":\"table\",\"title\":\"Late\",\"plan\":\"late\"}, {\"kind\":\"text\",\"text\":\"Notes\"}]. Plan charts: scurve, periodbars, phases, costev, manpower, hse; project-controls visuals (kind chart): perf (SPI, CPI and SPI(t) over the closed periods), crittrend (critical and near-critical counts and the driving path float per period), mstrend (milestone trend), variance (actual − planned % by phase; opt = outline level), lookstrip (mini Gantt of the coming weeks; opt = weeks 2–6), heat (progress by phase and period; opt = outline level), capacity (manpower against capacity), procstatus, riskmatrix, quality (schedule check score), docstatus, changes (what changed since the last closed period); lists: milestones, late, critical, upcoming, completed. Size 3, 4, 6, 8 or 12 (of 12).", "inputSchema": obj(json!({ "name": { "type": "string" }, "tiles": { "type": "array", "items": { "type": "object" } } }), &["name", "tiles"]) },
         { "name": "delete_dashboard", "description": "Delete one of the plan's dashboards.", "inputSchema": obj(json!({ "name": { "type": "string" } }), &["name"]) },
     ]);
     // Task Path, project details, recurring tasks, rules of credit and steps (0.9.6).
@@ -1911,6 +1911,7 @@ pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -
                     let w = t["size"].as_u64().filter(|w| [3, 4, 6, 8, 12].contains(w)).unwrap_or(if matches!(kind, "chart" | "table") { 6 } else { 3 });
                     let mut o = json!({ "id": format!("ai{}{k}", doc.p.next_uid), "kind": kind, "title": t["title"].as_str().unwrap_or(""), "w": w, "h": if matches!(kind, "chart" | "table") { 2 } else { 1 } });
                     for f in ["formula", "fmt", "sub", "plan", "src", "chart", "text"] { if let Some(x) = t[f].as_str() { o[f] = json!(x) } }
+                    if let Some(x) = t["opt"].as_u64().filter(|x| (1..=12).contains(x)) { o["opt"] = json!(x) }
                     Ok(o)
                 }).collect::<Result<Vec<_>, String>>()?;
                 list.push(json!({ "name": n, "tiles": tiles }));
@@ -2341,6 +2342,10 @@ mod tests {
         let ia = doc.p.idx(a as u32).unwrap();
         assert_eq!(doc.p.tasks[ia].style["*"], "b;c:#C0392B");
         run(&mut doc, "add_dashboard", json!({ "name": "Client", "tiles": [{ "kind": "number", "title": "SPI", "formula": "=SPI" }, { "kind": "chart", "title": "S-curve", "plan": "scurve", "size": 12 }] })).unwrap();
+        run(&mut doc, "add_dashboard", json!({ "name": "Controls", "tiles": [{ "kind": "chart", "title": "Look-ahead", "plan": "lookstrip", "opt": 6 }, { "kind": "chart", "title": "Trend", "plan": "perf", "opt": 99 }] })).unwrap();
+        let ts = doc.p.ui["dashboards"].as_array().unwrap().iter().find(|d| d["name"] == "Controls").unwrap()["tiles"].clone();
+        assert!(ts[0]["opt"] == 6 && ts[0]["plan"] == "lookstrip" && ts[1].get("opt").is_none(), "{ts}");
+        run(&mut doc, "delete_dashboard", json!({ "name": "Controls" })).unwrap();
         assert!(run(&mut doc, "add_dashboard", json!({ "name": "Bad", "tiles": [{ "kind": "pie" }] })).is_err());
         assert_eq!(run(&mut doc, "list_dashboards", json!({})).unwrap()[0]["tiles"][1]["plan"], "scurve");
         run(&mut doc, "delete_dashboard", json!({ "name": "client" })).unwrap();

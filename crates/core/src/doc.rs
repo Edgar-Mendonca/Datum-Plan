@@ -1231,8 +1231,11 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             let pct = if w > 0 { leaf.iter().map(|&i| p.tasks[i].dur * p.tasks[i].pct as i64).sum::<i64>() as f64 / w as f64 } else { 0.0 };
             let total = leaf.iter().map(|&i| cost[i]).sum();
             let day = p.status.unwrap_or_else(|| date_of(s.start));
-            let health = Some(crate::check::health(&crate::fields::Calc::new(p, "%Y-%m-%d", day)).score);
-            p.snapshots.push(Snapshot { date: Some(day), label, comment, finish: s.finish, pct, cost: total, rows, health });
+            // The health score and the performance indices at the status date, for the trend charts.
+            let c = crate::fields::Calc::new(p, "%Y-%m-%d", day);
+            let (health, sm, es) = (Some(crate::check::health(&c).score), c.summary(), crate::progress::earned_schedule(&c));
+            let (spi, cpi, spi_t) = (sm.spi, sm.cpi, es.map(|e| e.spi_t).filter(|v| v.is_finite()));
+            p.snapshots.push(Snapshot { date: Some(day), label, comment, finish: s.finish, pct, cost: total, rows, health, spi, cpi, spi_t });
         }
         Op::Health { h } => {
             let l = &h.limits;
