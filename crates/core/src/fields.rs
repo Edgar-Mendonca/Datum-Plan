@@ -639,7 +639,11 @@ impl<'a> Calc<'a> {
             (Kind::Dur, x) => {
                 let m = x.num().round() as i64;
                 if matches!(key, "dur" | "rem" | "adur") && t.elapsed { parse::fmt_edur(m, t.unit) }
-                else { parse::fmt_dur(m, if matches!(key, "dur" | "rem" | "adur") && !self.s.summary[i] { t.unit } else { Unit::D }, p.day_min) }
+                // A task's own duration as typed; calculated ones (summaries, remaining, variances) to one decimal.
+                else {
+                    let u = if matches!(key, "dur" | "rem" | "adur") && !self.s.summary[i] { t.unit } else { Unit::D };
+                    parse::fmt_dur_dp(m, u, p.day_min, if (key == "dur" && !self.s.summary[i]) || matches!(u, Unit::M | Unit::H) { 2 } else { 1 })
+                }
             }
             (Kind::Date, F::Date(d)) => date_of(*d).format(&self.fmt).to_string(),
             (Kind::Fin, F::Date(d)) => {

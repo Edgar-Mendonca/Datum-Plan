@@ -8,7 +8,7 @@ import { call, P, act, tick, selRows, curRow, openDialog, toast, setView, grid }
 import { selectUid } from "./cmds";
 import { Page } from "./views";
 import { ChartBox, bar, line, COL } from "./charts";
-import { label, bucketAt } from "./reports";
+import { label, bucketAt, statusMark } from "./reports";
 import { Seg, Dialog } from "./ui";
 
 // ---------- Manpower ----------
@@ -33,7 +33,7 @@ const ByTrade = () => {
       <Show when={t() && (m()?.trades.length ?? 0) > 1} fallback={<p class="empty">Assign work resources to tasks to see the people each trade needs. A resource's Group is its trade.</p>}>
         <div class="panel">
           <ChartBox title={`${t()!.name}: people per ${unit()}`} type="bar" fmt="num" y="People" size="tall" days={m()!.buckets} labels={m()!.buckets.map(b => label(b, unit()))}
-            marker={bucketAt(m()!.buckets, m()!.status_day) ?? -1} markerLabel="Status"
+            {...statusMark(m()!.buckets, m()!.status_day)}
             datasets={[bar("Planned", t()!.planned.map(r1), COL.grey), bar("Done (earned from progress)", t()!.actual.map(r1), COL.blue), { ...line("Forecast", t()!.forecast.map(r1), COL.red, [5, 4]), tension: 0, cubicInterpolationMode: "default" as const }]} />
           <p class="muted">Planned spreads each task's hours over its baseline dates (current dates without a baseline). Done is the work earned from progress (% complete × planned hours) in each period, as stored at each period close; it is not hours booked. People = hours ÷ one person's working hours in the period.</p>
         </div>
@@ -74,14 +74,14 @@ const ByPackage = () => {
       <Show when={m() && m()!.rows.length > 1} fallback={<p class="empty">Assign work resources to tasks and set a baseline to see man-hours. A resource's Group is its discipline; in a master, each subplan is a package.</p>}>
         <div class="panel">
           <ChartBox title={`${what()}: planned against earned ${people() === "people" ? "people" : "man-hours"} per ${unitName()}`} type="bar" fmt={people() === "people" ? "num" : "hours"} y={people() === "people" ? "People" : "Hours"} size="tall"
-            days={m()!.buckets} labels={labs()} marker={bucketAt(m()!.buckets, m()!.status_day) ?? -1} markerLabel="Status" y2={people() === "people" ? undefined : "Cumulative hours"} ends={false}
+            days={m()!.buckets} labels={labs()} {...statusMark(m()!.buckets, m()!.status_day)} y2={people() === "people" ? undefined : "Cumulative hours"} ends={false}
             datasets={[bar("Planned", per(sel()!.planned), COL.sky), bar("Earned", per(sel()!.earned), COL.green),
               ...(people() === "people" ? [] : [{ ...line("Planned cum.", sel()!.planned_cum.map(Math.round), COL.black), yAxisID: "y2" }, { ...line("Earned cum.", sel()!.earned_cum.map(x => (x === null ? null : Math.round(x))), COL.green), yAxisID: "y2" }])]} />
           <p class="muted">Planned spreads each task's baseline work over its baseline dates. Earned is planned hours × the progress made in each period, to the status date; it is not hours booked. People = hours ÷ one person's hours in the period ({weekH()} h a week).</p>
         </div>
         <div class="panel">
           <ChartBox title={`${pkg() || "All packages"}: planned ${people() === "people" ? "people" : "man-hours"} by discipline (histogram)`} type="bar" stacked fmt={people() === "people" ? "num" : "hours"} y={people() === "people" ? "People" : "Hours"} size="tall"
-            days={m()!.buckets} labels={labs()} marker={bucketAt(m()!.buckets, m()!.status_day) ?? -1} markerLabel="Status"
+            days={m()!.buckets} labels={labs()} {...statusMark(m()!.buckets, m()!.status_day)}
             datasets={m()!.disciplines.map((d, i) => bar(d, per(row(pkg(), d)?.planned ?? m()!.buckets.map(() => 0)), PAL[i % PAL.length], "h"))} />
         </div>
         <div class="panel"><h2>Man-hours by discipline and package</h2>

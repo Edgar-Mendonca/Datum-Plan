@@ -149,8 +149,8 @@ const App = () => {
       if (start) await loadOut("open", { path: start });
       const rec = await invoke<{ name: string; saved: string } | null>("recovery");
       if (rec) openDialog(() => (
-        <Dialog title="Recover unsaved work?" okText="Recover" cancel="Discard" ok={async () => { const r = await call<Out>("recover", { keep: true }); if (r) { setOut(r); setBackstage(null); useTable("Entry"); } }}>
-          <p>Datum Plan closed before “{rec.name}” was saved. A copy from {rec.saved} was kept.</p>
+        <Dialog title="Recover unsaved work?" okText="Recover" cancel="Discard" onCancel={() => call("recover", { keep: false })} ok={async () => { const r = await call<Out>("recover", { keep: true }); if (r) { setOut(r); setBackstage(null); useTable("Entry"); } }}>
+          <p>Datum Plan closed before “{rec.name}” was saved. A copy from {rec.saved} was kept.</p><p class="muted">Discard deletes the copy; closing this box keeps it for the next start.</p>
         </Dialog>
       ));
       checkUpdate(true);

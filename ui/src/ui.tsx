@@ -59,7 +59,7 @@ export const Toast = () => (
 );
 
 /** A modal dialog. `ok` returns false to keep it open. */
-export const Dialog = (p: { title: string; wide?: boolean; children: JSX.Element; ok?: () => boolean | void | Promise<boolean | void>; okText?: string; extra?: JSX.Element; cancel?: string; help?: string }) => {
+export const Dialog = (p: { title: string; wide?: boolean; children: JSX.Element; ok?: () => boolean | void | Promise<boolean | void>; okText?: string; extra?: JSX.Element; cancel?: string; help?: string; onCancel?: () => void }) => {
   const done = async () => { if (!p.ok || (await p.ok()) !== false) closeDialog(); };
   const key = (e: KeyboardEvent) => {
     if (e.key === "Escape") { e.stopPropagation(); closeDialog(); }
@@ -86,7 +86,7 @@ export const Dialog = (p: { title: string; wide?: boolean; children: JSX.Element
       <div class="dlg" classList={{ wide: p.wide }} ref={el} style={at()[0] || at()[1] ? { transform: `translate(${at()[0]}px, ${at()[1]}px)` } : undefined}>
         <header onMouseDown={move} title="Drag to move">{tx(p.title)}{p.help && <Help k={p.help} />}<button class="x" onClick={closeDialog}>×</button></header>
         <div class="bd">{p.children}</div>
-        <footer>{p.extra}<span class="grow" />{p.ok && <button class="btn pri" onClick={done}>{p.okText ?? "OK"}</button>}<button class="btn" onClick={closeDialog}>{p.cancel ?? (p.ok ? "Cancel" : "Close")}</button></footer>
+        <footer>{p.extra}<span class="grow" />{p.ok && <button class="btn pri" onClick={done}>{p.okText ?? "OK"}</button>}<button class="btn" onClick={() => { p.onCancel?.(); closeDialog(); }}>{p.cancel ?? (p.ok ? "Cancel" : "Close")}</button></footer>
       </div>
     </div>
   );

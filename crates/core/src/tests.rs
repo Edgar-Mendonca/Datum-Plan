@@ -1511,7 +1511,7 @@ fn status_date_alone_records_no_progress_and_assumed_progress_is_marked() {
     assert!(doc.p.tasks.iter().all(|t| t.pct == 0.0 && t.act_start.is_none() && !t.assumed));
     // what Update Project would do through 20 Nov: T1 done (start and finish), T2 half (a start)
     let pv = doc::update_preview(&doc.p, "2026-11-20", false, "%Y-%m-%d").unwrap();
-    assert_eq!(pv, doc::UpdatePreview { progress: 2, starts: 2, finishes: 1, moved: 0 });
+    assert_eq!(pv, doc::UpdatePreview { progress: 2, starts: 2, finishes: 1, moved: 0, kept: 0 });
     assert!(doc.p.tasks.iter().all(|t| t.pct == 0.0), "the preview changes nothing");
     op(&mut doc, Op::UpdateProject { through: "2026-11-20".into(), reschedule: false }).unwrap();
     assert_eq!(doc.p.tasks.iter().map(|t| (t.pct, t.assumed)).collect::<Vec<_>>(), [(100.0, true), (50.0, true), (0.0, false)]);
@@ -1534,6 +1534,68 @@ fn status_date_alone_records_no_progress_and_assumed_progress_is_marked() {
     assert_eq!((pv.progress, pv.moved), (0, 1));
     op(&mut d2, Op::UpdateProject { through: "2026-11-04".into(), reschedule: true }).unwrap();
     assert!(d2.p.tasks.iter().all(|t| !t.assumed));
+}
+
+/// Rescheduling holds unstarted work back with a Start No Earlier Than but never replaces a
+/// constraint of the task's own (a deadline, a fixed start), and the preview says how many keep theirs.
+#[test]
+fn rescheduling_keeps_the_tasks_own_constraints() {
+    // T1..T4 all due by 4 Nov; T2 has a deadline (kept), T3 and T4 an earlier SNET (raised)
+    let mut doc = Doc::new(plan(&[(5, ""), (5, ""), (5, ""), (5, "")]));
+    (doc.p.tasks[1].constraint, doc.p.tasks[1].cdate) = (Constraint::FNLT, Some(d(2026, 11, 20)));
+    (doc.p.tasks[2].constraint, doc.p.tasks[2].cdate) = (Constraint::SNET, Some(d(2026, 11, 3)));
+    (doc.p.tasks[3].constraint, doc.p.tasks[3].cdate) = (Constraint::SNET, Some(d(2026, 11, 4)));
+    let pv = doc::update_preview(&doc.p, "2026-11-04", true, "%Y-%m-%d").unwrap();
+    assert_eq!((pv.moved, pv.kept), (3, 1));
+    op(&mut doc, Op::UpdateProject { through: "04-Nov-26".into(), reschedule: true }).unwrap();
+    let c: Vec<_> = doc.p.tasks.iter().map(|t| (t.constraint, t.cdate)).collect();
+    assert_eq!(c, [(Constraint::SNET, Some(d(2026, 11, 5))), (Constraint::FNLT, Some(d(2026, 11, 20))), (Constraint::SNET, Some(d(2026, 11, 5))), (Constraint::SNET, Some(d(2026, 11, 5)))]);
+    assert_eq!(doc.p.status, Some(d(2026, 11, 4)));
+}
+
+/// Progress typed for work planned after the status date never writes actual dates after it:
+/// 100 % finishes it (and 50 % starts it) by the status date; with no status date the plan's dates are used.
+#[test]
+fn progress_never_writes_actual_dates_after_the_status_date() {
+    // T1 2–6 Nov, T2 9–13 Nov after it; status 4 Nov (unstarted work moves after it)
+    let mut doc = Doc::new(plan(&[(5, ""), (5, "1")]));
+    let u: Vec<u32> = doc.p.tasks.iter().map(|t| t.uid).collect();
+    doc.p.status = Some(d(2026, 11, 4));
+    op(&mut doc, Op::Set { uid: u[1], field: "pct".into(), value: "100".into() }).unwrap();
+    assert_eq!((doc.p.tasks[1].act_start, doc.p.tasks[1].act_finish), (Some(d(2026, 11, 4)), Some(d(2026, 11, 4))));
+    op(&mut doc, Op::Set { uid: u[0], field: "pct".into(), value: "100".into() }).unwrap();
+    assert_eq!((doc.p.tasks[0].act_start, doc.p.tasks[0].act_finish), (Some(d(2026, 11, 4)), Some(d(2026, 11, 4))));
+    // a task started earlier keeps its start; 0 % clears the actual dates
+    op(&mut doc, Op::Set { uid: u[1], field: "pct".into(), value: "0".into() }).unwrap();
+    assert_eq!((doc.p.tasks[1].act_start, doc.p.tasks[1].act_finish), (None, None));
+    op(&mut doc, Op::Set { uid: u[1], field: "pct".into(), value: "50".into() }).unwrap();
+    assert_eq!((doc.p.tasks[1].act_start, doc.p.tasks[1].act_finish), (Some(d(2026, 11, 4)), None));
+    // no status date: the planned dates
+    let mut d2 = Doc::new(plan(&[(5, ""), (5, "1")]));
+    let u2 = d2.p.tasks[1].uid;
+    op(&mut d2, Op::Set { uid: u2, field: "pct".into(), value: "100".into() }).unwrap();
+    assert_eq!((d2.p.tasks[1].act_start, d2.p.tasks[1].act_finish), (Some(d(2026, 11, 9)), Some(d(2026, 11, 13))));
+    // Update Project through a later date fills dates up to that date, not the old status date
+    let mut d3 = Doc::new(plan(&[(5, ""), (5, "1")]));
+    d3.p.status = Some(d(2026, 11, 3));
+    op(&mut d3, Op::UpdateProject { through: "13-Nov-26".into(), reschedule: false }).unwrap();
+    assert_eq!(d3.p.tasks[1].act_finish, Some(d(2026, 11, 13)));
+}
+
+/// Calculated durations (summaries, remaining work) show one decimal; a task's own duration as typed.
+#[test]
+fn calculated_durations_show_one_decimal() {
+    let mut p = plan(&[(0, ""), (5, ""), (5, "2")]);
+    p.tasks[0].name = "Phase".into();
+    for t in p.tasks.iter_mut().skip(1) { t.level = 1 }
+    p.tasks[1].dur = 5 * D + 53; // 5.11 days
+    p.tasks[1].pct = 10.0;
+    p.tasks[1].act_start = Some(d(2026, 11, 2));
+    let c = Calc::new(&p, "%Y-%m-%d", d(2026, 11, 2));
+    assert_eq!(c.text(1, "dur"), "5.11 days");
+    assert_eq!(c.text(1, "rem"), "4.6 days");
+    assert!(!c.text(0, "dur").contains(".11"), "{}", c.text(0, "dur"));
+    assert_eq!(parse::fmt_dur_dp(13 * D + 53, Unit::D, D, 1), "13.1 days");
 }
 
 /// Update from Spreadsheet: rows matched by Activity ID (not position), the header found under a

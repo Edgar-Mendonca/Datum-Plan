@@ -483,12 +483,15 @@ fn set_pct(p: &mut Project, i: usize, n: f64) -> Result<(), String> { set_pct_by
 /// What Update Project would do through `through`: tasks given progress, actual starts and finishes
 /// filled in, and (rescheduling) unstarted tasks moved after the date; nothing is changed.
 #[derive(serde::Serialize, Debug, PartialEq, Default)]
-pub struct UpdatePreview { pub progress: usize, pub starts: usize, pub finishes: usize, pub moved: usize }
+/// `kept`: unstarted tasks due before the date that keep a constraint of their own (rescheduling never replaces one).
+pub struct UpdatePreview { pub progress: usize, pub starts: usize, pub finishes: usize, pub moved: usize, pub kept: usize }
 
 pub fn update_preview(p: &Project, through: &str, reschedule: bool, fmt: &str) -> Result<UpdatePreview, String> {
     let mut q = p.clone();
     exec(&mut q, Op::UpdateProject { through: through.into(), reschedule }, fmt)?;
     let mut r = UpdatePreview::default();
+    let due = if reschedule { reschedule_due(p, parse::date_in(through, fmt)?)? } else { vec![] };
+    r.kept = due.iter().filter(|&&i| !can_hold(&p.tasks[i])).count();
     for (a, b) in p.tasks.iter().zip(&q.tasks) {
         r.progress += usize::from(b.pct > a.pct);
         r.starts += usize::from(a.act_start.is_none() && b.act_start.is_some());
@@ -497,6 +500,17 @@ pub fn update_preview(p: &Project, through: &str, reschedule: bool, fmt: &str) -
     }
     Ok(r)
 }
+
+/// Unstarted tasks planned to start before the day after `d` (as planned, without the status date).
+fn reschedule_due(p: &Project, d: NaiveDate) -> Result<Vec<usize>, String> {
+    let s = sched::schedule(&Project { status: None, ..p.clone() })?;
+    let dd = at(d) + DAY;
+    Ok((0..p.tasks.len()).filter(|&i| !s.summary[i] && !s.off[i] && sched::mirrored(&p.tasks[i]).is_none()
+        && p.tasks[i].act_start.is_none() && p.tasks[i].pct == 0.0 && s.es[i] < dd).collect())
+}
+
+/// Can rescheduling hold the task back with a Start No Earlier Than without losing a constraint of its own?
+fn can_hold(t: &Task) -> bool { matches!(t.constraint, Constraint::ASAP | Constraint::SNET) }
 
 /// 100 % until it is finished.
 fn planned_pct(p: &Project, s: &sched::Sched, i: usize, dd: i64) -> f64 {
@@ -509,13 +523,17 @@ fn set_pct_by(p: &mut Project, i: usize, n: f64, s: Option<&sched::Sched>) -> Re
     let n = round_pct(n);
     let needs = (n > 0.0 && p.tasks[i].act_start.is_none()) || (n >= 100.0 && p.tasks[i].act_finish.is_none());
     let (es, ef) = match (needs, s) { (false, _) => (0, 0), (true, Some(s)) => (s.es[i], s.ef[i]), (true, None) => { let s = sched::schedule(p)?; (s.es[i], s.ef[i]) } };
+    // Actual dates filled in from the plan are never after the status date: work planned for later
+    // that is reported done (or started) now happened by the status date.
+    let cap = |d: NaiveDate| p.status.map_or(d, |st| d.min(st));
+    let (st, fin) = (cap(date_of(es)), cap(date_of((ef - 1).max(es))));
     let t = &mut p.tasks[i];
     t.pct = n;
     if n <= 0.0 {
         (t.act_start, t.act_finish) = (None, None);
     } else {
-        t.act_start.get_or_insert(date_of(es));
-        t.act_finish = if n >= 100.0 { Some(t.act_finish.unwrap_or(date_of((ef - 1).max(es)))) } else { None };
+        let a = *t.act_start.get_or_insert(st);
+        t.act_finish = if n >= 100.0 { Some(t.act_finish.unwrap_or(fin.max(a))) } else { None };
     }
     Ok(())
 }
@@ -1101,24 +1119,30 @@ fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
         Op::KeepDates { keep } => (p.opts.keep_unstarted, p.opts.keep_started) = (keep, keep),
         Op::UpdateProject { through, reschedule } => {
             let d = parse::date_in(&through, fmt)?;
+            if reschedule {
+                // A Start No Earlier Than the next day; a constraint of the task's own (a deadline, a
+                // fixed start) is never replaced, and a later Start No Earlier Than stays as it is.
+                let next = d.succ_opt().ok_or("Date out of range.")?;
+                for i in reschedule_due(p, d)? {
+                    let t = &mut p.tasks[i];
+                    if can_hold(t) && !(t.constraint == Constraint::SNET && t.cdate.is_some_and(|c| c >= next)) { (t.constraint, t.cdate) = (Constraint::SNET, Some(next)) }
+                }
+                p.status = Some(d);
+                return Ok(());
+            }
             // As planned: the dates without the status date, which holds unstarted work after it.
             let s = sched::schedule(&Project { status: None, ..p.clone() })?;
             let dd = at(d) + DAY;
             let mirror: Vec<bool> = p.tasks.iter().map(|t| sched::mirrored(t).is_some()).collect();
+            // The new status date first: actual dates are never after it.
+            p.status = Some(d);
             for i in (0..p.tasks.len()).filter(|&i| !s.summary[i] && !s.off[i] && !mirror[i]) {
-                if reschedule {
-                    if p.tasks[i].act_start.is_none() && s.es[i] < dd && p.tasks[i].pct == 0.0 {
-                        (p.tasks[i].constraint, p.tasks[i].cdate) = (Constraint::SNET, Some(d.succ_opt().unwrap()));
-                    }
-                    continue;
-                }
                 let done = planned_pct(p, &s, i, dd);
                 if done > p.tasks[i].pct {
                     set_pct_by(p, i, done, Some(&s))?;
                     p.tasks[i].assumed = true;
                 }
             }
-            p.status = Some(d);
         }
         Op::Snapshot { label, comment } => {
             let s = sched::schedule(p)?;
@@ -1304,7 +1328,7 @@ fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             }
         }
         Op::MarkOnTrack { uids } => {
-            let dd = at(p.status.ok_or("Set a status date in Project › Project Information first.")?) + DAY;
+            let dd = at(p.status.ok_or("Set a status date first: Progress › Status Date.")?) + DAY;
             // On track means as planned: the dates before the status date holds unstarted work back.
             let s = sched::schedule(&Project { status: None, ..p.clone() })?;
             // (a task that mirrors one in another plan takes its progress from there)

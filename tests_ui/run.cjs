@@ -2062,7 +2062,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.click('.side button[title="Dashboard"]'); await p.waitForTimeout(300); await p.click('.dashtabs button:text-is("Project")'); await p.waitForTimeout(500);
   const evm = await p.evaluate(() => [...document.querySelectorAll(".chartbox")].find(c => c.querySelector("h3")?.textContent === "Cost and earned value")?.dataset.marker);
   const evWant = fix.curve.buckets.filter(d => d <= fix.curve.status_day).length - 1;
-  check("the cost chart's status marker sits in the period of the status (or progress) date", evm === (evWant < 0 ? "" : String(evWant)), `${evm} vs ${evWant}`);
+  check("the cost chart's status marker sits in the period of the status (or progress) date", evWant < 0 ? evm === "" : Math.abs(+evm - evWant) <= 0.5, `${evm} vs ${evWant}`);
   const onPlan = await sweep(p);
   check("reports, dashboards and the builder never show NaN, Infinity or undefined (plan)", onPlan.length === 0, onPlan.join(" | "));
   // A monthly section in a report built weekly: its S-curve is monthly (it showed weekly points under month names).
@@ -2319,7 +2319,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     const t0 = await p.textContent(".dlg");
     await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
     const o1 = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1].op);
-    check("Update Project moves only the status date by default", /Only move the status date/.test(t0) && /no progress/.test(t0) && !!o1?.StatusDate && !o1.UpdateProject, JSON.stringify(o1));
+    check("Update Project moves only the status date by default", /Only move the status date/.test(t0) && /no progress/i.test(t0) && !!o1?.StatusDate && !o1.UpdateProject, JSON.stringify(o1));
     await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv4 = inv; window.__TAURI__.core.invoke = async (c, a) => c === "update_preview" ? { progress: 3, starts: 3, finishes: 1, moved: 0 } : inv(c, a); });
     await p.click(".ribbon .rb:has(span:text-is('Update Project'))"); await p.waitForTimeout(250);
     await p.selectOption(".dlg .form select", "progress"); await p.waitForTimeout(250);
@@ -2334,6 +2334,84 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
     const o3 = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1].op);
     check("Progress › Status Date sets only the status date", !!o3?.StatusDate, JSON.stringify(o3)); }
+
+  // 0.13.1: Update Project says what moves; Reschedule names the constraint it adds and the tasks that keep
+  // their own; Mark on Track without a status date points to Progress › Status Date; 0 % asks before it
+  // clears actual dates; summaries are read-only in the Update view.
+  { await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200);
+    await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(150);
+    await p.click(".ribbon .rb:has(span:text-is('Update Project'))"); await p.waitForTimeout(250);
+    const t0 = await p.textContent(".dlg");
+    check("Update Project says unfinished work moves after the new status date unless Keep Dates is on", /Keep Dates/.test(t0) && /moves after it/.test(t0), t0.slice(0, 300));
+    await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv131 = inv; window.__TAURI__.core.invoke = async (c, a) => c === "update_preview" ? { progress: 0, starts: 0, finishes: 0, moved: 2, kept: 1 } : inv(c, a); });
+    await p.selectOption(".dlg .form select", "reschedule"); await p.waitForTimeout(250);
+    const t1 = await p.textContent(".dlg");
+    check("Reschedule says it adds Start No Earlier Than and that tasks with their own constraints keep them", /Start No Earlier Than constraint to 2 unstarted tasks/.test(t1) && /1 with a constraint of their own keep it/.test(t1), t1.slice(0, 300));
+    await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv131; });
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    await p.evaluate(() => { window.__calls.length = 0; });
+    await p.click(".ribbon .rb:has(span:text-is('Mark on Track'))"); await p.waitForTimeout(250);
+    const t2 = await p.textContent(".dlg");
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
+    const sd = await p.textContent(".dlg header").catch(() => "");
+    check("Mark on Track with no status date points to Progress › Status Date and opens it", /Progress › Status Date/.test(t2) && /Status Date/.test(sd) && !(await p.evaluate(() => window.__calls.some(c => c[0] === "apply" && c[1].op.MarkOnTrack))), JSON.stringify([t2.slice(0, 160), sd]));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    // a task with progress: 0 % asks first, and Cancel sends nothing
+    await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv131 = inv; window.__TAURI__.core.invoke = async (c, a) => { const r = await inv(c, a); if (c !== "query" || !r?.rows?.length) return r; return { ...r, rows: r.rows.map(x => (x.kind === "task" ? { ...x, bar: { ...x.bar, pct: 40 } } : x)) }; }; });
+    await p.click(".tabs > button:text-is('Task')").catch(() => {}); await p.click('.side button[title="Tracking"]'); await p.waitForTimeout(250); await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(300);
+    const r0 = await p.evaluate(() => [...document.querySelectorAll(".gbody .row")].findIndex(r => !r.classList.contains("sum") && r.querySelector(".c")));
+    const rows = await p.$$(".gbody .row"); await (await rows[Math.max(1, r0)].$$(":scope > *"))[2].click(); await p.waitForTimeout(150);
+    await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(150);
+    await p.evaluate(() => { window.__calls.length = 0; });
+    await p.click(".ribbon .pcts button[title='0% complete']"); await p.waitForTimeout(250);
+    const t3 = await p.textContent(".dlg").catch(() => "");
+    await p.click(".dlg footer button:not(.pri)"); await p.waitForTimeout(200);
+    const sent = await p.evaluate(() => window.__calls.some(c => c[0] === "apply"));
+    check("0 % on a task with progress asks before clearing its actual dates (Cancel sends nothing)", /clears the task's actual start and finish/.test(t3) && !sent, JSON.stringify([t3.slice(0, 160), sent]));
+    // (the mocked query has no % Complete column: one is added)
+    await p.evaluate(() => { const inv = window.__inv131; window.__TAURI__.core.invoke = async (c, a) => { const r = await inv(c, a); if (c !== "query" || !r?.rows?.length) return r; return { ...r, cols: [...r.cols, { key: "pct", name: "% Complete", kind: "Pct", edit: true }], rows: r.rows.map(x => ({ ...x, cells: [...x.cells, "0%"] })) }; }; });
+    await p.click('.side button[title="Update"]'); await p.waitForTimeout(400);
+    const upd = await p.evaluate(() => { const rs = [...document.querySelectorAll(".updt tbody tr")]; return { sums: rs.filter(r => r.classList.contains("sum")).length, sumInputs: rs.filter(r => r.classList.contains("sum")).reduce((n, r) => n + r.querySelectorAll("input").length, 0), taskInputs: rs.filter(r => !r.classList.contains("sum")).reduce((n, r) => n + r.querySelectorAll("input").length, 0) }; });
+    check("the Update view shows summaries read-only (no boxes), tasks editable", upd.sums > 0 && upd.sumInputs === 0 && upd.taskInputs > 0, JSON.stringify(upd));
+    await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv131; });
+    await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
+
+  // 0.13.1: charts. Actual cost and earned value stop at the status date; the status marker sits on the
+  // status day and names it; pie legends take the slices' colours; a line of zeros is drawn (not "No data");
+  // a bar chart's last value label is not cut off. Recovery's Discard deletes the copy.
+  { const day0 = fix.curve.buckets[5] + 3, nb = fix.curve.buckets.length, ones = v => fix.curve.buckets.map((_, j) => (j <= 5 ? v : 0));
+    const cv = { ...fix.curve, status_day: day0, planned: fix.curve.buckets.map(() => 100), forecast: fix.curve.buckets.map(() => 100), actual: ones(120), earned: ones(90) };
+    const dash = [{ name: "Checks 0.13.1", tiles: [{ id: "v", kind: "chart", chart: "doughnut", src: "=Data!A1:B3", title: "Vendors share", w: 6, h: 3 }, { id: "z", kind: "chart", chart: "line", src: "=Data!D1:E3", title: "Slip line", w: 6, h: 3 }] }];
+    const dm = { ...(fix.dash_map ?? {}), "\u0001=Data!A1:B3": [[["Steel Co", null, ""], ["5", 5, ""]], [["Pipe Co", null, ""], ["3", 3, ""]], [["Valve Co", null, ""], ["2", 2, ""]]], "\u0001=Data!D1:E3": [[["W1", null, ""], ["0", 0, ""]], [["W2", null, ""], ["0", 0, ""]], [["W3", null, ""], ["0", 0, ""]]] };
+    const cp = await b.newPage({ viewport: { width: 1440, height: 900 } });
+    const cerr = []; cp.on("pageerror", e => cerr.push(e.message));
+    await cp.addInitScript(mock, { ...fix, curve: cv, dash_map: dm, state: { ...fix.state, project: { ...fix.state.project, ui: { ...(fix.state.project.ui ?? {}), dashboards: dash } } } });
+    await cp.addInitScript(() => { const inv = window.__TAURI__.core.invoke; window.__TAURI__.core.invoke = async (c, a) => (c === "recovery" ? { name: "Plan", saved: "10:00" } : c === "recover" ? (window.__calls.push([c, a]), null) : inv(c, a)); });
+    await cp.goto(url); await cp.waitForTimeout(800);
+    const rec = await cp.textContent(".dlg").catch(() => "");
+    await cp.click(".dlg footer button:text-is('Discard')"); await cp.waitForTimeout(250);
+    check("Recovery › Discard deletes the recovery copy", /Recover unsaved work/.test(rec) && await cp.evaluate(() => window.__calls.some(c => c[0] === "recover" && c[1].keep === false)), rec.slice(0, 120));
+    if (await cp.$(".bs")) await cp.click(".bs aside .back").catch(() => {});
+    await cp.waitForTimeout(300);
+    await cp.click('.side button[title="Dashboard"]'); await cp.waitForTimeout(300); await cp.click('.dashtabs button:text-is("Project")'); await cp.waitForTimeout(700);
+    const ev = await cp.evaluate(() => {
+      const box = [...document.querySelectorAll(".chartbox")].find(c => c.querySelector("h3")?.textContent === "Cost and earned value"); if (!box) return null;
+      const right = k => { const e = [...box.querySelectorAll(`path[data-part="s${k}"]`)].find(x => x.getAttribute("fill") === "none"); if (!e) return null; const r = e.getBBox(); return r.x + r.width; };
+      const mk = box.querySelector('line[stroke-dasharray="4 4"]'), lab = [...box.querySelectorAll("text")].map(t => t.textContent).find(t => /Status · /.test(t));
+      return { pv: right(0), ev: right(1), ac: right(2), mx: mk ? +mk.getAttribute("x1") : null, at: box.dataset.marker, lab };
+    });
+    const dd = new Date(day0 * 864e5).getUTCDate();
+    check("actual cost and earned value stop at the status date (planned value runs on)", !!ev && ev.ac !== null && ev.ev !== null && ev.ac < ev.pv - 20 && ev.ev < ev.pv - 20 && ev.mx !== null && ev.ac <= ev.mx + (ev.pv - ev.ac) / (nb - 6) + 1, JSON.stringify(ev));
+    check("the cost chart's status marker is on the status day and names it", !!ev && +ev.at > 4.5 && +ev.at < 5.5 && +ev.at !== 5 && new RegExp(`\\b0?${dd}\\b`).test(ev.lab ?? ""), JSON.stringify(ev));
+    const ph = await cp.evaluate(() => { const box = [...document.querySelectorAll(".chartbox")].find(c => c.querySelector("h3")?.textContent === "Progress by phase"); const svg = box?.querySelector("svg"); if (!svg) return null; const w = svg.getBoundingClientRect().right; return Math.max(...[...svg.querySelectorAll("text")].map(t => t.getBoundingClientRect().right)) - w; });
+    check("a bar chart's last value label fits inside the chart", ph !== null && ph <= 0.5, String(ph));
+    await cp.click('.dashtabs button:text-is("Checks 0.13.1")'); await cp.waitForTimeout(800);
+    const pie = await cp.evaluate(() => { const t = [...document.querySelectorAll(".dtile")].find(x => x.querySelector("h3, .l")?.textContent === "Vendors share"); if (!t) return null; return { slices: [...t.querySelectorAll('path[data-part="s0"]')].map(x => x.getAttribute("fill")), legend: [...t.querySelectorAll('rect[rx="1.5"]')].map(x => x.getAttribute("fill")) }; });
+    check("a doughnut's legend takes the colours of its slices", !!pie && pie.slices.length === 3 && JSON.stringify(pie.slices) === JSON.stringify(pie.legend), JSON.stringify(pie));
+    const z = await cp.evaluate(() => { const t = [...document.querySelectorAll(".dtile")].find(x => x.querySelector("h3, .l")?.textContent === "Slip line"); return t ? t.innerText : null; });
+    check("a series of zeros is drawn, not 'No data yet'", z !== null && !/No data/.test(z), String(z));
+    check("the chart checks raise no page errors", cerr.length === 0, cerr.join(" | "));
+    await cp.close(); }
 
   // 0.11.13: Update from Spreadsheet: pick a workbook, the columns are guessed, the preview lists the
   // changes and what was left out, and Update sends them as one edit (with the status date if asked).

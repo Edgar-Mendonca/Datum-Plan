@@ -5,7 +5,7 @@ import { CustomDashboard, DashTabs, dashK, dashboards } from "./dashboards";
 import { For, Show, createSignal, createResource, createMemo, createEffect, on, JSX } from "solid-js";
 import { createStore } from "solid-js/store";
 import { Curve, Grid, Rule, fmtDay, money, dateDay, iso, SCurve, PeriodReport, PeriodNote, PRow, Usage, EarnedSchedule, fmtAt } from "./api";
-import { call, out, P, tick, toast, act, openMenu, openDialog, setView } from "./store";
+import { call, out, P, tick, toast, act, openMenu, openDialog, setView, themeTick } from "./store";
 import { setSheetK } from "./sheetlayout";
 import { C, selectUid } from "./cmds";
 import { Seg, Dialog, Row, Check, Pick, Text } from "./ui";
@@ -27,6 +27,17 @@ export const pct = (v: number) => `${fix(v, pdp())}%`;
 const pctDiff = (v: number) => { const t = fix(v, pdp()); return `${v > 0 && Number(t) !== 0 ? "+" : ""}${t}%`; };
 /** The bucket (first days in `b`) that holds `day`, for the status marker; null before the first. */
 export const bucketAt = (b: number[], day: number) => { const k = b.findIndex(x => x > day); return k < 0 ? b.length - 1 : k > 0 ? k - 1 : null; };
+/** Cumulative values up to the period that holds the status day (actual cost, earned value): none
+ *  after it, so the line stops at the status date instead of running flat to the end. */
+export const cumTo = (v: number[], b: number[], day: number) => { const k = bucketAt(b, day) ?? -1; return cum(v).map((x, j) => (j <= k ? x : null)); };
+/** The status marker on a chart of periods: at the status day itself within its period, named by that day
+ *  (as on the S-curve), not at the period's first day. */
+export const statusMark = (b: number[], day: number): { marker: number | null; markerText?: string } => {
+  const k = bucketAt(b, day);
+  if (k === null) return { marker: null };
+  const len = (b[k + 1] ?? b[k] + (k > 0 ? b[k] - b[k - 1] : 7)) - b[k];
+  return { marker: Math.max(0, k - 0.5 + Math.min(1, (day + 1 - b[k]) / Math.max(1, len))), markerText: `${tx("Status")} · ${fmtDay(day)}` };
+};
 export const label = (d: number, unit: string) => (unit === "month" ? fmtDay(d, "month") : fmtDay(d));
 const WEIGHTS: [string, string][] = [["duration", "Duration"], ["cost", "Cost"], ["work", "Hours"], ["physical", "Physical %"]];
 
@@ -138,6 +149,8 @@ const scSheet = async (c: SCurve, unit: string, scope: number | null, title: str
 };
 export const SCurveChart = (p: { c: SCurve; unit: string; title?: string; size?: "tall" | "short" | "fill"; money?: boolean; bare?: boolean; scope?: number }) => {
   const o = scOpts;
+  // The default navy of the planned line is too dark on the dark theme: a lighter blue there.
+  const cp = () => (o().cp === SC_DEF.cp && themeTick() >= 0 && document.documentElement.dataset.theme === "dark" ? "#6FA3E8" : o().cp);
   const k = createMemo(() => p.c.status_at ?? p.c.days.findIndex(d => d >= p.c.status_day));
   const conv = (v: (number | null)[]) => (p.money ? v.map(x => (x === null ? null : (x / 100) * p.c.total)) : v);
   const f = (v: number | null | undefined) => (v === null || v === undefined ? "–" : p.money ? money(v, { ...P().currency, decimals: 0 }) : `${v.toFixed(1)}%`);
@@ -156,7 +169,7 @@ export const SCurveChart = (p: { c: SCurve; unit: string; title?: string; size?:
   const lines = () => (
     <ChartBox title={title()} subtitle={sub()} type="line" size={p.size} days={p.c.days} labels={p.c.days.map((d, i) => (i === p.c.status_at ? fmtDay(d) : label(d, p.unit)))} fmt={p.money ? "money" : "pct"} max={p.money ? undefined : 100}
       y={p.money ? `Cumulative (${P().currency.code})` : "Cumulative progress"} marker={o().marker && k() >= 0 ? k() : null} bare={p.bare} legend={o().legend} tension={tension()} extra={<><button onClick={scurveOptions} title="How the plan's S-curves look: bars, curves, colours, title">Format</button><button onClick={() => scBook(p.c, p.scope ?? null, title())} title="Save as a workbook: a Weekly and a Monthly sheet, each with the figures and a chart (bars and cumulative curves) to edit in the spreadsheet program">Workbook</button><button onClick={() => scSheet(p.c, p.unit, p.scope ?? null, title())} title="Put the figures on a sheet of this plan, to see, edit and use them in formulas or a dashboard">To Sheet</button></>}
-      datasets={[line("Planned", conv(p.c.planned), o().cp), line("Actual", conv(p.c.actual), o().ca, undefined, true), ...(showFc() ? [line("Forecast", fcData(), o().cf, [6, 4])] : [])]} />
+      datasets={[line("Planned", conv(p.c.planned), cp()), line("Actual", conv(p.c.actual), o().ca, undefined, true), ...(showFc() ? [line("Forecast", fcData(), o().cf, [6, 4])] : [])]} />
   );
   const report = () => {
     const c = p.c, pc = periodsToDate(c), pd = pc.days;
@@ -171,7 +184,7 @@ export const SCurveChart = (p: { c: SCurve; unit: string; title?: string; size?:
     const per1 = p.unit === "month" ? "Month" : p.unit === "week" ? "Week" : "Period";
     const cum = p.money ? `Cumulative (${P().currency.code})` : "Cumulative %";
     const ds = [...(o().pbars ? [B(`Planned ${per1.toLowerCase()} ${p.money ? "" : "%"}`.trim(), pc.planned, o().bp)] : []), ...(o().abars ? [B(`Actual ${per1.toLowerCase()} ${p.money ? "" : "%"}`.trim(), pc.actual, o().ba)] : []),
-      L(`Planned cum.${p.money ? "" : " %"}`, c.planned, o().cp), L(`Actual cum.${p.money ? "" : " %"}`, c.actual, o().ca), ...(showFc() ? [L("Forecast", fcData() as number[], o().cf, [6, 4])] : [])];
+      L(`Planned cum.${p.money ? "" : " %"}`, c.planned, cp()), L(`Actual cum.${p.money ? "" : " %"}`, c.actual, o().ca), ...(showFc() ? [L("Forecast", fcData() as number[], o().cf, [6, 4])] : [])];
     const mk = k() >= 0 ? c.days[k()] : null;
     return <ChartBox title={title()} subtitle={sub()} center type="bar" size={p.size} days={c.days} labels={labs} fmt={p.money ? "money" : "pct"} bare={p.bare} legend={o().legend} ends={false} radius={1} tension={tension()}
       y={bars ? `${per1} ${p.money ? `(${P().currency.code})` : "%"}` : cum} max={bars || p.money ? undefined : 100} y2={bars ? cum : undefined} y2max={bars && !p.money ? 100 : undefined}
@@ -251,8 +264,8 @@ const ProjectDashboard = () => {
         <Show when={on("phase") && rep()}>{x => <ChartBox title="Progress by phase" type="bar" horizontal fmt="pct" max={100} y="Complete" labels={x().wbs.map(w => w.name)}
           datasets={[bar("Planned", x().wbs.map(w => w.planned), COL.grey), bar("Actual", x().wbs.map(w => w.actual), COL.blue)]} />}</Show>
         <Show when={on("evm") && curve()}>{c => <ChartBox title="Cost and earned value" type="line" fmt="money" y={`Cumulative (${P().currency.code})`} days={c().buckets} labels={c().buckets.map(d => label(d, unit()))}
-          marker={bucketAt(c().buckets, c().status_day)}
-          datasets={[line("Planned value", cum(c().planned), COL.grey, [6, 4]), line("Earned value", cum(c().earned), COL.green), line("Actual cost", cum(c().actual), COL.red), line("Forecast", cum(c().forecast), COL.blue, [2, 3])]} />}</Show>
+          {...statusMark(c().buckets, c().status_day)}
+          datasets={[line("Planned value", cum(c().planned), COL.grey, [6, 4]), line("Earned value", cumTo(c().earned, c().buckets, c().status_day), COL.green), line("Actual cost", cumTo(c().actual, c().buckets, c().status_day), COL.red), line("Forecast", cum(c().forecast), COL.blue, [2, 3])]} />}</Show>
         <Show when={on("manpower") && use()}>{u => <ChartBox title="Manpower histogram" type="bar" fmt="hours" y="Hours" stacked days={u().buckets} labels={u().buckets.map(d => label(d, unit()))}
           datasets={u().rows.filter(x => x.of === null).slice(0, 8).map((x, i) => bar(x.name, x.vals, Object.values(COL)[i % 8], "h"))} />}</Show>
       </div>
@@ -432,12 +445,12 @@ const Report = (p: { kind: string; back: () => void }) => {
       </div>
       <Show when={(p.kind === "ev" || p.kind === "cost") && curve()}>{cv => {
         const c = cv();
-        const k = bucketAt(c.buckets, c.status_day);
+        const k = statusMark(c.buckets, c.status_day);
         return <div class="charts">
-          <ChartBox title={p.kind === "ev" ? "Earned value over time" : "Cumulative cost"} type="line" fmt="money" size="tall" days={c.buckets} labels={c.buckets.map(d => label(d, unit()))} marker={k}
-            datasets={p.kind === "ev" ? [line("Planned value (PV)", cum(c.planned), COL.grey, [6, 4]), line("Earned value (EV)", cum(c.earned), COL.green), line("Actual cost (AC)", cum(c.actual), COL.red)]
+          <ChartBox title={p.kind === "ev" ? "Earned value over time" : "Cumulative cost"} type="line" fmt="money" size="tall" days={c.buckets} labels={c.buckets.map(d => label(d, unit()))} {...k}
+            datasets={p.kind === "ev" ? [line("Planned value (PV)", cum(c.planned), COL.grey, [6, 4]), line("Earned value (EV)", cumTo(c.earned, c.buckets, c.status_day), COL.green), line("Actual cost (AC)", cumTo(c.actual, c.buckets, c.status_day), COL.red)]
               : [line("Baseline", cum(c.planned), COL.grey, [6, 4]), line("Forecast", cum(c.forecast), COL.blue, undefined, true)]} />
-          <ChartBox title="Cash flow per period" type="bar" fmt="money" days={c.buckets} labels={c.buckets.map(d => label(d, unit()))} marker={k}
+          <ChartBox title="Cash flow per period" type="bar" fmt="money" days={c.buckets} labels={c.buckets.map(d => label(d, unit()))} {...k}
             datasets={[bar("Baseline", c.planned, COL.grey), bar("Forecast", c.forecast, COL.blue), bar("Actual", c.actual, COL.red)]} />
         </div>;
       }}</Show>
@@ -445,17 +458,20 @@ const Report = (p: { kind: string; back: () => void }) => {
       <Show when={p.kind === "trend"}>
         <Show when={P().snapshots.length} fallback={<div class="panel"><p class="empty">No snapshots yet. Use Project › Store Snapshot each reporting period.</p></div>}>
           <div class="charts">
-            <ChartBox title="Complete at each snapshot" type="line" fmt="pct" max={100} labels={P().snapshots.map(x => x.date ?? "")} datasets={[line("% complete", P().snapshots.map(x => x.pct), COL.blue)]} />
-            <ChartBox title="Forecast finish at each snapshot (days from first)" type="line" labels={P().snapshots.map(x => x.date ?? "")} datasets={[line("Finish slip (days)", P().snapshots.map(x => (x.finish - P().snapshots[0].finish) / 1440), COL.red)]} />
+            <ChartBox title="Complete at each snapshot" type="line" fmt="pct" max={100} labels={P().snapshots.map(x => snapDay(x.date))} datasets={[line("% complete", P().snapshots.map(x => x.pct), COL.blue)]} />
+            <ChartBox title="Forecast finish at each snapshot (days from first)" type="line" labels={P().snapshots.map(x => snapDay(x.date))} datasets={[line("Finish slip (days)", P().snapshots.map(x => (x.finish - P().snapshots[0].finish) / 1440), COL.red)]} />
           </div>
           <div class="panel"><table class="tbl"><thead><tr><th>Date</th><th>Label</th><th>Finish</th><th class="r">Complete</th><th class="r">Cost</th><th>Comment</th></tr></thead>
-            <tbody><For each={P().snapshots}>{x => <tr><td>{x.date}</td><td>{x.label}</td><td>{fmtDay(x.finish / 1440 - 0.01, "long")}</td><td class="r">{Math.round(x.pct)}%</td><td class="r">{money(x.cost, P().currency)}</td><td>{x.comment}</td></tr>}</For></tbody></table></div>
+            <tbody><For each={P().snapshots}>{x => <tr><td>{snapDay(x.date)}</td><td>{x.label}</td><td>{fmtDay(x.finish / 1440 - 0.01, "long")}</td><td class="r">{Math.round(x.pct)}%</td><td class="r">{money(x.cost, P().currency)}</td><td>{x.comment}</td></tr>}</For></tbody></table></div>
         </Show>
       </Show>
       <Show when={cols[p.kind]}><div class="panel"><h2>{name()}</h2><Table g={g()} empty="No tasks match." /></div></Show>
     </section>
   );
 };
+
+/** A snapshot's day (stored as yyyy-mm-dd) in the plan's date format. */
+const snapDay = (d: string | null) => (d ? fmtDay(dateDay(new Date(`${d}T00:00`))) : "");
 
 /** Saves the visible report as a standalone HTML file; charts become pictures. */
 export const saveHtml = async (title: string) => {

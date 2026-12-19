@@ -815,7 +815,8 @@ export const Sheets = () => {
     if (!g) { toast(`${ref} is not a cell or range (for example B12, A1:D20 or Sheet2!A1).`); return false; }
     const tab = name ? P().sheets.findIndex(x => x.name.toLowerCase() === name.toLowerCase()) : k();
     if (tab < 0) { toast(`There is no sheet called ${name}.`); return false; }
-    setK(tab); queueMicrotask(() => { go(g.r0, g.c0); if (g.r1 > g.r0 || g.c1 > g.c0) setEnd([g.r1, g.c1]); box?.focus(); });
+    // The grid grows to the target first, so a cell past the rows and columns shown is reached, not clamped.
+    setK(tab); setReach([Math.max(reach()[0], g.r1), Math.max(reach()[1], g.c1)]); queueMicrotask(() => { go(g.r0, g.c0); if (g.r1 > g.r0 || g.c1 > g.c0) setEnd([g.r1, g.c1]); box?.focus(); });
     return true;
   };
 
@@ -862,13 +863,33 @@ export const Sheets = () => {
   createEffect(on(k, () => { setChartPart(""); setChartSel(isCS() ? 0 : -1); }));
   const [chartData] = createResource(() => [tick(), k(), charts().length], () => (charts().length ? call<ChartData[]>("sheet_charts", { k: k() }) : Promise.resolve([] as ChartData[])));
   const putCharts = (list: ChartDef[], kk = k()) => act({ SheetCharts: { k: kk, charts: list } });
+  /** Where a new chart goes: right of the cells used (and the charts) in the rows it covers, one column
+   *  clear; below the data in its columns when that is far to the right. Never over filled cells. */
+  const chartSpot = (r0: number, c0: number, c1: number, w: number, h: number) => {
+    const span = (r: number, px: number) => { let n = 0; for (let y = 0; y < px && n < 500; n++) y += rh(r + n) || RH; return Math.max(1, n); };
+    const after = (c: number, px: number) => { let j = c; for (let x = 0; x < px && j < c + 500; j++) x += width(j) || CW; return j; };
+    const used = Object.entries(sheet()?.cells ?? {}).filter(e => e[1] !== "").map(e => parseA1(e[0].toUpperCase()));
+    const others = charts().map(o => { const [r, c] = parseA1(o.cell); return { r0: r, r1: r + span(r, o.h) - 1, c0: c, c1: after(c, o.w) - 1 }; });
+    const nr = span(r0, h), r1 = r0 + nr - 1;
+    let c = c1;
+    for (const [r, x] of used) if (r >= r0 && r <= r1) c = Math.max(c, x);
+    for (const o of others) if (o.r0 <= r1 && o.r1 >= r0) c = Math.max(c, o.c1);
+    if (c + 2 <= c1 + 12) return a1(r0, c + 2);
+    // Too far: below everything in the columns the chart takes.
+    const cR = after(c0, w) - 1;
+    let r = r0;
+    for (const [y, x] of used) if (x >= c0 && x <= cR) r = Math.max(r, y);
+    for (const o of others) if (o.c0 <= cR && o.c1 >= c0) r = Math.max(r, o.r1);
+    return a1(r + 2, c0);
+  };
   /** Insert › Chart: from the selected cells (first column the categories, first row the names), placed beside them. */
   const insertChart = (kind = "column") => {
     const b = bounds(), shown = new Map((data()?.cells ?? []).map(x => [x[0], x[2]]));
     const ch = chartFrom(sheet()!.name, b.r0, b.c0, b.r1, b.c1, a1, a => shown.get(a) ?? "", kind);
     if (!ch || b.r1 === b.r0 && b.c1 === b.c0) return toast("Select the cells to chart first: a column of labels or dates and one or more columns of numbers, with their headings.");
     if (kind === "line" || kind === "scatter") ch.series = ch.series.map(s => ({ ...s, width: 2.25 }));
-    ch.cell = a1(b.r0, b.c1 + 2);
+    ch.cell = chartSpot(b.r0, b.c0, b.c1, ch.w, ch.h);
+    if (!ch.title) ch.title = `Chart ${charts().length + 1}`;
     putCharts([...charts(), ch]).then(() => { setChartSel(charts().length - 1); setTab("chart"); setFmtChart(charts()[charts().length - 1]?.id ?? null); });
   };
   const placePic = (id: number) => {
@@ -1190,7 +1211,12 @@ export const Sheets = () => {
       }}</For>
     </div>
   );
-  const hintPos = () => { void edit(); void caret(); const b = el()?.getBoundingClientRect(); return b ? { left: `${Math.min(b.left, innerWidth - 420)}px`, top: `${b.bottom + 2}px` } : {}; };
+  // Below the cell, or above it when there is more room there; never past the window (it scrolls instead).
+  const hintPos = () => {
+    void edit(); void caret(); const b = el()?.getBoundingClientRect(); if (!b) return {};
+    const below = innerHeight - b.bottom - 8, above = b.top - 8, up = below < 240 && above > below, left = `${Math.max(0, Math.min(b.left, innerWidth - 420))}px`;
+    return up ? { left, bottom: `${innerHeight - b.top + 2}px`, "max-height": `${above}px` } : { left, top: `${b.bottom + 2}px`, "max-height": `${below}px` };
+  };
   return (
     <section class="ganttview">
       <Show when={fmtChart() !== null && charts().find(c => c.id === fmtChart())}>{ch => (

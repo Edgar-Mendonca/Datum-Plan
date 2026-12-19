@@ -143,7 +143,15 @@ export const setSetupOpen = (v: boolean) => setView(v ? "setup" : ((opts().start
 export const [gridW, setGridW] = kept("grid-width", 620);
 
 // ---------- editing ----------
+/** How many tasks with progress an edit sets to 0 %, which clears their actual dates too. */
+const zeroed = (op: any): number => {
+  const c: [number, string, string][] = op?.Set ? [[op.Set.uid, op.Set.field, op.Set.value]] : op?.Cells?.cells ?? [];
+  const done = new Set(grid().rows.filter(r => r.kind === "task" && r.bar.pct > 0).map(r => r.uid));
+  return c.filter(([u, f, v]) => f === "pct" && parseFloat(String(v)) === 0 && done.has(u)).length;
+};
 export const act = async (op: object, quiet = false): Promise<boolean> => {
+  const z = quiet ? 0 : zeroed(op);
+  if (z && !(await (await import("./ui")).askYes("Clear Progress", z === 1 ? "Setting 0 % clears the task's actual start and finish too, not only its % complete. Ctrl+Z takes it back." : `Setting 0 % clears the actual start and finish of ${z} tasks too, not only their % complete. Ctrl+Z takes it back.`, "Clear Progress"))) return false;
   try { setOut(await invoke<Out>("apply", { op })); return true; }
   catch (e) { if (!quiet) toast(String(e)); return false; }
 };
