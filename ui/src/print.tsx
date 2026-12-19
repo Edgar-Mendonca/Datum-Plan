@@ -729,7 +729,8 @@ const paginate = () => {
     }
   };
   walk(root);
-  root.querySelectorAll(".pagebreak:not(.void)").forEach(e => forced.push(Math.round(R(e).b)));
+  // A soft break (the Project Dashboard's page 2) gives way when the report is fitted to a number of pages.
+  root.querySelectorAll(ps.ffit > 0 ? ".pagebreak:not(.void):not(.soft)" : ".pagebreak:not(.void)").forEach(e => forced.push(Math.round(R(e).b)));
   forced.sort((a, b) => a - b);
   const ok = (y: number) => !atoms.some(([a, b]) => a < y - 1 && b > y + 1);
   const cands = [...tops, ...ends].filter(y => y > 0 && y < total && ok(y)).sort((a, b) => a - b), starts = [...tops].sort((a, b) => a - b);
@@ -785,7 +786,7 @@ const FlowMeasure = () => {
   onCleanup(() => { mo?.disconnect(); ro?.disconnect(); clearTimeout(ftimer); ftimer = 0; fbody = undefined; setFpages([]); });
   return (
     <Portal mount={document.body}><div id="pmeasure" class="plight"><LangScope lang={ps.lang}>
-      <div class="pflowbody" classList={{ pfdate: hfHas("&[Date]", ps.fPrinted), phtitle: hfHas("&[Project]", ps.titleOn && !ps.title.trim()) }} style={{ width: `${geom().W}px` }}
+      <div class="pflowbody" classList={{ pfdate: hfHas("&[Date]", ps.fPrinted), phtitle: hfHas("&[Project]", ps.titleOn && !ps.title.trim()), pfit1: ps.ffit === 1 }} style={{ width: `${geom().W}px` }}
         ref={el => { fbody = el; mo = new MutationObserver(fschedule); mo.observe(el, { subtree: true, childList: true, attributes: true, characterData: true }); ro = new ResizeObserver(fschedule); ro.observe(el); }}><Flow /></div>
     </LangScope></div></Portal>
   );
