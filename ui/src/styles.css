@@ -1823,3 +1823,43 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 .tmnone button.link { display: inline; width: auto; padding: 0; color: var(--blue); text-decoration: underline; }
 .tmflash { outline: 2px solid var(--blue); outline-offset: 1px; animation: tmflash 1.6s ease-out; }
 @keyframes tmflash { 0%, 60% { background: var(--pale); } 100% { background: transparent; } }
+
+/* Project-controls visuals (visuals.tsx): look-ahead strip, heat grid and status cards, in tiles, reports and print. */
+.visual.vfill { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.visual .vempty { font-size: 12px; }
+.vstrip { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; min-height: 0; overflow: hidden; }
+.vstrip .vhead, .vstrip .vrow { display: grid; grid-template-columns: minmax(90px, 32%) 1fr; gap: 8px; align-items: center; }
+.vstrip .vhead { color: var(--muted); font-size: 10.5px; height: 16px; }
+.vstrip .vname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vstrip .vname.crit { color: var(--crit); font-weight: 600; }
+.vstrip .vtrack { position: relative; height: 14px; border-left: 1px solid var(--line); background-image: linear-gradient(90deg, transparent calc(100% - 1px), var(--line2) 0); }
+.vstrip .vhead .vtrack { background: none; border: 0; }
+.vstrip .vtick { position: absolute; top: 0; white-space: nowrap; padding-left: 3px; border-left: 1px solid var(--line); }
+.vstrip .vbar { position: absolute; top: 3px; height: 8px; border-radius: 2px; opacity: .55; overflow: hidden; }
+.vstrip .vbar b { display: block; height: 100%; background: var(--text); opacity: .45; }
+.vstrip .vms { position: absolute; top: 3px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); }
+.visual .vkey, .visual .vmore { font-size: 10.5px; margin: 4px 0 0; }
+.visual .vkey i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 4px 0 8px; vertical-align: -1px; }
+.vheat { overflow: auto; min-height: 0; }
+.vheat .tbl { font-size: 11.5px; }
+.vheat .tbl td.r { font-variant-numeric: tabular-nums; color: var(--text); }
+.vheat .tbl td small { color: var(--muted); margin-left: 1px; }
+.vheat .tbl tr.tot td { font-weight: 600; }
+.vstats { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px 12px; margin: 2px 0 8px; }
+.vstats.col { grid-template-columns: 1fr; align-content: start; }
+.vstat b { display: block; font-size: 18px; font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+.vstat span, .vstat small { display: block; color: var(--muted); font-size: 11px; }
+.vstat.bad b, .visual td.bad { color: var(--crit); }
+.vbars { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; }
+.vbr { display: grid; grid-template-columns: minmax(80px, 38%) 1fr 32px; gap: 6px; align-items: center; }
+.vbr span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vbr i { height: 9px; border-radius: 2px; min-width: 2px; opacity: .75; }
+.vbr b { text-align: right; font-variant-numeric: tabular-nums; }
+.vrisk { display: grid; grid-template-columns: minmax(150px, 260px) 1fr; gap: 12px; align-items: start; }
+.vrisk .matrix div { height: 26px; color: #1F2937; }
+.vqual { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: start; }
+.vscore b { display: block; font-size: 34px; font-weight: 600; color: var(--navy); line-height: 1.1; }
+.vscore span { color: var(--muted); font-size: 12px; }
+.vchg .tbl { font-size: 11.5px; }
+.vchg > p { margin: 0 0 4px; font-size: 11.5px; }
+@media print { .vstrip .vbar, .vbr i, .vheat td, .vstrip .vms, .visual .vkey i { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }

@@ -10,6 +10,7 @@ import * as D from "./dialogs";
 import { Brand, Kpi, Table, Rows, Tools, SCurveChart, PeriodBars, q, r, useRows, cum, cumTo, statusMark, pct, label } from "./reports";
 import { ChartBox, COL, line, bar } from "./charts";
 import { Help } from "./help";
+import { VISUALS, Visual, isVisual } from "./visuals";
 
 // ---------- Update Progress ----------
 const UPD_COLS = ["code", "name", "b0start", "b0finish", "start", "finish", "astart", "afinish", "pct", "plannedpct", "pctvar", "rem", "notes"];
@@ -96,7 +97,7 @@ type Report = { name: string; sections: Section[] };
 const KINDS: [string, string][] = [
   ["kpis", "Key figures"], ["scurve", "S-curve"], ["periodbars", "Progress per period"], ["phases", "Progress by phase"], ["costev", "Cost and earned value"],
   ["manpower", "Manpower histogram"], ["table", "Task table"], ["completed", "Completed this period"], ["lookahead", "Look-ahead"], ["milestones", "Milestones"],
-  ["behind", "Behind baseline"], ["notes", "Period notes"], ["text", "Text"], ["break", "Page break"],
+  ["behind", "Behind baseline"], ["notes", "Period notes"], ["text", "Text"], ["break", "Page break"], ...VISUALS,
 ];
 const sec = (kind: string, title?: string, extra: Partial<Section> = {}): Section => ({ kind, title: title ?? KINDS.find(k => k[0] === kind)![1], ...extra });
 export const TEMPLATES: Report[] = [
@@ -140,7 +141,7 @@ const SectionView = (p: { s: Section; unit: string; base: string; live: boolean;
     case "text": return <div class="panel"><h2>{p.s.title}</h2><div class="notes-print" style={{ display: "block" }}>{p.s.text}</div></div>;
     case "break": return <div class="pagebreak" classList={{ void: !p.live }}><span class="noprint muted">{p.live ? "— page break —" : "— page break (not needed here) —"}</span></div>;
   }
-  return null;
+  return isVisual(p.s.kind) ? <Visual kind={p.s.kind} title={p.s.title} unit={p.unit} /> : null;
 };
 // The report and period chosen live outside the page: the printed copy is another instance and must show the same.
 const [bk, setK] = createSignal(0), [unit, setUnit] = createSignal("week");

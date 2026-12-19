@@ -2183,6 +2183,30 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await ep.goto(url); await ep.waitForTimeout(700); await ep.click(".bs aside .back"); await ep.waitForTimeout(300);
   const onEmpty = await sweep(ep);
   check("reports, dashboards and the builder never show NaN, Infinity or undefined (empty plan)", onEmpty.length === 0, onEmpty.join(" | "));
+  // 0.13.5: the project-controls tiles on a plan in progress (the guide's plan): each draws its chart or card, with dates in the app's format, and prints.
+  if (fs.existsSync(path.join(__dirname, "guide_fixture.json"))) {
+    const gf = JSON.parse(fs.readFileSync(path.join(__dirname, "guide_fixture.json")));
+    const gp = await b.newPage({ viewport: { width: 1440, height: 2400 } });
+    const gerr = []; gp.on("pageerror", e => gerr.push(e.message));
+    await gp.addInitScript(mock, gf);
+    await gp.goto(url); await gp.waitForTimeout(800); if (await gp.$(".bs aside .back")) await gp.click(".bs aside .back"); await gp.waitForTimeout(300);
+    await gp.click('.side button[title="Dashboard"]'); await gp.waitForTimeout(300); await gp.click('.dashtabs button:text-is("Project controls")'); await gp.waitForTimeout(1500);
+    const t = await gp.evaluate(() => Object.fromEntries([...document.querySelectorAll(".dtile")].map(x => [x.querySelector("h3")?.textContent, { svg: !!x.querySelector(".cv:not(.blank) svg"), empty: !!x.querySelector(".vempty, .nodata"), text: x.innerText,
+      band: !!x.querySelector("rect[data-band]"), red: [...x.querySelectorAll('rect[data-part="s0"]')].map(r => r.getAttribute("fill")), rows: x.querySelectorAll(".vrow").length, cells: x.querySelectorAll(".vheat tbody td.r").length, cap: [...x.querySelectorAll("path")].some(q => q.getAttribute("stroke-dasharray")) }])));
+    const charts = ["SPI and CPI trend", "Critical path trend", "Milestone trend", "Variance by phase", "Manpower and capacity"];
+    check("project-controls charts draw on a plan in progress", charts.every(k => t[k]?.svg && !t[k].empty), JSON.stringify(charts.map(k => [k, t[k]?.svg, t[k]?.empty])));
+    check("the SPI and CPI trend shows the on-plan band and the dates of the periods", !!t["SPI and CPI trend"]?.band && t["SPI and CPI trend"].empty === false, JSON.stringify(t["SPI and CPI trend"]));
+    check("variance by phase draws the phase behind its plan in red", (t["Variance by phase"]?.red ?? []).some(f => f && f.toUpperCase() === "#C0392B"), JSON.stringify(t["Variance by phase"]?.red));
+    check("the look-ahead strip draws the coming tasks and the heat map a cell per phase and week", t["Look-ahead"]?.rows > 0 && t["Progress by phase and week"]?.cells >= 7, JSON.stringify([t["Look-ahead"]?.rows, t["Progress by phase and week"]?.cells]));
+    check("what changed names the period and the finish move", /Since Week ending 20 Nov/.test(t["What changed this period"]?.text ?? "") && /\+3\.6 d/.test(t["What changed this period"]?.text ?? ""), t["What changed this period"]?.text);
+    check("the schedule quality and risk matrix cards show their figures", /73/.test(t["Schedule quality"]?.text ?? "") && /R1/.test(t["Risk matrix"]?.text ?? ""), JSON.stringify([t["Schedule quality"]?.text, t["Risk matrix"]?.text]));
+    check("project-controls tiles never show NaN or undefined", !Object.values(t).some(x => /\bNaN\b|undefined|Infinity/.test(x.text)), "");
+    await gp.keyboard.press("Control+p"); await gp.waitForTimeout(1500);
+    const pv = await gp.evaluate(() => ({ text: document.querySelector(".pprev")?.innerText ?? "", svgs: document.querySelectorAll(".pprev .dtile .cv:not(.blank) svg").length, strip: document.querySelectorAll(".pprev .vrow").length }));
+    check("a dashboard of project-controls tiles prints them", pv.svgs >= 5 && pv.strip > 0 && !/\bNaN\b|undefined/.test(pv.text), JSON.stringify({ svgs: pv.svgs, strip: pv.strip }));
+    check("no page errors on the project-controls tiles", gerr.length === 0, gerr.join(" | "));
+    await gp.close();
+  }
   const vprint = [];
   for (const v of ["Gantt", "Tracking", "Network", "Calendar", "Task Usage", "Resources", "Res. Usage", "Team", "Sheets"]) {
     await ep.click(`.side button[title="${v}"]`); await ep.waitForTimeout(300); await ep.keyboard.press("Control+p"); await ep.waitForTimeout(700);
@@ -2215,6 +2239,15 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("a dashboard can be renamed", (await ep.textContent(".dashtabs .on")) === "Board two");
   await ep.click(".dashbar button:has-text('Dashboard ▾')"); await ep.click(".menu button:has-text('Delete…')"); await ep.waitForTimeout(150); await ep.click(".dlg .btn.pri"); await ep.waitForTimeout(400);
   check("deleting a dashboard goes back to the project dashboard", (await ep.textContent(".dashtabs .on")) === "Project" && !(await ep.textContent(".dashtabs")).includes("Board two") && !!(await ep.$(".kpis")));
+  // 0.13.5: the project-controls tiles on an empty plan say what to do, never draw an empty frame.
+  { // The mocked milestone trend is the same for every plan: an empty plan has none.
+    await ep.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__TAURI__.core.invoke = async (c, a) => (c === "milestone_trend" ? [] : inv(c, a)); });
+    await ep.click('.dashtabs button:text-is("Project")'); await ep.waitForTimeout(300);
+    await ep.click('.dashtabs button:text-is("Edge cases")').catch(() => {}); await ep.waitForTimeout(800);
+    const vis = ["perf", "crittrend", "mstrend", "variance", "lookstrip", "heat", "capacity", "procstatus", "riskmatrix", "quality", "docstatus", "changes"];
+    const got = await ep.evaluate(vis => vis.map(k => { const h = [...document.querySelectorAll(".dtile")].find(x => x.querySelector("h3")?.textContent === `Plan chart ${k}`); return h ? [k, !!h.querySelector(".vempty, .nodata"), h.innerText] : [k, false, "missing"]; }), vis);
+    const bad = got.filter(g => !g[1] || /\bNaN\b|undefined|Infinity/.test(g[2]));
+    check("project-controls tiles on an empty plan explain what to do", bad.length === 0, JSON.stringify(bad)); }
   check("no errors on the empty plan's dashboards", qerr.length === 0, qerr.join(" | "));
   await ep.close();
 

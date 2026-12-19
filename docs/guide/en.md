@@ -346,6 +346,20 @@ Make the dashboard your client or manager wants, as many as you like; they are s
 2. **Value:** the formula. Besides the task and resource tables you can use `PercentComplete`, `PlannedPercent`, `ProjectFinish`, `BaselineFinish`, `SPI`, `CPI`, `TotalCost`, `TasksLate` and the other names in the Sheets chapter.
 3. **Green when:** the rule that colours a number.
 
+**Project-controls tiles.** A **Chart** tile can also show these, worked out by the plan (the same choices are sections in the **Report Builder**):
+
+- **SPI and CPI trend:** SPI, CPI and SPI(t) at each closed period and now, with a shaded band around 1.0 (on plan). Periods closed before this version show SPI and SPI(t) from their progress, without CPI.
+- **Critical path trend:** the unfinished critical and near-critical tasks (total float of 10 days or less) at each closed period, and the float of the driving path.
+- **Milestone trend:** the forecast finish of the first six milestones at each closed period.
+- **Variance by phase:** actual minus planned % for each summary task at the outline level you choose: red bars are behind, green ahead; the days late against the baseline follow the name.
+- **Look-ahead strip:** a small Gantt of the next 2 to 6 weeks from the status date, critical tasks in red.
+- **Progress heat map:** actual and planned % of the whole plan and each phase at the last period ends, coloured by how far behind.
+- **Manpower and capacity:** hours per period by resource, with the hours your resources have as a dashed line.
+- **Procurement status**, **Document status**, **Risk matrix** and **Schedule quality** (the Check Schedule score and the failing checks).
+- **What changed this period:** since the last closed period, how far the finish moved, the progress made, tasks finished and started, tasks newly late or critical, and the tasks whose finish moved most.
+
+Close a period at each update (**Progress › Close Period**) to build the trends; a tile with nothing to show yet says what to do.
+
 > **Tip:** **Print / PDF** prints the dashboard shown. Make a sheet with the figures you report every week, then point dashboard tiles at it.
 
 ### S-curves and earned schedule

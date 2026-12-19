@@ -23,7 +23,7 @@ export const fmtv = (v: number, f: Fmt = "num") => f === "date" ? fmtDay(v) : f 
 const FMT: Record<Fmt, string> = { pct: "@pct", money: "@money", hours: "@hours", num: "@num", date: "@day" };
 
 /** One series of a view's chart (the shape the views build with `line` and `bar`). */
-export type DS = { type?: "line" | "bar"; label?: string; data: unknown[]; borderColor?: string; backgroundColor?: string; borderDash?: number[]; borderWidth?: number; fill?: boolean | string; stack?: string; yAxisID?: string; order?: number; tension?: number; cubicInterpolationMode?: string };
+export type DS = { type?: "line" | "bar"; colors?: (string | undefined)[]; label?: string; data: unknown[]; borderColor?: string; backgroundColor?: string; borderDash?: number[]; borderWidth?: number; fill?: boolean | string; stack?: string; yAxisID?: string; order?: number; tension?: number; cubicInterpolationMode?: string };
 /** A point's value: a number, or the y of an {x, y} point on a time axis. */
 const yv = (v: unknown): number | null => (v !== null && typeof v === "object" ? (v as { y: number | null }).y : (v as number | null) ?? null);
 
@@ -63,6 +63,8 @@ export interface ChartProps {
   /** Bar corners (px) and line smoothing (0 straight). */
   radius?: number;
   tension?: number;
+  /** A shaded band of the value axis: a target zone (an index of 0.95–1.05). */
+  band?: [number, number];
 }
 
 /** The chart a view describes, as the vector engine draws it (with the plan's saved look over it). */
@@ -73,13 +75,14 @@ const toChart = (p: ChartProps, w: number, h: number, doc = false): { c: ChartDe
     name: tx(ds.label ?? ""), vals: "", kind: round ? "" : isLine(ds) ? "line" : "column", y2: ds.yAxisID === "y2",
     color: (isLine(ds) ? ds.borderColor : ds.backgroundColor) || ds.borderColor || "", width: isLine(ds) ? (ds.borderWidth ?? 2.5) * (doc ? 1.15 : 1) : 0,
     dash: ds.borderDash?.length ? "dash" : "", marker: "none", smooth: (ds.tension ?? p.tension) !== 0, fill: !!ds.fill, colors: round ? p.labels.map((_, i) => pal[i % pal.length]) : undefined,
+    pts: ds.colors?.flatMap((color, i) => (color ? [{ i, color }] : [])),
   }));
   const hasLine = p.datasets.some(isLine), mk = p.marker;
   const c0: ChartDef = {
     id: 0, cell: "", w, h, kind: round ? p.type : p.horizontal ? "bar" : p.type === "line" && p.datasets.every(isLine) ? "line" : "column", stack: p.stacked ? "stacked" : "", cats: "", series,
     title: doc ? p.title : "", subtitle: doc ? p.subtitle : undefined, legend: round ? "right" : p.legend ?? "top", font: doc ? 13 : 11, gap: p.horizontal ? 45 : 60, radius: p.radius ?? 2,
     x: { title: p.x && tx(p.x) }, y: { title: p.y && tx(p.y), fmt, max: p.max ?? null, grid: true }, y2: p.y2 ? { title: tx(p.y2), fmt, min: 0, max: p.y2max ?? null } : {},
-    ends: p.ends !== false && hasLine && !p.horizontal, time: p.time, quiet: true,
+    ends: p.ends !== false && hasLine && !p.horizontal, time: p.time, quiet: true, band: p.band,
     marker: mk !== null && mk !== undefined && mk >= 0 ? { at: mk, label: p.markerText ?? `${p.markerLabel ?? "Status"}${!p.time && p.labels[mk] ? ` · ${p.labels[mk]}` : ""}` } : null,
   };
   const looks = (P()?.ui as { chartLooks?: Record<string, Partial<ChartDef>> } | undefined)?.chartLooks;

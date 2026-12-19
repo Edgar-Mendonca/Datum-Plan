@@ -14,6 +14,7 @@ import { ChartBox, COL, bar, line } from "./charts";
 import { Brand, PeriodBars, Rows, SCurveChart, Table, cum, cumTo, statusMark, label, q, r, useRows } from "./reports";
 import { CountryList, Flag, countryCode, countryName } from "./flags";
 import { ERRORS } from "./formulas";
+import { VISUALS, VISUAL_OPT, Visual, isCard, isVisual } from "./visuals";
 
 export type Kind = "number" | "ring" | "chart" | "table" | "countries" | "text" | "image";
 export type Tile = {
@@ -29,6 +30,8 @@ export type Tile = {
   text?: string;
   /** image: a picture of the plan's library, and whether its title shows. */
   pic?: number;
+  /** A plan visual's number: the outline level of phases, or the weeks of a look-ahead. */
+  opt?: number;
 };
 export type Dash = { name: string; tiles: Tile[] };
 type Shown = [string, number | null, string];
@@ -50,7 +53,7 @@ const KINDS: [Kind, string, string][] = [
   ["text", "Text", "A heading or a note"],
   ["image", "Picture", "A logo or picture from the plan's library (Project › Pictures)"],
 ];
-const PLAN_CHARTS: [string, string][] = [["scurve", "S-curve"], ["periodbars", "Progress per period"], ["phases", "Progress by phase"], ["costev", "Cost and earned value"], ["manpower", "Manpower histogram"], ["hse", "Health, Safety and Environment (HSE) pyramid"]];
+const PLAN_CHARTS: [string, string][] = [["scurve", "S-curve"], ["periodbars", "Progress per period"], ["phases", "Progress by phase"], ["costev", "Cost and earned value"], ["manpower", "Manpower histogram"], ["hse", "Health, Safety and Environment (HSE) pyramid"], ...VISUALS];
 const PLAN_LISTS: [string, string][] = [["milestones", "Milestones"], ["late", "Late tasks"], ["critical", "Critical tasks"], ["upcoming", "Starting next period"], ["completed", "Completed this period"]];
 const CHART_TYPES: [string, string][] = [["bar", "Columns"], ["stacked", "Stacked columns"], ["hbar", "Bars"], ["line", "Line"], ["area", "Area"], ["doughnut", "Doughnut"], ["pie", "Pie"]];
 const FMTS: [string, string][] = [["", "Automatic"], ["#,##0", "Whole number"], ["#,##0.00", "Number 1,234.50"], ["0.00", "Index 0.95"], ['0"%"', "Percent of 100"], ["0%", "Percent of 1"], ["money", "Currency"], ["date", "Date"]];
@@ -180,7 +183,7 @@ const TileView = (p: TileProps): JSX.Element => (
   <Switch>
     <Match when={p.t.kind === "number"}><NumberTile {...p} /></Match>
     <Match when={p.t.kind === "ring"}><RingTile {...p} /></Match>
-    <Match when={p.t.kind === "chart"}><h3>{p.t.title}</h3><div class="tbody"><ChartTile {...p} /></div></Match>
+    <Match when={p.t.kind === "chart"}><h3>{p.t.title}</h3><div class="tbody" classList={{ scroll: isCard(p.t.plan) }}><ChartTile {...p} /></div></Match>
     <Match when={p.t.kind === "table"}><h3>{p.t.title}</h3><div class="tbody scroll"><TableTile {...p} /></div></Match>
     <Match when={p.t.kind === "countries"}><h3>{p.t.title}</h3><div class="tbody scroll"><CountriesTile {...p} /></div></Match>
     <Match when={p.t.kind === "text"}><h3>{p.t.title}</h3><div class="tbody dtext">{p.t.text}</div></Match>
@@ -232,6 +235,7 @@ const ChartTile = (p: TileProps) => {
   const pal = Object.values(COL);
   return (
     <Switch fallback={<RangeChart {...p} pal={pal} />}>
+      <Match when={isVisual(p.t.plan)}><Visual kind={p.t.plan!} title={p.t.title} unit={p.unit} opt={p.t.opt} fill /></Match>
       <Match when={p.t.plan === "scurve"}><Show when={p.sc}>{c => <SCurveChart c={c()} unit={p.unit} title={p.t.title} size="fill" bare />}</Show></Match>
       <Match when={p.t.plan === "periodbars"}><Show when={p.sc}>{c => <PeriodBars c={c()} unit={p.unit} size="fill" bare />}</Show></Match>
       <Match when={p.t.plan === "phases"}><Show when={p.rep}>{x => <ChartBox title={p.t.title} type="bar" horizontal fmt="pct" max={100} size="fill" bare labels={x().wbs.map(w => w.name)}
@@ -337,9 +341,11 @@ const editTile = (t: Tile | null, done: (t: Tile) => void) => openDialog(() => {
           <Formula label={"Second line"} k="sub" hint={'Text, or a formula such as ="Baseline "&TEXT(BaselineFinish,"dd-mmm-yy")'} />
         </Show>
         <Show when={x().kind === "chart" || x().kind === "table"}>
-          <Row label="Show"><select onChange={e => set(e.currentTarget.value ? { plan: e.currentTarget.value, src: undefined } : { plan: undefined, src: x().src ?? "" })}>
+          <Row label="Show"><select onChange={e => set(e.currentTarget.value ? { plan: e.currentTarget.value, src: undefined, opt: undefined } : { plan: undefined, src: x().src ?? "", opt: undefined })}>
             <For each={x().kind === "chart" ? PLAN_CHARTS : PLAN_LISTS}>{([k, l]) => <option value={k} selected={x().plan === k}>{l}</option>}</For>
             <option value="" selected={!x().plan}>{x().kind === "chart" ? "A sheet range…" : "A sheet range or formula…"}</option></select></Row>
+          <Show when={x().kind === "chart" && VISUAL_OPT[x().plan ?? ""]}>{o => <Row label={o()[0]}><select onChange={e => set({ opt: +e.currentTarget.value })}>
+            <For each={o()[1]}>{v => <option value={v} selected={(x().opt ?? o()[2]) === v}>{v}</option>}</For></select></Row>}</Show>
           <Show when={!x().plan}>
             <Formula label={x().kind === "chart" ? "Range" : "Range or formula"} k="src" hint={x().kind === "chart" ? "=Vendors!A1:C8 (labels in the first column, names in the first row)" : '=Vendors!A1:D20 or =FILTER(CHOOSECOLS(Tasks,3,8),Tasks[Late])'} />
             <Show when={x().kind === "chart"}><Row label="Chart"><select onChange={e => set({ chart: e.currentTarget.value })}><For each={CHART_TYPES}>{([k, l]) => <option value={k} selected={(x().chart ?? "bar") === k}>{l}</option>}</For></select></Row></Show>

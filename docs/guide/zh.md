@@ -346,6 +346,20 @@ Datum Plan 自动排程：修改工期或逻辑关系后，所有相关的日期
 2. **Value**（值）：公式。除任务表和资源表外，还可以使用 `PercentComplete`、`PlannedPercent`、`ProjectFinish`、`BaselineFinish`、`SPI`、`CPI`、`TotalCost`、`TasksLate` 以及工作表一章中列出的其他名称。
 3. **Green when**（绿色条件）：决定数字颜色的规则。
 
+**项目控制图块。** **Chart** 图块还可以显示以下内容，由计划计算得出（同样的选项也是 **Report Builder**（报告生成器）中的章节）：
+
+- **SPI and CPI trend**（SPI 与 CPI 趋势）：每个已关闭期间及当前的 SPI、CPI 和 SPI(t)，1.0 附近有阴影带（按计划）。此版本之前关闭的期间根据其进度显示 SPI 和 SPI(t)，不显示 CPI。
+- **Critical path trend**（关键路径趋势）：每个已关闭期间未完成的关键任务和近关键任务（总浮时不超过 10 天）数量，以及驱动路径的浮时。
+- **Milestone trend**（里程碑趋势）：前六个里程碑在每个已关闭期间的预测完成日期。
+- **Variance by phase**（按阶段偏差）：所选大纲级别上每个摘要任务的实际减计划百分比：红色条表示落后，绿色表示超前；名称后标出相对基线的延误天数。
+- **Look-ahead strip**（前瞻条）：从状态日期起未来 2 至 6 周的小型甘特图，关键任务为红色。
+- **Progress heat map**（进度热图）：整个计划及各阶段在最近几个期末的实际与计划百分比，按落后程度着色。
+- **Manpower and capacity**（人力与能力）：按资源统计的每期工时，资源可用工时以虚线表示。
+- **Procurement status**（采购状态）、**Document status**（文档状态）、**Risk matrix**（风险矩阵）和 **Schedule quality**（进度计划质量：检查进度计划的得分及未通过的检查）。
+- **What changed this period**（本期变化）：自上一个已关闭期间以来，完成日期移动了多少、取得的进度、完成和开始的任务、新增延误或关键的任务，以及完成日期移动最多的任务。
+
+每次更新时关闭一个期间（**Progress › Close Period**）即可形成趋势；暂无内容的图块会说明该怎么做。
+
 > **提示：** **Print / PDF** 打印当前显示的仪表板。可以先在工作表中整理每周要汇报的数据，再让仪表板图块引用它们。
 
 ### S 曲线与挣得进度
