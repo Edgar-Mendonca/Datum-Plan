@@ -496,11 +496,7 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
     await p.click(".menu button:has-text('Milestones')"); await p.waitForTimeout(500);
     check("RB2 Plan Data ▾ › Milestones writes a live list at the cell", (await input("E12")).includes("Tasks[Milestone]=TRUE") && (await grid("E11")) === "Name", await input("E12"));
     await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(100);
-    const n0 = (await call("state")).project.tasks.length;
-    const nt = await p.$(".ribbon .rbw:has(span:text-is('Task')) .rb.top");
-    if (!(await nt.isVisible())) { await p.evaluate(el => el.closest(".grp")?.querySelector(".gfold")?.click(), nt); await p.waitForTimeout(150); }
-    await nt.click(); await p.waitForTimeout(400);
-    check("RB3 New Task while Sheets is open adds the task and stays in Sheets", (await call("state")).project.tasks.length === n0 + 1 && !!(await p.$(".sheetgrid")), String(n0));
+    check("RB3 no ribbon tab in Sheets offers New Task, which would leave Sheets", !(await p.$(".ribbon .rbw:has(span:text-is('New Task'))")) && !!(await p.$(".sheetgrid")));
     await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
   });
 

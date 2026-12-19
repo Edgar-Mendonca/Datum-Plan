@@ -1656,9 +1656,8 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   // 0.13.8: Sheets has its own Home: spreadsheet groups, no task commands; nothing on it leaves Sheets.
   { const caps = await p.$$eval(".ribbon .grp > .cap", g => g.map(x => x.childNodes[0]?.textContent?.trim()));
     check("Sheets' Home has Clipboard, Font, Alignment, Number, Styles, Cells, Editing and Plan, and no Tasks group", ["Clipboard", "Font", "Alignment", "Number", "Styles", "Cells", "Editing", "Plan"].every(x => caps.includes(x)) && !caps.includes("Tasks") && !(await p.$(".ribbon .rbw:has(span:text-is('New Task'))")), caps.join("|"));
-    await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(100); const n0 = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Insert).length);
-    await p.click(".ribbon .rbw:has(span:text-is('Task')) .rb.top"); await p.waitForTimeout(300);
-    check("New Task in Sheets adds the task and stays in Sheets", !!(await p.$(".sheetgrid")) && (await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Insert).length)) === n0 + 1);
+    await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(100);
+    check("no ribbon tab in Sheets offers a task command that would leave Sheets (New Task lives on the Gantt's Home)", !(await p.$(".ribbon .rbw:has(span:text-is('New Task'))")) && !!(await p.$(".sheetgrid")));
     await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
     check("the separate Sheets toolbar row is gone", !(await p.$(".sheettools")));
     check("Sheets draws the selection as one framed box, with Sans headers, the Name Box list and tabs in a strip of their own", !!(await p.$(".sheetgrid .selbox")) && !!(await p.$(".fbar .nbdd")) && !!(await p.$(".sheettabs .stabs button.on")) && /Plex Sans/.test(await p.$eval(".sheetgrid .hc.colh", e => getComputedStyle(e).fontFamily)));

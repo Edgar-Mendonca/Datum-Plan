@@ -463,7 +463,7 @@ const ribbonRef = (el: HTMLElement) => {
 };
 export const Ribbon = () => (
   <section class="ribbon" classList={{ min: ribbonMin(), peek: ribbonMin() && peek() }} ref={ribbonRef} onClick={e => { if (peek() && (e.target as Element).closest("button")) setPeek(false); }}>
-    <Show when={tab() === "task"}>{view() === "sheets" ? <SheetHome /> : <TaskHome />}</Show>
+    <Show when={tab() === "task"}><Show when={view() === "sheets"} fallback={<TaskHome />}><SheetHome /></Show></Show>
     <Show when={tab() === "schedule"}>
       <G l="Paths" h="paths"><S><B i="crit" l="Longest Path" run={() => setFilter(fields().filters.find(f => f.name === "Longest Path") ?? ALL)} /><B i="path" l="Task Path" on={pathOn()} run={() => setPathOn(!pathOn())} title="Task Path: select a task to colour what drives it (orange) and what it drives (purple), in the task sheet and the Gantt" /></S></G>
       <G l="Check" h="health"><B big i="v-checks" l="Check Schedule" run={() => C.view("checks")} /><S><B i="search" l="Inspect" run={() => D.inspect(C.ids()[0])} /></S></G>
