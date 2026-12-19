@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.13.6 — 2026-12-19
+
+**A new Project Dashboard: where the project is, why, and what comes next.**
+- **Four main figures.** Progress (actual % with a bar against planned % and the difference in points), Finish (the forecast finish with its days against the baseline), Schedule performance (SPI with SPI(t) and the finish at this pace) and Cost (CPI with the estimate at completion against the budget). A plan without costs shows SPI from progress and no Cost card.
+- **A status for each figure.** Each one carries an On track, Watch or Behind chip, and its tooltip gives the limits. SPI and CPI are on track from 0.95 and to watch from 0.85. Progress is on track within 2 points of plan and to watch within 5. The finish is on track at or before the baseline and to watch up to 10 working days late. A small line under each figure follows it over the closed periods.
+- **The data date at the top**, with how old it is ("Data date 04-Dec-26 · 15 days old"). It turns amber when it is older than a reporting period.
+- **A strip of counts**: tasks complete, late, critical, near-critical, milestones due in the next 30 days, and open risks. Click a count to see those tasks in the Gantt chart, or the Risks view for open risks.
+- **The S-curve beside "Why"**: variance by phase and the five unfinished tasks slipping most against the baseline.
+- **Then the charts and lists**: cost and earned value, manpower against capacity, the milestone trend, a two-week look-ahead, and the late and critical tasks with **View all**.
+- The dashboard tabs, Cards ▾, Print / PDF and Save as HTML now share one line.
+- **Cards ▾** lists the new cards. Progress per period, progress by phase and the milestones list are still there but off by default. Choices saved before this release still apply: hiding all of the old progress cards hides Progress, and hiding the old manpower chart hides Manpower and capacity.
+
+**The Project Dashboard prints on two pages.** On landscape A4, page 1 holds the figures, the S-curve and Why. Page 2 holds the charts, the look-ahead and the lists. Before, it took up to seven mostly empty pages. **Fit on one page** lays it out more densely, three cards a row, on one readable page. Print stays light in the dark theme.
+
+**Variance by phase** names its value axis under the bars. It used to sit beside the phase names, where it was cut off.
+
 ## 0.13.5 — 2026-12-19
 
 **Project-controls visuals for dashboards and reports.** A Chart tile on your own dashboards, and a section in the Report Builder, can now show twelve new visuals. All of them are worked out by the plan:
