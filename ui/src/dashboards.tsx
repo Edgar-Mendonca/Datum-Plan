@@ -11,7 +11,7 @@ import { Curve, PeriodReport, SCurve, Usage } from "./api";
 import { pictures, picData, addPicture } from "./pictures";
 import { Dialog, Row } from "./ui";
 import { ChartBox, COL, bar, line } from "./charts";
-import { Brand, PeriodBars, Rows, SCurveChart, Table, bucketAt, cum, label, q, r, useRows } from "./reports";
+import { Brand, PeriodBars, Rows, SCurveChart, Table, cum, cumTo, statusMark, label, q, r, useRows } from "./reports";
 import { CountryList, Flag, countryCode, countryName } from "./flags";
 import { ERRORS } from "./formulas";
 
@@ -236,8 +236,8 @@ const ChartTile = (p: TileProps) => {
       <Match when={p.t.plan === "periodbars"}><Show when={p.sc}>{c => <PeriodBars c={c()} unit={p.unit} size="fill" bare />}</Show></Match>
       <Match when={p.t.plan === "phases"}><Show when={p.rep}>{x => <ChartBox title={p.t.title} type="bar" horizontal fmt="pct" max={100} size="fill" bare labels={x().wbs.map(w => w.name)}
         datasets={[bar("Planned", x().wbs.map(w => w.planned), COL.grey), bar("Actual", x().wbs.map(w => w.actual), COL.blue)]} />}</Show></Match>
-      <Match when={p.t.plan === "costev"}><Show when={p.curve}>{c => <ChartBox title={p.t.title} type="line" fmt="money" size="fill" bare days={c().buckets} labels={c().buckets.map(d => label(d, p.unit))} marker={bucketAt(c().buckets, c().status_day)}
-        datasets={[line("Planned value", cum(c().planned), COL.grey, [6, 4]), line("Earned value", cum(c().earned), COL.green), line("Actual cost", cum(c().actual), COL.red), line("Forecast", cum(c().forecast), COL.blue, [2, 3])]} />}</Show></Match>
+      <Match when={p.t.plan === "costev"}><Show when={p.curve}>{c => <ChartBox title={p.t.title} type="line" fmt="money" size="fill" bare days={c().buckets} labels={c().buckets.map(d => label(d, p.unit))} {...statusMark(c().buckets, c().status_day)}
+        datasets={[line("Planned value", cum(c().planned), COL.grey, [6, 4]), line("Earned value", cumTo(c().earned, c().buckets, c().status_day), COL.green), line("Actual cost", cumTo(c().actual, c().buckets, c().status_day), COL.red), line("Forecast", cum(c().forecast), COL.blue, [2, 3])]} />}</Show></Match>
       <Match when={p.t.plan === "manpower"}><Show when={p.use}>{u => <ChartBox title={p.t.title} type="bar" fmt="hours" stacked size="fill" bare days={u().buckets} labels={u().buckets.map(d => label(d, p.unit))}
         datasets={u().rows.filter(x => x.of === null).slice(0, 8).map((x, i) => bar(x.name, x.vals, pal[i % 8], "h"))} />}</Show></Match>
       <Match when={p.t.plan === "hse"}><Show when={p.hse} fallback={<p class="muted">Switch the HSE module on (Project › Modules) to show its pyramid.</p>}>{h => <div class="hsetile"><Pyramid h={h()} /></div>}</Show></Match>

@@ -394,6 +394,30 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
     check("ST2 one cell selected shows no totals", !(await p.$(".sheettabs .sstat")));
   });
 
+  await T("CH new chart", async () => {
+    // a table with a second text column (Vendor) and data further right (Status, Due) in the same rows
+    const rowsIn = [["Package", "Vendor", "Budget", "Spent", "", "Status", "Due"], ["Pumps", "Acme", "100", "60", "", "Open", "May"], ["Valves", "Bolt", "80", "20", "", "Open", "June"], ["Pipes", "Core", "50", "50", "", "Done", "July"]];
+    for (let r = 0; r < rowsIn.length; r++) for (let c = 0; c < rowsIn[r].length; c++) if (rowsIn[r][c]) await type(120 + r, c, rowsIn[r][c]);
+    await sel(120, 0, 123, 3); await p.waitForTimeout(200);
+    const before = ((await sheetOf()).charts ?? []).length;
+    await p.click(".tabs .sheetctx button"); await p.waitForTimeout(200);
+    await p.evaluate(() => [...document.querySelectorAll(".ribbon .rb")].find(b => b.querySelector("span")?.textContent === "Chart")?.click()); await p.waitForTimeout(600);
+    const ch = ((await sheetOf()).charts ?? [])[before];
+    const col = ch ? ch.cell.match(/^[A-Z]+/)[0] : "";
+    check("CH1 a new chart is placed beside the data, never over filled cells (Status and Due stay visible)", !!ch && ch.cell.endsWith("121") && col > "G" && col.length === 1, JSON.stringify(ch?.cell));
+    check("CH2 a text column next to the labels is left out, not drawn as an empty series", !!ch && ch.series.length === 2 && ch.cats === "A122:A124" && ch.series.every(s => !/B/.test(s.vals)), JSON.stringify(ch?.series?.map(s => s.vals)));
+    check("CH3 a new chart has a title (its series' headings)", !!ch && ch.title === "Budget, Spent", JSON.stringify(ch?.title));
+    await p.keyboard.press("Escape"); await click(110, 0);
+  });
+
+  await T("GT go to past the grid", async () => {
+    await p.fill(".fbar .fname", "A5000"); await p.press(".fbar .fname", "Enter"); await p.waitForTimeout(500);
+    const nb = await p.$eval(".fbar .fname", e => e.value);
+    const shownRow = await p.evaluate(() => [...document.querySelectorAll(".sheetgrid .gbody .row .rowh")].some(x => x.textContent.trim() === "5000"));
+    check("GT1 the Name Box reaches A5000 (it stopped at the edge of the grid)", nb === "A5000" && shownRow, JSON.stringify([nb, shownRow]));
+    await p.fill(".fbar .fname", "A1"); await p.press(".fbar .fname", "Enter"); await p.waitForTimeout(300);
+  });
+
   await T("SP speed", async () => {
     const rows = Array.from({ length: 2000 }, (_, i) => `Item ${i + 1}\t${(i * 7) % 100}\t=B${i + 101}*2`).join("\n");
     await p.evaluate(t => navigator.clipboard.writeText(t), rows);

@@ -103,8 +103,10 @@ const partOf = (e: Event) => ((e.target as Element).closest?.("[data-part]")?.ge
 export const ChartBox = (p: ChartProps) => {
   let box!: HTMLDivElement;
   const [size, setSize] = createSignal<[number, number]>([600, 300]);
-  /** Nothing to draw: no periods, or every value empty or zero (no costs, no hours yet). */
-  const empty = () => !p.labels.length && !p.time || p.datasets.every(d => d.data.every(v => !yv(v)));
+  /** Nothing to draw: no periods, or no values at all. Zero is a value (no slip, nothing late), except on
+   *  a chart of money or hours, where all zeros means no costs or hours yet, and a pie (no shares). */
+  const zeroEmpty = () => p.fmt === "money" || p.fmt === "hours" || p.type === "pie" || p.type === "doughnut";
+  const empty = () => !p.labels.length && !p.time || p.datasets.every(d => d.data.every(v => { const y = yv(v); return y === null || y === undefined || (!y && zeroEmpty()); }));
   const ro = new ResizeObserver(() => { const r = box.getBoundingClientRect(); if (r.width > 0 && r.height > 0) setSize([Math.floor(r.width), Math.floor(r.height)]); });
   onMount(() => { ro.observe(box); const r = box.getBoundingClientRect(); if (r.width > 0) setSize([Math.floor(r.width), Math.floor(Math.max(r.height, 200))]); });
   onCleanup(() => ro.disconnect());

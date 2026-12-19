@@ -246,7 +246,7 @@ export const setBaseline = (uids: number[], clear0 = false) => openDialog(() => 
     </Dialog>
   );
 });
-type UpdPreview = { progress: number; starts: number; finishes: number; moved: number };
+type UpdPreview = { progress: number; starts: number; finishes: number; moved: number; kept: number };
 /** Update Project: by default it only moves the status date. Recording progress as planned, or
  * rescheduling unfinished work, is a choice of its own, and the dialog says what it will change. */
 export const updateProject = () => openDialog(() => {
@@ -254,9 +254,10 @@ export const updateProject = () => openDialog(() => {
   const [pv, setPv] = createSignal<UpdPreview | null>(null);
   const [gn] = createResource(() => call<number>("group_size")), [subs, setSubs] = kept("dlg-sd-subs", true);
   createEffect(() => { const m = mode(), x = d(); setPv(null); if (m !== "status" && x) call<UpdPreview>("update_preview", { through: x, reschedule: m === "reschedule" }).then(r => r && setPv(r)); });
-  const what = () => { const p = pv(); if (mode() === "status") return "Only the status date moves: no progress, no actual dates."; if (!p) return "…";
+  const what = () => { const p = pv(); if (mode() === "status") return keepMode() === "keep" ? "Only the status date moves: no progress, no actual dates; unfinished work stays on its planned dates." : "No progress and no actual dates are entered, but unfinished work planned before the new status date moves after it unless Keep Dates is on (Progress › Keep Dates)."; if (!p) return "…";
     return mode() === "progress" ? (p.progress ? `Records progress as planned on ${p.progress} task${p.progress === 1 ? "" : "s"}, fills ${p.starts} actual start${p.starts === 1 ? "" : "s"} and ${p.finishes} actual finish${p.finishes === 1 ? "" : "es"}. These are marked Progress Assumed until you enter the real figures.` : "No task gets progress: none is due by this date beyond what is entered.")
-      : `${p.moved} unstarted task${p.moved === 1 ? "" : "s"} due before the date will start after it.`; };
+      : p.kept ? `Adds a Start No Earlier Than constraint to ${p.moved} unstarted task${p.moved === 1 ? "" : "s"} due before the date, so they start after it. ${p.kept} with a constraint of their own keep it and are not moved.`
+      : `Adds a Start No Earlier Than constraint to ${p.moved} unstarted task${p.moved === 1 ? "" : "s"} due before the date, so they start after it.`; };
   const ok = async () => {
     if (!d()) return false;
     if (mode() === "status") return (await setStatusDate(d(), (gn() ?? 1) > 1 && subs())) ? undefined : false;

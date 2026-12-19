@@ -7,7 +7,7 @@ import { act, call, curUid, out, P, tick, toast, fields, openMenu, setView, Item
 import { C, selectUid } from "./cmds";
 import { Seg, Icon } from "./ui";
 import * as D from "./dialogs";
-import { Brand, Kpi, Table, Rows, Tools, SCurveChart, PeriodBars, q, r, useRows, cum, pct, label, bucketAt } from "./reports";
+import { Brand, Kpi, Table, Rows, Tools, SCurveChart, PeriodBars, q, r, useRows, cum, cumTo, statusMark, pct, label } from "./reports";
 import { ChartBox, COL, line, bar } from "./charts";
 import { Help } from "./help";
 
@@ -48,8 +48,8 @@ export const UpdateProgress = () => {
           <button class="btn sm pri" onClick={close}>Close period</button></div>
         <Show when={g()} fallback={<p class="empty">Loading…</p>}>{x => <div class="wlwrap"><table class="tbl updt">
           <thead><tr><For each={x().cols}>{c => <th>{c.name}</th>}</For></tr></thead>
-          <tbody><For each={x().rows}>{row => <tr classList={{ behind: parseFloat(row.cells[10]) < 0 }}>
-            <For each={x().cols}>{(c, k) => <td classList={{ r: ["Pct", "Dur"].includes(c.kind) }}>{EDIT.has(c.key)
+          <tbody><For each={x().rows}>{row => <tr classList={{ behind: parseFloat(row.cells[10]) < 0, sum: row.kind !== "task" }} title={row.kind === "summary" ? tx("A summary's progress and dates roll up from its tasks.") : undefined}>
+            <For each={x().cols}>{(c, k) => <td classList={{ r: ["Pct", "Dur"].includes(c.kind) }}>{EDIT.has(c.key) && row.kind === "task"
               ? <input type={c.key === "astart" || c.key === "afinish" ? "text" : "text"} value={row.cells[k()]} placeholder={c.key.startsWith("a") ? "dd-mmm-yy" : ""} size={c.key === "notes" ? 24 : 9} onChange={e => set(row.uid, c.key, e.currentTarget.value)} />
               : c.key === "name" ? <a class="link" onClick={() => selectUid(row.uid)}>{row.cells[k()]}</a> : row.cells[k()]}</td>}</For>
           </tr>}</For></tbody></table>
@@ -126,8 +126,8 @@ const SectionView = (p: { s: Section; unit: string; base: string; live: boolean;
     case "scurve": return <Show when={src.sc}>{c => <SCurveChart c={c()} unit={p.unit} title={p.s.title} />}</Show>;
     case "periodbars": return <Show when={src.sc}>{c => <PeriodBars c={c()} unit={p.unit} />}</Show>;
     case "phases": return <Show when={src.rep}>{x => <ChartBox title={p.s.title} type="bar" horizontal fmt="pct" max={100} labels={x().wbs.map(w => w.name)} datasets={[bar("Previous", x().wbs.map(w => w.actual_prev), COL.sky), bar("Actual", x().wbs.map(w => w.actual), COL.blue), bar("Planned", x().wbs.map(w => w.planned), COL.grey)]} />}</Show>;
-    case "costev": return <Show when={src.curve}>{c => <ChartBox title={p.s.title} type="line" fmt="money" days={c().buckets} labels={c().buckets.map(d => label(d, p.unit))} marker={bucketAt(c().buckets, c().status_day)}
-      datasets={[line("Planned value", cum(c().planned), COL.grey, [6, 4]), line("Earned value", cum(c().earned), COL.green), line("Actual cost", cum(c().actual), COL.red), line("Forecast", cum(c().forecast), COL.blue, [2, 3])]} />}</Show>;
+    case "costev": return <Show when={src.curve}>{c => <ChartBox title={p.s.title} type="line" fmt="money" days={c().buckets} labels={c().buckets.map(d => label(d, p.unit))} {...statusMark(c().buckets, c().status_day)}
+      datasets={[line("Planned value", cum(c().planned), COL.grey, [6, 4]), line("Earned value", cumTo(c().earned, c().buckets, c().status_day), COL.green), line("Actual cost", cumTo(c().actual, c().buckets, c().status_day), COL.red), line("Forecast", cum(c().forecast), COL.blue, [2, 3])]} />}</Show>;
     case "manpower": return <Show when={src.use}>{u => <ChartBox title={p.s.title} type="bar" fmt="hours" stacked days={u().buckets} labels={u().buckets.map(d => label(d, p.unit))} datasets={u().rows.filter(x => x.of === null).slice(0, 8).map((x, i) => bar(x.name, x.vals, Object.values(COL)[i % 8], "h"))} />}</Show>;
     case "table": return <div class="panel"><h2>{p.s.title}</h2><Table g={g()} empty="No tasks match." /></div>;
     case "completed": return <div class="panel"><h2>{p.s.title}</h2><Rows rows={src.rep?.completed ?? []} empty="Nothing finished in this period." /></div>;

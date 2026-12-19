@@ -145,7 +145,7 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
   if (c.subtitle) { els.push(text(W / 2, top + fs * 0.6, c.subtitle, { size: fs * 1.02, anchor: "middle", color: SUB })); top += fs * 1.3 + 4; }
   if (c.title || c.subtitle) top += 4;
   const legend = c.legend || (pie ? "right" : "bottom");
-  const items = pie ? d.cats.map((t, i) => [t, PALETTE[i % PALETTE.length], "column"] as const) : names.map((t, i) => [t, colorOf(c, i), kindOf(c, i)] as const);
+  const items = pie ? d.cats.map((t, i) => [t, c.series[0]?.colors?.[i] ?? PALETTE[i % PALETTE.length], "column"] as const) : names.map((t, i) => [t, colorOf(c, i), kindOf(c, i)] as const);
   if (legend !== "none" && items.length) {
     const sw = fs * 1.6, gap = fs * 1.2, iw = items.map(([t]) => sw + 5 + tw(t, fs)), lh = fs * 1.6;
     const sym = (x: number, y: number, col: string, k: string, i: number) => (k === "line" || k === "scatter"
@@ -263,7 +263,8 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
   if (c.x?.title && !c.x.hide) { if (horiz) { xT = left + fs * 0.7; left += fs * 1.6; } else { xT = bottom - fs * 0.7; bottom -= fs * 1.6; } }
   const tl = (g: ReturnType<typeof scale> | null, f: string) => (g ? Math.max(0, ...g.ticks.map(t => tw(fmtNum(t, f), fs))) : 0);
   const catW = horiz ? Math.min((right - left) * 0.4, Math.max(0, ...Array.from({ length: n }, (_, j) => tw(catLabel(j), fs)))) : 0;
-  if (horiz) { left += (c.x?.hide ? 0 : catW + 8); bottom -= c.y?.hide ? 0 : fs * 1.6; }
+  // (the value labels under a bar chart are centred on their ticks: the last one needs half its width on the right)
+  if (horiz) { left += (c.x?.hide ? 0 : catW + 8); bottom -= c.y?.hide ? 0 : fs * 1.6; if (!c.y?.hide && guess1) right -= tl(guess1, y1fmt) / 2 + 2; }
   else { left += c.y?.hide || !guess1 ? 4 : tl(guess1, y1fmt) + 8; if (guess2) right -= c.y2?.hide ? 4 : tl(guess2, y2fmt) + 8; }
   // The last value at the end of each line needs room on the right.
   const lineIdx = c.series.map((_, i) => i).filter(i => ["line", "area"].includes(kindOf(c, i)));
@@ -433,7 +434,7 @@ export const XChart = (p: { c: ChartDef; d?: ChartData; w: number; h: number; ho
       over.push(<g><line x1={x} x2={x} y1={pt} y2={pb} stroke="#2E9D57" stroke-width="1.4" stroke-dasharray="4 4" /><rect x={lx} y={pt - hh - 3} width={lw} height={hh} rx={hh / 2} fill="#2E9D57" />{text(lx + lw / 2, pt - 3 - hh / 2, mk.label, { size: fs * 0.92, bold: true, anchor: "middle", color: "#FFFFFF" })}</g>);
     }
   }
-  const empty = !n || d.vals.every(v => v.every(x => x === null || x === 0));
+  const empty = !n || d.vals.every(v => v.every(x => x === null || x === undefined));
   // What the pointer is over: a category (every series' value there), a time (each series' nearest
   // point), or a point of a scatter chart.
   const yOf = (i: number, j: number) => { const v0 = val(i, j), s = sc(i); if (v0 === null || !s) return null; const v = scaled(j, i, v0); return pos(base(j, i, v) + v, s); };
@@ -525,12 +526,17 @@ export const chartFrom = (sheet: string, r0: number, c0: number, r1: number, c1:
   const hasHead = Array.from({ length: c1 - c0 + 1 }, (_, i) => c0 + i).some(head) && r1 > r0;
   const firstText = r1 > r0 && Array.from({ length: r1 - r0 }, (_, i) => r0 + 1 + i).some(r => { const t = cells(a1(r, c0)); return t !== "" && isNaN(+t); });
   const catCol = c1 > c0 && (firstText || /date|week|month|period|day/i.test(cells(a1(r0, c0)))) ? c0 : -1;
-  const d0 = hasHead ? r0 + 1 : r0, cols = Array.from({ length: c1 - c0 + 1 }, (_, i) => c0 + i).filter(c => c !== catCol);
+  const d0 = hasHead ? r0 + 1 : r0;
+  // A column of text only (a second label column: vendor, owner) has nothing to plot: it is left out, not an empty series.
+  const text = (c: number) => { const v = Array.from({ length: r1 - d0 + 1 }, (_, i) => cells(a1(d0 + i, c))).filter(t => t !== ""); return v.length > 0 && v.every(t => { const x = t.replace(/[,%\s]/g, "").replace(/^[^\p{L}\d.-]+/u, ""); return x === "" || isNaN(+x); }); };
+  const cols = Array.from({ length: c1 - c0 + 1 }, (_, i) => c0 + i).filter(c => c !== catCol && !text(c));
   if (!cols.length) return null;
   void sheet;
+  // Named after what it shows: the headings of its series (up to three).
+  const heads = hasHead ? cols.map(c => cells(a1(r0, c))).filter(Boolean) : [];
   return {
     id: 0, cell: "", w: 560, h: 320, kind, cats: catCol >= 0 ? `${a1(d0, catCol)}:${a1(r1, catCol)}` : "",
     series: cols.map((c, i) => ({ name: hasHead ? `=${a1(r0, c)}` : `Series ${i + 1}`, vals: `${a1(d0, c)}:${a1(r1, c)}`, color: PALETTE[i % PALETTE.length] })),
-    title: "", legend: "bottom", x: {}, y: { grid: true }, y2: {}, gap: 150,
+    title: heads.length && heads.length <= 3 ? heads.join(", ") : "", legend: "bottom", x: {}, y: { grid: true }, y2: {}, gap: 150,
   };
 };

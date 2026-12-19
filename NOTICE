@@ -7,7 +7,7 @@ the formula parser, the spreadsheet function library and the calculation engine 
 gridcraft-core, gridcraft-formula, gridcraft-functions, gridcraft-numfmt, gridcraft-model,
 gridcraft-calc).
 
-It also bundles Chart.js (MIT, https://www.chartjs.org), SolidJS (MIT), the IBM Plex
+It also bundles SolidJS (MIT), the IBM Plex
 fonts (SIL Open Font Licence 1.1) and the country flags of flag-icons (MIT,
 https://github.com/lipis/flag-icons, Copyright (c) 2013 Panayiotis Lipiridis).
 

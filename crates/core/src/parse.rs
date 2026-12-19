@@ -62,8 +62,12 @@ pub fn num(v: f64) -> String {
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-pub fn fmt_dur(min: i64, u: Unit, day: i64) -> String {
-    let v = min as f64 / unit_min(u, day) as f64;
+pub fn fmt_dur(min: i64, u: Unit, day: i64) -> String { fmt_dur_dp(min, u, day, 2) }
+
+/// A duration to at most `dp` decimals (calculated durations: summaries, remaining work).
+pub fn fmt_dur_dp(min: i64, u: Unit, day: i64, dp: i32) -> String {
+    let k = 10f64.powi(dp);
+    let v = (min as f64 / unit_min(u, day) as f64 * k).round() / k;
     let one = (v - 1.0).abs() < 1e-9;
     let name = match u { Unit::M => "min", Unit::H => if one { "hr" } else { "hrs" }, Unit::D => if one { "day" } else { "days" }, Unit::W => if one { "wk" } else { "wks" }, Unit::Mo => if one { "mon" } else { "mons" } };
     format!("{} {name}", num(v))

@@ -36,7 +36,11 @@ export const C = {
   link: () => { const u = uids(); if (u.length > 1) act({ Link: { uids: u } }); else toast("Select two or more tasks to link."); },
   unlink: () => act({ Unlink: { uids: uids() } }),
   move: (up: boolean) => act({ Move: { uids: uids(), up } }),
-  onTrack: () => act({ MarkOnTrack: { uids: uids() } }),
+  // Progress as planned up to the status date: without one it offers to set it first.
+  onTrack: async () => {
+    if (!out()?.project.status) { if (await askYes("Mark on Track", "Mark on Track records progress as planned up to the status date, and this plan has none yet. Set it first in Progress › Status Date.", "Set Status Date…")) setTimeout(D.statusDate); return; }
+    act({ MarkOnTrack: { uids: uids() } });
+  },
   // As cells: a summary in the selection is skipped (its progress comes from its tasks), not an error that stops the rest.
   pct: (v: number) => act({ Cells: { cells: uids().map(uid => [uid, "pct", String(v)] as [number, string, string]) } }),
   mode: (manual: boolean) => act({ Cells: { cells: uids().map(uid => [uid, "mode", manual ? "manual" : "auto"] as [number, string, string]) } }),
