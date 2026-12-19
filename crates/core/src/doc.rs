@@ -148,6 +148,8 @@ pub enum Op {
     SheetImages { k: usize, images: Vec<SheetImage> },
     /// The charts on sheet `k` (the whole list).
     SheetCharts { k: usize, charts: Vec<SheetChart> },
+    /// Adds a starter sheet built from the plan (`sheetstart::STARTERS`: weekly, procurement, cost, lookahead).
+    SheetStarter { kind: String },
     /// Sets notes on cells of tab k (empty text deletes the note).
     SheetNotes { k: usize, cells: Vec<(String, String)> },
     /// Inserts (or with `del` deletes) the cells of `range` on tab k: the cells below (`down`) or to the
@@ -531,6 +533,7 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::SheetCharts { .. } => "Edit chart".into(),
         Op::SheetImages { .. } => "Edit picture".into(),
         Op::SheetNotes { .. } => "Edit note".into(),
+        Op::SheetStarter { .. } => "Starter sheet".into(),
         Op::Names { .. } => "Defined names".into(),
         Op::Credit { .. } | Op::ApplyCredit { .. } => "Rules of credit".into(),
         Op::PoolTake { .. } => "Resource pool".into(),
@@ -1772,6 +1775,12 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             if from >= p.sheets.len() || to >= p.sheets.len() { return Err("That sheet does not exist.".into()) }
             let s = p.sheets.remove(from);
             p.sheets.insert(to, s);
+        }
+        Op::SheetStarter { kind } => {
+            let s = crate::sheetstart::starter(&kind, p).ok_or("There is no such starter sheet.")?;
+            rules_ok(&s)?;
+            p.sheets.push(s);
+            p.normalize();
         }
         Op::SheetNotes { k, cells } => {
             let s = p.sheets.get_mut(k).ok_or("That sheet does not exist.")?;

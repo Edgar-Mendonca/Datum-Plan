@@ -682,7 +682,8 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   q = await sc(7, 0); await p.mouse.click(q.x, q.y); await p.keyboard.type("=Tasks["); await p.waitForTimeout(200);
   check("after Tasks[ the plan's columns are offered", (await p.$$eval(".fhint button b", b => b.map(x => x.textContent))).includes("Finish"));
   await p.keyboard.press("Escape"); await p.keyboard.press("Escape"); await p.waitForTimeout(100);
-  await p.click(".sheettools button:has-text('Plan Data')"); await p.waitForTimeout(250);
+  await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
+  await p.click(".ribbon .rbw.splitbig:has(.rb.bot:has-text('Plan Data')) .rb.top"); await p.waitForTimeout(250);
   await p.click(".dlg .btn.pri"); await p.waitForTimeout(250);
   check("Plan Data puts a live FILTER list of tasks with headings", /FILTER\(CHOOSECOLS\(Tasks/.test(await lastApply()) && (await lastApply()).includes('"Name"'));
   q = await sc(2, 0); await p.mouse.click(q.x, q.y, { button: "right" }); await p.waitForTimeout(150);
@@ -1561,8 +1562,9 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     check("Delete removes the selected chart", (await charts())?.length === 0 && (await p.$$(".schart")).length === 0);
     check("…and Chart Tools goes with it", !(await p.$(".tabs .ctxgrp.chartctx"))); }
   // 0.5.17: Sheet Tools > Home opens by itself in Sheets: borders, merge, wrap, cell styles; tabs rename in place.
-  check("the ribbon shows Gantt Chart Tools first, then Sheet Tools", await p.evaluate(() => { const g = [...document.querySelectorAll(".tabs .ctxgrp")].map(x => x.querySelector("small")?.textContent); return g.indexOf("Gantt Chart Tools") >= 0 && g.indexOf("Gantt Chart Tools") < g.indexOf("Sheet Tools"); }));
-  await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); await p.click('.side button[title="Sheets"]'); await p.waitForTimeout(300);
+  check("in Sheets the ribbon shows Sheet Tools and no Gantt Chart Tools", await p.evaluate(() => { const g = [...document.querySelectorAll(".tabs .ctxgrp")].map(x => x.querySelector("small")?.textContent); return g.includes("Sheet Tools") && !g.includes("Gantt Chart Tools"); }));
+  await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200);
+  check("in the Gantt the ribbon shows Gantt Chart Tools first, then Sheet Tools", await p.evaluate(() => { const g = [...document.querySelectorAll(".tabs .ctxgrp")].map(x => x.querySelector("small")?.textContent); return g.indexOf("Gantt Chart Tools") >= 0 && g.indexOf("Gantt Chart Tools") < g.indexOf("Sheet Tools"); })); await p.click('.side button[title="Sheets"]'); await p.waitForTimeout(300);
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-shome.png"), clip: { x: 0, y: 0, width: 1440, height: 180 } });
   await p.click(".sheettabs button.on", { button: "right" }); await p.waitForTimeout(150);
   await p.click(".menu button:has-text('Move to Plan')"); await p.waitForTimeout(150);
@@ -1573,6 +1575,21 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.click(".menu button:has-text('Move or Copy')"); await p.waitForTimeout(200);
   check("Move or Copy offers the other open plans", (await p.$$eval(".dlg select.mcplan option", o => o.map(x => x.textContent))).some(t => t.includes("Engineering")));
   await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+  // 0.13.8: Sheets has its own Home: spreadsheet groups, no task commands; nothing on it leaves Sheets.
+  { const caps = await p.$$eval(".ribbon .grp > .cap", g => g.map(x => x.childNodes[0]?.textContent?.trim()));
+    check("Sheets' Home has Clipboard, Font, Alignment, Number, Styles, Cells, Editing and Plan, and no Tasks group", ["Clipboard", "Font", "Alignment", "Number", "Styles", "Cells", "Editing", "Plan"].every(x => caps.includes(x)) && !caps.includes("Tasks") && !(await p.$(".ribbon .rbw:has(span:text-is('New Task'))")), caps.join("|"));
+    await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(100); const n0 = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Insert).length);
+    await p.click(".ribbon .rbw:has(span:text-is('Task')) .rb.top"); await p.waitForTimeout(300);
+    check("New Task in Sheets adds the task and stays in Sheets", !!(await p.$(".sheetgrid")) && (await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Insert).length)) === n0 + 1);
+    await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
+    check("the separate Sheets toolbar row is gone", !(await p.$(".sheettools")));
+    check("Sheets draws the selection as one framed box, with Sans headers, the Name Box list and tabs in a strip of their own", !!(await p.$(".sheetgrid .selbox")) && !!(await p.$(".fbar .nbdd")) && !!(await p.$(".sheettabs .stabs button.on")) && /Plex Sans/.test(await p.$eval(".sheetgrid .hc.colh", e => getComputedStyle(e).fontFamily)));
+    await p.click(".ribbon .rbw.splitbig:has(.rb.bot:has-text('Plan Data')) .rb.bot"); await p.waitForTimeout(150);
+    const pm = await p.$$eval(".menu button", b => b.map(x => x.textContent));
+    check("Plan Data ▾ lists every ready-made list and the custom list", ["Project facts", "Milestones", "Critical", "Late", "Next 4 weeks", "In progress", "Resources", "Task value", "Custom list"].every(t => pm.some(x => x.includes(t))), pm.join("|"));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+    check("the status bar shows no task count or cost in Sheets", !/tasks ·|of \d+ tasks/.test(await p.textContent(".status")) && !(await p.textContent(".status")).includes("$"), await p.textContent(".status"));
+  }
   check("Sheets opens on Home, with the Sheet Tools beside it", (await p.textContent(".tabs > button.on")) === "Home" && !!(await p.$(".ctxgrp.sheetctx")) && !!(await p.$(".ribbon .ffam")) && !(await p.$(".ribbon .cstyles")));
   await p.evaluate(() => { window.prompt = () => { throw new Error("browser prompt used"); }; window.confirm = () => { throw new Error("browser confirm used"); }; });
   const scell = async (r, c) => { const b = await p.$$eval(".sheetgrid .gbody .row", (rows, rc) => { const row = rows.find(x => x.style.top === `${rc[2]}px`) ?? rows[rc[0]]; const el = row.children[rc[1] + 1].getBoundingClientRect(); return [el.x + 5, el.y + 5]; }, [r, c, r * 22]); return { x: b[0], y: b[1] }; };
@@ -1630,11 +1647,12 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("More Colors opens the app's own colour dialog", !!(await p.$(".dlg .mcol .sv")) && !!(await p.$(".dlg .mcol .hue")));
   await p.keyboard.press("Escape"); await p.waitForTimeout(150);
   const zq = await scell(14, 0); await p.mouse.click(zq.x, zq.y); await p.waitForTimeout(100);
-  await p.click(".sheettools button:has-text('Project facts')"); await p.waitForTimeout(300);
+const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100); await p.click(".ribbon .rbw.splitbig:has(.rb.bot:has-text('Plan Data')) .rb.bot"); await p.waitForTimeout(150); await p.click(`.menu button:has-text('${it}')`); };
+  await planItem("Project facts"); await p.waitForTimeout(300);
   check("From the plan › Project facts writes live figures", JSON.stringify(await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Batch).pop()?.[1].op)).includes("=ProjectFinish"));
-  await p.click(".sheettools button:has-text('Milestones')"); await p.waitForTimeout(300);
+  await planItem("Milestones"); await p.waitForTimeout(300);
   check("From the plan › Milestones writes a live list", JSON.stringify(await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Batch).pop()?.[1].op)).includes("Tasks[Milestone]=TRUE"));
-  await p.click(".sheettools button:has-text('Task value')"); await p.waitForTimeout(200);
+  await planItem("Task value"); await p.waitForTimeout(200);
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-task.png") });
   check("Task value… asks for a task and a value", !!(await p.$(".dlg select.tasklist option")));
   await p.click(".dlg footer .btn.pri"); await p.waitForTimeout(300);

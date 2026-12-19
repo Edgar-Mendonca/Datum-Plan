@@ -30,7 +30,7 @@ import { MilestonesView } from "./milestones";
 import { LogicView } from "./logic";
 import { LinearView } from "./linear";
 import { WorkloadView } from "./workload";
-import { Sheets } from "./sheets";
+import { Sheets, SheetStats } from "./sheets";
 import { UpdateProgress, Relationships, ReportBuilder } from "./tools";
 import { Backstage, update, checkUpdate, askLanguage } from "./backstage";
 import { Setup } from "./setup";
@@ -121,13 +121,14 @@ const Status = () => {
       <Show when={out()?.dirty}><span class="mode unsaved" title="This plan has changes that are not saved yet (Ctrl+S)">● Unsaved</span></Show>
       <Show when={filter().rules.length}><button class="mode" onClick={() => setFilter(ALL)}>Filter applied: {filter().name || "custom"} ✕</button></Show>
       <Show when={sort().length}><button class="mode" title="Click to go back to ID order" onClick={() => setSort([])}>Sorted by {sort().map(([k, d]) => `${fieldName(k)}${d ? " ↓" : " ↑"}`).join(", ")} ✕</button></Show>
-      <span class="muted">{tx(`${grid().shown} of ${grid().total} tasks`)}{sel().length > 1 ? ` · ${sel().length} selected` : ""}</span>
-      <span class="muted">{s() ? `${locDate(s()!.start)} – ${locDate(s()!.finish)} · ${tx(s()!.dur)} · ${(s()!.pct + 0).toFixed(Math.min(2, out()?.project.pct_decimals ?? 0)).replace(/^-(0[.0]*)$/, "$1")}% · ${s()!.cost}` : ""}</span>
+      <Show when={view() !== "sheets"}><span class="muted">{tx(`${grid().shown} of ${grid().total} tasks`)}{sel().length > 1 ? ` · ${sel().length} selected` : ""}</span>
+      <span class="muted">{s() ? `${locDate(s()!.start)} – ${locDate(s()!.finish)} · ${tx(s()!.dur)} · ${(s()!.pct + 0).toFixed(Math.min(2, out()?.project.pct_decimals ?? 0)).replace(/^-(0[.0]*)$/, "$1")}% · ${s()!.cost}` : ""}</span></Show>
       <Show when={pathOn()}><button class="mode pathkey" title="Task Path: select a task to see what drives it and what it drives. Click to turn it off." onClick={() => setPathOn(false)}>Task Path: <For each={PATH}>{p => <span><i style={{ background: p[2] }} />{tx(p[1])}</span>}</For> ✕</button></Show>
       <StatusDate />
       <MovedNote />
       <Show when={aiOn()}><button class="mode aion" title="AI Link is on: your AI assistant can work on the plan you have open" onClick={() => aiLink()}>✦ AI Link on</button></Show>
       <span class="grow" />
+      <Show when={view() === "sheets"}><SheetStats /></Show>
       <span class="vsc">
         <button title="Gantt Chart" onClick={() => C.view("gantt")}><Icon n="gantt" /></button><button title="Task Usage" onClick={() => C.view("taskusage")}><Icon n="table" /></button>
         <button title="Team Planner" onClick={() => C.view("team")}><Icon n="team" /></button><button title="Resource Sheet" onClick={() => C.view("ressheet")}><Icon n="res" /></button><button title="Reports" onClick={() => C.view("reports")}><Icon n="report" /></button>

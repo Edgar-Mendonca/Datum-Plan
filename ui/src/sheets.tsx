@@ -2,16 +2,16 @@
 // a spreadsheet: type = and click cells to build a formula, functions are suggested as you type, the fill
 // handle and paste carry formulas along, and the plan is read live by name: Tasks[Finish],
 // Resources[Country], ProjectFinish. The GridCraft engine (in crates/core) calculates everything.
-import { JSX, For, Show, batch, createEffect, createMemo, createResource, createSignal, onCleanup, onMount, on } from "solid-js";
+import { JSX, For, Index, Show, batch, createEffect, createMemo, createResource, createSignal, onCleanup, onMount, on } from "solid-js";
 import { SheetOut, SheetData, SheetPage } from "./api";
-import { act, call, grid, P, tick, openMenu, toast, Item, out, setOut } from "./store";
+import { act, call, grid, P, tick, openMenu, toast, Item, out, setOut, kept } from "./store";
+import { tx } from "./i18n";
 import type { Out } from "./api";
 import * as F from "./fmt";
 import { parseTsv, toTsv, transpose, series, clip } from "./cells";
-import { createSel, aggregate } from "./selection";
+import { createSel } from "./selection";
 import { Catalog, ERRORS, Suggestion, a1, blankStrings, callAt, canPoint, colName, cycleAnchor, refs, sheetRef, sigArgs, suggest } from "./formulas";
 import { CountryList, FlagText } from "./flags";
-import { Help } from "./help";
 import { SheetImage } from "./api";
 import { pictureMenu, picData } from "./pictures";
 import { ChartLayer, ChartPane, chartSel, setChartSel, fmtChart, setFmtChart, chartPart, setChartPart, withPoint } from "./sheetcharts";
@@ -29,7 +29,8 @@ import * as X from "./sheetcells";
 import type { ColFilter, DefName, Validation } from "./api";
 
 const RH = 22, CW = 96, HW = 46;
-const COLORS = ["#2F6FDE", "#D64545", "#7A4FD8", "#1F9D55", "#C77700", "#C2185B"];
+/** Reference colours of the formula being typed: the box on the grid and the reference in the formula bar match. */
+const COLORS = [1, 2, 3, 4, 5, 6].map(i => `var(--sh-ref-${i})`);
 const parseA1 = (s: string): [number, number] => { const m = s.match(/^([A-Z]+)(\d+)$/)!; let c = 0; for (const ch of m[1]) c = c * 26 + ch.charCodeAt(0) - 64; return [+m[2] - 1, c - 1]; };
 /** Brackets left open are closed when Enter is pressed. */
 const closeParens = (t: string) => { const b = blankStrings(t); return t + ")".repeat(Math.max(0, (b.match(/\(/g)?.length ?? 0) - (b.match(/\)/g)?.length ?? 0))); };
@@ -141,28 +142,28 @@ export const Sheets = () => {
   onMount(() => { if (box) ro.observe(box); F.setTarget(fmtTarget); });
   onCleanup(() => { ro.disconnect(); if (F.target() === fmtTarget) F.setTarget(null); if (edit() !== null) commit(null); });
   const range = () => { const g = S.last(); return [g.r0, g.c0, g.r1, g.c1]; };
-  // Average, Count and Sum of the selection, as a spreadsheet's status bar shows them (hidden rows and columns left out).
+  // Average, Count, Sum, Min, Max and Numerical count of the selection, for the status bar (hidden rows and columns left out).
   const stats = createMemo(() => {
     const gs = S.ranges().map(g => [Math.min(g.r0, g.r1), Math.min(g.c0, g.c1), Math.max(g.r0, g.r1), Math.max(g.c0, g.c1)]);
     if (gs.length === 1 && gs[0][0] === gs[0][2] && gs[0][1] === gs[0][3]) return null;
-    let n = 0, m = 0, sum = 0;
+    let n = 0, m = 0, sum = 0, min = Infinity, max = -Infinity;
     for (const [a, , shown, , v] of cells().values()) {
       if (shown === "") continue;
       const [r, c] = parseA1(a);
       if (!gs.some(g => r >= g[0] && r <= g[2] && c >= g[1] && c <= g[3]) || hidR().has(r) || hidC().has(c)) continue;
-      n++; if (typeof v === "number") { m++; sum += v; }
+      n++; if (typeof v === "number") { m++; sum += v; min = Math.min(min, v); max = Math.max(max, v); }
     }
-    if (!n) return null;
-    const f = (x: number) => x.toLocaleString(undefined, { maximumFractionDigits: 4 });
-    return m ? `Average: ${f(sum / m)}   Count: ${n}   Sum: ${f(sum)}` : `Count: ${n}`;
+    return n ? { count: n, nums: m, sum, avg: m ? sum / m : null, min: m ? min : null, max: m ? max : null } : null;
   });
+  // Copy and Cut mark the cells copied with a moving dashed line until Escape, typing or the paste of a cut.
+  const [ants, setAnts] = createSignal<{ k: number; r0: number; c0: number; r1: number; c1: number; cut: boolean } | null>(null);
   const inR = S.inRange;
   const put = async (list: [string, string][], kk = k()) => { if (list.length) await act({ SheetCells: { k: kk, cells: list, fmt: null } }); };
   const go = (r: number, c: number, ext = false, add = false) => S.pick(r, c, ext, add);
 
   // ---------- editing ----------
   const el = () => (lastEl === "cell" && cellEl?.isConnected ? cellEl : barEl);
-  const startEdit = (text: string, r = cur()[0], c = cur()[1], typed = false) => batch(() => { setHome({ k: k(), r, c }); setEdit(text); setCaret(text.length); setPoint(null); setSug(0); setHideSug(false); setQuick(typed); });
+  const startEdit = (text: string, r = cur()[0], c = cur()[1], typed = false) => batch(() => { setAnts(null); setHome({ k: k(), r, c }); setEdit(text); setCaret(text.length); setPoint(null); setSug(0); setHideSug(false); setQuick(typed); });
   const setText = (t: string, at: number) => {
     batch(() => { setEdit(t); setCaret(at); setSug(0); });
     const e = el();
@@ -279,6 +280,7 @@ export const Sheets = () => {
       else if (["Enter", "Tab", "Escape"].includes(e.key) || e.key.startsWith("Arrow")) edKey(e);
       return;
     }
+    if (e.key === "Escape" && ants()) setAnts(null);
     const [r, c] = e.shiftKey ? end() : cur();
     // Arrows step over a merged range as over one cell, and land on its top-left cell.
     const mv = (dr: number, dc: number) => {
@@ -334,6 +336,7 @@ export const Sheets = () => {
   };
   const copy = (cut = false) => {
     const [r0, c0, r1, c1] = range();
+    setAnts({ k: k(), r0: Math.min(r0, r1), c0: Math.min(c0, c1), r1: Math.max(r0, r1), c1: Math.max(c0, c1), cut });
     const shownRows = Array.from({ length: r1 - r0 + 1 }, (_, i) => r0 + i).filter(r => !fltRows().has(r));
     if (shownRows.length <= r1 - r0) {
       const st = sheet()?.style ?? {}, cs = Array.from({ length: c1 - c0 + 1 }, (_, j) => c0 + j);
@@ -390,6 +393,7 @@ export const Sheets = () => {
    *  clears where it came from; one copied cell pasted on a larger selection fills all of it. */
   const pasteAll = async (text: string, tr = false) => {
     const own = !!text && text === sclip.text, cutting = own && sclip.cut, src = { ...sclip }, b = bounds();
+    if (cutting) setAnts(null);
     let list = await pasted(text, tr);
     if (!list.length) return;
     const [r0, c0] = cur(), ops: unknown[] = [];
@@ -1027,6 +1031,14 @@ export const Sheets = () => {
     ]);
   };
   const [dragTab, setDragTab] = createSignal(-1);
+  // Tabs that do not fit scroll: ‹ › and ≡ (every sheet) appear, and the tab shown is kept in view.
+  const [tabsOver, setTabsOver] = createSignal(false);
+  let tabsEl: HTMLDivElement | undefined;
+  const fitTabs = () => { if (tabsEl) setTabsOver(tabsEl.scrollWidth > tabsEl.clientWidth + 1); };
+  const tabsRo = new ResizeObserver(fitTabs);
+  const tabsRef = (el: HTMLDivElement) => { tabsEl = el; tabsRo.observe(el); };
+  onCleanup(() => tabsRo.disconnect());
+  createEffect(on(() => [k(), P().sheets.length, P().sheets.map(x => x.name).join("|")], () => requestAnimationFrame(() => { fitTabs(); tabsEl?.querySelector<HTMLElement>("button.on")?.scrollIntoView({ block: "nearest", inline: "nearest" }); })));
   /** Hide or show the selected rows or columns (Unhide also shows hidden ones inside the selection). */
   const hideLines = (cols: boolean, hide: boolean) => {
     const b = bounds(), [a, z] = cols ? [b.c0, b.c1] : [b.r0, b.r1], key = cols ? "hide_cols" : "hide_rows";
@@ -1141,8 +1153,24 @@ export const Sheets = () => {
     }
     setPage(x);
   };
+  /** Plan Data ▾ on the ribbon: the ready-made live lists, then the dialog for any list. */
+  const planItems = (): Item[] => [
+    { label: "Project facts", run: projectFacts }, { label: "Milestones", run: () => quickList("Tasks", "milestones", ["Name", "Finish", "% Complete"]) },
+    { label: "Critical", run: () => quickList("Tasks", "critical", ["Name", "Start", "Finish", "Total Float", "% Complete"]) }, { label: "Late", run: () => quickList("Tasks", "late", ["Name", "Finish", "% Complete"]) },
+    { label: "Next 4 weeks", run: () => quickList("Tasks", "next", ["Name", "Start", "Finish", "Resources"], "Start") }, { label: "In progress", run: () => quickList("Tasks", "now", ["Name", "Start", "Finish", "% Complete"]) },
+    { label: "Resources", run: () => quickList("Resources", "", ["Name", "Group", "Country", "Work"]) }, "-", { label: "Task value…", run: taskValue }, { label: "Custom list…", icon: "table", run: planData },
+  ];
+  /** A table's name into the formula being typed (or a new formula), ready for its columns. */
+  const tableRef = (t: string) => { if (edit() === null) { startEdit(`=${t}[`); return; } const x = edit()!, at = caret(); setText(x.slice(0, at) + `${t}[` + x.slice(at), at + t.length + 1); };
+  /** The Name Box list: the defined names (go to their cells) and the plan's tables (into a formula). */
+  const nameList = (e: MouseEvent) => {
+    const c = cat(), tabs = ["Tasks", "Resources", ...(c?.documents?.length ? ["Documents"] : []), ...(c?.transmittals?.length ? ["Transmittals"] : []), ...(c?.orders?.length ? ["Orders"] : []), ...(c?.expediting?.length ? ["Expediting"] : []), ...(c?.more ?? []).map(m => m[0])];
+    const ns = names().filter(n => !n.sheet || n.sheet === sheet()?.name);
+    openMenu(e, [...(ns.length ? ns.map(n => ({ label: n.name, keys: n.formula.replace(/^=/, "").slice(0, 28), run: () => { if (goTo(n.name)) box?.focus(); } } as Item)) : [{ label: "Define Name…", run: defineName } as Item]),
+      "-", { label: "Tables", sub: tabs.map(t => ({ label: t, run: () => tableRef(t) })) }, { label: "Name Manager…", run: nameManager }]);
+  };
   const api: SheetApi = {
-    resetBreaks,
+    resetBreaks, planItems, selStats: () => stats(),
     frozen: () => !!(frozen()[0] || frozen()[1]), pen, merged,
     border, borderItems, merge, cellStyle, clearKind, fillDown, fillRight, sortRows, rowHeight, colWidth, autofitRows, autofitCols,
     autoSum, sumItems, insertFn, planData, fmtItems, setFmt, moreDecimals, insertCells, addSheet, rename: () => setRenaming(k()), del: () => delSheet(k()), moveCopy: () => moveCopy(k()), tabMenu: (e: MouseEvent) => tabMenu(e, k()),
@@ -1162,6 +1190,16 @@ export const Sheets = () => {
   createEffect(() => { const sh = P().sheets; if (sh[k()]?.hidden) { const v = sh.findIndex(x => !x.hidden); if (v >= 0) setK(v); } });
   const vis = createMemo(() => { const z = sheetZoom(), f = Math.max(0, rowAt(top() / z) - 2), l = Math.min(nrows() - 1, rowAt((top() + h()) / z) + 4); return Array.from({ length: Math.max(0, l - f + 1) }, (_, j) => f + j); });
   const curCell = () => cells().get(a1(...cur()));
+  /** The formula being typed in pieces, each reference in the colour of its box on the grid (drawn under the formula bar's text). */
+  const hlParts = createMemo((): [string, string][] => {
+    const t = edit(); if (t === null || !t.startsWith("=")) return [];
+    const out: [string, string][] = []; let at = 0;
+    refs(t).forEach((r, i) => { if (r.start > at) out.push([t.slice(at, r.start), ""]); out.push([t.slice(r.start, r.end), COLORS[i % COLORS.length]]); at = r.end; });
+    if (at < t.length) out.push([t.slice(at), ""]);
+    return out;
+  });
+  const [tall, setTall] = createSignal(false);
+  let hlEl: HTMLDivElement | undefined;
   /** Coloured boxes round the references of the formula being typed (those on the tab shown). */
   const boxes = createMemo(() => {
     if (edit() === null || !edit()!.startsWith("=") || !home()) return [];
@@ -1240,38 +1278,26 @@ export const Sheets = () => {
           set={nc => putCharts(charts().map(c => (c.id === nc.id ? nc : c)))} />)}</Show>
       <CountryList />
       <datalist id="sheetnames"><For each={names()}>{n => <option value={n.name} />}</For></datalist>
-      <div class="ptools sheettools">
-        <b title="Type = and click cells to build a formula · plan data by name: Tasks[Finish], Resources[Country], ProjectFinish">Sheets</b><Help k="sheets" />
-        <button class="btn sm" title="AutoSum (Alt+=): add up the numbers above" onMouseDown={e => e.preventDefault()} onClick={() => autoSum("SUM")}>Σ AutoSum</button>
-        <button class="btn sm caret" title="Average, Count, Max, Min" onClick={e => openMenu(e, sumItems())}>▾</button>
-        <button class="btn sm" title="Insert Function: find any of the 490 functions" onMouseDown={e => e.preventDefault()} onClick={insertFn}><i class="fxi">fx</i> Function</button>
-        <button class="btn sm" title="A live list of tasks or resources: milestones, late tasks, vendors…" onClick={planData}>Plan Data…</button>
-        <span class="sep" /><span class="muted fromplan">From the plan:</span>
-        <button class="btn sm" title="The project's key figures with labels: start, finish, status date, % complete, SPI, CPI, counts. They stay live." onClick={projectFacts}>Project facts</button>
-        <button class="btn sm" title="Milestones with their finish dates and % complete, live" onClick={() => quickList("Tasks", "milestones", ["Name", "Finish", "% Complete"])}>Milestones</button>
-        <button class="btn sm" title="Critical tasks with their dates and float, live" onClick={() => quickList("Tasks", "critical", ["Name", "Start", "Finish", "Total Float", "% Complete"])}>Critical</button>
-        <button class="btn sm" title="Late tasks with their finish and % complete, live" onClick={() => quickList("Tasks", "late", ["Name", "Finish", "% Complete"])}>Late</button>
-        <button class="btn sm" title="Tasks starting in the next four weeks, live" onClick={() => quickList("Tasks", "next", ["Name", "Start", "Finish", "Resources"], "Start")}>Next 4 weeks</button>
-        <button class="btn sm" title="Tasks in progress with their % complete, live" onClick={() => quickList("Tasks", "now", ["Name", "Start", "Finish", "% Complete"])}>In progress</button>
-        <button class="btn sm" title="The resources (people, vendors) with their group and country, live" onClick={() => quickList("Resources", "", ["Name", "Group", "Country", "Work"])}>Resources</button>
-        <button class="btn sm" title="One value of one task (its finish, % complete…), live" onClick={taskValue}>Task value…</button>
-      </div>
-      <Show when={P().sheets.length} fallback={<div class="page"><p class="empty">No sheets yet. Sheets are spreadsheets inside the plan: dashboards, quantities, estimates, vendor lists. They read the plan live, so nothing is copied by hand.</p><div class="row2"><button class="btn pri" onClick={addSheet}>Add a sheet</button><button class="btn" onClick={() => import("./ribbon").then(m => m.importWorkbook())}>Bring in a workbook…</button></div></div>}>
+      <Show when={P().sheets.length} fallback={<Starters add={addSheet} />}>
         <Show when={isCS()}><div class="chsheet" tabindex="0" ref={el => csRo.observe(el)} onKeyDown={e => { if (["Delete", "Backspace", "Escape"].includes(e.key)) key(e); }} onMouseDown={e => { if (e.target === e.currentTarget) { setChartPart(""); setChartSel(0); } }}>
           <ChartLayer k={k()} charts={charts().slice(0, 1)} data={chartData()} put={putCharts} focus={() => (document.querySelector(".chsheet") as HTMLElement | null)?.focus()} fill={csSize()} moved={setK}
             g={{ x: () => 0, y: () => 0, cell: () => [0, 0], a1, parse: parseA1, zoom: () => 1 }} /></div></Show>
-        <div class="fbar" classList={{ csoff: isCS() }}><input class="fname" list="sheetnames" title="Name Box: type a cell, a range (B12, A1:D20, Sheet2!A1) or a defined name and press Enter to go there; a new name names the selection" value={home() ? `${home()!.k !== k() ? `${P().sheets[home()!.k]?.name}!` : ""}${a1(home()!.r, home()!.c)}` : selA1()}
-          onFocus={e => e.currentTarget.select()} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); if (goTo(e.currentTarget.value)) box?.focus(); } if (e.key === "Escape") { e.currentTarget.value = selA1(); box?.focus(); } }} /><Show when={aggregate(S, (r, c) => { const x = cells().get(a1(r, c)); return x?.[3] ? x[2] : ""; })}>{t => <span class="agg">{t()}</span>}</Show>
-          <button class="fx" title="Insert Function" onMouseDown={e => e.preventDefault()} onClick={insertFn}>fx</button>
+        <div class="fbar" classList={{ csoff: isCS(), tall: tall() }}><span class="nbox"><input class="fname" list="sheetnames" title="Name Box: type a cell, a range (B12, A1:D20, Sheet2!A1) or a defined name and press Enter to go there; a new name names the selection" value={home() ? `${home()!.k !== k() ? `${P().sheets[home()!.k]?.name}!` : ""}${a1(home()!.r, home()!.c)}` : selA1()}
+          onFocus={e => e.currentTarget.select()} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); if (goTo(e.currentTarget.value)) box?.focus(); } if (e.key === "Escape") { e.currentTarget.value = selA1(); box?.focus(); } }} />
+          <button class="nbdd" title="Defined names and tables" onMouseDown={e => e.preventDefault()} onClick={nameList}>▾</button></span>
+          <span class="fbtn"><button class="fok x" title="Cancel (Esc)" disabled={edit() === null} onMouseDown={e => e.preventDefault()} onClick={cancel}>✕</button><button class="fok" title="Enter" disabled={edit() === null} onMouseDown={e => e.preventDefault()} onClick={() => { commit(null); box?.focus(); }}>✓</button>
+            <button class="fx" title="Insert Function" onMouseDown={e => e.preventDefault()} onClick={insertFn}>ƒx</button></span>
+          <div class="fbwrap" classList={{ hl: hlParts().length > 0 }}><Show when={hlParts().length}><div class="fbhl" ref={hlEl} aria-hidden="true"><For each={hlParts()}>{([t, col]) => <span style={col ? { color: col } : undefined}>{t}</span>}</For>{"\u200b"}</div></Show>
           <textarea class="fbin" rows={1} spellcheck={false} ref={barEl} value={edit() ?? curCell()?.[1] ?? ""} placeholder={curCell() && curCell()![1] === "" ? "(the result of a formula above or to the left)" : ""}
-            style={{ height: `${Math.min(6, (edit() ?? curCell()?.[1] ?? "").split("\n").length) * 17 + 10}px` }}
+            style={{ height: `${Math.max(tall() ? 3 : 1, Math.min(6, (edit() ?? curCell()?.[1] ?? "").split("\n").length)) * 17 + 10}px` }} onScroll={e => { if (hlEl) { hlEl.scrollTop = e.currentTarget.scrollTop; hlEl.scrollLeft = e.currentTarget.scrollLeft; } }}
             onFocus={() => { lastEl = "bar"; if (edit() === null) startEdit(input(k(), ...cur())); }} onInput={e => typed(e.currentTarget)} onKeyDown={edKey} onKeyUp={caretOf} onClick={caretOf} onBlur={blur} /></div>
+          <button class="fbexp" title={tall() ? "Collapse the formula bar" : "Expand the formula bar to three lines"} onMouseDown={e => e.preventDefault()} onClick={() => setTall(!tall())}>{tall() ? "⌃" : "⌄"}</button></div>
         <Show when={sheetMode() === "layout"}><div class="slayoutwrap" title="The pages as they will print. Double-click to go back to the cells." onDblClick={() => setSheetMode("normal")}><SheetPagesView zoom={0.85 * sheetZoom()} /></div></Show>
         <div class="gscroll sheetgrid" classList={{ breaks: sheetMode() === "breaks", hidden: sheetMode() === "layout" || isCS() }} ref={el => { box = el; ro.observe(el); el.addEventListener("wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); zoomSheet(e.deltaY < 0 ? 1 : -1); }, { passive: false }); }} tabindex="0" onFocus={() => F.setTarget(fmtTarget)} onKeyDown={key} onMouseDown={down} onCopy={e => onCopy(e)} onCut={e => onCopy(e, true)} onPaste={onPaste} onScroll={() => { const z = sheetZoom(); setTop(box.scrollTop); if ((box.scrollTop + box.clientHeight) / z > top_(nrows()) - 300) setReach([nrows(), reach()[1]]); if ((box.scrollLeft + box.clientWidth) / z > (lefts()[ncols() - 1] ?? 0) - 200) setReach([reach()[0], ncols()]); }}
           onContextMenu={e => { e.preventDefault(); if (edit() === null) cellMenu(e); }} onMouseOver={noteHover} onMouseLeave={() => setHover(null)} onDblClick={() => { if (edit() === null) startEdit(input(k(), ...cur())); }}>
           <div class="gsheet" style={{ width: `${lefts()[ncols() - 1] + width(ncols() - 1) + 40}px`, height: `${top_(nrows()) + RH}px`, zoom: sheetZoom() }}>
             <div class="ghead" style={{ height: `${RH}px` }}>
-              <div class="hc idc" style={{ width: `${HW}px`, position: "sticky", left: "0", "z-index": 2 }} />
+              <div class="hc idc corner" title="Select all (Ctrl+A)" style={{ width: `${HW}px`, position: "sticky", left: "0", "z-index": 2 }} onMouseDown={e => { e.preventDefault(); e.stopPropagation(); if (edit() === null) S.all(); box?.focus(); }} />
               <For each={Array.from({ length: ncols() }, (_, c) => c)}>{c => <div class="hc colh" onMouseDown={e => colDown(e, c)} classList={{ chid: width(c) === 0, cnext: hidC().has(c - 1), on: S.ranges().some(g => c >= Math.min(g.c0, g.c1) && c <= Math.max(g.c0, g.c1)) }} style={{ width: `${width(c)}px`, "justify-content": "center", "align-items": "center", position: "relative" }}>{colName(c)}<i class="rsz" title="Drag to resize; double-click to fit" onMouseDown={e => resize(e, c)} onDblClick={e => { e.stopPropagation(); autofit(c); }} /></div>}</For>
             </div>
             <Show when={frozen()[0] > 0}><div class="sfrozen" style={{ top: `${RH}px`, height: `${top_(frozen()[0])}px`, "margin-bottom": `${-top_(frozen()[0])}px` }}><For each={Array.from({ length: frozen()[0] }, (_, r) => r)}>{r => rowView(r)}</For>
@@ -1292,7 +1318,10 @@ export const Sheets = () => {
                 <Show when={pdrag()}>{d => { const v = ["left", "right", "col"].includes(d().kind); return <div class={`pghost ${v ? "v" : "h"}`} style={v ? { left: `${colX(d().to) - 1}px`, top: `${top_(b().r0)}px`, height: `${top_(b().r1 + 1) - top_(b().r0)}px` } : { left: `${colX(b().c0)}px`, top: `${top_(d().to) - 1}px`, width: `${colX(b().c1 + 1) - colX(b().c0)}px` }} />; }}</Show>
               </>}</Show>
               <Show when={sheetMode() === "breaks"}><For each={sheetPages()}>{pg => <div class="pbreak" style={{ left: `${lefts()[pg.c0]}px`, top: `${top_(pg.r0)}px`, width: `${lefts()[pg.c1] + width(pg.c1) - lefts()[pg.c0]}px`, height: `${top_(pg.r1 + 1) - top_(pg.r0)}px` }}><span>Page {pg.n}</span></div>}</For></Show>
-              <For each={boxes()}>{b => <div class="refbox" style={{ left: `${lefts()[b.c0]}px`, top: `${top_(b.r0)}px`, width: `${lefts()[b.c1] + width(b.c1) - lefts()[b.c0]}px`, height: `${top_(Math.min(b.r1, nrows() - 1) + 1) - top_(b.r0)}px`, "border-color": b.color, background: `${b.color}14` }} />}</For>
+              <Show when={!isCS()}><Index each={S.ranges()}>{g => { const b = () => ({ r0: Math.min(g().r0, g().r1), c0: Math.min(g().c0, g().c1), r1: Math.min(nrows() - 1, Math.max(g().r0, g().r1)), c1: Math.min(ncols() - 1, Math.max(g().c0, g().c1)) });
+                return <div class="selbox" classList={{ one: b().r0 === b().r1 && b().c0 === b().c1 }} style={{ left: `${lefts()[b().c0]}px`, top: `${top_(b().r0)}px`, width: `${lefts()[b().c1] + width(b().c1) - lefts()[b().c0]}px`, height: `${top_(b().r1 + 1) - top_(b().r0)}px` }} />; }}</Index></Show>
+              <Show when={ants()?.k === k() && ants()}>{a => <div class="ants" classList={{ cut: a().cut }} style={{ left: `${lefts()[a().c0]}px`, top: `${top_(a().r0)}px`, width: `${lefts()[Math.min(a().c1, ncols() - 1)] + width(Math.min(a().c1, ncols() - 1)) - lefts()[a().c0]}px`, height: `${top_(Math.min(a().r1, nrows() - 1) + 1) - top_(a().r0)}px` }} />}</Show>
+              <For each={boxes()}>{b => <div class="refbox" style={{ left: `${lefts()[b.c0]}px`, top: `${top_(b.r0)}px`, width: `${lefts()[b.c1] + width(b.c1) - lefts()[b.c0]}px`, height: `${top_(Math.min(b.r1, nrows() - 1) + 1) - top_(b.r0)}px`, "border-color": b.color, background: `color-mix(in srgb, ${b.color} 9%, transparent)` }} />}</For>
               <ChartLayer k={k()} charts={isCS() ? [] : charts()} data={chartData()} put={putCharts} moved={setK} focus={() => box.focus()} g={{ x: c => lefts()[c] ?? 0, y: r => top_(r), cell: at, a1, parse: parseA1, zoom: sheetZoom }} />
               <For each={imgs()}>{(im, i) => { const rc = () => parseA1(im.cell), box2 = () => picBox(im); return (
                 <div class="simg" data-i={i()} classList={{ on: picSel() === i(), fit: !!im.fit }} style={{ left: `${box2()[0]}px`, top: `${box2()[1]}px`, width: `${box2()[2]}px`, height: `${box2()[3]}px` }}
@@ -1325,18 +1354,19 @@ export const Sheets = () => {
         </div>
       </Show>
       <div class="sheettabs">
-        <For each={P().sheets}>{(s2, i) => <Show when={!s2.hidden}>
+        <div class="stabs" ref={tabsRef}><For each={P().sheets}>{(s2, i) => <Show when={!s2.hidden}>
           <Show when={renaming() === i()} fallback={
-            <button classList={{ on: i() === k(), drop: dragTab() >= 0 && dragTab() !== i() }} style={s2.color ? { "box-shadow": `inset 0 -3px ${s2.color}` } : undefined} draggable={true}
+            <button classList={{ on: i() === k(), drop: dragTab() >= 0 && dragTab() !== i() }} style={s2.color ? { "--tabc": s2.color } : undefined} draggable={true}
               onDragStart={e => { setDragTab(i()); e.dataTransfer?.setData("text/plain", String(i())); }} onDragEnd={() => setDragTab(-1)} onDragOver={e => e.preventDefault()}
               onDrop={e => { e.preventDefault(); const f = dragTab(); setDragTab(-1); if (f >= 0 && f !== i()) act({ SheetMove: { from: f, to: i() } }).then(() => setK(i())); }}
               onMouseDown={e => { if (pointing()) e.preventDefault(); }} onClick={() => setK(i())} onContextMenu={e => { e.preventDefault(); setK(i()); tabMenu(e, i()); }} onDblClick={() => setRenaming(i())}
               title="Double-click to rename; right-click for more; drag to move">{s2.chartsheet && <Icon n="chart" />}{s2.name}</button>}>
             <input class="tabname" value={s2.name} ref={el2 => setTimeout(() => { el2.focus(); el2.select(); })} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") rename(i(), e.currentTarget.value); if (e.key === "Escape") setRenaming(-1); }} onBlur={e => rename(i(), e.currentTarget.value)} />
-          </Show></Show>}</For>
-        <button onClick={addSheet} title="New sheet">＋</button>
+          </Show></Show>}</For></div>
+        <Show when={tabsOver()}><span class="snav"><button title="Scroll the sheet tabs left" onClick={() => tabsEl?.scrollBy({ left: -200, behavior: "smooth" })}>‹</button><button title="Scroll the sheet tabs right" onClick={() => tabsEl?.scrollBy({ left: 200, behavior: "smooth" })}>›</button>
+          <button class="sall" title="All sheets" onClick={e => openMenu(e, P().sheets.map((x, j) => ({ label: x.hidden ? `${x.name} (hidden)` : x.name, on: j === k(), off: x.hidden, run: () => setK(j) })))}>≡</button></span></Show>
+        <button class="sadd" onClick={addSheet} title="New sheet">＋</button>
         <span class="grow" />
-        <Show when={stats()}><span class="sstat" title="Of the selected cells: the average and sum of the numbers, and how many cells have a value">{stats()}</span></Show>
         <span class="smodes">
           <button classList={{ on: sheetMode() === "normal" }} title="Normal: the cells" onClick={() => setSheetMode("normal")}><Icon n="vnormal" /></button>
           <button classList={{ on: sheetMode() === "layout" }} title="Page Layout: the pages as they will print, with header and footer" onClick={() => setSheetMode("layout")}><Icon n="vlayout" /></button>
@@ -1345,5 +1375,36 @@ export const Sheets = () => {
       </div>
     </section>
   );
+};
+/** No sheets yet: starter sheets built from the plan (live formulas, made by the engine), a blank sheet or a workbook. */
+const STARTERS: [string, string, string, string][] = [
+  ["weekly", "Weekly report", "Key figures at the status date, what finished this week, what starts next week and what is late.", "report"],
+  ["procurement", "Procurement tracker", "Orders with their vendor, the date each is needed on site (from its task's start) and days late.", "proc"],
+  ["cost", "Cost report", "Budget, earned value, CPI and SPI, the estimate at completion, and cost by top-level task.", "money"],
+  ["lookahead", "3-week look-ahead", "Unfinished work in the next three weeks, by start, with a mark in each week it runs.", "cal"],
+];
+const Starters = (p: { add: () => void }) => {
+  const start = (kind: string) => act({ SheetStarter: { kind } }).then(ok => { if (ok) setSheetK(P().sheets.length - 1); });
+  return (
+    <div class="page sstart">
+      <h2>Start a sheet</h2>
+      <p class="muted">Sheets are spreadsheets inside the plan: reports, trackers, quantities, estimates. They read the plan live by name (Tasks[Finish], ProjectFinish), so nothing is copied by hand.</p>
+      <div class="scards">
+        <For each={STARTERS}>{([k, t, about, ic]) => <button class="scard" onClick={() => start(k)}><Icon n={ic} /><b>{tx(t)}</b><span>{tx(about)}</span></button>}</For>
+        <button class="scard" onClick={() => import("./ribbon").then(m => m.importWorkbook())}><Icon n="import" /><b>Bring in a workbook</b><span>The sheets of a workbook (.xlsx, .xls, .ods) as tabs: values, formulas, formats and pictures.</span></button>
+      </div>
+      <p><button class="btn" onClick={p.add}>Blank sheet</button></p>
+    </div>
+  );
+};
+/** The status bar in Sheets: figures of the selected cells (Average · Count · Sum by default); a click chooses which. */
+const STATS: [string, string][] = [["avg", "Average"], ["count", "Count"], ["nums", "Numerical count"], ["min", "Min"], ["max", "Max"], ["sum", "Sum"]];
+const [statsShown, setStatsShown] = kept<string[]>("sheet-stats", ["avg", "count", "sum"]);
+export const SheetStats = () => {
+  const st = () => sheetApi()?.selStats?.() as Record<string, number | null> | null | undefined;
+  const f = (x: number) => x.toLocaleString(undefined, { maximumFractionDigits: 4 });
+  const parts = () => { const v = st(); return v ? STATS.filter(([key]) => statsShown().includes(key) && v[key] !== null && v[key] !== undefined).map(([key, l]) => `${tx(l)}: ${f(v[key]!)}`) : []; };
+  const pick = (e: MouseEvent) => openMenu(e, STATS.map(([key, l]) => ({ label: l, on: statsShown().includes(key), run: () => setStatsShown(statsShown().includes(key) ? statsShown().filter(x => x !== key) : STATS.map(x => x[0]).filter(x => x === key || statsShown().includes(x))) })));
+  return <Show when={P().sheets.length}><button class="mode sstats" title="Figures of the selected cells. Click to choose which: Average, Count, Numerical count, Min, Max, Sum" onClick={pick} onContextMenu={pick}>{parts().join("   ") || tx("Select cells to see their sum")}</button></Show>;
 };
 export { parseA1, toast };

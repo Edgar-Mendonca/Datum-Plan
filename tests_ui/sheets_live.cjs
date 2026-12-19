@@ -388,10 +388,15 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
   await T("ST selection totals", async () => {
     await type(70, 0, "10"); await type(71, 0, "20"); await type(72, 0, "Note");
     await sel(70, 0, 72, 0); await p.waitForTimeout(200);
-    const t = await p.$eval(".sheettabs .sstat", e => e.textContent).catch(() => "");
-    check("ST1 selecting cells shows their Average, Count and Sum by the tabs", /Average: 15/.test(t) && /Count: 3/.test(t) && /Sum: 30/.test(t), t);
+    const t = await p.$eval(".status .sstats", e => e.textContent).catch(() => "");
+    check("ST1 selecting cells shows their Average, Count and Sum on the status bar", /Average: 15/.test(t) && /Count: 3/.test(t) && /Sum: 30/.test(t), t);
+    await p.click(".status .sstats"); await p.waitForTimeout(150);
+    await p.click(".menu button:has-text('Max')"); await p.waitForTimeout(150);
+    const t2 = await p.$eval(".status .sstats", e => e.textContent).catch(() => "");
+    check("ST3 the status bar's menu adds Max (and keeps the others)", /Max: 20/.test(t2) && /Sum: 30/.test(t2), t2);
+    await p.click(".status .sstats"); await p.click(".menu button:has-text('Max')"); await p.waitForTimeout(100);
     await click(70, 0); await p.waitForTimeout(150);
-    check("ST2 one cell selected shows no totals", !(await p.$(".sheettabs .sstat")));
+    check("ST2 one cell selected shows no totals", !/Sum:/.test(await p.textContent(".status .sstats").catch(() => "")));
   });
 
   await T("CH new chart", async () => {
@@ -444,6 +449,58 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
     check("RF2 the rest of the sheet keeps working at once", (await grid("B71")) === "5" && ms2 < 1500, `${ms2} ms, ${await grid("B71")}`);
   });
 
+  // ---------- 0.13.8: the look ----------
+  await T("LK grid look", async () => {
+    await sel(1, 1, 3, 2); await p.waitForTimeout(150);
+    const look = await p.evaluate(() => {
+      const ch = [...document.querySelectorAll(".sheetgrid .hc.colh")], on = ch.filter(x => x.classList.contains("on")).map(x => x.textContent.trim());
+      const rh = document.querySelector(".sheetgrid .rowh"), rs = getComputedStyle(rh), cs = getComputedStyle(ch[0]), box = document.querySelectorAll(".sheetgrid .selbox"), f = document.querySelector(".sheetgrid .fill");
+      const at = document.querySelector(".sheetgrid .gbody .c.at");
+      return { on, colFont: cs.fontFamily, colUpper: cs.textTransform, rowFont: rs.fontFamily, sizes: [cs.fontSize, rs.fontSize], bar: getComputedStyle(ch.find(x => x.classList.contains("on"))).boxShadow, boxes: box.length, border: box[0] && getComputedStyle(box[0]).borderTopWidth, fill: f && [f.offsetWidth, f.offsetHeight], atBg: at && getComputedStyle(at).boxShadow,
+        rowOn: document.querySelectorAll(".sheetgrid .rowh.on").length, nums: getComputedStyle(document.querySelector(".sheetgrid .gbody .c:not(.idc)")).fontVariantNumeric };
+    });
+    check("LK1 column letters and row numbers share Plex Sans 11.5 px, not uppercase mono", /Plex Sans/.test(look.colFont) && /Plex Sans/.test(look.rowFont) && look.sizes.every(x => x === "11.5px") && look.colUpper === "none", JSON.stringify(look));
+    check("LK2 the selected columns and rows are tinted with an accent bar", look.on.join() === "B,C" && look.rowOn === 3 && /inset/.test(look.bar), JSON.stringify(look));
+    check("LK3 the range has one 2 px frame, the active cell is clear and the fill handle is 7 px", look.boxes === 1 && look.border === "2px" && look.atBg === "none" && look.fill?.join() === "7,7", JSON.stringify(look));
+    check("LK4 numbers use tabular figures", look.nums.includes("tabular-nums"), look.nums);
+    await p.keyboard.press("Control+c"); await p.waitForTimeout(150);
+    check("LK5 Copy marks the cells with marching ants; Escape clears them", !!(await p.$(".sheetgrid .ants")) && (await p.keyboard.press("Escape"), await p.waitForTimeout(100), !(await p.$(".sheetgrid .ants"))));
+  });
+  await T("FB formula bar", async () => {
+    await click(5, 1); await p.keyboard.type("=B2+C3*"); await p.waitForTimeout(250);
+    const parts = await p.$$eval(".fbar .fbhl span[style]", s => s.map(x => [x.textContent, x.style.color]));
+    const boxes = await p.$$eval(".sheetgrid .refbox", b => b.map(x => x.style.borderColor));
+    check("FB1 each reference in the formula bar has the colour of its box on the grid", parts.length === 2 && parts[0][0] === "B2" && parts[1][0] === "C3" && boxes.length === 2 && parts.every((x, i) => x[1] === boxes[i]), JSON.stringify([parts, boxes]));
+    check("FB2 ✕ and ✓ show while typing", await p.isVisible(".fbar .fok.x") && await p.isVisible(".fbar .fok:not(.x)"));
+    await p.click(".fbar .fok.x"); await p.waitForTimeout(150);
+    check("FB3 ✕ cancels the typing", (await input("B6")) === "" && !(await p.isVisible(".fbar .fok.x")));
+    await p.click(".fbar .fbexp"); await p.waitForTimeout(100);
+    const hgt = await p.$eval(".fbar textarea.fbin", e => e.offsetHeight);
+    check("FB4 the formula bar expands to three lines", hgt >= 3 * 17, String(hgt));
+    await p.click(".fbar .fbexp"); await p.waitForTimeout(100);
+    await sel(0, 0, 2, 0); await p.click(".fbar .fname"); await p.keyboard.type("Rates"); await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+    await click(6, 3);
+    await p.click(".fbar .nbdd"); await p.waitForTimeout(150);
+    const items = await p.$$eval(".menu button", b => b.map(x => x.textContent));
+    check("FB5 the Name Box ▾ lists the defined names and the tables", items.some(x => x.startsWith("Rates")) && items.some(x => x.includes("Tables")), items.join("|"));
+    await p.click(".menu button:has(span:text-is('Rates'))"); await p.waitForTimeout(200);
+    check("FB6 picking a name goes to its cells", (await p.inputValue(".fbar .fname")) === "A1:A3", await p.inputValue(".fbar .fname"));
+  });
+  await T("RB Sheets ribbon", async () => {
+    await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
+    const caps = await p.$$eval(".ribbon .grp > .cap", g => g.map(x => x.childNodes[0]?.textContent?.trim()));
+    check("RB1 Sheets' Home has no Tasks group and no Gantt Chart Tools", !caps.includes("Tasks") && caps.includes("Editing") && !(await p.textContent(".tabs")).includes("Gantt Chart Tools"), caps.join("|"));
+    await click(10, 4);
+    await p.click(".ribbon .rbw.splitbig:has(.rb.bot:has-text('Plan Data')) .rb.bot"); await p.waitForTimeout(150);
+    await p.click(".menu button:has-text('Milestones')"); await p.waitForTimeout(500);
+    check("RB2 Plan Data ▾ › Milestones writes a live list at the cell", (await input("E12")).includes("Tasks[Milestone]=TRUE") && (await grid("E11")) === "Name", await input("E12"));
+    await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(100);
+    const n0 = (await call("state")).project.tasks.length;
+    await p.click(".ribbon .rbw:has(span:text-is('Task')) .rb.top"); await p.waitForTimeout(400);
+    check("RB3 New Task while Sheets is open adds the task and stays in Sheets", (await call("state")).project.tasks.length === n0 + 1 && !!(await p.$(".sheetgrid")), String(n0));
+    await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
+  });
+
   await T("SP speed", async () => {
     const rows = Array.from({ length: 2000 }, (_, i) => `Item ${i + 1}\t${(i * 7) % 100}\t=B${i + 101}*2`).join("\n");
     await p.evaluate(t => navigator.clipboard.writeText(t), rows);
@@ -459,6 +516,37 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
     check("SP1 pasting 2,000 rows with formulas takes under 5 seconds", ms < 5000 && (await input("A2100")) === "Item 2000", `${ms} ms, ${await input("A2100")}`);
     const t1 = Date.now(); await type(100, 1, "50"); const ms2 = Date.now() - t1;
     check("SP2 typing a value in a 2,000-row sheet stays quick (under 1.5 s with the recalculation)", ms2 < 1500 && (await grid("C101")) === "100", `${ms2} ms, C101=${await grid("C101")}`);
+  });
+
+  await T("TO tab overflow", async () => {
+    for (let i = 0; i < 24; i++) { await p.click(".sheettabs .sadd"); await p.waitForTimeout(60); }
+    await p.waitForTimeout(300);
+    check("TO1 tabs that do not fit show ‹ › and the ≡ list", !!(await p.$(".sheettabs .snav .sall")));
+    const first = await p.$eval(".sheettabs .stabs button", b => b.textContent.trim());
+    await p.click(".sheettabs .snav .sall"); await p.waitForTimeout(150);
+    const items = await p.$$eval(".menu button span", b => b.map(x => x.textContent.trim()));
+    check("TO2 ≡ lists every sheet", items.includes(first) && items.length === (await call("state")).project.sheets.length && items.length > 20, items.join("|"));
+    await p.click(`.menu button:has(span:text-is('${first}'))`); await p.waitForTimeout(300);
+    const vis = await p.evaluate(() => { const t = document.querySelector(".sheettabs .stabs"), b = t.querySelector("button.on"); const r = t.getBoundingClientRect(), q = b.getBoundingClientRect(); return b === t.querySelector("button") && q.left >= r.left - 1 && q.right <= r.right + 1; });
+    check("TO3 picking a sheet from the list shows it and scrolls its tab into view", vis);
+    const f = await p.evaluate(() => getComputedStyle(document.querySelector(".sheettabs .stabs button")).fontFamily + "|" + getComputedStyle(document.querySelector(".sheettabs .stabs button")).textTransform);
+    check("TO4 sheet tabs use Plex Sans in sentence case", /Plex Sans/.test(f) && f.endsWith("|none"), f);
+  });
+  await T("SS starter sheets", async () => {
+    for (let i = 0; i < 60 && await p.$(".sheettabs .stabs button.on"); i++) {
+      await p.click(".sheettabs button.on", { button: "right" }); await p.waitForTimeout(100);
+      await p.click(".menu button:has(span:text-is('Delete'))"); await p.waitForTimeout(100); await p.keyboard.press("Enter"); await p.waitForTimeout(200);
+    }
+    const cards = await p.$$eval(".sstart .scard b", b => b.map(x => x.textContent));
+    check("SS1 a plan without sheets offers starter sheets", ["Weekly report", "Procurement tracker", "Cost report", "3-week look-ahead", "Bring in a workbook"].every(t => cards.includes(t)), cards.join("|"));
+    for (const [card, cell] of [["Weekly report", "B5"], ["3-week look-ahead", "B5"], ["Cost report", "B6"], ["Procurement tracker", "A4"]]) {
+      if (!(await p.$(".sstart"))) { check(`SS2 ${card}: back to the starters`, false); continue; }
+      await p.click(`.sstart .scard:has(b:text-is('${card}'))`); await p.waitForTimeout(600);
+      const v = await shown(cell), sh = await sheetOf();
+      const bad = (await call("sheet_view", { k: (await call("state")).project.sheets.length - 1 })).cells.filter(c => c[2].startsWith("#"));
+      check(`SS2 ${card} is built from the plan, live and without errors`, sh?.name === card && !!v && bad.length === 0, JSON.stringify([sh?.name, v, bad.slice(0, 3)]));
+      await p.click(".sheettabs button.on", { button: "right" }); await p.click(".menu button:has(span:text-is('Delete'))"); await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+    }
   });
 
   check("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));

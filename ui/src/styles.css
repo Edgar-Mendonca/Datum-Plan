@@ -2009,3 +2009,79 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 .pdlists > .panel { overflow-x: auto; }
 .pflowbody .pdlists > .panel { overflow: visible; }
 .pflowbody .pdlists .panel .tbl { table-layout: fixed; width: 100%; } .pflowbody .pdlists .panel .tbl :is(th, td) { overflow-wrap: anywhere; white-space: normal; }
+
+/* Sheets, 0.13.8: a calm, modern grid. Sans headers and tabs in sentence case, cool-grey lines, a framed
+   selection with its headers tinted, coloured references in the formula bar, and starter sheets. */
+:root {
+  --sh-bg: #FFFFFF; --sh-grid: #E3E7EC; --sh-grid2: #CDD4DD; --sh-head-bg: #F5F7FA; --sh-head-fg: #5B6878; --sh-head-sel-bg: #E3EEFB; --sh-head-sel-fg: #0B5CAD;
+  --sh-accent: #0B5CAD; --sh-range: rgba(11, 92, 173, .08); --sh-frozen: #C9D3DF;
+  --sh-ref-1: #0B5CAD; --sh-ref-2: #C0392B; --sh-ref-3: #1E8449; --sh-ref-4: #8E44AD; --sh-ref-5: #B9770E; --sh-ref-6: #117A8B;
+}
+:root[data-theme="dark"] {
+  --sh-bg: #0F1722; --sh-grid: #243142; --sh-grid2: #34465C; --sh-head-bg: #141E2B; --sh-head-fg: #8A99AD; --sh-head-sel-bg: #16365C; --sh-head-sel-fg: #7DB3F0;
+  --sh-accent: #4C9BE8; --sh-range: rgba(76, 155, 232, .16); --sh-frozen: #34465C;
+  --sh-ref-1: #6CB0F5; --sh-ref-2: #F2837A; --sh-ref-3: #5FCB8E; --sh-ref-4: #C39BE0; --sh-ref-5: #F0B450; --sh-ref-6: #4FC3D3;
+}
+.sheetgrid { background: var(--sh-bg); }
+.sheetgrid .row { border-bottom-color: var(--sh-grid); }
+.sheetgrid .gbody .c, .sheetgrid .sfrozen .c { border-right-color: var(--sh-grid); font-variant-numeric: tabular-nums; }
+.sheetgrid .gbody .c:not(.idc), .sheetgrid .sfrozen .c:not(.idc), .sheetgrid .gbody .row { background-color: var(--sh-bg); }
+.sheetgrid .mcell { background: var(--sh-bg); border-color: var(--sh-grid); font-variant-numeric: tabular-nums; }
+.sheetgrid .ghead { background: var(--sh-head-bg); border-bottom: 1px solid var(--sh-grid2); }
+.sheetgrid .ghead .hc, .sheetgrid .c.rowh { background: var(--sh-head-bg) !important; color: var(--sh-head-fg); font: 500 11.5px var(--sans); letter-spacing: normal; text-transform: none; border-right: 1px solid var(--sh-grid); }
+.sheetgrid .c.rowh { text-align: right !important; padding: 0 8px 0 0; border-right-color: var(--sh-grid2); }
+.sheetgrid .ghead .hc.colh.on { background: var(--sh-head-sel-bg) !important; color: var(--sh-head-sel-fg); box-shadow: inset 0 -2px var(--sh-accent); }
+.sheetgrid .c.rowh.on { background: var(--sh-head-sel-bg) !important; color: var(--sh-head-sel-fg); box-shadow: inset -2px 0 var(--sh-accent); }
+.sheetgrid .ghead .corner { cursor: cell; border-right-color: var(--sh-grid2); }
+.sheetgrid .ghead .corner::after { content: ""; position: absolute; right: 3px; bottom: 3px; border: 5px solid transparent; border-right-color: var(--sh-grid2); border-bottom-color: var(--sh-grid2); }
+.sheetgrid .ghead .corner:hover::after { border-right-color: var(--sh-accent); border-bottom-color: var(--sh-accent); }
+/* Selection: the range is framed and lightly tinted; the active cell stays clear inside it. */
+.sheetgrid .c.sin { box-shadow: inset 0 0 0 9999px var(--sh-range); }
+.sheetgrid .gbody .c.at, .sheetgrid .sfrozen .c.at, .sheetgrid .mcell.at { outline: none; box-shadow: none; }
+.sheetgrid .selbox { position: absolute; z-index: 2; border: 2px solid var(--sh-accent); pointer-events: none; box-sizing: border-box; margin: -1px 0 0 -1px; padding: 1px; transition: left 70ms ease-out, top 70ms ease-out, width 70ms ease-out, height 70ms ease-out; }
+.sheetgrid .ants { position: absolute; z-index: 3; pointer-events: none; margin: -1px 0 0 -1px;
+  background: linear-gradient(90deg, var(--sh-accent) 50%, var(--sh-bg) 0) 0 0 / 8px 2px repeat-x, linear-gradient(90deg, var(--sh-accent) 50%, var(--sh-bg) 0) 0 100% / 8px 2px repeat-x,
+    linear-gradient(0deg, var(--sh-accent) 50%, var(--sh-bg) 0) 0 0 / 2px 8px repeat-y, linear-gradient(0deg, var(--sh-accent) 50%, var(--sh-bg) 0) 100% 0 / 2px 8px repeat-y;
+  animation: sh-ants .5s linear infinite; }
+@keyframes sh-ants { to { background-position: 8px 0, -8px 100%, 0 -8px, 100% 8px; } }
+.sheetgrid .fill { width: 7px; height: 7px; border: 0; background: var(--sh-accent); box-shadow: 0 0 0 1px var(--sh-bg); z-index: 4; }
+@media (prefers-reduced-motion: reduce) { .sheetgrid .selbox { transition: none; } .sheetgrid .ants { animation: none; } }
+.sheetgrid .refbox { border-radius: 0; }
+/* Formula bar: Name Box with its list, ✕ ✓ ƒx, the formula in Plex Mono with coloured references. */
+.fbar { min-height: 32px; background: var(--sh-bg); border-bottom: 1px solid var(--sh-grid2); }
+.fbar .nbox { display: flex; flex: none; width: 140px; border-right: 1px solid var(--sh-grid); }
+.fbar .nbox input.fname { flex: 1; width: auto; min-width: 0; border: 0 !important; border-right: 0 !important; font: 500 12px var(--mono); color: var(--text); background: transparent !important; }
+.fbar .nbdd, .fbar .fbtn button, .fbar .fbexp { flex: none; width: 26px; color: var(--muted); font-size: 12px; background: transparent; border: 0; cursor: pointer; }
+.fbar .nbdd:hover, .fbar .fbtn button:hover:not(:disabled), .fbar .fbexp:hover { background: var(--pale); color: var(--sh-accent); }
+.fbar .fbtn { display: flex; flex: none; border-right: 1px solid var(--sh-grid); }
+.fbar .fbtn .fok:disabled { visibility: hidden; }
+.fbar .fbtn .fok.x:not(:disabled) { color: var(--crit); }
+.fbar .fbtn .fok:not(.x):not(:disabled) { color: var(--green); }
+.fbar .fbtn button.fx { width: 32px; border: 0; font: italic 600 13px Georgia, serif; color: var(--sh-accent); }
+.fbar .fbwrap { position: relative; flex: 1; display: flex; min-width: 0; }
+.fbar .fbwrap textarea.fbin { flex: 1; font: 12.5px/17px var(--mono); padding: 5px 8px !important; }
+.fbar .fbhl { position: absolute; inset: 0; padding: 5px 8px; font: 12.5px/17px var(--mono); white-space: pre; overflow: hidden; pointer-events: none; color: var(--text); }
+.fbar .fbwrap.hl textarea.fbin { color: transparent; caret-color: var(--text); }
+.fbar .fbexp { border-left: 1px solid var(--sh-grid); }
+/* Sheet tabs: sentence case; the tab shown is clear with an accent on top; a tab colour is a stripe at its foot. */
+.sheettabs { height: 28px; align-items: stretch; background: var(--sh-head-bg); border-top: 1px solid var(--sh-grid2); }
+.sheettabs .stabs { display: flex; min-width: 0; overflow: hidden; flex: 0 1 auto; }
+.sheettabs .stabs button { flex: none; padding: 0 14px; font: 12px var(--sans); letter-spacing: normal; text-transform: none; white-space: nowrap; color: var(--muted); border-right: 1px solid var(--sh-grid); box-shadow: inset 0 -3px var(--tabc, transparent); }
+.sheettabs .stabs button:hover:not(.on) { background: var(--pale); color: var(--text); }
+.sheettabs .stabs button.on { background: var(--sh-bg); color: var(--text); font-weight: 500; box-shadow: inset 0 2px var(--sh-accent), inset 0 -3px var(--tabc, transparent); }
+.sheettabs input.tabname { font: 12px var(--sans); }
+.sheettabs .snav { display: flex; border-right: 1px solid var(--sh-grid); border-left: 1px solid var(--sh-grid); }
+.sheettabs .snav button, .sheettabs .sadd { padding: 0 9px; font: 14px var(--sans); color: var(--muted); letter-spacing: normal; border-right: 0; }
+.sheettabs .snav button:hover, .sheettabs .sadd:hover { background: var(--pale); color: var(--sh-accent); }
+.status .sstats { white-space: pre; color: var(--text2); }
+/* In Sheets a tip sits at the right above the sheet tabs, never on them or on the first columns. */
+:root:has(.sheettabs) #toast { left: auto; right: 16px; bottom: 66px; }
+/* No sheets yet: starter sheets. */
+.sstart h2 { font: 600 16px var(--sans); letter-spacing: normal; text-transform: none; color: var(--text); margin: 4px 0 6px; }
+.sstart > p.muted { max-width: 760px; }
+.sstart .scards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0; max-width: 980px; border-top: 1px solid var(--line); border-left: 1px solid var(--line); margin: 16px 0; }
+.sstart .scard { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px; text-align: left; background: var(--bg2); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); min-height: 128px; }
+.sstart .scard:hover { background: var(--pale); box-shadow: inset 0 2px var(--sh-accent); }
+.sstart .scard svg { width: 22px; height: 22px; color: var(--sh-accent); }
+.sstart .scard b { font: 600 13px var(--sans); color: var(--text); }
+.sstart .scard span { font-size: 12px; color: var(--muted); line-height: 1.4; }

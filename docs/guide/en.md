@@ -560,25 +560,28 @@ The first chart compares planned and earned hours per week or month, with the cu
 
 ## Sheets: your own reports and dashboards
 
-![A sheet used as a weekly report: the toolbar, plan numbers by name, a live milestone list and vendors with their flags.](img/sheets.png)
+![A sheet used as a weekly report: the formula bar, plan numbers by name, a live milestone list and vendors with their flags.](img/sheets.png)
 
-Open **Sheets** in the sidebar. A sheet is a spreadsheet saved inside your plan file. It works like any spreadsheet and reads the plan directly, so the numbers you used to copy from the schedule into a separate workbook are always up to date. Add a tab with **+**. Double-click a tab to rename it; right-click it to insert, delete, move or copy it, give it a colour, or hide and unhide it; drag a tab to move it.
+Open **Sheets** in the sidebar. A sheet is a spreadsheet saved inside your plan file. It works like any spreadsheet and reads the plan directly, so the numbers you used to copy from the schedule into a separate workbook are always up to date. Add a tab with **+**. Double-click a tab to rename it; right-click it to insert, delete, move or copy it, give it a colour (shown as a stripe under its name), or hide and unhide it; drag a tab to move it. When the tabs don't fit, **‹ ›** scroll them and **≡** lists every sheet.
 
-1. **The toolbar.** **Σ AutoSum** adds up the numbers above the selected cell ([[Alt+=]]; the arrow offers Average, Count, Max and Min). **fx Function** finds any of the 490 functions by name or by what it does. **Plan Data…** inserts a live list. **From the plan:** one click puts **Project facts** (start, finish, status date, % complete, SPI, CPI and task counts), **Milestones**, **Critical**, **Late**, **Next 4 weeks**, **In progress** or **Resources** at the selected cell, and **Task value…** puts one value of one task (its finish, % complete…). They all stay live. The formatting tools are on the ribbon (below).
+A plan with no sheets yet offers **starter sheets**, each built from the plan with live formulas: **Weekly report** (key figures at the status date, what finished this week, what starts next week, what is late), **Procurement tracker** (orders, their vendor, the date each is needed on site from its task's start, days late; with a Procurement Register it lists the register's orders), **Cost report** (budget, earned value, CPI, SPI, estimate at completion, cost by top-level task) and **3-week look-ahead** (unfinished work in the next three weeks with a mark in each week it runs). **Bring in a workbook** and **Blank sheet** are there too.
+
+1. **Plan Data ▾.** On Home (and on Sheet Format › Insert), the button opens **Plan Data** for any live list; its arrow puts a ready-made one at the selected cell: **Project facts** (start, finish, status date, % complete, SPI, CPI and task counts), **Milestones**, **Critical**, **Late**, **Next 4 weeks**, **In progress**, **Resources**, **Task value…** (one value of one task: its finish, % complete…) or **Custom list…**. They all stay live. **AutoSum** ([[Alt+=]]; the arrow offers Average, Count, Max and Min) is on Home › Editing, **Function** on Sheet Format › Insert.
+   The **formula bar** shows the cell in the **Name Box**; its **▾** lists the defined names (go to their cells) and the plan's tables (start a formula with one). **✕** and **✓** cancel or enter what you type, **ƒx** finds a function, and **⌄** makes the bar three lines tall. While you type a formula, each reference has the colour of its box on the grid. The **status bar** shows the **Average**, **Count** and **Sum** of the selected cells; click them to choose Min, Max or Numerical count too.
 2. **Plan numbers by name.** `=ProjectFinish`, `=BaselineFinish`, `=PercentComplete`, `=SPI` or `=COUNTIF(Tasks[Late],TRUE)`. Dates and percentages are formatted for you.
 3. **A live list from Plan Data….** Choose Tasks or Resources, the columns, which rows (milestones, critical, late, not finished, in progress, starting in the next four weeks), the order and how many. One formula fills the rows and changes with the plan.
 4. **Country flags.** Give cells the **Country with flag** number format and type a code (DE, cn) or a name (Germany, UK). The flag and the country's name are shown.
 
 ### Format and print a sheet: Sheet Tools
 
-When you open **Sheets**, the ribbon opens on **Home**; **Sheet Format** is beside it.
+When you open **Sheets**, the ribbon opens on **Home**; **Sheet Format** is beside it. While Sheets is open, Home is a spreadsheet's own (no task commands, and Gantt Format is hidden): Clipboard, Font, Alignment, **Number**, **Styles** (Conditional formatting, Cell Styles), **Cells** (Insert, Delete, Format), Editing and **Plan** (Plan Data).
 
-**Home** has the tools the task sheet and the Sheets share:
+The groups Home shares with the task sheet:
 
 - **Clipboard:** Paste (with Paste Special), Cut, Copy and Format Painter. A paste brings the copied cells' formulas, look and number formats in one step; one copied cell pasted on a larger selection fills all of it.
 - **Font:** font, size (up to 48), bold, italic, underline, strikethrough, font colour and fill. The colour arrows open a palette (theme colours with lighter and darker shades, standard and recent colours, **More Colors…**). In the task sheet they also format the project summary row; **Gantt Format › Styles › Text Styles** sets bold, italic, font colour and fill for every row of a kind at once (the project row, summary tasks, critical tasks or milestones), kept with the plan and printed. A row's own formatting goes on top.
 - **Alignment:** top, middle and bottom; left, centre and right; indent; **Wrap Text**; **Merge & Center** (the arrow: Merge Across, Merge Cells, Unmerge Cells). Merging keeps only the upper-left value; Undo brings the others back.
-- **Editing:** **Find** (Find and Replace), **Fill** (Down and Right), **Clear** (All, Formats or Contents) and **Sort** A to Z or Z to A (formulas move with their rows, empty cells go last).
+- **Editing:** **Find** (Find and Replace), **Fill** (Down and Right), **Clear** (All, Formats or Contents) and **Sort** A to Z or Z to A (formulas move with their rows, empty cells go last); in Sheets also **AutoSum**, and **Sort & Filter** with the filter.
 
 **Sheet Format** holds the tools only a sheet has. Sheet Tools is always on the ribbon; from another view it opens Sheets.
 

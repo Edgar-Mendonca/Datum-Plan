@@ -39,6 +39,7 @@ pub mod impact;
 pub mod setupshare;
 pub mod sheetlive;
 pub mod sheetmove;
+pub mod sheetstart;
 pub mod sheetx;
 pub mod spell;
 pub mod templates;
