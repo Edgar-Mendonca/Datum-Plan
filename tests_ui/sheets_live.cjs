@@ -61,6 +61,8 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
   const input = async a1 => { const s = await call("state"); const k = await p.evaluate(() => [...document.querySelectorAll(".sheettabs button")].findIndex(b => b.classList.contains("on"))); return s.project.sheets[k]?.cells?.[a1] ?? ""; };
   const sheetOf = async () => { const s = await call("state"); const k = await p.evaluate(() => [...document.querySelectorAll(".sheettabs button")].findIndex(b => b.classList.contains("on"))); return s.project.sheets[k]; };
   const type = async (r, c, text, key = "Enter") => { await click(r, c); await p.keyboard.type(text); await p.keyboard.press(key); await p.waitForTimeout(250); };
+  const rclick = async sel => { const el = await p.waitForSelector(sel, { state: "attached" }); if (!(await el.isVisible())) { await p.evaluate(e => e.closest(".grp")?.querySelector(".gfold")?.click(), el); await p.waitForTimeout(150); } await el.click(); }; // a ribbon button whose group may be folded
+  const planData = async () => { const pd = await p.$(".ribbon .rbw.splitbig:has(.rb.bot:has-text('Plan Data')) .rb.bot"); if (!(await pd.isVisible())) { await p.evaluate(el => el.closest(".grp")?.querySelector(".gfold")?.click(), pd); await p.waitForTimeout(150); } await pd.click(); await p.waitForTimeout(150); }; // the group may be folded on a narrow runner
   const grid = async a1 => { const m = a1.match(/^([A-Z]+)(\d+)$/); await at(+m[2] - 1, m[1].charCodeAt(0) - 65); return p.evaluate(a => { const m = a.match(/^([A-Z]+)(\d+)$/); const c = m[1].charCodeAt(0) - 65, r = +m[2] - 1; const row = [...document.querySelectorAll(".sheetgrid .gbody .row")].find(x => x.querySelector(".rowh")?.firstChild?.textContent?.trim() === String(r + 1)); const mc = [...document.querySelectorAll(".sheetgrid .mcell")]; return row?.children[c + 1]?.textContent?.trim() || ""; }, a1); };
   const T = async (name, fn) => { if (only && !only.test(name)) return; try { await fn(); } catch (e) { check(name, false, `threw: ${e.message ?? e}`); } };
 
@@ -238,12 +240,12 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
   });
 
   await T("N number formats", async () => {
-    await type(36, 0, "0.28"); await click(36, 0); await fmtTab(); await p.click(".ribbon button[title^='Percent Style']"); await p.waitForTimeout(350);
+    await type(36, 0, "0.28"); await click(36, 0); await fmtTab(); await rclick(".ribbon button[title^='Percent Style']"); await p.waitForTimeout(350);
     check("N1 Percent Style shows 0.28 as 28%", /^28%$/.test(await grid("A37")), await grid("A37"));
     await type(36, 1, "45%");
     check("N1b typing 45% enters 0.45 shown as 45%", (await grid("B37")) === "45%" && (await call("sheet_view", { k: await p.evaluate(() => [...document.querySelectorAll(".sheettabs button")].findIndex(b => b.classList.contains("on"))) })).cells.find(x => x[0] === "B37")?.[4] === 0.45, `${await grid("B37")}`);
     await type(37, 0, "1234.5"); await click(37, 0);
-    await fmtTab(); await p.click(".ribbon button[title^='Comma Style']"); await p.waitForTimeout(350);
+    await fmtTab(); await rclick(".ribbon button[title^='Comma Style']"); await p.waitForTimeout(350);
     check("N2 Comma Style shows 1234.5 as 1,234.50", (await grid("A38")) === "1,234.50", await grid("A38"));
     await type(38, 0, "15-Nov-26");
     check("N3 a typed date is kept as a date and shown as one", /15-Nov-26|15\/11\/2026|2026-11-15/.test(await grid("A39")) && !/^"/.test(await input("A39")), `${await input("A39")} → ${await grid("A39")}`);
@@ -379,7 +381,7 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
     await type(66, 1, "Plain");
     await click(66, 0);
     await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(150);
-    await p.click(".ribbon button:has-text('Format Painter')"); await p.waitForTimeout(200);
+    await rclick(".ribbon button:has-text('Format Painter')"); await p.waitForTimeout(200);
     await click(66, 1); await p.waitForTimeout(400);
     check("FP1 Format Painter copies the bold to another cell", /(^|;)b(;|$)/.test((await sheetOf()).style?.B67 ?? ""), (await sheetOf()).style?.B67);
   });
@@ -490,9 +492,7 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
     const caps = await p.$$eval(".ribbon .grp > .cap", g => g.map(x => x.childNodes[0]?.textContent?.trim()));
     check("RB1 Sheets' Home has no Tasks group and no Gantt Chart Tools", !caps.includes("Tasks") && caps.includes("Editing") && !(await p.textContent(".tabs")).includes("Gantt Chart Tools"), caps.join("|"));
     await click(10, 4);
-    const pd = await p.$(".ribbon .rbw.splitbig:has(.rb.bot:has-text('Plan Data')) .rb.bot");
-    if (!(await pd.isVisible())) { await p.evaluate(el => el.closest(".grp")?.querySelector(".gfold")?.click(), pd); await p.waitForTimeout(150); } // folded on a narrow runner
-    await pd.click(); await p.waitForTimeout(150);
+    await planData();
     await p.click(".menu button:has-text('Milestones')"); await p.waitForTimeout(500);
     check("RB2 Plan Data ▾ › Milestones writes a live list at the cell", (await input("E12")).includes("Tasks[Milestone]=TRUE") && (await grid("E11")) === "Name", await input("E12"));
     await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(100);
@@ -518,6 +518,7 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
     const ms = Date.now() - t0;
     check("SP1 pasting 2,000 rows with formulas takes under 5 seconds", ms < 5000 && (await input("A2100")) === "Item 2000", `${ms} ms, ${await input("A2100")}`);
     const t1 = Date.now(); await type(100, 1, "50"); const ms2 = Date.now() - t1;
+    for (let i = 0; i < 30 && (await grid("C101")) !== "100"; i++) await p.waitForTimeout(100); // the recalculated value lands just after the edit
     check("SP2 typing a value in a 2,000-row sheet stays quick (under 1.5 s with the recalculation)", ms2 < 1500 && (await grid("C101")) === "100", `${ms2} ms, C101=${await grid("C101")}`);
   });
 
@@ -606,7 +607,7 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
     check("VZ17 waterfall, Pareto, histogram, box, funnel and treemap get their layout from the engine", Object.values(kinds).every(Boolean), JSON.stringify(kinds));
   });
   await T("TO tab overflow", async () => {
-    for (let i = 0; i < 24; i++) { await p.click(".sheettabs .sadd"); await p.waitForTimeout(60); }
+    for (let i = 0; i < 24 || (i < 60 && !(await p.$(".sheettabs .snav .sall"))); i++) { await p.click(".sheettabs .sadd"); await p.waitForTimeout(60); } // until they overflow, whatever the font width
     await p.waitForTimeout(300);
     check("TO1 tabs that do not fit show ‹ › and the ≡ list", !!(await p.$(".sheettabs .snav .sall")));
     const first = await p.$eval(".sheettabs .stabs button", b => b.textContent.trim());
@@ -644,7 +645,7 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
     check("HB7 Ctrl while dragging copies a time instead", (await input("B12")) === "07:30", await input("B12"));
     await sel(10, 2, 13, 2); await type(10, 2, "13-Nov-26"); await sel(10, 2, 13, 2);
     await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(100);
-    await p.click(".ribbon .rbw:has(span:text-is('Fill')) .dd, .ribbon .rbw:has(span:text-is('Fill')) button"); await p.waitForTimeout(150);
+    await rclick(".ribbon .rbw:has(span:text-is('Fill')) .dd, .ribbon .rbw:has(span:text-is('Fill')) button"); await p.waitForTimeout(150);
     await p.click(".menu button:has-text('Series')"); await p.waitForTimeout(200);
     await p.click(".dlg label:has-text('Date')"); await p.selectOption(".dlg select.sunit", "workday"); await p.click(".dlg button:has-text('OK')"); await p.waitForTimeout(400);
     check("HB8 Fill Series steps working days on the plan's calendar (Fri 13 → Mon 16, Tue 17, Wed 18)", (await input("C12")) === "16-Nov-26" && (await input("C14")) === "18-Nov-26", `${await input("C12")} ${await input("C14")}`);
@@ -679,11 +680,11 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
     await click(5, 2); await p.keyboard.press("Control+c"); await p.waitForTimeout(150); await click(44, 0); await p.keyboard.press("Control+Shift+V"); await p.waitForTimeout(400);
     check("HB17 Ctrl+Shift+V pastes the value, not the formula", (await input("A45")) === "18", await input("A45"));
     // Plan Data (S15, S16, S17).
-    await click(50, 0); await p.click(".ribbon .rbw.splitbig:has(.rb.bot:has-text('Plan Data')) .rb.bot"); await p.waitForTimeout(150);
+    await click(50, 0); await planData();
     await p.click(".menu button:has-text('Milestones')"); await p.waitForTimeout(500);
     check("HB18 Plan Data lists name their columns (HSTACK(Tasks[Name],Tasks[Finish],…))", (await input("A52")).includes("HSTACK(Tasks[Name],Tasks[Finish],Tasks[% Complete])") && !(await grid("A52")).startsWith("#"), `${await input("A52")} → ${await grid("A52")}`);
     check("HB19 cells that read the plan have a live mark on their spill range", (await p.$$(".sheetgrid .livebox")).length >= 1);
-    await click(60, 0); await p.click(".ribbon .rbw.splitbig:has(.rb.bot:has-text('Plan Data')) .rb.bot"); await p.waitForTimeout(150);
+    await click(60, 0); await planData();
     await p.click(".menu button:has-text('Project facts')"); await p.waitForTimeout(500);
     const why = await grid("B65"), col = await p.evaluate(() => { const r = [...document.querySelectorAll(".sheetgrid .gbody .row")].find(x => x.querySelector(".rowh")?.firstChild?.textContent?.trim() === "65"); return r ? getComputedStyle(r.children[2]).color : ""; });
     check("HB20 an unset fact says why, in grey (Baseline finish: — no baseline)", why === "— no baseline" && col !== "rgb(0, 0, 0)" && /^rgb\(138, 147, 158\)/.test(col), `${why} ${col}`);

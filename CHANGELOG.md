@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.13.10 — 2026-12-19
+
+**Six more chart kinds in Sheets.** Insert › Chart ▾ adds Waterfall (rises in green, falls in red, totals in blue from zero; a last bar called Total or End is a total at once, and right-click › Set as Total marks others), Pareto (largest first, with the running share on a 0–100 % axis), Histogram (values counted in bins of a round width; set the number of bins or leave it automatic), Box and Whisker (quartiles, median, mean, whiskers to 1.5 × the box and the outliers as dots), Funnel (each stage centred under the one before, with its share of the first) and Treemap (a rectangle per category, its area its value). The engine lays them out from the cells, so they stay live, and they follow the chart colours and the dark theme.
+
+**Trendlines.** A series on a column, bar, line, area or scatter chart takes a linear, exponential or moving-average trendline (Format › Series, with the number of points to average). They go into a saved workbook as the workbook's own trendlines.
+
+**Format as Table.** Home › Styles › Format as Table turns the selection, or the block of filled cells around the cursor, into a table: headings in the accent colour, banded rows and filter buttons, in blue, green, orange or grey. Type under it or at its right and it grows. The same menu adds a Total Row (SUBTOTAL under each column of numbers), switches banded rows and filter buttons, or converts the table back to cells. Plan Data lists now come out as tables and grow with what the plan lists.
+
+**In-cell visuals.** Sparklines (line, column or win/loss) draw a small chart of each row of a range inside a cell; the numbers next to the cells are suggested. Checkbox shows TRUE and FALSE as tick boxes that a click turns over. Conditional formatting gains Icon Sets (arrows, traffic lights, flags) and Date Bars, a small Gantt chart drawn between each row's Start and Finish columns; colour scales now use soft tints of green, red and blue through white.
+
+**Group rows and columns.** Alt+Shift+→ (or Size › Group) outlines the selected rows or whole columns: a band beside the headings shows a bracket over each group with − and +, and level buttons 1, 2, 3 show the outline down to that level, up to seven levels.
+
+**Formula auditing.** Sheet Format › Data › Auditing traces precedents (arrows from the cells a formula reads, a box round a range, a sheet symbol for another sheet or a table) and dependents, and removes the arrows. Show Formulas (Ctrl+`) shows what was typed in each cell instead of its result.
+
+**Saved with the plan and in workbooks.** Tables, sparklines, tick boxes, groups, icon sets and the new chart settings are kept in the plan file. Save as Workbook writes tables, sparklines, checkboxes, outline groups, icon sets and trendlines as the workbook's own, and they come back when the workbook is opened in Datum Plan. Tables and tick boxes print as they look.
+
 ## 0.13.9 — 2026-12-19
 
 **Point at cells with the keyboard.** After `=`, an operator, `(` or `,` the arrow keys move a dashed reference cursor and put its cell in the formula; Shift+arrows stretch it into a range, and typing the next operator keeps it. Shift+click stretches the last clicked reference into a range (`=SUM(A1` then Shift+click A3 gives `=SUM(A1:A3)`). The pointed reference has the same colour on the grid as in the formula bar.
