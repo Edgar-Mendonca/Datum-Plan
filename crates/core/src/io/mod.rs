@@ -6,6 +6,8 @@ pub mod hse_book;
 pub mod sheetbook;
 pub mod formats;
 pub mod mspdi;
+pub mod mpx;
+pub mod pmxml;
 pub mod dplot;
 pub mod table;
 pub mod xer;
@@ -63,6 +65,7 @@ pub fn export_xer(p: &Project, path: &Path, today: NaiveDate, version: &str) -> 
     let (text, mut report) = xer::write_report(p, &s, today, version);
     crate::doc::write_atomic(path, text.as_bytes())?;
     report.extend(keep_note(p, "xer"));
+    report.extend(saved_back(p, "xer"));
     Ok(report)
 }
 
@@ -74,7 +77,17 @@ pub fn export_notes(p: &Project, path: &Path) -> Vec<String> {
         _ => vec![],
     };
     v.extend(keep_note(p, &ext(path)));
+    v.extend(saved_back(p, &ext(path)));
     v
+}
+
+/// The format a file extension is exported as, as the parts kept of an imported file name it.
+pub fn carry_fmt(ext: &str) -> &str { match ext { "csv" | "xlsx" | "ods" => "table", e => e } }
+
+/// After an export to the format the plan came from: what was written back of that file.
+fn saved_back(p: &Project, ext: &str) -> Option<String> {
+    let n = p.carry.count();
+    (n > 0 && p.carry.fmt == carry_fmt(ext)).then(|| format!("Written back with what {} held that Datum Plan does not use ({n} parts).", p.carry.file)) // i18n
 }
 
 /// How many tasks get other dates when unfinished work is kept on its planned dates (or moved after the
@@ -115,20 +128,26 @@ pub fn xer_projects(path: &Path) -> Result<Vec<xer::XerProject>, String> {
 pub fn import_project(path: &Path, project: Option<&str>) -> Result<Imported, String> {
     let read = || crate::doc::read_limited(path);
     match ext(path).as_str() {
-        "xml" | "xer" => {
+        "xml" | "xer" | "pmxml" | "mpx" => {
             let text = read()?;
-            let xml = ext(path) == "xml";
-            let (mut p, notes) = if xml { mspdi::read_notes(&text)? } else { xer::read_project(&text, project)? };
+            let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+            // A PMXML file may be named .xml.
+            let kind = match ext(path).as_str() { "xml" if pmxml::is_pmxml(&text) => "pmxml".to_string(), e => e.to_string() };
+            let xml = kind == "xml";
+            let (mut p, notes) = match kind.as_str() { "xml" => mspdi::read_notes(&text)?, "xer" => xer::read_project(&text, project)?, "pmxml" => pmxml::read(&text, &file)?, _ => mpx::read(&text, &file)? };
             // The report starts with what was read, then what changed on the way in, then the dates.
             let links: usize = p.tasks.iter().map(|t| t.preds.len()).sum();
             let sums = (0..p.tasks.len()).filter(|&i| p.is_summary(i)).count();
             let mut all = vec![format!("Read {} tasks ({} summaries), {links} links, {} resources and {} calendars.", p.tasks.len(), sums, p.resources.len(), p.calendars.len())];
-            let want = stated_dates(&text, xml);
+            let want = if xml || kind == "xer" { stated_dates(&text, xml) } else { Default::default() };
             let dd = date_diffs(&p, &want);
-            let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
             all.extend(notes);
             all.extend(compare_dates(dd.as_ref()));
+            let n = p.carry.count();
+            if n > 0 { all.push(format!("Kept what the file holds that Datum Plan does not use ({n} parts): exporting to the same format writes it back.")) } // i18n
             keep_report(&mut p, &file, &all, dd.as_ref(), &want);
+            let id = p.carry.id.clone();
+            crate::carry::start(&mut p, &kind, &file, &id);
             Ok(Imported::Plan(Box::new(p), all))
         }
         "json" | "dplan" => Project::from_json(&read()?).map(|p| Imported::Plan(Box::new(p), vec![])),
@@ -138,7 +157,7 @@ pub fn import_project(path: &Path, project: Option<&str>) -> Result<Imported, St
             table::read(path).map(Imported::Table)
         }
         "mpp" => Err(".mpp files are a closed format. Save the plan as XML in the program that made it, then import the XML file.".into()),
-        e => Err(format!("Datum Plan cannot import .{e} files. Use XML, XER, XLSX, CSV or JSON.")),
+        e => Err(format!("Datum Plan cannot import .{e} files. Use XML, XER, PMXML, MPX, XLSX, CSV or JSON.")),
     }
 }
 

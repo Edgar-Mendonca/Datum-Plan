@@ -32,8 +32,61 @@ fn main() {
     println!("plan as JSON: {size} KB; to_value {:?}", tv.elapsed());
     drop(v);
     println!("{n} tasks, {} edges: schedule {:?}, calc {:?}, grid {:?}, json {:?} ({} KB), checks {:?} ({})", s.edges.len(), t1 - t0, t2 - t1, t3 - t2, t4 - t3, json.len() / 1024, t5 - t4, checks.len());
+    carry_case(&p);
     edit_cycle(p);
     sheets_case();
+}
+
+/// Save back at size: the plan written as XER and Project XML with a field / an element per task and
+/// a table / project parts the plan does not use, then imported, an edit, saved and written back.
+fn carry_case(p: &Project) {
+    let dir = std::env::temp_dir().join(format!("datum-bench-carry-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
+    for ext in ["xer", "xml"] {
+        let f = dir.join(format!("plain.{ext}"));
+        io::export(p, &f, "%d-%b-%y", today, &[]).unwrap();
+        let text = std::fs::read_to_string(&f).unwrap();
+        let rich = if ext == "xer" {
+            let mut out = String::new();
+            let mut task = false;
+            for l in text.lines() {
+                if l.starts_with("%T\t") { task = l == "%T\tTASK"; if l == "%T\t%E" {} }
+                if l == "%E" { out.push_str("%T\tLOCATION\n%F\tlocation_id\tlocation_name\n%R\t1\tSite A\n"); }
+                out.push_str(l);
+                if task && l.starts_with("%F\t") { out.push_str("\tlocation_id\tpriority_type2") }
+                if task && l.starts_with("%R\t") { out.push_str("\t1\tPT_High") }
+                out.push('\n');
+            }
+            out
+        } else {
+            text.replace("</Task>\n", "<GUID>{00000000-0000-0000-0000-000000000000}</GUID><Hyperlink>http://vendor/doc</Hyperlink></Task>\n").replacen("<SaveVersion>", "<Author>Vendor</Author><SaveVersion>", 1)
+        };
+        let g = dir.join(format!("rich.{ext}"));
+        std::fs::write(&g, &rich).unwrap();
+        let time = |path: &std::path::Path| { let t = Instant::now(); let io::Imported::Plan(q, _) = io::import(path).unwrap() else { panic!() }; (*q, t.elapsed()) };
+        let (a, ta) = time(&f);
+        let (b, tb) = time(&g);
+        let size = |q: &Project| serde_json::to_vec(q).unwrap().len() / 1024;
+        let mut bare = b.clone();
+        bare.carry = Default::default();
+        bare.revisions = Default::default();
+        let mut doc = doc::Doc::new(b.clone());
+        let uid = doc.p.tasks[5].uid;
+        let te = Instant::now();
+        doc.apply(doc::Op::Set { uid, field: "name".into(), value: "Edited".into() }, "%d-%b-%y").unwrap();
+        let te = te.elapsed();
+        let h = dir.join(format!("back.{ext}"));
+        let tw = Instant::now();
+        io::export(&doc.p, &h, "%d-%b-%y", today, &[]).unwrap();
+        let tw = tw.elapsed();
+        let tp = Instant::now();
+        io::export(&a, &f, "%d-%b-%y", today, &[]).unwrap();
+        let tp = tp.elapsed();
+        println!("save back {ext}: file {} KB (+{} KB kept parts); import {ta:?} plain, {tb:?} with {} parts; .dplan {} KB, without kept parts or starting point {} KB, with kept parts only {} KB; edit {te:?}; export {tp:?} plain, {tw:?} written back ({} KB)",
+            text.len() / 1024, (rich.len() - text.len()) / 1024, b.carry.count(), size(&b), size(&bare), size(&{ let mut x = b.clone(); x.revisions = Default::default(); x }), std::fs::metadata(&h).unwrap().len() / 1024);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Sheets at size: a 5,000-row sheet with 5 formula columns and a report sheet of Tasks[…] lists, on a

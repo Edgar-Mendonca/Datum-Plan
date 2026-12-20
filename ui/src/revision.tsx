@@ -66,12 +66,12 @@ export const review = (title: string, set: ChangeSet, base: string, mine = "Ours
 
 /** Report › Bring in a Revision: an incoming revision of this plan (any format Datum Plan reads), its
  *  changes ticked or not, then taken in as one Undo step; a subplan's master then shows what its links move. */
-export const bringIn = async (path?: string) => {
-  const r = await call<[string, string, ChangeSet] | null>("revision_open", { path: path ?? null });
+export const bringIn = async (path?: string, project?: string | null) => {
+  const r = await call<[string, string, ChangeSet] | null>("revision_open", { path: path ?? null, project: project ?? null });
   if (!r) return false;
   const [name, from, set] = r;
   if (!set.changes.some(c => c.by !== "ours")) { toast(t("{0}: nothing changed on their side since the starting point.", name), true); return false; }
-  const got = await review(t("Bring in a Revision: {0}", name), set, from === "opened" ? tx("the plan as opened") : tx("the revision last accepted"));
+  const got = await review(t("Bring in a Revision: {0}", name), set, from === "opened" ? tx("the plan as opened") : from === "imported" ? tx("the file as imported") : tx("the revision last accepted"));
   if (!got) return false;
   if (got.protectedTaken && !(await askYes("Protected date", tx("Some ticked changes change protected dates. Take them anyway? Ctrl+Z takes the whole revision back."), "Take them"))) return false;
   const o = await call<Out>("revision_apply", { pick: got.pick, confirm: got.protectedTaken });

@@ -534,6 +534,22 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
       && ((await p.textContent("body")) ?? "").includes("not imported"), JSON.stringify(x) + " | " + t.slice(0, 160) + " | " + ((await p.textContent(".dlg").catch(() => "")) ?? "").slice(0, 200)); }
   await p.evaluate(() => { window.__TAURI__.core.invoke = window.__invX; });
   await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+  // 0.14.2: a newer file from the source the plan came from asks first: Compare (Bring in a Revision with that
+  // file) or Open as a New Plan.
+  await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__invS = inv; window.__TAURI__.core.invoke = async (c, a) => {
+    if (c === "import") return { plan: null, notes: [], table: null, fields: [], path: "C:/Plans/Package A rev B.xer", same: "Package A.xer" };
+    if (c === "revision_open" || c === "import_new") { window.__calls.push([c, a]); return c === "import_new" ? { plan: await inv("state"), notes: [], table: null, fields: [] } : null; }
+    return inv(c, a); }; });
+  for (const how of ["Compare", "Open as a New Plan"]) {
+    await p.click(".tabs .file"); await p.waitForTimeout(150);
+    await p.click(".bs aside button:has-text('Import')"); await p.waitForTimeout(300);
+    const t = (await p.textContent(".dlg").catch(() => "")) ?? "";
+    await p.click(`.dlg footer button:text-is('${how}')`); await p.waitForTimeout(400);
+    const x = await p.evaluate(k => window.__calls.filter(c => c[0] === k).pop()?.[1], how === "Compare" ? "revision_open" : "import_new");
+    check(`a newer file from the same source asks first: ${how}`, t.includes("A Newer File from the Same Source") && t.includes("Package A.xer") && x?.path === "C:/Plans/Package A rev B.xer", JSON.stringify(x) + " | " + t.slice(0, 200));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+  }
+  await p.evaluate(() => { window.__TAURI__.core.invoke = window.__invS; });
   await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200);
 
   // 0.4.1: look-ahead and constraint log, manpower by trade, rules of credit, earned schedule.

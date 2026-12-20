@@ -60,6 +60,22 @@ const PROTECT: (u32, &str) = (188743965, "Protected Date");
 /// Keep Dates travels in the alias of an otherwise unused text field: "Datum Plan Keep Dates: started on, unstarted off".
 const KEEP: &str = "Datum Plan Keep Dates:";
 const KEEP_FIELD: u32 = 188743740;
+/// Elements read or written (by object), and values other programs compute from the dates, durations and
+/// progress: neither is kept for saving back (the plan's own fields win; computed values would contradict them).
+const ROOT_READ: [&str; 18] = ["SaveVersion", "Name", "Title", "ScheduleFromStart", "StartDate", "FinishDate", "CalendarUID", "MinutesPerDay", "MinutesPerWeek", "DaysPerMonth", "NewTasksAreManual", "StatusDate", "MoveRemainingStartsForward", "ExtendedAttributes", "Calendars", "Tasks", "Resources", "Assignments"];
+const CAL_READ: [&str; 6] = ["UID", "Name", "IsBaseCalendar", "BaseCalendarUID", "WeekDays", "Exceptions"];
+const TASK_READ: [&str; 40] = ["UID", "ID", "Name", "Active", "Manual", "Type", "IsNull", "WBS", "OutlineNumber", "OutlineLevel", "Start", "Finish", "Duration", "DurationFormat", "Milestone", "Summary",
+    "Critical", "EarlyStart", "EarlyFinish", "LateStart", "LateFinish", "FreeSlack", "TotalSlack", "PercentComplete", "PhysicalPercentComplete", "EarnedValueMethod", "FixedCost", "FixedCostAccrual", "ConstraintType",
+    "CalendarUID", "Cost", "ConstraintDate", "IgnoreResourceCalendar", "Deadline", "ActualStart", "ActualFinish", "Notes", "Text1", "PredecessorLink", "Baseline"];
+const RES_READ: [&str; 18] = ["UID", "ID", "Name", "Type", "IsNull", "Initials", "Group", "MaterialLabel", "EmailAddress", "MaxUnits", "StandardRate", "StandardRateFormat", "OvertimeRate", "OvertimeRateFormat", "CostPerUse", "CalendarUID", "Rates", "AvailabilityPeriods"];
+const ASN_READ: [&str; 9] = ["UID", "TaskUID", "ResourceUID", "ActualStart", "Finish", "Start", "Units", "Work", "WorkContour"];
+fn computed(n: &str) -> bool {
+    n.starts_with("Actual") || n.starts_with("Remaining") || n.ends_with("Variance") || n.starts_with("Overtime") || n.ends_with("Slack")
+        || matches!(n, "Work" | "Cost" | "BCWS" | "BCWP" | "ACWP" | "CV" | "SV" | "PercentWorkComplete" | "TimephasedData" | "Resume" | "Stop" | "ResumeValid" | "CurrentDate" | "LastSaved" | "ManualStart" | "ManualFinish" | "ManualDuration" | "PeakUnits")
+}
+/// Elements that come last in their object (after its links and own values): saved back after ours.
+fn tail(raw: &str) -> bool { matches!(crate::carry::tag(raw), "ExtendedAttribute" | "Baseline" | "OutlineCode" | "TimephasedData") }
+
 /** Whether a started task goes out with its duration running from its actual start to its finish. */
 fn spans(t: &Task) -> bool { t.act_start.is_some() && t.act_finish.is_none() && t.pct > 0.0 && t.pct < 100.0 }
 
@@ -70,6 +86,10 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
     let week_days = p.calendars.iter().find(|c| c.name == p.calendar).map_or(5, |c| c.week.iter().filter(|d| !d.is_empty()).count()).max(1);
     // Level-of-effort tasks have no equal in the format: they go out as fixed bars, and links into or out of them are left out.
     let loe: std::collections::HashSet<u32> = p.tasks.iter().filter(|t| t.act_type == ActType::Loe).map(|t| t.uid).collect();
+    // What the file the plan came from held that Datum Plan does not use, written back with it.
+    let none = crate::carry::Carry::default();
+    let cy: &crate::carry::Carry = if p.carry.fmt == "xml" { &p.carry } else { &none };
+    let put = |o: &mut String, v: &[String], f: &dyn Fn(&String) -> bool| v.iter().filter(|x| f(x)).for_each(|x| o.push_str(x));
     let _ = write!(o, "<SaveVersion>14</SaveVersion><Name>{0}.xml</Name><Title>{0}</Title><ScheduleFromStart>1</ScheduleFromStart><StartDate>{1}</StartDate><FinishDate>{2}</FinishDate>\
 <CalendarUID>{3}</CalendarUID><MinutesPerDay>{4}</MinutesPerDay><MinutesPerWeek>{5}</MinutesPerWeek><DaysPerMonth>{7}</DaysPerMonth><NewTasksAreManual>{6}</NewTasksAreManual>",
         esc(&p.name), dt(s.start), dt(s.finish), cal_uid(&p.calendar), p.day_min, p.day_min as usize * week_days, p.manual_default as u8, match week_days { 7.. => 30, 6 => 26, _ => 20 });
@@ -78,6 +98,7 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
     }
     // Keep Dates: the other program's own setting for started work, and the plan's two switches for the way back.
     let _ = write!(o, "<MoveRemainingStartsForward>{}</MoveRemainingStartsForward>", !p.opts.keep_started as u8);
+    put(&mut o, cy.top("p"), &|_| true);
     o.push_str("\n<ExtendedAttributes>");
     let on = |b: bool| if b { "on" } else { "off" };
     let _ = write!(o, "<ExtendedAttribute><FieldID>{}</FieldID><FieldName>Text4</FieldName><Alias>{KEEP} started {}, unstarted {}</Alias></ExtendedAttribute>", KEEP_FIELD, on(p.opts.keep_started), on(p.opts.keep_unstarted));
@@ -91,6 +112,7 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
     if p.tasks.iter().any(|t| t.protect) {
         let _ = write!(o, "<ExtendedAttribute><FieldID>{}</FieldID><FieldName>Flag20</FieldName><Alias>{}</Alias></ExtendedAttribute>", PROTECT.0, PROTECT.1);
     }
+    put(&mut o, cy.top("ea"), &|_| true);
     o.push_str("</ExtendedAttributes>");
     o.push_str("\n<Calendars>");
     for (k, c) in p.calendars.iter().enumerate() {
@@ -111,7 +133,9 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
             }
             o.push_str("</Exception>");
         }
-        o.push_str("</Exceptions></Calendar>");
+        o.push_str("</Exceptions>");
+        put(&mut o, cy.of(&format!("c:{}", c.name)), &|_| true);
+        o.push_str("</Calendar>");
     }
     // Each person with their own working time: a resource calendar on their base calendar, with their leave.
     let base_uid = |r: &Resource| p.calendars.iter().position(|c| Some(&c.name) == r.cal.as_ref()).or_else(|| p.calendars.iter().position(|c| c.name == p.calendar)).unwrap_or(0) + 1;
@@ -125,9 +149,12 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
             }
             o.push_str("</Exception>");
         }
-        o.push_str("</Exceptions></Calendar>");
+        o.push_str("</Exceptions>");
+        put(&mut o, cy.of(&format!("k:{}", r.uid)), &|_| true);
+        o.push_str("</Calendar>");
     }
     o.push_str("</Calendars>\n<Tasks>");
+    put(&mut o, cy.top("task0"), &|_| true);
     let (mut wbs, held): (Vec<u32>, _) = (vec![], super::ext_held(p));
     for (i, t) in p.tasks.iter().enumerate() {
         let lv = t.level as usize;
@@ -179,6 +206,8 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
         if !t.code.is_empty() {
             let _ = write!(o, "<Text1>{}</Text1>", esc(&t.code));
         }
+        let kept = cy.of(&format!("t:{}", t.uid));
+        put(&mut o, kept, &|x| !tail(x));
         for l in t.preds.iter().filter(|l| !is_loe && !loe.contains(&l.pred)) {
             let _ = write!(o, "<PredecessorLink><PredecessorUID>{}</PredecessorUID><Type>{}</Type><CrossProject>0</CrossProject><LinkLag>{}</LinkLag><LagFormat>{}</LagFormat></PredecessorLink>",
                 l.pred, LINKS.iter().position(|k| *k == l.kind).unwrap(), l.lag * 10, if l.pct { 19 } else if l.elapsed { 8 } else { 7 });
@@ -193,17 +222,21 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
             attr(&mut o, CCPM_ATTRS[3].0, b.kind.label());
             attr(&mut o, CCPM_ATTRS[4].0, &b.chain.iter().map(u32::to_string).collect::<Vec<_>>().join(" "));
         }
+        put(&mut o, kept, &|x| crate::carry::tag(x) == "ExtendedAttribute");
         for (n, b) in &t.bls {
             let _ = write!(o, "<Baseline><Number>{n}</Number><Start>{}</Start><Finish>{}</Finish><Duration>{}</Duration><Cost>{:.2}</Cost>{}</Baseline>", dt(b.start), dt(b.finish), dur(b.dur), b.cost, b.work.map_or(String::new(), |w| format!("<Work>{}</Work>", dur(w.round() as i64))));
         }
+        put(&mut o, kept, &|x| tail(x) && crate::carry::tag(x) != "ExtendedAttribute");
         o.push_str("</Task>\n");
     }
     o.push_str("</Tasks>\n<Resources>");
     for (k, r) in p.resources.iter().enumerate() {
         let ty = match r.kind { ResKind::Work => 1, ResKind::Material => 0, ResKind::Cost => 2 };
         let _ = write!(o, "<Resource><UID>{}</UID><ID>{}</ID><Name>{}</Name><Type>{ty}</Type><IsNull>0</IsNull><Initials>{}</Initials><Group>{}</Group><MaterialLabel>{}</MaterialLabel>\
-<EmailAddress>{}</EmailAddress><MaxUnits>{:.2}</MaxUnits><StandardRate>{}</StandardRate><StandardRateFormat>2</StandardRateFormat><OvertimeRate>{}</OvertimeRate><OvertimeRateFormat>2</OvertimeRateFormat><CostPerUse>{}</CostPerUse>{}</Resource>",
+<EmailAddress>{}</EmailAddress><MaxUnits>{:.2}</MaxUnits><StandardRate>{}</StandardRate><StandardRateFormat>2</StandardRateFormat><OvertimeRate>{}</OvertimeRate><OvertimeRateFormat>2</OvertimeRateFormat><CostPerUse>{}</CostPerUse>{}",
             r.uid, k + 1, esc(&r.name), esc(&r.initials), esc(&r.group), esc(&r.label), esc(&r.email), r.max, r.rate, r.ovt, r.per_use, if r.kind == ResKind::Work { format!("<CalendarUID>{}</CalendarUID>", 1000 + k) } else { String::new() });
+        put(&mut o, cy.of(&format!("r:{}", r.uid)), &|_| true);
+        o.push_str("</Resource>");
     }
     o.push_str("</Resources>\n<Assignments>");
     let mut n = 1;
@@ -212,8 +245,10 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
             // A custom curve has no code of its own in the format: it goes out as flat.
             let wc = Contour::ALL[..8].iter().position(|c| *c == a.contour).unwrap_or(0);
             // An assignment carries its task's dates: without them other programs put it, and its task, at the project start.
-            let _ = write!(o, "<Assignment><UID>{n}</UID><TaskUID>{}</TaskUID><ResourceUID>{}</ResourceUID>{}<Finish>{}</Finish><Start>{}</Start><Units>{}</Units><Work>{}</Work><WorkContour>{wc}</WorkContour></Assignment>",
+            let _ = write!(o, "<Assignment><UID>{n}</UID><TaskUID>{}</TaskUID><ResourceUID>{}</ResourceUID>{}<Finish>{}</Finish><Start>{}</Start><Units>{}</Units><Work>{}</Work><WorkContour>{wc}</WorkContour>",
                 t.uid, a.res, t.act_start.map_or(String::new(), |d| format!("<ActualStart>{}</ActualStart>", dt(at(d) + 8 * 60))), dt(s.ef[i]), dt(s.es[i]), a.units, dur(if a.daily.is_empty() { (t.dur as f64 * a.units) as i64 } else { a.daily.iter().sum::<f64>().round() as i64 }));
+            put(&mut o, cy.of(&format!("a:{}:{}", t.uid, a.res)), &|_| true);
+            o.push_str("</Assignment>");
             n += 1;
         }
     }
@@ -436,6 +471,7 @@ pub fn read_notes(text: &str) -> Result<(Project, Vec<String>), String> {
     if missing > 0 { notes.push(format!("{missing} links point to tasks that are not in the file; they were left out.")) }
     if elapsed > 0 { notes.push(format!("{elapsed} links have an elapsed percent lag; Datum Plan counts each as that percent of the predecessor's working duration, on the lag calendar.")) }
     if late_bl > 0 { notes.push(format!("{late_bl} baseline values beyond Baseline 10 were left out.")) }
+    keep_rest(text, &root, &mut p, &ids.into_iter().flatten().chain(plan_dur).chain(protect).collect::<Vec<String>>());
     p.normalize();
     if !chains.is_empty() { ccpm_back(&mut p, &mut notes) }
     Ok((p, notes))
@@ -466,4 +502,38 @@ fn ccpm_back(p: &mut Project, notes: &mut Vec<String>) {
     }
     p.ccpm = Some(c);
     notes.push("Critical chain is on: the buffers came back from the file (their fever chart readings start again).".into());
+}
+
+/// Keeps what the file holds that the plan does not use, by object, for saving back (see `carry`):
+/// `fields` are the extended attributes the file names as ours (read, so written by us).
+fn keep_rest(text: &str, root: &Node, p: &mut Project, fields: &[String]) {
+    let mut c = crate::carry::Carry::default();
+    let ours: Vec<String> = [KEEP_FIELD, PLAN_DUR.0, PROTECT.0].into_iter().chain(CCPM_ATTRS.map(|x| x.0)).map(|x| x.to_string()).chain(fields.iter().cloned()).collect();
+    let mine = |a: &Node| ours.iter().any(|x| x == a.val("FieldID"));
+    let ea = |n: &Node| n.name == "ExtendedAttribute" && !mine(n);
+    // Baselines past the tenth (the plan keeps ten), and every other element not read nor computed.
+    let other = |n: &Node, read: &[&str]| (!read.contains(&n.name.as_str()) && !computed(&n.name) && n.name != "ExtendedAttribute") || ea(n) || (n.name == "Baseline" && n.val("Number").parse::<u8>().is_ok_and(|k| k > 10));
+    c.head.insert("p".into(), root.rest(text, |n| other(n, &ROOT_READ)));
+    let names = [CCPM_ATTRS.map(|x| x.1).to_vec(), vec![PLAN_DUR.1, PROTECT.1]].concat();
+    c.head.insert("ea".into(), root.get("ExtendedAttributes").map_or(vec![], |x| x.rest(text, |a| ea(a) && !a.val("Alias").starts_with(KEEP) && !names.iter().any(|n| a.val("Alias").eq_ignore_ascii_case(n)))));
+    let tasks: Vec<&Node> = root.get("Tasks").into_iter().flat_map(|x| x.all("Task")).collect();
+    c.head.insert("task0".into(), tasks.iter().filter(|t| t.val("UID") == "0" || t.val("OutlineLevel") == "0").take(1).map(|t| t.raw(text).to_string()).collect());
+    let have: std::collections::HashSet<u32> = p.tasks.iter().map(|t| t.uid).collect();
+    for t in tasks { if t.val("UID").parse().is_ok_and(|u| have.contains(&u)) { c.put(format!("t:{}", t.val("UID")), t.rest(text, |n| other(n, &TASK_READ))) } }
+    let cal_of: HashMap<&str, &Node> = root.get("Calendars").into_iter().flat_map(|x| x.all("Calendar")).map(|k| (k.val("UID"), k)).collect();
+    for r in root.get("Resources").into_iter().flat_map(|x| x.all("Resource")) {
+        let Some(res) = p.resources.iter().find(|x| x.uid.to_string() == r.val("UID")) else { continue };
+        c.put(format!("r:{}", res.uid), r.rest(text, |n| other(n, &RES_READ)));
+        if let Some(k) = cal_of.get(r.val("CalendarUID")).filter(|k| k.val("IsBaseCalendar") == "0") { c.put(format!("k:{}", res.uid), k.rest(text, |n| other(n, &CAL_READ))) }
+    }
+    // Base calendars by the name the plan gave them (in the file's order, as they were read).
+    let base: Vec<&Node> = root.get("Calendars").into_iter().flat_map(|x| x.all("Calendar")).filter(|k| k.val("IsBaseCalendar") != "0").collect();
+    for (k, cal) in base.iter().zip(&p.calendars) { c.put(format!("c:{}", cal.name), k.rest(text, |n| other(n, &CAL_READ))) }
+    for a in root.get("Assignments").into_iter().flat_map(|x| x.all("Assignment")) {
+        if a.val("TaskUID").parse().is_ok_and(|u| have.contains(&u)) { c.put(format!("a:{}:{}", a.val("TaskUID"), a.val("ResourceUID")), a.rest(text, |n| other(n, &ASN_READ))) }
+    }
+    c.head.retain(|_, v| !v.is_empty());
+    c.fmt = "xml".into();
+    c.id = [root.val("GUID"), root.val("Title"), root.val("Name").trim_end_matches(".xml")].into_iter().find(|s| !s.is_empty()).unwrap_or("").to_string();
+    p.carry = crate::carry::Shared::new(c);
 }

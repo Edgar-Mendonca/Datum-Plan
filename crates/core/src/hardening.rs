@@ -119,6 +119,11 @@ fn damaged_files_never_panic() {
     let cost = load::compute(&p, &s).cost;
     survives("XML", &mspdi::write(&p, &s, &cost), mspdi::read);
     survives("XER", &xer::write(&p, &s, start()), xer::read);
+    // The readers that keep what they do not use (and their writers, with it).
+    let c = crate::fields::Calc::new(&p, "%d-%b-%y", start());
+    survives("PMXML", &crate::io::pmxml::write(&c), |t| crate::io::pmxml::read(t, "f.xml").map(|x| x.0));
+    survives("MPX", &crate::io::mpx::write(&c), |t| crate::io::mpx::read(t, "f.mpx").map(|x| x.0));
+    survives("XML kept", &mspdi::write(&p, &s, &cost), |t| mspdi::read(t).inspect(|q| { let _ = crate::sched::schedule(q).map(|s| mspdi::write(q, &s, &vec![0.0; q.tasks.len()])); }));
     survives("JSON", &serde_json::to_string(&p).unwrap_or_default(), |t| Project::from_json(t).map_err(|e| e.to_string()));
 }
 

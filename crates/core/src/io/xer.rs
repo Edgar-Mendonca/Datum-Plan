@@ -156,6 +156,26 @@ pub fn write_report(p: &Project, s: &Sched, today: NaiveDate, version: &str) -> 
     let hd = p.day_min as f64 / 60.0;
     let hr = |m: i64| m as f64 / 60.0;
     let acts: Vec<usize> = (0..p.tasks.len()).filter(|&i| !s.summary[i]).collect();
+    // What the file the plan came from held that Datum Plan does not use: more fields of the tables
+    // written here (by object) and whole tables, written back with the plan.
+    let none = crate::carry::Carry::default();
+    let cy: &crate::carry::Carry = if p.carry.fmt == "xer" { &p.carry } else { &none };
+    let more = |name: &str, fields: &str, rows: Vec<String>, key: &dyn Fn(usize) -> String| -> (String, Vec<String>) {
+        let extra = cy.top(&format!("f:{name}"));
+        if extra.is_empty() { return (fields.to_string(), rows) }
+        // A field this writer fills with a fixed value takes the file's value in its place; others go after ours.
+        let ours: Vec<&str> = fields.split(' ').collect();
+        let at: Vec<Option<usize>> = extra.iter().map(|f| ours.iter().position(|x| x == f)).collect();
+        let rows = rows.into_iter().enumerate().map(|(k, r)| {
+            let v = cy.of(&key(k));
+            let mut cells: Vec<String> = r.split('\t').map(String::from).collect();
+            for (j, x) in v.iter().enumerate() { if let (Some(Some(c)), false) = (at.get(j), x.is_empty()) { if let Some(cell) = cells.get_mut(*c) { *cell = x.clone() } } }
+            cells.extend((0..extra.len()).filter(|&j| at[j].is_none()).map(|j| v.get(j).cloned().unwrap_or_default()));
+            cells.join("\t")
+        }).collect();
+        let added: Vec<&str> = extra.iter().zip(&at).filter(|(_, a)| a.is_none()).map(|(f, _)| f.as_str()).collect();
+        (if added.is_empty() { fields.to_string() } else { format!("{fields} {}", added.join(" ")) }, rows)
+    };
 
     // ---- global tables: currency, notebook topics, custom fields ----
     table("CURRTYPE", "curr_id decimal_digit_cnt curr_symbol decimal_symbol digit_group_symbol pos_curr_fmt_type neg_curr_fmt_type curr_type curr_short_name group_digit_cnt base_exch_rate",
@@ -185,10 +205,11 @@ pub fn write_report(p: &Project, s: &Sched, today: NaiveDate, version: &str) -> 
 
     // ---- the project and its calendars ----
     let data = p.status.map(|d| dt(at(d) + DAY)).unwrap_or_else(|| dt(s.start));
-    table("PROJECT", "proj_id fy_start_month_num allow_complete_flag project_flag step_complete_flag name_sep_char def_complete_pct_type proj_short_name clndr_id task_code_base task_code_step critical_drtn_hr_cnt last_recalc_date plan_start_date plan_end_date scd_end_date def_duration_type def_qty_type def_rate_type def_task_type critical_path_type task_code_prefix",
+    let (f, r) = more("PROJECT", OUR_FIELDS[0].1,
         vec![format!("1\t1\tY\tY\tY\t.\tCP_Drtn\t{short}\t{}\t{}\t{}\t{}\t{data}\t{}\t{}\t{}\tDT_FixedDUR2\tQT_Hour\tCOST_PER_QTY\tTT_Task\t{}\t{}",
             cal_id(None), p.id_start, p.id_step.max(1), hr(p.opts.critical_float), dt(s.start), dt(s.finish), dt(s.finish),
-            if p.opts.longest_path { "CT_DrivPath" } else { "CT_TotFloat" }, fit(&p.id_prefix, 20))]);
+            if p.opts.longest_path { "CT_DrivPath" } else { "CT_TotFloat" }, fit(&p.id_prefix, 20))], &|_| "p".into());
+    table("PROJECT", &f, r);
     // A person with leave gets a resource calendar: their base calendar plus the leave.
     let own = |r: &crate::model::Resource| (!r.exceptions.is_empty()).then(|| {
         let mut c = p.calendars.iter().find(|c| Some(&c.name) == r.cal.as_ref()).unwrap_or(&p.calendars[cal_id(None) - 1]).clone();
@@ -208,7 +229,8 @@ pub fn write_report(p: &Project, s: &Sched, today: NaiveDate, version: &str) -> 
     if p.tasks.iter().any(|t| t.elapsed) {
         cal_rows.push(format!("{el}\tN\t{ELAPSED}\t1\t\t{today} 00:00\tCA_Project\t24\t168\t720\t8760\tN\t{}", clndr_data(&Calendar::full(ELAPSED))));
     }
-    table("CALENDAR", "clndr_id default_flag clndr_name proj_id base_clndr_id last_chng_date clndr_type day_hr_cnt week_hr_cnt month_hr_cnt year_hr_cnt rsrc_private clndr_data", cal_rows);
+    let (f, r) = more("CALENDAR", OUR_FIELDS[1].1, cal_rows, &|k| p.calendars.get(k).map_or(String::new(), |c| format!("c:{}", c.name)));
+    table("CALENDAR", &f, r);
 
     // ---- WBS: the project node, then one node per summary task; its code relative to its parent ----
     let mut wbs_rows = vec![format!("1\t1\t0\tY\tWS_Open\t{short}\t{}\t", fit(&p.name, MAX_WBS_NAME))];
@@ -232,7 +254,9 @@ pub fn write_report(p: &Project, s: &Sched, today: NaiveDate, version: &str) -> 
             stack.push((t.level, id, full));
         }
     }
-    table("PROJWBS", "wbs_id proj_id seq_num proj_node_flag status_code wbs_short_name wbs_name parent_wbs_id", wbs_rows);
+    let sums: Vec<usize> = (0..p.tasks.len()).filter(|&i| s.summary[i]).collect();
+    let (f, r) = more("PROJWBS", OUR_FIELDS[2].1, wbs_rows, &|k| if k == 0 { "p:wbs".into() } else { format!("w:{}", p.tasks[sums[k - 1]].uid) });
+    table("PROJWBS", &f, r);
     if wbs_ids > 0 { notes.push(format!("{wbs_ids} WBS codes appear twice under the same parent; the second gets \"-2\" (and so on), since each must be unique there.")) }
 
     // ---- activity codes (project codes, so the client's own dictionary is not touched) ----
@@ -259,7 +283,7 @@ pub fn write_report(p: &Project, s: &Sched, today: NaiveDate, version: &str) -> 
 
     // ---- resources ----
     let mut rshort: HashSet<String> = HashSet::new();
-    table("RSRC", "rsrc_id parent_rsrc_id clndr_id rsrc_seq_num email_addr employee_code rsrc_name rsrc_short_name rsrc_title_name def_qty_per_hr cost_qty_type active_flag auto_compute_act_flag def_cost_qty_link_flag ot_flag curr_id rsrc_type",
+    let (f, r) = more("RSRC", OUR_FIELDS[3].1,
         p.resources.iter().enumerate().map(|(k, r)| {
             let ty = match r.kind { ResKind::Work => "RT_Labor", ResKind::Material => "RT_Mat", ResKind::Cost => "RT_Equip" };
             let base: String = if r.initials.trim().is_empty() { r.name.chars().filter(|c| c.is_alphanumeric()).take(20).collect::<String>().to_uppercase() } else { clean(r.initials.trim()).to_uppercase() };
@@ -268,7 +292,8 @@ pub fn write_report(p: &Project, s: &Sched, today: NaiveDate, version: &str) -> 
             let mut n = 1;
             while !rshort.insert(sh.to_lowercase()) { n += 1; sh = format!("{base}{n}") }
             format!("{}\t\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\tQT_Hour\tY\tY\tY\tN\t1\t{ty}", r.uid, rcal[k], k + 1, clean(&r.email), clean(&r.code), fit(&r.name, 100), fit(&sh, 20), clean(&r.group), if r.max > 0.0 { r.max } else { 1.0 })
-        }).collect());
+        }).collect(), &|k| format!("r:{}", p.resources[k].uid));
+    table("RSRC", &f, r);
     table("RSRCRATE", "rsrc_rate_id rsrc_id max_qty_per_hr cost_per_qty start_date", p.resources.iter().enumerate().map(|(k, r)| format!("{}\t{}\t{}\t{}\t{} 00:00", k + 1, r.uid, if r.max > 0.0 { r.max } else { 1.0 }, r.rate, p.start)).collect());
 
     // ---- activities: unique activity IDs, cut to the format's length ----
@@ -314,11 +339,12 @@ pub fn write_report(p: &Project, s: &Sched, today: NaiveDate, version: &str) -> 
             t.exp_finish.filter(|_| !done).map(|d| { let e = s.cals[s.ci[i]].day(d).last().map_or(17 * 60, |x| x.1).min(DAY - 1); format!("{d} {:02}:{:02}", e / 60, e % 60) }).unwrap_or_default()].join("\t")
     }).collect();
     if twice > 0 { notes.push(format!("{twice} activity IDs appear more than once; the repeats get \"-2\" (and so on), since each must be unique in the project.")) }
-    table("TASK", "task_id proj_id wbs_id clndr_id phys_complete_pct complete_pct_type task_type duration_type status_code task_code task_name target_drtn_hr_cnt remain_drtn_hr_cnt total_float_hr_cnt free_float_hr_cnt act_start_date act_end_date early_start_date early_end_date late_start_date late_end_date target_start_date target_end_date restart_date reend_date target_work_qty remain_work_qty act_work_qty cstr_date cstr_type cstr_date2 cstr_type2 priority_type driving_path_flag float_path rev_fdbk_flag lock_plan_flag auto_compute_act_flag expect_end_date",
-        act_rows);
+    let (f, r) = more("TASK", OUR_FIELDS[4].1,
+        act_rows, &|k| format!("t:{}", p.tasks[acts[k]].uid));
+    table("TASK", &f, r);
     // A link to or from a summary applies to every activity under it; a percent lag becomes hours.
     let under = |i: usize| -> Vec<usize> { if s.summary[i] { p.subtree(i).filter(|&j| !s.summary[j]).collect() } else { vec![i] } };
-    let mut links = vec![];
+    let (mut links, mut lkeys) = (vec![], vec![]);
     let mut spread = 0;
     let idx: HashMap<u32, usize> = p.tasks.iter().enumerate().rev().map(|(i, t)| (t.uid, i)).collect();
     for (i, t) in p.tasks.iter().enumerate() {
@@ -326,16 +352,18 @@ pub fn write_report(p: &Project, s: &Sched, today: NaiveDate, version: &str) -> 
             let Some(&k) = idx.get(&l.pred) else { continue };
             if s.summary[i] || s.summary[k] { spread += 1 }
             let lag = super::work_lag(p, l, p.tasks[k].dur);
-            for b in under(i) { for a in under(k) { links.push(format!("{}\t{}\t{}\t1\t1\tPR_{:?}\t{}", links.len() + 1, p.tasks[b].uid, p.tasks[a].uid, l.kind, lag as f64 / 60.0)) } }
+            for b in under(i) { for a in under(k) { lkeys.push(format!("l:{}:{}", p.tasks[b].uid, p.tasks[a].uid)); links.push(format!("{}\t{}\t{}\t1\t1\tPR_{:?}\t{}", links.len() + 1, p.tasks[b].uid, p.tasks[a].uid, l.kind, lag as f64 / 60.0)) } }
         }
     }
     let nlinks = links.len();
-    table("TASKPRED", "task_pred_id task_id pred_task_id proj_id pred_proj_id pred_type lag_hr_cnt", links);
+    let (f, r) = more("TASKPRED", OUR_FIELDS[5].1, links, &|k| lkeys[k].clone());
+    table("TASKPRED", &f, r);
     if spread > 0 { notes.push(format!("{spread} links to or from summary tasks were written to each activity under the summary (the format links activities only).")) }
     let pct_lags = p.tasks.iter().flat_map(|t| &t.preds).filter(|l| l.pct && l.lag != 0).count();
     if pct_lags > 0 { notes.push(format!("{pct_lags} percent lags were written in hours (that share of the predecessor's duration).")) }
     let mut n = 0;
-    table("TASKRSRC", "taskrsrc_id task_id proj_id rsrc_id rsrc_type target_qty remain_qty act_reg_qty target_qty_per_hr remain_qty_per_hr target_cost target_start_date target_end_date", acts.iter().flat_map(|&i| p.tasks[i].res.iter().map(move |a| (i, a))).map(|(i, a)| {
+    let akeys: Vec<String> = acts.iter().flat_map(|&i| p.tasks[i].res.iter().map(move |a| format!("a:{}:{}", p.tasks[i].uid, a.res))).collect();
+    let (f, r) = more("TASKRSRC", OUR_FIELDS[6].1, acts.iter().flat_map(|&i| p.tasks[i].res.iter().map(move |a| (i, a))).map(|(i, a)| {
         n += 1;
         let t = &p.tasks[i];
         let dates = format!("{}\t{}", dt(s.es[i]), dt(s.ef[i]));
@@ -346,7 +374,8 @@ pub fn write_report(p: &Project, s: &Sched, today: NaiveDate, version: &str) -> 
         let q = if kind == Some(ResKind::Work) { t.dur as f64 / 60.0 * a.units } else { a.units };
         let left = (100.0 - t.pct.min(100.0)) / 100.0;
         format!("{n}\t{}\t1\t{}\t{ty}\t{q}\t{}\t{}\t{}\t{}\t\t{dates}", t.uid, a.res, q * left, q * (1.0 - left), a.units, a.units)
-    }).collect());
+    }).collect(), &|k| akeys[k].clone());
+    table("TASKRSRC", &f, r);
     let mut tact = vec![];
     for (k, d) in p.codes.iter().enumerate() {
         for &i in &acts {
@@ -399,6 +428,31 @@ pub fn write_report(p: &Project, s: &Sched, today: NaiveDate, version: &str) -> 
     }
     let nsteps = steps.len();
     table("TASKPROC", "proc_id task_id seq_num proj_id complete_flag proc_name proc_wt complete_pct proc_descr", steps);
+    // Whole tables the plan does not use, their references to the project, WBS nodes and calendars
+    // given the IDs written here; rows of activities and resources deleted since are left out.
+    let wbs_id: HashMap<u32, usize> = sums.iter().map(|&i| (p.tasks[i].uid, 100 + i)).collect();
+    let act: HashSet<String> = acts.iter().map(|&i| p.tasks[i].uid.to_string()).collect();
+    let res: HashSet<String> = p.resources.iter().map(|r| r.uid.to_string()).collect();
+    for (key, lines) in cy.head.iter().filter(|(k, _)| k.starts_with("x:")) {
+        let Some((head, body)) = lines.split_first() else { continue };
+        let fields: Vec<&str> = head.split('\t').collect();
+        let rows: Vec<String> = body.iter().filter_map(|r| {
+            let mut v: Vec<String> = r.split('\t').map(String::from).collect();
+            for (j, f) in fields.iter().enumerate() {
+                let Some(x) = v.get_mut(j).filter(|x| !x.is_empty()) else { continue };
+                match *f {
+                    "proj_id" | "pred_proj_id" => *x = "1".into(),
+                    "task_id" | "pred_task_id" if !act.contains(x.as_str()) => return None,
+                    "rsrc_id" if !res.contains(x.as_str()) => return None,
+                    "wbs_id" | "parent_wbs_id" => *x = match cy.ids.get(&format!("wbs:{x}")).map(String::as_str) { Some("p") => "1".into(), Some(u) => wbs_id.get(&u.parse().ok()?)?.to_string(), None => return None },
+                    "clndr_id" => *x = cal_id(Some(cy.ids.get(&format!("cal:{x}")).filter(|n| p.calendars.iter().any(|c| c.name == **n))?)).to_string(),
+                    _ => {}
+                }
+            }
+            Some(v.join("\t"))
+        }).collect();
+        table(&key[2..], &fields.join(" "), rows);
+    }
     o.push_str("%E\n");
 
     // ---- the report ----
@@ -656,6 +710,7 @@ pub fn read_project(text: &str, pick: Option<&str>) -> Result<(Project, Vec<Stri
         }
     }
     extras(&rows, &g, &date, &wbs_uid, &mut p, &mut notes);
+    keep_rest(text, &rows, &pid, root.as_deref(), &wbs_uid, &cal_names, &mut p);
     p.normalize();
     Ok((p, notes))
 }
@@ -740,4 +795,85 @@ fn extras<'a>(rows: &dyn Fn(&str) -> &'a [Row], g: &dyn Fn(&Row, &str) -> String
         let done = g(s, "complete_flag") == "Y" || g(s, "complete_pct").parse::<f64>().unwrap_or(0.0) >= 100.0;
         p.tasks[i].steps.push(Step { name: g(s, "proc_name"), weight: g(s, "proc_wt").parse().unwrap_or(1.0), done });
     }
+}
+
+/// The fields written of the tables whose other fields are kept by object (see `keep_rest`).
+const OUR_FIELDS: [(&str, &str); 7] = [
+    ("PROJECT", "proj_id fy_start_month_num allow_complete_flag project_flag step_complete_flag name_sep_char def_complete_pct_type proj_short_name clndr_id task_code_base task_code_step critical_drtn_hr_cnt last_recalc_date plan_start_date plan_end_date scd_end_date def_duration_type def_qty_type def_rate_type def_task_type critical_path_type task_code_prefix"),
+    ("CALENDAR", "clndr_id default_flag clndr_name proj_id base_clndr_id last_chng_date clndr_type day_hr_cnt week_hr_cnt month_hr_cnt year_hr_cnt rsrc_private clndr_data"),
+    ("PROJWBS", "wbs_id proj_id seq_num proj_node_flag status_code wbs_short_name wbs_name parent_wbs_id"),
+    ("RSRC", "rsrc_id parent_rsrc_id clndr_id rsrc_seq_num email_addr employee_code rsrc_name rsrc_short_name rsrc_title_name def_qty_per_hr cost_qty_type active_flag auto_compute_act_flag def_cost_qty_link_flag ot_flag curr_id rsrc_type"),
+    ("TASK", "task_id proj_id wbs_id clndr_id phys_complete_pct complete_pct_type task_type duration_type status_code task_code task_name target_drtn_hr_cnt remain_drtn_hr_cnt total_float_hr_cnt free_float_hr_cnt act_start_date act_end_date early_start_date early_end_date late_start_date late_end_date target_start_date target_end_date restart_date reend_date target_work_qty remain_work_qty act_work_qty cstr_date cstr_type cstr_date2 cstr_type2 priority_type driving_path_flag float_path rev_fdbk_flag lock_plan_flag auto_compute_act_flag expect_end_date"),
+    ("TASKPRED", "task_pred_id task_id pred_task_id proj_id pred_proj_id pred_type lag_hr_cnt"),
+    ("TASKRSRC", "taskrsrc_id task_id proj_id rsrc_id rsrc_type target_qty remain_qty act_reg_qty target_qty_per_hr remain_qty_per_hr target_cost target_start_date target_end_date"),
+];
+
+/// Fields this writer fills with a fixed value (the plan does not hold them), and the value: the file's
+/// value is kept when it is another.
+const FIXED: [(&str, &[(&str, &str)]); 4] = [
+    ("PROJECT", &[("fy_start_month_num", "1"), ("allow_complete_flag", "Y"), ("project_flag", "Y"), ("step_complete_flag", "Y"), ("name_sep_char", "."), ("def_complete_pct_type", "CP_Drtn"), ("def_duration_type", "DT_FixedDUR2"), ("def_qty_type", "QT_Hour"), ("def_rate_type", "COST_PER_QTY"), ("def_task_type", "TT_Task")]),
+    ("PROJWBS", &[("status_code", "WS_Open")]),
+    ("RSRC", &[("cost_qty_type", "QT_Hour"), ("active_flag", "Y"), ("auto_compute_act_flag", "Y"), ("def_cost_qty_link_flag", "Y"), ("ot_flag", "N"), ("curr_id", "1")]),
+    ("TASK", &[("duration_type", "DT_FixedDUR2"), ("priority_type", "PT_Normal"), ("rev_fdbk_flag", "N"), ("lock_plan_flag", "N"), ("auto_compute_act_flag", "N")]),
+];
+
+/// Tables Datum Plan writes; the fields of the first seven it writes are listed in the file it writes
+/// (see `write_report`), more fields of those are kept by object, other tables whole.
+const WRITTEN: [&str; 18] = ["PROJECT", "CALENDAR", "PROJWBS", "RSRC", "TASK", "TASKPRED", "TASKRSRC", "CURRTYPE", "MEMOTYPE", "UDFTYPE", "ACTVTYPE", "ACTVCODE", "RSRCRATE", "TASKACTV", "UDFVALUE", "WBSMEMO", "TASKMEMO", "TASKPROC"];
+
+/// Fields each table holds, in the file's order.
+fn fields(text: &str) -> HashMap<String, Vec<String>> {
+    let (mut out, mut cur) = (HashMap::new(), String::new());
+    for line in text.lines() {
+        if let Some(t) = line.strip_prefix("%T\t") { cur = t.trim().to_string() }
+        else if let Some(f) = line.strip_prefix("%F\t") { out.insert(cur.clone(), f.split('\t').map(|x| x.trim().to_string()).collect()); }
+    }
+    out
+}
+
+/// Keeps what the file holds that the plan does not use, for saving back (see `carry`): the fields of
+/// the tables Datum Plan writes that it does not write, by object, and every other table whole (the
+/// project's rows of it), with the file's IDs of WBS nodes and calendars they may refer to.
+#[allow(clippy::too_many_arguments)]
+fn keep_rest<'a>(text: &str, rows: &dyn Fn(&str) -> &'a [Row], pid: &str, root: Option<&str>, wbs_uid: &HashMap<String, u32>, cal_names: &HashMap<String, String>, p: &mut Project) {
+    let mut c = crate::carry::Carry { fmt: "xer".into(), ..Default::default() };
+    let fl = fields(text);
+    let g = |r: &Row, k: &str| r.get(k).map(|s| s.trim().to_string()).unwrap_or_default();
+    // What our writer writes of each table: the first line of its fields in a file it writes.
+    let ours: HashMap<&str, Vec<&str>> = OUR_FIELDS.iter().map(|(t, f)| (*t, f.split(' ').collect())).collect();
+    let have: HashSet<u32> = p.tasks.iter().map(|t| t.uid).collect();
+    let mine = |r: &Row| r.get("proj_id").is_none_or(|x| x.trim() == pid);
+    for (t, written) in &ours {
+        let Some(all) = fl.get(*t) else { continue };
+        let fixed = FIXED.iter().find(|x| x.0 == *t).map_or(&[][..], |x| x.1);
+        let same = |f: &str, v: &str| fixed.iter().any(|(k, d)| *k == f && *d == v);
+        let extra: Vec<String> = all.iter().filter(|f| !written.contains(&f.as_str()) || fixed.iter().any(|(k, _)| k == f)).cloned().collect();
+        if extra.is_empty() { continue }
+        for r in rows(t).iter().filter(|r| mine(r)) {
+            let key = match *t {
+                "PROJECT" => "p".to_string(),
+                "CALENDAR" => match cal_names.get(&g(r, "clndr_id")) { Some(n) => format!("c:{n}"), None => continue },
+                "PROJWBS" if root == Some(g(r, "wbs_id").as_str()) => "p:wbs".into(),
+                "PROJWBS" => match wbs_uid.get(&g(r, "wbs_id")) { Some(u) => format!("w:{u}"), None => continue },
+                "RSRC" => format!("r:{}", g(r, "rsrc_id")),
+                "TASK" => format!("t:{}", g(r, "task_id")),
+                "TASKPRED" => format!("l:{}:{}", g(r, "task_id"), g(r, "pred_task_id")),
+                _ => format!("a:{}:{}", g(r, "task_id"), g(r, "rsrc_id")),
+            };
+            if *t != "PROJECT" && *t != "CALENDAR" && *t != "RSRC" && !key.starts_with("p:") && !key.starts_with("w:") && !g(r, "task_id").parse().is_ok_and(|u| have.contains(&u)) { continue }
+            let v: Vec<String> = extra.iter().map(|f| r.get(f).filter(|v| !same(f, v)).cloned().unwrap_or_default()).collect();
+            if v.iter().any(|x| !x.is_empty()) { c.put(key, v) }
+        }
+        c.head.insert(format!("f:{t}"), extra);
+    }
+    for (t, all) in &fl {
+        if WRITTEN.contains(&t.as_str()) { continue }
+        let body: Vec<String> = rows(t).iter().filter(|r| mine(r)).map(|r| all.iter().map(|f| r.get(f).map_or("", |x| x.as_str())).collect::<Vec<_>>().join("\t")).collect();
+        if !body.is_empty() { c.head.insert(format!("x:{t}"), std::iter::once(all.join("\t")).chain(body).collect()); }
+    }
+    for (w, u) in wbs_uid { c.ids.insert(format!("wbs:{w}"), u.to_string()); }
+    if let Some(r) = root { c.ids.insert(format!("wbs:{r}"), "p".into()); }
+    for (k, n) in cal_names { c.ids.insert(format!("cal:{k}"), n.clone()); }
+    c.id = rows("PROJECT").iter().find(|r| g(r, "proj_id") == pid).map(|r| g(r, "proj_short_name")).unwrap_or_default();
+    p.carry = crate::carry::Shared::new(c);
 }

@@ -44,8 +44,8 @@ const KEEP_ITEMS: usize = 200;
 /// Window parts of the plan (columns, views): each copy keeps its own, never asked about.
 const VIEW: [&str; 3] = ["ui", "columns", "layouts"];
 /// Plan parts handled elsewhere: the tasks (by `merge`), the identity, the next unique ID (the larger
-/// one) and the team (histories joined).
-const SKIP: [&str; 5] = ["tasks", "id", "format", "next_uid", "team"];
+/// one), the team (histories joined) and the parts kept of an imported file (ours stay).
+const SKIP: [&str; 6] = ["tasks", "id", "format", "next_uid", "team", "carry"];
 /// Task fields `merge` compares itself.
 const DONE: [&str; 16] = ["uid", "name", "dur", "unit", "elapsed", "constraint", "cdate", "deadline", "cal", "act_start", "act_finish", "pct", "phys", "res", "preds", "notes"];
 

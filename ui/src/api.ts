@@ -76,6 +76,8 @@ export interface Project {
   /** The report of the import this plan came from, to read again (File › Info, Project Information). */
   import?: ImportReport;
   revisions?: { log?: Accepted[] };
+  /** The format and file the plan was imported from (what it held is written back on export to it). */
+  carry?: { fmt?: string; file?: string; id?: string };
   /** Shared plan mode (File › Info): on, the note of who has it open, the last saves (newest last). */
   team?: { on?: boolean; presence?: boolean; log?: TeamEntry[] };
   /** The baseline dates can be typed in (never saved: a plan opens locked). */
