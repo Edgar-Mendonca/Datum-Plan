@@ -14,6 +14,8 @@
 
 **Easy to find.** Tell Me finds "shared plan", "who changed" and "changed on disk"; the guide has a new section, Sharing a plan with a team.
 
+**Fix.** A dashboard formula that takes too long now always shows #CALC!, also on a slow computer; before, it could come back empty.
+
 ## 0.14.0 — 2026-12-20
 
 **Protected dates.** A milestone's contract date can be marked Protected: tick Protected Date in Task Information (beside the deadline) or Protected beside the date in the Contract Register. The protected date is the task's deadline and the contract dates that name it; it is a target, never a pin on the forecast. Nothing changes it without you: imports, revisions brought in, bulk edits (paste, fill, several cells), scenario merges, the AI tools and the command line are refused. Changing it directly asks you to confirm, and Ctrl+Z takes it back. A lock marks it on the Gantt bar and in the Milestones list.

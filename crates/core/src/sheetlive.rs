@@ -258,7 +258,7 @@ impl Live {
                 Some(wb) => wb,
                 None => {
                     self.stopped_eval.insert(sheet::engine_formula(c, &cols, &if it.0.starts_with('=') { it.0.clone() } else { format!("={}", it.0) }));
-                    match run(self, one, budget) { Some(wb) => wb, None => { out.push(vec![]); continue } }
+                    match run(self, one, budget) { Some(wb) => wb, None => { out.push(vec![vec![("#CALC!".into(), None, it.1.clone())]]); continue } }
                 }
             };
             out.extend(sheet::eval_in(c, &wb, base, one));
