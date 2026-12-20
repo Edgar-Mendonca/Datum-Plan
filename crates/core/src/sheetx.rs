@@ -45,18 +45,88 @@ pub fn passes(f: &ColFilter, text: &str, n: Option<f64>, col: &[f64]) -> bool {
     }
 }
 
-/// The rows (0-based) the sheet's AutoFilter hides, given what a cell (row, column) shows and its number.
-pub fn filtered(s: &SheetData, shown: impl Fn(u32, u32) -> (String, Option<f64>)) -> Vec<u32> {
+/// The rows (0-based) the sheet's AutoFilter hides, given what a cell (row, column) shows and its number;
+/// `cond_vals`: each conditional formatting rule's values as worked out (a filter by colour sees their fills).
+pub fn filtered(s: &SheetData, shown: impl Fn(u32, u32) -> (String, Option<f64>), cond_vals: &[[String; 2]]) -> Vec<u32> {
     let Some(f) = &s.filter else { return vec![] };
-    let Some((r0, _, r1, _)) = sheet_range(&f.range) else { return vec![] };
+    let Some((r0, c0, mut r1, c1)) = sheet_range(&f.range) else { return vec![] };
+    // A table's filter reaches as far as the table does today (a live list grows with what its formula spills).
+    if s.tables.iter().any(|t| !t.total && sheet_range(&t.range).is_some_and(|g| (g.0, g.1) == (r0, c0))) {
+        let end = r1 + 5_000;
+        while r1 < end && (c0..=c1).any(|c| !shown(r1 + 1, c).0.is_empty()) { r1 += 1 }
+    }
     let mut out = BTreeSet::new();
     for cf in &f.cols {
         let vals: Vec<(u32, String, Option<f64>)> = (r0 + 1..=r1.min(r0 + 100_000)).map(|r| { let (t, n) = shown(r, cf.col); (r, t, n) }).collect();
         let col: Vec<f64> = vals.iter().filter_map(|v| v.2).collect();
         out.extend(vals.iter().filter(|(_, t, n)| !passes(cf, t, *n, &col)).map(|v| v.0));
-        if !cf.color.is_empty() { out.extend((r0 + 1..=r1.min(r0 + 100_000)).filter(|&r| !fill_of(s, r, cf.col).eq_ignore_ascii_case(&cf.color))); }
+        if !cf.color.is_empty() {
+            let cond = cond_fills(s, cf.col, &shown, cond_vals);
+            out.extend((r0 + 1..=r1.min(r0 + 100_000)).filter(|&r| !cond.get(&r).cloned().flatten().unwrap_or_else(|| fill_of(s, r, cf.col)).eq_ignore_ascii_case(&cf.color)));
+        }
     }
     out.into_iter().collect()
+}
+
+/// The rows of column `col` that a conditional formatting rule styles, as the window draws them: the first
+/// rule that applies to a cell gives its look, so row → Some(fill) for a look with a fill, None for a look
+/// without one (the cell's own fill shows). Data bars, colour scales, icon sets and date bars are left out.
+pub fn cond_fills(s: &SheetData, col: u32, shown: &impl Fn(u32, u32) -> (String, Option<f64>), vals: &[[String; 2]]) -> HashMap<u32, Option<String>> {
+    let mut out = HashMap::new();
+    let today = { let t = chrono::Local::now().date_naive(); (t - chrono::NaiveDate::from_ymd_opt(1970, 1, 1).unwrap_or_default()).num_days() };
+    for (i, rule) in s.cond.iter().enumerate() {
+        if matches!(rule.op.as_str(), "bar" | "scale" | "icons" | "datebar") { continue }
+        let Some((r0, c0, r1, c1)) = sheet_range(&rule.range) else { continue };
+        if col < c0 || col > c1 { continue }
+        let (r1, c1) = (r1.min(r0 + 5_000), c1.min(c0 + 200));
+        let (a, b) = vals.get(i).map_or((rule.a.trim(), rule.b.trim()), |v| (v[0].trim(), v[1].trim()));
+        let all: Vec<(String, Option<f64>)> = (r0..=r1).flat_map(|r| (c0..=c1).map(move |c| (r, c))).map(|(r, c)| shown(r, c)).collect();
+        let nums: Vec<f64> = all.iter().filter_map(|x| x.1).collect();
+        let avg = nums.iter().sum::<f64>() / nums.len().max(1) as f64;
+        let mut sorted = nums.clone(); sorted.sort_by(|x, y| y.total_cmp(x));
+        let k = a.parse::<f64>().ok().filter(|n| *n >= 1.0).map_or(10, |n| n.round() as usize);
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        for (t, _) in &all { if !t.is_empty() { *counts.entry(t.to_lowercase()).or_default() += 1; } }
+        let (an, bn) = (a.parse::<f64>().ok(), b.parse::<f64>().ok());
+        let fill = rule.style.split(';').find_map(|x| x.strip_prefix("f:")).filter(|x| !x.is_empty()).map(str::to_string);
+        for r in r0..=r1 {
+            if out.contains_key(&r) { continue }
+            let (t, x) = shown(r, col);
+            let (tl, al) = (t.to_lowercase(), a.to_lowercase());
+            let cmp = |f: fn(f64, f64) -> bool| x.zip(an).is_some_and(|(p, q)| f(p, q));
+            let hit = match rule.op.as_str() {
+                "gt" => cmp(|p, q| p > q), "ge" => cmp(|p, q| p >= q), "lt" => cmp(|p, q| p < q), "le" => cmp(|p, q| p <= q),
+                "eq" => match (x, an) { (Some(p), Some(q)) => p == q, _ => !t.is_empty() && tl == al },
+                "ne" => match (x, an) { (Some(p), Some(q)) => p != q, _ => tl != al },
+                "between" | "notbetween" => { let inside = matches!((x, an, bn), (Some(p), Some(q), Some(w)) if p >= q.min(w) && p <= q.max(w)); if rule.op == "between" { inside } else { x.is_some() && !inside } }
+                "contains" => !al.is_empty() && tl.contains(&al), "notcontains" => !t.is_empty() && !tl.contains(&al),
+                "begins" => !al.is_empty() && tl.starts_with(&al), "ends" => !al.is_empty() && tl.ends_with(&al),
+                "blank" => t.is_empty(), "notblank" => !t.is_empty(),
+                "dup" => !t.is_empty() && counts.get(&tl).copied().unwrap_or(0) > 1, "unique" => !t.is_empty() && counts.get(&tl) == Some(&1),
+                "top" => x.is_some_and(|p| p >= sorted.get(k.min(sorted.len()).saturating_sub(1)).copied().unwrap_or(f64::INFINITY)),
+                "bottom" => x.is_some_and(|p| p <= sorted.get(sorted.len().saturating_sub(k)).copied().unwrap_or(f64::NEG_INFINITY)),
+                "above" => x.is_some_and(|p| p > avg), "below" => x.is_some_and(|p| p < avg),
+                "date" => x.is_some_and(|p| date_hit(p.floor() as i64 - 25_569, today, a)),
+                _ => false,
+            };
+            if hit { out.insert(r, fill.clone()); }
+        }
+    }
+    out
+}
+
+/// Whether a day (days since 1970) is in a conditional formatting date `kind`, seen from `today`; weeks start on Sunday.
+fn date_hit(day: i64, today: i64, kind: &str) -> bool {
+    use chrono::Datelike;
+    let ym = |d: i64| { let x = chrono::NaiveDate::from_ymd_opt(1970, 1, 1).unwrap_or_default() + chrono::Days::new(d.max(0) as u64); x.year() as i64 * 12 + x.month0() as i64 };
+    let sun = today - (today + 4).rem_euclid(7);
+    match kind {
+        "past" => day < today, "future" => day > today, "today" => day == today, "yesterday" => day == today - 1, "tomorrow" => day == today + 1,
+        "last7" => day <= today && day > today - 7, "next7" => day >= today && day < today + 7,
+        "thisweek" => day >= sun && day < sun + 7, "lastweek" => day >= sun - 7 && day < sun, "nextweek" => day >= sun + 7 && day < sun + 14,
+        "thismonth" => ym(day) == ym(today), "lastmonth" => ym(day) == ym(today) - 1, "nextmonth" => ym(day) == ym(today) + 1,
+        _ => false,
+    }
 }
 
 /// A cell's own fill colour (#RRGGBB), or "none".
@@ -85,11 +155,11 @@ pub fn lists(s: &SheetData, shown: impl Fn(u32, u32) -> String, other: impl Fn(&
 }
 
 /// The filter and the lists of a sheet as shown, from the cells `sheet_view` lists.
-pub fn for_view(s: &SheetData, cells: &[(String, String, String, bool, Option<f64>)], other: impl Fn(&str, u32, u32) -> Option<String>) -> (Vec<u32>, Vec<Vec<String>>) {
+pub fn for_view(s: &SheetData, cells: &[(String, String, String, bool, Option<f64>)], vals: &[[String; 2]], other: impl Fn(&str, u32, u32) -> Option<String>) -> (Vec<u32>, Vec<Vec<String>>) {
     if s.filter.is_none() && s.valid.is_empty() { return (vec![], vec![]) }
     let by: HashMap<(u32, u32), (&str, Option<f64>)> = cells.iter().filter_map(|x| CellRef::parse(&x.0).map(|r| ((r.row, r.col), (x.2.as_str(), x.4)))).collect();
     let get = |r: u32, c: u32| by.get(&(r, c)).map_or((String::new(), None), |x| (x.0.to_string(), x.1));
-    (filtered(s, get), lists(s, |r, c| get(r, c).0, other))
+    (filtered(s, get, vals), lists(s, |r, c| get(r, c).0, other))
 }
 
 /// What validated cells can take besides a list: whole numbers, decimals, dates, times, a text length,
@@ -205,7 +275,7 @@ pub fn rule_formulas(s: &mut SheetData, f: &mut dyn FnMut(Option<&str>, &str) ->
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{SheetFilter, Validation};
+    use crate::model::{CondRule, SheetFilter, Validation};
     fn sheet() -> SheetData {
         let cells = [("A1", "Vendor"), ("B1", "Country"), ("C1", "Value"), ("A2", "Steel Co"), ("B2", "Germany"), ("C2", "100"), ("A3", "Pipe Ltd"), ("B3", "Italy"), ("C3", "250"),
             ("A4", "Valve AG"), ("B4", "Germany"), ("C4", "40"), ("A5", "Pumps Inc"), ("B5", ""), ("C5", "900")];
@@ -215,16 +285,31 @@ mod tests {
         move |r, c| { let t = s.cells.get(&format!("{}{}", crate::sheet::col_name(c), r + 1)).cloned().unwrap_or_default(); let n = t.parse().ok(); (t, n) }
     }
     fn with(cols: Vec<ColFilter>) -> SheetData { SheetData { filter: Some(SheetFilter { range: "A1:C5".into(), cols }), ..sheet() } }
-    fn hid(cols: Vec<ColFilter>) -> Vec<u32> { let s = with(cols); filtered(&s, shown(&s)) }
+    fn hid(cols: Vec<ColFilter>) -> Vec<u32> { let s = with(cols); filtered(&s, shown(&s), &[]) }
 
     #[test]
     fn filter_by_colour_keeps_the_rows_of_that_fill() {
         let mut s = with(vec![ColFilter { col: 0, color: "#FFEB9C".into(), ..Default::default() }]);
         s.style.insert("A3".into(), "b;f:#FFEB9C".into());
         s.style.insert("A4".into(), "f:#C6EFCE".into());
-        assert_eq!(filtered(&s, shown(&s)), vec![1, 3, 4]);
+        assert_eq!(filtered(&s, shown(&s), &[]), vec![1, 3, 4]);
         s.filter.as_mut().unwrap().cols[0].color = "none".into();
-        assert_eq!(filtered(&s, shown(&s)), vec![2, 3], "no fill");
+        assert_eq!(filtered(&s, shown(&s), &[]), vec![2, 3], "no fill");
+        // A conditional fill counts as the cell's fill: values over 200 turn amber, the first rule that applies wins.
+        s.cond = vec![CondRule { range: "C2:C5".into(), op: "gt".into(), a: "200".into(), style: "b;f:#FFEB9C".into(), ..Default::default() }, CondRule { range: "C2:C5".into(), op: "gt".into(), a: "800".into(), style: "f:#C6EFCE".into(), ..Default::default() }];
+        s.filter.as_mut().unwrap().cols[0] = ColFilter { col: 2, color: "#ffeb9c".into(), ..Default::default() };
+        assert_eq!(filtered(&s, shown(&s), &[]), vec![1, 3], "250 and 900 are amber");
+        assert_eq!(filtered(&s, shown(&s), &[["850".into(), String::new()], ["0".into(), String::new()]]), vec![1, 2, 3], "the rule's worked-out value");
+        s.cond[0].op = "bar".into();
+        assert_eq!(filtered(&s, shown(&s), &[]), vec![1, 2, 3, 4], "a data bar is no fill; 900 is green");
+        // A table's filter follows the rows the table has now.
+        let mut s = with(vec![ColFilter { col: 1, values: Some(vec!["Germany".into()]), ..Default::default() }]);
+        s.filter.as_mut().unwrap().range = "A1:C2".into();
+        assert_eq!(filtered(&s, shown(&s), &[]), Vec::<u32>::new(), "a plain filter keeps its range");
+        s.tables = vec![crate::model::SheetTable { range: "A1:C2".into(), ..Default::default() }];
+        assert_eq!(filtered(&s, shown(&s), &[]), vec![2, 4], "a table's filter reaches its last row");
+        assert!(date_hit(100, 100, "today") && date_hit(99, 100, "past") && !date_hit(100, 100, "future"));
+        assert!(date_hit(3, 4, "thisweek") && !date_hit(2, 4, "thisweek"), "1970-01-04 was a Sunday");
     }
 
     #[test]

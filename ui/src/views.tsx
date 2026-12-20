@@ -472,7 +472,7 @@ export const Checks = () => {
             <div class="kpi" classList={{ good: l().every(c => c.pass) }}><div class="v">{l().filter(c => c.pass).length} / {l().length}</div><div class="l">checks passed</div></div>
           </div>
           <Show when={r().trend.length}>
-            <ChartBox title="Health score at each snapshot" type="line" size="short" fmt="num" max={100} y="Score" labels={[...r().trend.map(t => t[1] || (t[0] ?? "")), "Now"]} datasets={[line("Health score", [...r().trend.map(t => t[2]), sc().score], "#0B5CAD")]} />
+            <ChartBox title="Health score at each closed period" type="line" size="short" fmt="num" max={100} y="Score" labels={[...r().trend.map(t => t[1] || (t[0] ?? "")), "Now"]} datasets={[line("Health score", [...r().trend.map(t => t[2]), sc().score], "#0B5CAD")]} />
           </Show>
           <div class="panel" style={{ "margin-top": "14px" }}><table class="tbl">
             <thead><tr><th>Check</th><th>What it looks for</th><th class="r">Tasks</th><th class="r">Of</th><th class="r">Result</th><th>Limit</th><th /><th class="r" title="Weight in the health score, and the share of it earned">Weight</th></tr></thead>
@@ -481,7 +481,7 @@ export const Checks = () => {
               <td><span class="pill" classList={{ ok: c.pass, err: !c.pass }}>{c.pass ? "Pass" : "Fail"}</span></td>
               <td class="r muted">{part(c.key)?.counted ? `${part(c.key)!.weight} · ${Math.round(part(c.key)!.earned * 100)}%` : "—"}</td>
             </tr>}</For></tbody>
-          </table><p class="muted">Click a check to filter the Gantt chart to its tasks. The health score is the weighted share of the checks passed (Weights… sets how much each counts); each snapshot keeps the score of its day, for the trend.</p></div>
+          </table><p class="muted">Click a check to filter the Gantt chart to its tasks. The health score is the weighted share of the checks passed (Weights… sets how much each counts); each closed period keeps the score of its day, for the trend.</p></div>
         </>;
       }}</Show>
     </Page>

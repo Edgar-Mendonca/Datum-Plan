@@ -75,7 +75,9 @@ export const condLooks = (sh: SheetData | undefined, cells: Map<string, Cell>, v
     for (const id of ids) {
       const look = out.get(id) ?? {};
       if (rule.op === "icons") { const x = num(id); if (x !== null && !look.icon) { const t = hi > lo ? ((x - lo) / (hi - lo)) * 100 : 50; look.icon = [rule.a || "arrows", t >= (p2 || 67) ? 2 : t >= (p1 || 33) ? 1 : 0]; } }
-      else if (rule.op === "datebar") { const [st, fi] = se[A1(id)![0] - b.r0] ?? [null, null]; if (st !== null && fi !== null && t1 > t0 && !look.span) look.span = [(Math.min(st, fi) - t0) / (t1 - t0), (Math.max(st, fi) - t0) / (t1 - t0), rule.style || "#0B5CAD"]; }
+      // Over several columns the scale runs across them all: one bar per row, each column a slice of the dates.
+      else if (rule.op === "datebar") { const [r, c] = A1(id)!, [st, fi] = se[r - b.r0] ?? [null, null], n = Math.min(b.c1, b.c0 + 200) - b.c0 + 1, j = c - b.c0;
+        if (st !== null && fi !== null && t1 > t0 && !look.span) { const f = (x: number) => ((x - t0) / (t1 - t0)) * n - j, p = f(Math.min(st, fi)), q = f(Math.max(st, fi)); if ((q > 0 || j === 0) && (p < 1 || j === n - 1)) look.span = [Math.max(0, p), Math.min(1, q), rule.style || "#0B5CAD"]; } }
       else
       if (rule.op === "bar") { const x = num(id); if (x !== null && !look.bar) { const base = Math.min(0, lo); look.bar = [hi > base ? Math.max(0, Math.min(1, (x - base) / (hi - base))) : 1, rule.style || "#0B5CAD"]; } }
       else if (rule.op === "scale") { const x = num(id); if (x !== null && !look.bg) { const t = hi > lo ? (x - lo) / (hi - lo) : 0.5; look.bg = rule.style ? (t < 0.5 ? mix(rule.a, rule.style, t * 2) : mix(rule.style, rule.b, t * 2 - 1)) : mix(rule.a, rule.b, t); } }

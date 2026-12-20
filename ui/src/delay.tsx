@@ -86,7 +86,7 @@ export const DelayView = () => {
     </>}>
       <Show when={data()}>{d => <>
         <div class="panel methods"><h2>What the plan holds</h2>
-          <p class="muted">{d().available.baseline} tasks with a baseline · {d().available.actuals} started · {d().available.snapshots} snapshots{d().available.status ? ` · status date ${iso(d().available.status!)}` : ""}. Each method runs on the data it needs; the figures measure what moved, not who is responsible.</p>
+          <p class="muted">{d().available.baseline} tasks with a baseline · {d().available.actuals} started · {d().available.snapshots} closed periods{d().available.status ? ` · status date ${iso(d().available.status!)}` : ""}. Each method runs on the data it needs; the figures measure what moved, not who is responsible.</p>
           <div class="mgrid"><For each={d().available.methods}>{m => <div class="mcard" classList={{ ok: m.ok }}><b>{tx(m.name)}</b><span class="pill" classList={{ ok: m.ok }}>{m.ok ? "Can run" : "Not yet"}</span><p class="muted">{tx(m.needs)}</p><p>{tx(m.why)}</p></div>}</For></div>
         </div>
         <Show when={tab() === "apab"}>
@@ -114,7 +114,7 @@ export const DelayView = () => {
           }}</Show>
         </Show>
         <Show when={tab() === "windows"}>
-          <Show when={d().windows.length} fallback={<p class="empty">Windows analysis needs two snapshots or more: take one at each update (Progress › Close Period), with a note of what happened.</p>}>
+          <Show when={d().windows.length} fallback={<p class="empty">Windows analysis needs two closed periods or more: close one at each update (Progress › Close Period), with a note of what happened.</p>}>
             <ChartBox title="Project finish movement in each window (working days)" type="bar" size="short" fmt="num" labels={d().windows.map(w => w.label || iso(w.to))}
               datasets={[bar("Moved", d().windows.map(w => w.moved), "#C0392B"), line("Total", d().windows.map(w => w.total), "#0B5CAD")]} />
             <div class="panel"><table class="tbl"><thead><tr><th>Window</th><th class="r">Finish before</th><th class="r">Finish after</th><th class="r">Moved</th><th class="r">Total</th><th class="r">% complete</th><th>Tasks that slipped most</th><th>Notes</th></tr></thead>
@@ -124,7 +124,7 @@ export const DelayView = () => {
                 <td><For each={w.slips.slice(0, 3)}>{s => <div class="link" onClick={() => go(s.uid)}>{s.name} <span class="muted">+{s.moved} d{s.critical ? ", critical" : ""}</span></div>}</For></td>
                 <td class="muted">{w.comment}</td>
               </tr>}</For></tbody></table>
-              <p class="muted">Each window runs from one snapshot to the next (the last to today's plan when the status date is later). The tasks listed first were critical at the window's start. Notes are the snapshots' comments.</p></div>
+              <p class="muted">Each window runs from one closed period to the next (the last to today's plan when the status date is later). The tasks listed first were critical at the window's start. Notes are the periods' comments.</p></div>
           </Show>
         </Show>
         <Show when={tab() === "events"}>

@@ -170,3 +170,30 @@ fn dashboard_figures_status_strip_and_slipping_tasks() {
     assert!(fe.progress_st.is_empty() && fe.spi_st.is_empty() && fe.finish_days.is_none() && fe.bac.is_none() && fe.slipping.is_empty());
     assert!(fe.actual.is_finite() && fe.planned.is_finite() && fe.stats.iter().all(|s| s.n == 0));
 }
+
+#[test]
+fn dashboard_limits_are_the_plans_own() {
+    let mut x = plan();
+    // A plan saved before 0.13.15 has none: it takes today's limits.
+    let mut v = serde_json::to_value(&x.p).unwrap();
+    v.as_object_mut().unwrap().remove("limits");
+    let old: Project = serde_json::from_value(v).unwrap();
+    assert_eq!(old.limits, controls::LIMITS);
+    let c = calc(&x, d(2026, 11, 10));
+    let (f, near) = (controls::dash_figures(&c, "week"), controls::perf_trend(&c).points.pop().unwrap().near);
+    assert_eq!((f.spi_st.as_str(), f.limits.clone(), near), ("behind", Some(controls::LIMITS), Some(1)));
+    // Looser limits on track; no float counts as near-critical at 0 days; one Undo step.
+    let l = controls::Limits { idx: (0.4, 0.3), pts: (90.0, 95.0), days: (20.0, 30.0), near: 0.0 };
+    op(&mut x, Op::ProjectSet { field: "limits".into(), value: serde_json::to_value(&l).unwrap() });
+    assert_eq!(x.history_names(1).0.first().map(String::as_str), Some("Dashboard limits"));
+    let c = calc(&x, d(2026, 11, 10));
+    let f = controls::dash_figures(&c, "week");
+    assert_eq!((f.spi_st.as_str(), f.progress_st.as_str(), f.finish_st.as_str()), ("ok", "ok", "ok"), "{f:?}");
+    assert_eq!((controls::perf_trend(&c).points.pop().unwrap().near, controls::perf_trend(&c).near_days), (Some(0), 0.0));
+    assert_eq!(f.stats.iter().find(|s| s.key == "near").map(|s| s.n), Some(0));
+    // Kept in the file; limits the wrong way round or out of range are put right.
+    let back: Project = serde_json::from_str(&serde_json::to_string(&x.p).unwrap()).unwrap();
+    assert_eq!(back.limits, l);
+    op(&mut x, Op::ProjectSet { field: "limits".into(), value: serde_json::json!({ "idx": [0.8, 0.9], "pts": [7, 3], "days": [-5, 4000], "near": -2 }) });
+    assert_eq!(x.p.limits, controls::Limits { idx: (0.9, 0.8), pts: (3.0, 7.0), days: (0.0, 1000.0), near: 0.0 });
+}

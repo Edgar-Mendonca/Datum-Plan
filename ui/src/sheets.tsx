@@ -582,8 +582,8 @@ export const Sheets = () => {
     cellsOut.push([a1(r + 1, c), x.formula]);
     const ops: unknown[] = [{ SheetCells: { k: k(), cells: cellsOut, fmt: null } }, { SheetStyle: { k: k(), cells: x.heads.map((_, j) => [a1(r, c + j), "b"]) } }];
     x.fmt.forEach((f, j) => { if (f) ops.push({ SheetCells: { k: k(), cells: Array.from({ length: n }, (_, i) => [a1(r + 1 + i, c + j), ""]), fmt: f } }); });
-    // A live list comes out as a table (no filter buttons: Plan Data picks its rows); it grows with what the formula spills.
-    if (x.heads.length) ops.push({ SheetTable: { k: k(), range: `${a1(r, c)}:${a1(r + 1, c + x.heads.length - 1)}`, nofilter: true } });
+    // A live list comes out as a table with filter buttons (unless the sheet has a filter already); it grows with what the formula spills.
+    if (x.heads.length) ops.push({ SheetTable: { k: k(), range: `${a1(r, c)}:${a1(r + 1, c + x.heads.length - 1)}`, nofilter: !!sheet()?.filter } });
     // Names need room; other columns keep their width. (First: it replaces the tab as it is now.)
     const nameCol = x.heads.indexOf("Name");
     if (nameCol >= 0 && width(c + nameCol) < 220) ops.unshift({ Sheet: { k: k(), sheet: { ...sheet(), widths: { ...(sheet().widths ?? {}), [c + nameCol]: 240 } } } });
@@ -778,7 +778,8 @@ export const Sheets = () => {
       if (b.c0 > 0 && colHas(b.c0 - 1)) { b.c0--; grew = true; } if (colHas(b.c1 + 1)) { b.c1++; grew = true; } }
     return b;
   };
-  const fbox = createMemo(() => { const g = sheet()?.filter?.range ? cfBounds(sheet()!.filter!.range) : null; return g ? { r0: g.r0, c0: g.c0, r1: g.r1, c1: g.c1 } : null; });
+  // A table's filter reaches as far as the table does now (a Plan Data list grows with what it spills); the engine filters the same rows.
+  const fbox = createMemo(() => { const g = sheet()?.filter?.range ? cfBounds(sheet()!.filter!.range) : null, t = g && tables().find(x => !x.t.total && x.r0 === g.r0 && x.c0 === g.c0); return g ? { r0: g.r0, c0: g.c0, r1: t ? Math.max(g.r1, t.r1) : g.r1, c1: g.c1 } : null; });
   const setFilter = (f: SheetData["filter"]) => (refocus(), act({ Sheet: { k: k(), sheet: { ...sheet(), filter: f ?? null } } }));
   const toggleFilter = () => {
     if (sheet()?.filter) return setFilter(null);
@@ -793,7 +794,8 @@ export const Sheets = () => {
   const filterCol = (c: number) => {
     const b = fbox(); if (!b) return;
     const btn = box.querySelector<HTMLElement>(`.fltb[data-c="${c}"]`)?.getBoundingClientRect(), cell = box.getBoundingClientRect();
-    const fills = new Set<string>(); for (let r = b.r0 + 1; r <= Math.min(b.r1, b.r0 + 20000); r++) fills.add(F.parse(sheet()?.style?.[a1(r, c)]).f?.toUpperCase() || "none");
+    // A conditional formatting rule's fill counts as the cell's fill (the engine filters the same way).
+    const fills = new Set<string>(); for (let r = b.r0 + 1; r <= Math.min(b.r1, b.r0 + 20000); r++) { const l = looks().get(a1(r, c))?.st; fills.add((l && F.parse(l).f || F.parse(sheet()?.style?.[a1(r, c)]).f)?.toUpperCase() || "none"); }
     X.filterDialog({ title: cells().get(a1(b.r0, c))?.[2] || colName(c), values: colValues(c), cur: sheet()?.filter?.cols.find(x => x.col === c), col: c, at: btn ? { left: Math.max(4, btn.right - 260), top: btn.top, bottom: btn.bottom } : { left: cell.left + 60, top: cell.top + 20, bottom: cell.top + 40 },
       fills: fills.size > 1 || sheet()?.filter?.cols.some(x => x.col === c && x.color) ? [...fills].sort((x, y) => (x === "none" ? 1 : y === "none" ? -1 : x.localeCompare(y))) : [], day: asDate,
       sort: asc => sortBy([[c, asc]], { r0: b.r0 + 1, c0: b.c0, r1: b.r1, c1: b.c1 }), save: cf => setColFilter(c, cf) });
@@ -1002,6 +1004,9 @@ export const Sheets = () => {
     const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); if (next !== o) putImgs(imgs().map((x, j) => (j === i ? next : x))); };
     addEventListener("mousemove", mv); addEventListener("mouseup", up);
   };
+  // While a selection is dragged out, the Name Box shows its size ("3R × 2C").
+  const [sizing, setSizing] = createSignal(false);
+  const sizeText = () => { const b = bounds(); return `${b.r1 - b.r0 + 1}R × ${b.c1 - b.c0 + 1}C`; };
   const down = (e: MouseEvent) => {
     setPicSel(-1); setChartSel(-1);
     if (e.button !== 0) return;
@@ -1024,8 +1029,8 @@ export const Sheets = () => {
     if ((e.ctrlKey || e.metaKey) && c >= 0 && linkOf(r, c)) { e.preventDefault(); go(r, c); openLink(linkOf(r, c)!); return; }
     const mg = c >= 0 && !e.shiftKey ? mergeAt(r, c) : undefined;
     if (c < 0) S.rows(r, r, e.shiftKey, e.ctrlKey); else if (mg) { go(mg.r0, mg.c0, false, e.ctrlKey); setEnd([mg.r1, mg.c1]); } else go(r, c, e.shiftKey, e.ctrlKey);
-    const mv = (m: MouseEvent) => { const [r2, c2] = at(m.clientX, m.clientY); setEnd([Math.max(0, r2), c < 0 ? ncols() - 1 : c2 < 0 ? end()[1] : c2]); };
-    const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); if (F.painter() !== null && paintFmt !== null) { const f = paintFmt; paintFmt = null; setFmt(f); } F.painted(); };
+    const mv = (m: MouseEvent) => { const [r2, c2] = at(m.clientX, m.clientY); setEnd([Math.max(0, r2), c < 0 ? ncols() - 1 : c2 < 0 ? end()[1] : c2]); setSizing(true); };
+    const up = () => { removeEventListener("mousemove", mv); removeEventListener("mouseup", up); setSizing(false); if (F.painter() !== null && paintFmt !== null) { const f = paintFmt; paintFmt = null; setFmt(f); } F.painted(); };
     addEventListener("mousemove", mv); addEventListener("mouseup", up);
   };
   /** Whether the pointer is on the selection's border (not its fill handle): a drag from there moves the cells. */
@@ -1394,7 +1399,7 @@ export const Sheets = () => {
         <Show when={isCS()}><div class="chsheet" tabindex="0" ref={el => csRo.observe(el)} onKeyDown={e => { if (["Delete", "Backspace", "Escape"].includes(e.key)) key(e); }} onMouseDown={e => { if (e.target === e.currentTarget) { setChartPart(""); setChartSel(0); } }}>
           <ChartLayer k={k()} charts={charts().slice(0, 1)} data={chartData()} put={putCharts} focus={() => (document.querySelector(".chsheet") as HTMLElement | null)?.focus()} fill={csSize()} moved={setK}
             g={{ x: () => 0, y: () => 0, cell: () => [0, 0], a1, parse: parseA1, zoom: () => 1 }} /></div></Show>
-        <div class="fbar" classList={{ csoff: isCS(), tall: tall() }}><span class="nbox"><input class="fname" list="sheetnames" title="Name Box: type a cell, a range (B12, A1:D20, Sheet2!A1) or a defined name and press Enter to go there; a new name names the selection" value={home() ? `${home()!.k !== k() ? `${P().sheets[home()!.k]?.name}!` : ""}${a1(home()!.r, home()!.c)}` : selA1()}
+        <div class="fbar" classList={{ csoff: isCS(), tall: tall() }}><span class="nbox"><input class="fname" list="sheetnames" title="Name Box: type a cell, a range (B12, A1:D20, Sheet2!A1) or a defined name and press Enter to go there; a new name names the selection" value={home() ? `${home()!.k !== k() ? `${P().sheets[home()!.k]?.name}!` : ""}${a1(home()!.r, home()!.c)}` : sizing() && (bounds().r1 > bounds().r0 || bounds().c1 > bounds().c0) ? sizeText() : selA1()}
           onFocus={e => e.currentTarget.select()} onKeyDown={e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); if (goTo(e.currentTarget.value)) box?.focus(); } if (e.key === "Escape") { e.currentTarget.value = selA1(); box?.focus(); } }} />
           <button class="nbdd" title="Defined names and tables" onMouseDown={e => e.preventDefault()} onClick={nameList}>▾</button></span>
           <span class="fbtn"><button class="fok x" title="Cancel (Esc)" disabled={edit() === null} onMouseDown={e => e.preventDefault()} onClick={cancel}>✕</button><button class="fok" title="Enter" disabled={edit() === null} onMouseDown={e => e.preventDefault()} onClick={() => { commit(null); box?.focus(); }}>✓</button>

@@ -572,6 +572,19 @@ fn write_book(c: &Calc, cols: &[String], path: &Path, sheets_only: bool) -> Resu
                 }
                 "bar" => ws.add_conditional_format(r0, c0, r1, c1, &Bar::new().set_fill_color(col(&cf.style))),
                 "icons" => { use rust_xlsxwriter::ConditionalFormatIconType as IT; ws.add_conditional_format(r0, c0, r1, c1, &rust_xlsxwriter::ConditionalFormatIconSet::new().set_icon_type(match cf.a.as_str() { "flags" => IT::ThreeFlags, "rag" => IT::ThreeTrafficLights, _ => IT::ThreeArrows })) }
+                // Date bars: a workbook cannot fill part of a cell, so each column of the range is an equal slice of the
+                // rows' dates (Start to Finish over the range's rows) and a formula fills it where a row's bar crosses it.
+                "datebar" => {
+                    let (n, (a, b), top) = ((c1 - c0 + 1).min(200), (cf.a.as_str(), cf.b.as_str()), r0 + 1);
+                    let rng = format!("${a}${top}:${a}${},${b}${top}:${b}${}", r1 + 1, r1 + 1);
+                    let (lo, hi) = (format!("MIN({rng})"), format!("MAX({rng})"));
+                    let fill = Format::new().set_background_color(col(if cf.style.is_empty() { "#0B5CAD" } else { &cf.style }));
+                    for j in 0..n {
+                        let f = format!("=AND(ISNUMBER(${a}{top}),ISNUMBER(${b}{top}),MIN(${a}{top},${b}{top})<={lo}+({hi}-{lo})*{}/{n},MAX(${a}{top},${b}{top})>={lo}+({hi}-{lo})*{j}/{n})", j + 1);
+                        ws.add_conditional_format(r0, c0 + j, r1, c0 + j, &rust_xlsxwriter::ConditionalFormatFormula::new().set_rule(f.as_str()).set_format(&fill)).map_err(e)?;
+                    }
+                    continue
+                }
                 "scale" if !cf.style.is_empty() => ws.add_conditional_format(r0, c0, r1, c1, &S3::new().set_minimum_color(col(&cf.a)).set_midpoint_color(col(&cf.style)).set_maximum_color(col(&cf.b))),
                 "scale" => ws.add_conditional_format(r0, c0, r1, c1, &S2::new().set_minimum_color(col(&cf.a)).set_maximum_color(col(&cf.b))),
                 _ => continue,

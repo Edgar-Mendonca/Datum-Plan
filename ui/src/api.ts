@@ -70,6 +70,8 @@ export interface PItem { id: number; tag: string; name: string; vendor: string; 
 export interface ProcRegister { preset: string; weights: number[]; weighting: string; irn_days: number; warn_days: number; link_docs: boolean; items: PItem[]; lists?: RegList[]; columns?: OwnCol[]; words?: Record<string, string> }
 export interface ItemOut { id: number; skey: string; own: string[]; planned: D5; actual: D5; forecast: string | null; var: number | null; required: string | null; float: number | null; rag: string; status: string; next: string; next_date: string | null; days_late: number; weight: number; earned: number; planned_pct: number; task_name: string; need_name: string; docs: number; docs_ok: number; docs_late: boolean }
 export interface ProcOut { data_date: string | null; items: ItemOut[]; earned: number; planned: number; weights: number[]; weights_ok: boolean; weekly: { end: string; planned: number; actual: number | null }[]; monthly: { end: string; planned: number; actual: number | null }[] }
+/** The dashboard's On track / Watch / Behind limits and the near-critical float (working days), kept with the plan. */
+export type DashLimits = { idx: [number, number]; pts: [number, number]; days: [number, number]; near: number };
 export interface Project {
   /** The report of the import this plan came from, to read again (File › Info, Project Information). */
   import?: ImportReport;
@@ -84,7 +86,7 @@ export interface Project {
   format: number; name: string; start: string; status: string | null; day_min: number; manual_default: boolean; calendar: string; calendars: Calendar[];
   resources: Resource[]; next_uid: number; columns: [string, number][]; code: string; description: string; client: string; manager: string; location: string;
   company: string; logo: string; currency: Currency; setup_done: boolean; id_prefix: string; id_start: number; id_step: number; opts: SchedOpts;
-  health?: Health; delays?: any[]; fields: CustomDef[]; codes: CodeDef[]; risks: Risk[]; log: LogItem[]; credit: CreditRule[]; snapshots: { date: string | null; label: string; comment: string; finish: number; pct: number; cost: number }[]; ui: any;
+  health?: Health; limits?: DashLimits; delays?: any[]; fields: CustomDef[]; codes: CodeDef[]; risks: Risk[]; log: LogItem[]; credit: CreditRule[]; snapshots: { date: string | null; label: string; comment: string; finish: number; pct: number; cost: number }[]; ui: any;
   /** Named layouts and the one the plan opens with. */
   layouts?: { list: Layout[]; default: string };
   subplans?: SubPlan[]; master?: string; scenario_of?: string; modules?: string[]; board?: Board; contract?: Contract; documents?: DocRegister; procurement?: ProcRegister; hse?: Hse;

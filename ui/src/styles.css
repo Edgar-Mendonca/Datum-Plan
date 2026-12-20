@@ -2207,3 +2207,28 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 .side button.stree { padding: 5px 2px 6px; border-bottom: 1px solid var(--line); }
 .side button.stree svg { width: 19px; height: 19px; }
 .side button.stree span { letter-spacing: 0; }
+
+/* 0.13.15: dialog buttons in the app's modern style: sentence case Plex Sans with a soft corner; the main one filled blue, the others outlined; the same on the dark theme. */
+.dlg .btn { font: 500 12.5px var(--sans); letter-spacing: 0; text-transform: none; height: 30px; padding: 0 14px; border-radius: 4px; border-color: var(--line3); background: var(--bg2); color: var(--text); justify-content: center; }
+.dlg .btn.sm { height: 24px; padding: 0 9px; font-size: 11.5px; }
+.dlg .btn:hover:not(:disabled) { background: var(--pale); color: var(--blue); border-color: var(--blue); }
+.dlg .btn.pri { background: var(--blue); border-color: var(--blue); color: #FFFFFF; font-weight: 600; }
+.dlg .btn.pri:hover:not(:disabled) { background: var(--blue2); border-color: var(--blue2); color: #FFFFFF; }
+:root[data-theme="dark"] .dlg .btn.pri, :root[data-theme="dark"] .dlg .btn.pri:hover:not(:disabled) { color: #0B1119; }
+.dlg .btn.danger { color: var(--crit); border-color: var(--crit); }
+.dlg .btn.danger:hover:not(:disabled) { background: var(--crit); border-color: var(--crit); color: #FFFFFF; }
+.dlg .btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.dlg footer { border-top: 1px solid var(--line); padding-top: 10px; }
+.dlg footer .btn { min-width: 76px; }
+.dlg .dlim { width: auto; margin-bottom: 6px; }
+.dlg .dlim td { white-space: nowrap; }
+.dlg .dlim input.num { width: 64px; text-align: right; }
+/* 0.13.15: a second tightening before any group folds: narrower large buttons and group margins. */
+.ribbon[data-fit="2"] .rb { padding-left: 2px; padding-right: 2px; }
+.ribbon[data-fit="2"] .grp .items { gap: 0; }
+.ribbon[data-fit="2"] > .grp { padding: 0 2px; }
+.ribbon[data-fit="2"] .rb.big { min-width: 44px; max-width: 74px; }
+.ribbon[data-fit="2"] .ffam { width: 100px; }
+.ribbon[data-fit="2"] .fsize { width: 48px; }
+/* Alignment's Wrap Text and Merge show as icons beside the other alignment icons (their names in the tooltips). */
+.ribbon[data-fit="2"] > .grp[data-g="Alignment"] .stack .rb span { display: none; }

@@ -969,11 +969,15 @@ fn tables_visuals_and_outlines_live_in_the_plan_and_the_workbook() {
     // The workbook: a table, sparklines, a checkbox, outline groups, an icon set; and back.
     let mut s = doc.p.sheets[0].clone();
     s.cond.push(CondRule { range: "C3:C5".into(), op: "icons".into(), a: "rag".into(), ..Default::default() });
+    s.cond.push(CondRule { range: "J3:L5".into(), op: "datebar".into(), a: "D".into(), b: "E".into(), style: "#2E9D57".into() });
     op(&mut doc, Op::Sheet { k: Some(0), sheet: Some(s) });
     let f = export_sheets(&doc.p).unwrap();
     let ws = part(&f, "xl/worksheets/sheet1.xml");
     assert!(part(&f, "xl/tables/table1.xml").contains("TableStyleMedium1"), "the table with its style (grey)");
     assert!(ws.contains("x14:sparkline") && ws.contains("outlineLevel=\"1\"") && ws.contains("iconSet") && ws.contains("<tableParts"), "sparklines, outlines and icons");
+    // Date bars as a formula fill per column, each column a third of the dates.
+    assert_eq!(ws.matches("MAX($D3,$E3)&gt;=MIN($D$3:$D$5,$E$3:$E$5)").count(), 3, "one rule per column: {}", ws[ws.find("<conditionalFormatting").unwrap_or(0)..].chars().take(600).collect::<String>());
+    assert!(ws.contains("sqref=\"K3:K5\"") && ws.contains(")*2/3"), "the middle column's slice");
     let back = crate::io::sheetbook::import(&f).unwrap();
     let b = &back.sheets[0];
     assert_eq!((b.tables.len(), b.sparks.len(), b.row_levels.len(), b.fmt.get("D3").map(String::as_str)), (1, 1, 2, Some("check")), "they come back");

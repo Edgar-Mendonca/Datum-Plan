@@ -106,13 +106,19 @@ pub fn outline(levels: &mut BTreeMap<u32, u8>, hidden: &mut Vec<u32>, act: &str,
 }
 
 /// The ranges a formula reads (on its own sheet as "B2:C4", on another as "Sheet!B2"), and the tables
-/// and names it reads by name.
-fn reads(f: &str, host: &str) -> Vec<(String, Rect)> {
+/// it reads by name; a defined name is followed to the ranges it stands for (a name kept for the host
+/// sheet first, then a workbook name; names inside names up to four deep).
+fn reads(f: &str, host: &str, names: &[crate::model::DefName], depth: u8) -> Vec<(String, Rect)> {
     let body = f.trim_start_matches('=');
     if crate::sheet::too_deep(body) { return vec![] }
     let Ok(e) = gridcraft_formula::parse(body) else { return vec![] };
     let mut out = vec![];
+    let mut named = vec![];
     e.walk(&mut |x| match x {
+        Expr::Name(n) => {
+            let d = names.iter().find(|d| d.sheet.eq_ignore_ascii_case(host) && d.name.eq_ignore_ascii_case(n)).or_else(|| names.iter().find(|d| d.sheet.is_empty() && d.name.eq_ignore_ascii_case(n)));
+            if let Some(d) = d.filter(|_| depth < 4) { named.push(d.formula.clone()) }
+        }
         Expr::Ref(r) => {
             let g = r.range();
             let sheet = match &r.sheet { SheetSel::Named(n) => n.clone(), SheetSel::Span(a, _) => a.clone(), _ => host.to_string() };
@@ -121,6 +127,7 @@ fn reads(f: &str, host: &str) -> Vec<(String, Rect)> {
         Expr::Struct(s) if !s.table.is_empty() => out.push((s.table.clone(), (0, 0, 0, 0))),
         _ => {}
     });
+    for f in named { out.extend(reads(&f, host, names, depth + 1)) }
     out
 }
 
@@ -131,7 +138,7 @@ pub fn trace(p: &Project, k: usize, at: &str, dependents: bool) -> Vec<String> {
     let here = |n: &str| n.eq_ignore_ascii_case(&s.name);
     let mut out: Vec<String> = vec![];
     if !dependents {
-        for (sheet, g) in s.cells.get(at).filter(|f| f.starts_with('=')).map(|f| reads(f, &s.name)).unwrap_or_default() {
+        for (sheet, g) in s.cells.get(at).filter(|f| f.starts_with('=')).map(|f| reads(f, &s.name, &p.names, 0)).unwrap_or_default() {
             let t = if here(&sheet) { range_text(g) } else if g == (0, 0, 0, 0) && !p.sheets.iter().any(|x| x.name.eq_ignore_ascii_case(&sheet)) { sheet } else { format!("{sheet}!{}", range_text(g)) };
             if !out.contains(&t) { out.push(t) }
         }
@@ -139,7 +146,7 @@ pub fn trace(p: &Project, k: usize, at: &str, dependents: bool) -> Vec<String> {
     }
     for t in &p.sheets {
         for (a, f) in t.cells.iter().filter(|x| x.1.starts_with('=')) {
-            if reads(f, &t.name).iter().any(|(n, g)| here(n) && c.row >= g.0 && c.row <= g.2 && c.col >= g.1 && c.col <= g.3) {
+            if reads(f, &t.name, &p.names, 0).iter().any(|(n, g)| here(n) && c.row >= g.0 && c.row <= g.2 && c.col >= g.1 && c.col <= g.3) {
                 let x = if t.name == s.name { a.clone() } else { format!("{}!{a}", t.name) };
                 if out.len() < 2000 { out.push(x) }
             }
@@ -220,5 +227,15 @@ mod tests {
         assert!(trace(&p, 0, "A1", false).is_empty(), "a value reads nothing");
         assert_eq!(trace(&p, 0, "A1", true), vec!["A2", "B1", "C1", "Data!D1"]);
         assert_eq!(trace(&p, 1, "C3", true), vec!["Cost!B1"]);
+        // Defined names lead to their cells, both ways; a name kept for one sheet wins there.
+        let mut p = p;
+        p.names = vec![crate::model::DefName { name: "Rate".into(), formula: "=Data!$C$3".into(), ..Default::default() }, crate::model::DefName { name: "Both".into(), formula: "=Rate+Cost!A1".into(), ..Default::default() },
+            crate::model::DefName { name: "Rate".into(), formula: "=Cost!A2".into(), sheet: "Data".into(), ..Default::default() }];
+        p.sheets[0].cells.insert("E1".into(), "=Rate*2".into());
+        p.sheets[1].cells.insert("E2".into(), "=Rate+Both".into());
+        assert_eq!(trace(&p, 0, "E1", false), vec!["Data!C3"]);
+        assert_eq!(trace(&p, 1, "E2", false), vec!["Cost!A2", "Cost!A1"], "the sheet's own Rate, inside Both too");
+        assert_eq!(trace(&p, 1, "C3", true), vec!["Cost!B1", "Cost!E1"], "Data's own Rate does not read C3");
+        assert_eq!(trace(&p, 0, "A1", true), vec!["A2", "B1", "C1", "Data!D1", "Data!E2"], "through Both");
     }
 }

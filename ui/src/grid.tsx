@@ -295,6 +295,8 @@ export const Grid = (p: { width?: number }) => {
     setEdit({ row, col, text: text ?? r.cells[col] });
   };
   /** Saves the edit; Ctrl+Enter puts the value into every selected cell. */
+  // An actual start or finish after the status date asks first: use the status date, keep it, or cancel.
+  const asked = (cells: [number, string, string][]) => cells.some(x => x[1] === "astart" || x[1] === "afinish") && P().status ? import("./period").then(m => m.futureActuals(cells)) : Promise.resolve(cells);
   const commit = async (move: [number, number] | null, all = false) => {
     const e = edit();
     if (!e) return;
@@ -305,9 +307,9 @@ export const Grid = (p: { width?: number }) => {
     } else if (all) {
       const out: [number, string, string][] = [];
       ranges().forEach(g => { const n = norm(g); for (let k = n.r0; k <= n.r1; k++) for (let j = n.c0; j <= n.c1; j++) { const x = rows()[k], col = grid().cols[j]; if (x?.uid > 0 && col.edit) out.push([x.uid, col.key, e.text]); } });
-      await act({ Cells: { cells: out } });
+      const ok = await asked(out); if (ok) await act({ Cells: { cells: ok } });
     } else if (r?.kind === "project") { if (e.text.trim() && e.text !== r.cells[e.col]) await act({ ProjectSet: { field: "name", value: e.text.trim() } }); }
-    else if (r && c && e.text !== r.cells[e.col]) await act({ Cells: { cells: [[r.uid, c.key, e.text]] } });
+    else if (r && c && e.text !== r.cells[e.col]) { const ok = await asked([[r.uid, c.key, e.text]]); if (ok) await act({ Cells: { cells: ok } }); }
     if (move) pick(e.row + move[0], e.col + move[1]);
     box.focus();
   };
@@ -668,7 +670,7 @@ export const Grid = (p: { width?: number }) => {
             </>}</Show>
             <Show when={!edit() && (() => { const c = grid().cols[cur().col], r = rows()[cur().row]; return c && r && r.uid > 0 && c.edit && ["Date", "Fin"].includes(c.kind) ? { c, r } : null; })()}>{x => (
               <div class="gdate" style={{ left: `${(cur().col <= frozen() ? lefts()[cur().col] + box.scrollLeft : lefts()[cur().col]) + widths()[cur().col] - 20}px`, top: `${rowTop(cur().row) + 1}px` }}>
-                <DateBtn value={x().r.cells[cur().col] ?? ""} title="Pick a date (or type it)" set={v => act({ Cells: { cells: [[x().r.uid, x().c.key, v]] } })} />
+                <DateBtn value={x().r.cells[cur().col] ?? ""} title="Pick a date (or type it)" set={v => asked([[x().r.uid, x().c.key, v]]).then(ok => ok && act({ Cells: { cells: ok } }))} />
               </div>)}</Show>
             <Show when={edit() && spinAt()}>{x => (
               <div class="gspin" style={{ left: `${(x().col <= frozen() ? lefts()[x().col] + box.scrollLeft : lefts()[x().col]) + Math.max(widths()[x().col], 96) - 18}px`, top: `${rowTop(x().row) + 2}px` }}

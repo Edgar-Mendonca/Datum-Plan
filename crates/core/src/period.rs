@@ -119,7 +119,7 @@ pub fn check(p: &Project, u: &PeriodUpdate) -> Result<Checks, String> {
         let flag = |date| Flag { uid: t.uid, name: t.name.clone(), date };
         match e.state.as_str() {
             "none" => if t.act_start.is_some() || t.pct > 0.0 { c.wipes.push(flag(t.act_start)) },
-            _ => if let Some(d) = e.start.into_iter().chain(if e.state == "done" { e.finish } else { None }).filter(|&d| d > u.date).max() { c.future.push(flag(Some(d))) },
+            _ => if let Some(d) = after(e.start.into_iter().chain(if e.state == "done" { e.finish } else { None }), u.date) { c.future.push(flag(Some(d))) },
         }
     }
     // The plan as the entries leave it: which unstarted work should have started by the date.
@@ -133,6 +133,20 @@ pub fn check(p: &Project, u: &PeriodUpdate) -> Result<Checks, String> {
         if !doc::can_hold(t) { c.keeps += 1 } else if !(t.constraint == Constraint::SNET && t.cdate.is_some_and(|d| d >= next)) { c.adds += 1 }
     }
     Ok(c)
+}
+
+/// The latest of `dates` after the status date `date`: an actual date in the future.
+fn after(dates: impl IntoIterator<Item = NaiveDate>, date: NaiveDate) -> Option<NaiveDate> { dates.into_iter().filter(|&d| d > date).max() }
+
+/// Actual starts and finishes typed in the task sheet (uid, "astart" or "afinish", text) that fall after
+/// the status date, by the same test as Update Period's check: the window asks whether to use the status
+/// date, keep the date or cancel. Nothing without a status date; text that is not a date is left to the edit.
+pub fn future_actuals(p: &Project, cells: &[(u32, String, String)], fmt: &str) -> Vec<Flag> {
+    let Some(sd) = p.status else { return vec![] };
+    cells.iter().filter(|c| matches!(c.1.as_str(), "astart" | "afinish")).filter_map(|(uid, _, v)| {
+        let t = &p.tasks[p.idx(*uid)?];
+        after(crate::parse::date_in(v.trim(), fmt).ok(), sd).map(|d| Flag { uid: *uid, name: t.name.clone(), date: Some(d) })
+    }).take(1000).collect()
 }
 
 /// The entries alone: actual dates, % complete and Progress Assumed cleared, with the planned dates
@@ -350,6 +364,12 @@ mod tests {
         let c = check(&p, &upd(date, vec![e(u[0], "done", None, Some(date), None)])).unwrap();
         assert!(c.future.is_empty() && c.wipes.is_empty() && c.late.len() == 2);
         assert!(check(&p, &upd(date, vec![e(9999, "none", None, None, None)])).is_err());
+        // Typed in the task sheet: only actual dates after the status date, and only with one.
+        let cells = |v: &[(u32, &str, &str)]| v.iter().map(|(u, k, x)| (*u, k.to_string(), x.to_string())).collect::<Vec<_>>();
+        let typed = cells(&[(u[0], "astart", "2026-11-09"), (u[1], "afinish", "2026-11-06"), (u[2], "start", "2026-12-01"), (u[3], "astart", "soon"), (9999, "astart", "2027-01-01")]);
+        assert!(future_actuals(&p, &typed, F).is_empty(), "no status date");
+        p.status = Some(date);
+        assert_eq!(future_actuals(&p, &typed, F), vec![Flag { uid: u[0], name: "T1".into(), date: Some(d(2026, 11, 9)) }]);
     }
 
     #[test]

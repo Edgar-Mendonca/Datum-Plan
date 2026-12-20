@@ -2,10 +2,11 @@
 //! critical and near-critical counts and the float of the driving path per period, what changed
 //! since the last period, variance by phase, and progress by phase and period (a heat grid).
 use crate::{cal::{at, DAY}, fields::Calc, model::Snapshot, progress, report::{history, period_ends, progress_at, share, weights}};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// Total float (working days) up to which an unfinished task that is not critical counts as near-critical.
+/// Total float (working days) up to which an unfinished task that is not critical counts as near-critical,
+/// unless the plan sets its own (`Limits::near`).
 pub const NEAR_DAYS: f64 = 10.0;
 
 /// One closed period (a snapshot) or the status date now.
@@ -58,7 +59,7 @@ fn float_of(c: &Calc, rows: impl Iterator<Item = (u32, bool, i64, bool)>) -> (us
     let (mut crit, mut near, mut least) = (0, 0, None::<i64>);
     for (uid, cr, tf, finished) in rows {
         if finished || !c.p.idx(uid).is_some_and(|i| leaf(c, i)) { continue }
-        if cr { crit += 1 } else if tf as f64 <= NEAR_DAYS * dm { near += 1 }
+        if cr { crit += 1 } else if tf as f64 <= c.p.limits.near * dm { near += 1 }
         least = Some(least.map_or(tf, |l| l.min(tf)));
     }
     (crit, near, least.map(|m| m as f64 / dm))
@@ -89,7 +90,7 @@ pub fn perf_trend(c: &Calc) -> PerfTrend {
         let spi_t = progress::earned_schedule(c).map(|e| e.spi_t).filter(|v| v.is_finite());
         points.push(PerfPoint { day: today, label: String::new(), now: true, spi: sm.spi, cpi: sm.cpi, spi_t, crit: Some(crit), near: Some(near), float });
     }
-    PerfTrend { points, near_days: NEAR_DAYS }
+    PerfTrend { points, near_days: p.limits.near }
 }
 
 /// A task named in the period's changes, with the working days it moved (finish, + later).
@@ -212,9 +213,27 @@ pub fn progress_heat(c: &Calc, unit: &str, level: u8, n: usize) -> Heat {
 /// When a key figure is on track, to watch, or behind: indices (SPI, CPI) at or above `idx.0` are on
 /// track and below `idx.1` behind; progress (actual − planned, points) and the finish (working days
 /// late against baseline 0) the same way, the other way round. The window explains these in a tooltip.
-#[derive(Serialize, Debug, Clone, PartialEq)]
-pub struct Limits { pub idx: (f64, f64), pub pts: (f64, f64), pub days: (f64, f64) }
-pub const LIMITS: Limits = Limits { idx: (0.95, 0.85), pts: (2.0, 5.0), days: (0.0, 10.0) };
+/// `near`: the total float (working days) up to which unfinished work that is not critical is near-critical.
+/// Kept with the plan (Project Information); a plan saved before 0.13.15 takes `LIMITS`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(default)]
+pub struct Limits { pub idx: (f64, f64), pub pts: (f64, f64), pub days: (f64, f64), pub near: f64 }
+pub const LIMITS: Limits = Limits { idx: (0.95, 0.85), pts: (2.0, 5.0), days: (0.0, 10.0), near: NEAR_DAYS };
+impl Default for Limits { fn default() -> Self { LIMITS } }
+impl Limits {
+    /// Limits that make sense: numbers, the "on track" limit on the right side of the "behind" one,
+    /// SPI and CPI from 0 to 5, points from 0 to 100, days and the near-critical float from 0 to 1000.
+    pub fn clean(&mut self) {
+        let fix = |v: f64, hi: f64, d: f64| if v.is_finite() { v.clamp(0.0, hi) } else { d };
+        let (good, bad) = (fix(self.idx.0, 5.0, 0.95), fix(self.idx.1, 5.0, 0.85));
+        self.idx = (good.max(bad), good.min(bad));
+        for (x, hi, d) in [(&mut self.pts, 100.0, LIMITS.pts), (&mut self.days, 1000.0, LIMITS.days)] {
+            let (a, b) = (fix(x.0, hi, d.0), fix(x.1, hi, d.1));
+            *x = (a.min(b), a.max(b));
+        }
+        self.near = fix(self.near, 1000.0, NEAR_DAYS);
+    }
+}
 
 /// "ok", "watch" or "behind" for a value where more is better, against the limits (good, bad).
 pub fn rag(v: f64, good: f64, bad: f64) -> String { (if v >= good { "ok" } else if v >= bad { "watch" } else { "behind" }).into() }
@@ -229,7 +248,7 @@ pub struct DashStat { pub key: String, pub n: usize, pub of: Option<usize>, pub 
 pub struct Slip { pub uid: u32, pub code: String, pub name: String, pub days: f64, pub crit: bool }
 
 /// The Project Dashboard's figures: progress against plan, the finish against the baseline, the
-/// cost at completion, a status for each (`LIMITS`), the strip of counts and the tasks slipping most.
+/// cost at completion, a status for each (the plan's `Limits`), the strip of counts and the tasks slipping most.
 #[derive(Serialize, Debug, Default, Clone)]
 pub struct DashFigures {
     /// Actual and planned % at the status date (weighted as the plan's periods).
@@ -277,7 +296,7 @@ pub fn dash_figures(c: &Calc, unit: &str) -> DashFigures {
         stat("done", Some(leaves.len()), filter("Completed Tasks", vec![rule("pct", "equals", "100", "")])),
         stat("late", None, filter("Late Tasks", vec![rule("late", "equals", "Yes", "")])),
         stat("critical", None, filter("Critical", vec![rule("critical", "equals", "Yes", ""), rule("pct", "is less than", "100", "")])),
-        stat("near", None, filter("Near-critical", vec![rule("critical", "equals", "No", ""), rule("pct", "is less than", "100", ""), rule("tf", "is less than or equal to", &format!("{NEAR_DAYS}d"), "")])),
+        stat("near", None, filter("Near-critical", vec![rule("critical", "equals", "No", ""), rule("pct", "is less than", "100", ""), rule("tf", "is less than or equal to", &format!("{}d", p.limits.near), "")])),
         stat("msdue", None, filter("Milestones due", vec![rule("milestone", "equals", "Yes", ""), rule("pct", "is less than", "100", ""), rule("finish", "is within", &fmt(today), &fmt(today + DUE))])),
         DashStat { key: "risks".into(), n: p.risks.iter().filter(|r| r.status != "Closed").count(), of: None, filter: None },
     ];
@@ -288,7 +307,7 @@ pub fn dash_figures(c: &Calc, unit: &str) -> DashFigures {
     }).collect();
     slipping.sort_by(|a, b| b.days.total_cmp(&a.days));
     slipping.truncate(5);
-    let (l, has) = (LIMITS, !p.tasks.is_empty());
+    let (l, has) = (p.limits.clone(), !p.tasks.is_empty());
     DashFigures {
         actual: rep.actual, planned: rep.planned, finish_days, bac, eac,
         progress_st: if has { rag(rep.actual - rep.planned, -l.pts.0, -l.pts.1) } else { String::new() },

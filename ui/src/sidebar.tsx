@@ -2,6 +2,7 @@
 import { For } from "solid-js";
 import { View, view, kept } from "./store";
 import { hasModule } from "./contract";
+import { regName } from "./tree";
 import { C } from "./cmds";
 import { Icon } from "./ui";
 import { tx, tl } from "./i18n";
@@ -19,7 +20,8 @@ const SECTIONS: [string, SideView[]][] = [
 const [sideShut, setSideShut] = kept<string[]>("side-closed", []);
 /** The sidebar's sections, with Registers when the plan has a module switched on. */
 const sections = (): [string, SideView[]][] => {
-  const mods: SideView[] = [...(hasModule("contract") ? [["contract", "v-contract", "Contract"] as SideView] : []), ...(hasModule("documents") ? [["documents", "v-docs", "Documents"] as SideView] : []), ...(hasModule("procurement") ? [["procurement", "v-proc", "Procurement"] as SideView] : []), ...(hasModule("hse") ? [["hse", "v-hse", "HSE"] as SideView] : [])];
+  // A register renamed in the project tree shows its own name.
+  const mods: SideView[] = ([["contract", "v-contract", "Contract"], ["documents", "v-docs", "Documents"], ["procurement", "v-proc", "Procurement"], ["hse", "v-hse", "HSE"]] as SideView[]).filter(m => hasModule(m[0])).map(m => [m[0], m[1], regName(m[0], m[2])] as SideView);
   return [...SECTIONS, ...(mods.length ? [[tl("Registers"), mods] as [string, SideView[]]] : [])];
 };
 export const side = () => sections().flatMap(s => s[1]);

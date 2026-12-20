@@ -23,8 +23,8 @@ pub fn available(c: &Calc) -> Available {
     let mut methods = vec![
         Method { key: "apab", name: "As-planned against as-built", needs: "A baseline (the plan as agreed), and actual dates or the current forecast.", ok: baseline > 0,
             why: if baseline > 0 { format!("{baseline} tasks have a baseline; {actuals} have started.") } else { "No baseline: save one first (Progress › Set Baseline), on the plan as agreed.".into() } },
-        Method { key: "windows", name: "Windows", needs: "Two or more snapshots, one at each update (Progress › Close Period).", ok: snapshots >= 2,
-            why: if snapshots >= 2 { format!("{snapshots} snapshots make {} windows.", snapshots - 1) } else { format!("{snapshots} snapshot{}: take one at each update.", if snapshots == 1 { "" } else { "s" }) } },
+        Method { key: "windows", name: "Windows", needs: "Two or more closed periods, one at each update (Progress › Close Period).", ok: snapshots >= 2,
+            why: if snapshots >= 2 { format!("{snapshots} closed periods make {} windows.", snapshots - 1) } else { format!("{snapshots} closed period{}: close one at each update.", if snapshots == 1 { "" } else { "s" }) } },
     ];
     let events = p.delays.iter().filter(|e| e.on).count();
     let ev = |extra: &str| if events == 0 { format!("No delay events yet: add them on the Delay events tab.{extra}") } else { format!("{events} delay event{} to apply.{extra}", if events == 1 { "" } else { "s" }) };
@@ -147,7 +147,7 @@ pub fn write_book(c: &Calc, path: &std::path::Path) -> Result<(), String> {
         rows.push(vec![r.id.clone().into(), r.name.clone().into(), Cell::from(if r.critical { "Yes" } else { "" }), day(r.bs), day(r.bf), day(r.s), day(r.f),
             Cell::from(if r.started { "Actual" } else { "" }), Cell::from(if r.finished { "Actual" } else { "" }), Cell::Num(r.start_var), Cell::Num(r.finish_var), Cell::Num(r.planned_dur), Cell::Num(r.dur)]);
     }
-    let mut win = vec![["From", "To", "Snapshot", "Finish before", "Finish after", "Moved (d)", "Total (d)", "% complete before", "% complete after", "Tasks that slipped most", "Notes"].map(Cell::from).to_vec()];
+    let mut win = vec![["From", "To", "Period", "Finish before", "Finish after", "Moved (d)", "Total (d)", "% complete before", "% complete after", "Tasks that slipped most", "Notes"].map(Cell::from).to_vec()];
     let date = |s: &str| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").map_or(Cell::Empty, Cell::Date);
     for x in &w {
         let slips = x.slips.iter().take(3).map(|s| format!("{} (+{} d{})", s.name, s.moved, if s.critical { ", critical" } else { "" })).collect::<Vec<_>>().join("; ");

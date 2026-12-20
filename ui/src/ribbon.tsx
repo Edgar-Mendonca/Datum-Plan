@@ -83,7 +83,7 @@ const TIPS: Record<string, string> = {
   "Update Progress": tl("The tasks due this period, to type actual dates and % complete row by row"), "Look-ahead": tl("The work due in the next weeks, for the site meeting"),
   "Status Date": tl("The day progress is measured at (Ctrl+Alt+D)"), "Reporting Periods": tl("Weekly or monthly periods, and the day each one ends"),
   "Set Baseline": tl("Save the current dates, durations, work and costs as the plan to measure against (Ctrl+Alt+B)"),
-  "Close Period": tl("Store a snapshot of this status for trend reports: Milestone Trend, Delay Analysis, S-Curves"), "Show Baseline": tl("Draw a baseline's bars under the Gantt bars, and more than one at a time"),
+  "Close Period": tl("Close the reporting period: keep this status for trend reports (Milestone Trend, Delay Analysis, S-Curves)"), "Show Baseline": tl("Draw a baseline's bars under the Gantt bars, and more than one at a time"),
   "Tracking Gantt": tl("The Gantt with the baseline under each bar and progress labels"), "Progress Report": tl("The progress report: done, late and coming up, with the S-curve"),
   "S-Curves": tl("Planned against actual progress, period by period and cumulative"), "Manpower": tl("People needed per period, planned and actual"), "Dashboard": tl("The plan's key figures and charts on one page"),
   "Rules of Credit": tl("Weighted steps that earn a task's % complete as each one is done"),
@@ -129,7 +129,7 @@ const G = (p: { l: string; h?: string; children: JSX.Element }) => {
     addEventListener("mousedown", close, true);
   };
   const ran = (e: MouseEvent) => { if (g.classList.contains("open") && (e.target as Element).closest("button") && !(e.target as Element).closest(".dd")) setTimeout(() => g.classList.remove("open"), 0); };
-  return <div class="grp" ref={g}><div class="items" onClick={ran}>{p.children}</div><button class="gfold" title={tx(p.l)} onClick={open}><span>{tx(p.l)}</span> ▾</button><div class="cap">{tx(p.l)}{p.h && <Help k={p.h} />}</div></div>;
+  return <div class="grp" ref={g} data-g={p.l}><div class="items" onClick={ran}>{p.children}</div><button class="gfold" title={tx(p.l)} onClick={open}><span>{tx(p.l)}</span> ▾</button><div class="cap">{tx(p.l)}{p.h && <Help k={p.h} />}</div></div>;
 };
 const S = (p: { children: JSX.Element }) => <div class="stack">{p.children}</div>;
 
@@ -309,6 +309,9 @@ const fitRibbon = (el: HTMLElement) => {
     const over = () => el.scrollWidth > el.clientWidth + 1;
     if (!over()) return;
     el.dataset.fit = "1";
+    if (!over()) return;
+    // Then narrower large buttons and group margins (a 1280-px screen keeps every group open).
+    el.dataset.fit = "2";
     // Whole groups fold from the right into a button with the group's name, its commands named
     // below it (never a row of icons without names).
     for (let i = gs.length - 1; i >= 0 && over(); i--) gs[i].dataset.fit = "4";
@@ -487,7 +490,7 @@ export const Ribbon = () => (
     </Show>
     <Show when={tab() === "report"}>
       <G l="View Reports" h="reports"><B big i="v-dash" l="Dashboard" run={() => C.view("dashboard")} /><B big i="v-prog" l="Progress Report" run={() => C.view("progress")} /><B big i="v-scurve" l="S-Curves" run={() => C.view("scurve")} /><S><B i="v-mpower" l="Manpower" run={() => C.view("manpower")} /><B i="v-reports" l="Reports" run={() => C.view("reports")} /><B i="v-builder" l="Report Builder" run={() => C.view("builder")} /></S></G>
-      <G l="Risk & Delay" h="health"><B big i="v-risks" l="Risks" run={() => C.view("risks")} /><B big i="v-simrisk" l="Schedule Risk" run={() => C.view("simrisk")} /><S><B i="v-delay" l="Delay Analysis" title="As-planned against as-built and windows between snapshots, on the data the plan holds" run={() => C.view("delay")} /><B i="trend" l="Milestone Trend" title="How each milestone\u2019s forecast finish moved from update to update (from the snapshots)" run={() => D.milestoneTrend()} /></S></G>
+      <G l="Risk & Delay" h="health"><B big i="v-risks" l="Risks" run={() => C.view("risks")} /><B big i="v-simrisk" l="Schedule Risk" run={() => C.view("simrisk")} /><S><B i="v-delay" l="Delay Analysis" title="As-planned against as-built and windows between closed periods, on the data the plan holds" run={() => C.view("delay")} /><B i="trend" l="Milestone Trend" title="How each milestone\u2019s forecast finish moved from update to update (from the closed periods)" run={() => D.milestoneTrend()} /></S></G>
       <G l="Portfolio" h="portfolio"><B big i="v-portfolio" l="Portfolio" run={() => C.view("portfolio")} /><B big i="compare" l="Compare Projects" run={() => D.compare()} /></G>
       <G l="Export" h="export"><B big i="print" l="Print / PDF" run={C.print} /><B big i="export" l="Export" dd={e => openMenu(e, exportMenu())} /><S><B i="pagesetup" l="Page Setup" run={C.pageSetup} /><B i="savepic" l="Copy Picture" title="Copy the task sheet and the Gantt chart as shown (the rows and dates in view), to paste into a document, slides or a workbook" run={copyGantt} /></S></G>
     </Show>

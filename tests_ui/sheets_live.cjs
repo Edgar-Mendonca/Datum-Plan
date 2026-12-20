@@ -63,7 +63,7 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
   const type = async (r, c, text, key = "Enter") => { await click(r, c); await p.keyboard.type(text); await p.keyboard.press(key); await p.waitForTimeout(250); };
   const rclick = async sel => { const el = await p.waitForSelector(sel, { state: "attached" }); if (!(await el.isVisible())) { await p.evaluate(e => e.closest(".grp")?.querySelector(".gfold")?.click(), el); await p.waitForTimeout(150); } await el.click(); }; // a ribbon button whose group may be folded
   const planData = async () => { const pd = await p.$(".ribbon .rbw.splitbig:has(.rb.bot:has-text('Plan Data')) .rb.bot"); if (!(await pd.isVisible())) { await p.evaluate(el => el.closest(".grp")?.querySelector(".gfold")?.click(), pd); await p.waitForTimeout(150); } await pd.click(); await p.waitForTimeout(150); }; // the group may be folded on a narrow runner
-  const grid = async a1 => { const m = a1.match(/^([A-Z]+)(\d+)$/); await at(+m[2] - 1, m[1].charCodeAt(0) - 65); return p.evaluate(a => { const m = a.match(/^([A-Z]+)(\d+)$/); const c = m[1].charCodeAt(0) - 65, r = +m[2] - 1; const row = [...document.querySelectorAll(".sheetgrid .gbody .row")].find(x => x.querySelector(".rowh")?.firstChild?.textContent?.trim() === String(r + 1)); const mc = [...document.querySelectorAll(".sheetgrid .mcell")]; return row?.children[c + 1]?.textContent?.trim() || ""; }, a1); };
+  const grid = async a1 => { const m = a1.match(/^([A-Z]+)(\d+)$/); await at(+m[2] - 1, m[1].charCodeAt(0) - 65); return p.evaluate(a => { const m = a.match(/^([A-Z]+)(\d+)$/); const c = m[1].charCodeAt(0) - 65, r = +m[2] - 1; const row = [...document.querySelectorAll(".sheetgrid .gbody .row")].find(x => x.querySelector(".rowh")?.firstChild?.textContent?.trim() === String(r + 1)); const el = row?.children[c + 1]?.cloneNode(true); el?.querySelectorAll(".fltb").forEach(b => b.remove()); return el?.textContent?.trim() || ""; }, a1); }; // a filter button is not the cell's text
   const T = async (name, fn) => { if (only && !only.test(name)) return; try { await fn(); } catch (e) { check(name, false, `threw: ${e.message ?? e}`); } };
 
   await open("Sheet1");
@@ -267,8 +267,9 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
   await T("F freeze", async () => {
     await click(1, 0);
     await p.click(".tabs > button:text-is('View')").catch(() => {}); await p.waitForTimeout(150);
-    const fb = await p.$(".ribbon button:has-text('Freeze Panes')") ?? (await fmtTab(), await p.$(".ribbon button:has-text('Freeze Panes')"));
-    if (fb) { await fb.click(); await p.waitForTimeout(350); }
+    // On a narrow window its group may be folded: rclick opens the group first.
+    const fsel = ".ribbon button:has-text('Freeze Panes')", fb = await p.$(fsel) ?? (await fmtTab(), await p.$(fsel));
+    if (fb) { await rclick(fsel); await p.waitForTimeout(350); }
     const fz = (await call("state")).project.ui?.freeze?.Sheet1;
     check("F1 Freeze Panes keeps the rows above the selected cell in view", !!fb && JSON.stringify(fz) === "[1,0]", JSON.stringify([!!fb, fz]));
   });
@@ -566,6 +567,11 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
     await p.click(".dlg button:has-text('OK')"); await p.waitForTimeout(400);
     const bar = await p.evaluate(() => { const row = [...document.querySelectorAll(".sheetgrid .gbody .row")].find(x => x.querySelector(".rowh")?.firstChild?.textContent?.trim() === "3"); return row ? getComputedStyle(row.children[10]).backgroundImage : ""; });
     check("VZ8 Date Bars draw a bar between each row's Start and Finish", /linear-gradient/.test(bar) && (await sheetOf()).cond?.some(r => r.op === "datebar" && r.a === "D" && r.b === "E"), bar.slice(0, 120));
+    // 0.13.15: sparklines, icon sets and date bars print as they show.
+    await p.keyboard.press("Escape"); await p.keyboard.press("Control+p"); await p.waitForTimeout(900);
+    const pr = await p.evaluate(() => [document.querySelectorAll(".pprev .ptable .spark").length, document.querySelectorAll(".pprev .ptable .cficon").length, [...document.querySelectorAll(".pprev .ptable td")].filter(td => /linear-gradient/.test(td.getAttribute("style") ?? "")).length]);
+    check("VZ8b sparklines, icon sets and date bars print as they show", pr[0] === 3 && pr[1] === 3 && pr[2] >= 3, JSON.stringify(pr));
+    await p.click(".bs aside .back"); await p.waitForTimeout(300);
     // Show Formulas and Trace Precedents.
     await p.keyboard.press("Escape");
     await click(5, 1); await p.keyboard.press("Control+Backquote"); await p.waitForTimeout(250);
@@ -684,6 +690,41 @@ const only = process.env.ONLY ? new RegExp(process.env.ONLY, "i") : null;
     await p.click(".menu button:has-text('Project facts')"); await p.waitForTimeout(500);
     const why = await grid("B65"), col = await p.evaluate(() => { const r = [...document.querySelectorAll(".sheetgrid .gbody .row")].find(x => x.querySelector(".rowh")?.firstChild?.textContent?.trim() === "65"); return r ? getComputedStyle(r.children[2]).color : ""; });
     check("HB20 an unset fact says why, in grey (Baseline finish: — no baseline)", why === "— no baseline" && col !== "rgb(0, 0, 0)" && /^rgb\(138, 147, 158\)/.test(col), `${why} ${col}`);
+  });
+  // 0.13.15 loose ends: the Name Box while dragging, filter by a conditional fill, Plan Data tables with filter buttons, tracing through names.
+  await T("LE loose ends", async () => {
+    await p.click(".sheettabs .sadd"); await p.waitForTimeout(400);
+    const k = await p.evaluate(() => [...document.querySelectorAll(".sheettabs button")].findIndex(b => b.classList.contains("on")));
+    for (const [r, row] of [["Item", "Value"], ["Pump", "100"], ["Valve", "250"], ["Pipe", "40"], ["Skid", "900"]].entries()) for (const [c, v] of row.entries()) await type(r, c, v, "Tab");
+    // While a selection is dragged out, the Name Box shows its size.
+    const a = await at(1, 0), b2 = await at(3, 1); await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(b2.x, b2.y, { steps: 6 }); await p.waitForTimeout(100);
+    const during = await p.$eval(".fbar .fname", i => i.value); await p.mouse.up(); await p.waitForTimeout(100);
+    const after = await p.$eval(".fbar .fname", i => i.value);
+    check("LE1 the Name Box shows the size while dragging (3R × 2C), the range after", during === "3R × 2C" && after === "A2:B4", `${during} | ${after}`);
+    // Above Average fills 900 green; Filter by colour offers that fill and keeps its row.
+    await sel(1, 1, 4, 1);
+    await rb("Conditional formatting: colour cells by their values, data bars, colour scales, icon sets, date bars");
+    await p.hover(".menu button:has-text('Top and Bottom')"); await p.waitForTimeout(200);
+    await p.click(".menu button:has-text('Above Average')"); await p.waitForTimeout(400);
+    await click(1, 0); await p.keyboard.press("Control+Shift+L"); await p.waitForTimeout(400);
+    await p.click(".sheetgrid .fltb[data-c='1']"); await p.waitForTimeout(250);
+    const sw = await p.$$eval(".fltpop .csw", b => b.map(x => getComputedStyle(x).backgroundColor));
+    check("LE2 Filter by colour offers a conditional formatting fill", sw.includes("rgb(198, 239, 206)"), JSON.stringify(sw));
+    await p.click(".fltpop .csw[title='#C6EFCE']"); await p.waitForTimeout(500);
+    check("LE3 filtering by that colour keeps the rows the rule fills", JSON.stringify((await call("sheet_view", { k })).filtered) === "[1,2,3]", JSON.stringify((await call("sheet_view", { k })).filtered));
+    // A Plan Data list comes out as a table with filter buttons that reach as far as it spills.
+    await p.click(".sheettabs .sadd"); await p.waitForTimeout(400);
+    const k2 = k + 1;
+    await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(150);
+    await click(0, 0); await planData();
+    await p.click(".menu button:has-text('Milestones')"); await p.waitForTimeout(600);
+    const sh = await sheetOf(), n = (await call("sheet_view", { k: k2 })).cells.filter(c => /^A\d+$/.test(c[0]) && c[2]).length;
+    check("LE4 a Plan Data list has filter buttons over its rows", !!sh.filter && sh.filter.range.startsWith("A1:") && !sh.tables?.[0]?.nofilter && (await p.$$(".sheetgrid .fltb")).length >= 2 && n >= 2, JSON.stringify([sh.filter, sh.tables, n]));
+    // Trace Precedents follows a defined name to its cells.
+    const names = (await call("state")).project.names ?? [], nm = (await sheetOf()).name;
+    await call("apply", { op: { Names: { names: [...names.filter(x => x.name !== "LeRate"), { name: "LeRate", formula: `='${nm}'!$B$2` }] } } });
+    await call("apply", { op: { SheetCells: { k: k2, cells: [["H1", "=LeRate*2"]], fmt: null } } });
+    check("LE5 Trace Precedents follows a defined name to its cells", JSON.stringify(await call("sheet_trace", { k: k2, cell: "H1", dependents: false })) === '["B2"]' && (await call("sheet_trace", { k: k2, cell: "B2", dependents: true })).includes("H1"), JSON.stringify(await call("sheet_trace", { k: k2, cell: "H1", dependents: false })));
   });
   await T("SS starter sheets", async () => {
     for (let i = 0; i < 60 && await p.$(".sheettabs .stabs button.on"); i++) {

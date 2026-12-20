@@ -2,9 +2,9 @@
 // the status date (proposed from Reporting Periods, with what it moves), what happened to the tasks due
 // or under way, the checks before applying, and the result. The engine (period.rs) proposes the date,
 // lists the tasks, checks and works out the result; applying is one Undo step.
-import { For, Show, createSignal, createEffect, createMemo } from "solid-js";
+import { For, Show, createSignal, createEffect, createMemo, onCleanup } from "solid-js";
 import { t, tx } from "./i18n";
-import { act, call, toast, openDialog } from "./store";
+import { act, call, toast, openDialog, closeDialog as closeDlg, P } from "./store";
 import { Dialog, Row, Text, Check, Seg } from "./ui";
 import { Moved, fmtAt, fmtDate, dateDay } from "./api";
 import { Impact } from "./moved";
@@ -21,6 +21,25 @@ type Preview = { checks: Checks; result: Result };
 
 /** A yyyy-mm-dd date in the app's date format. */
 const fd = (s: string | null | undefined) => { if (!s) return "–"; const [y, m, d] = s.split("-").map(Number); return fmtDate(dateDay(new Date(y, m - 1, d))); };
+/** Actual dates typed in the task sheet after the status date (the engine's check, as in Update Period):
+ *  use the status date, keep them as typed, or cancel the edit (null). */
+export const futureActuals = async (cells: [number, string, string][]): Promise<[number, string, string][] | null> => {
+  const st = P().status;
+  if (!st || !cells.some(c => c[1] === "astart" || c[1] === "afinish")) return cells;
+  const f = await call<Flag[]>("future_actuals", { cells }).catch(() => null);
+  if (!f?.length) return cells;
+  const pick = await new Promise<string | null>(res => openDialog(() => {
+    let done = false;
+    onCleanup(() => { if (!done) res(null); });
+    const end = (v: string) => { done = true; res(v); };
+    return <Dialog title="Actual date after the status date" okText="Use the status date" ok={() => end("status")} extra={<button class="btn" onClick={() => { end("keep"); closeDlg(); }}>Keep it</button>}>
+      <p>{f.length === 1 ? t("{0}: {1} is after the status date ({2}). Work cannot have happened yet.", f[0].name, fd(f[0].date), fd(st)) : t("{0} actual dates are after the status date ({1}).", f.length, fd(st))}</p>
+    </Dialog>;
+  }));
+  if (!pick) return null;
+  const late = new Set(f.map(x => x.uid));
+  return pick === "keep" ? cells : cells.map(c => (late.has(c[0]) && (c[1] === "astart" || c[1] === "afinish") ? [c[0], c[1], st] : c));
+};
 const days = (d: number) => `${d > 0 ? "+" : d < 0 ? "−" : "±"}${Math.abs(d)}d`;
 const idx = (v: number | null | undefined) => (v == null ? "–" : v.toFixed(2));
 const STEPS = ["Status date", "What happened", "Checks", "Result"];

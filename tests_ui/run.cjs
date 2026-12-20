@@ -1291,7 +1291,16 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     bad.push(...await fit(rp, "fr"));
     await rp.click('.tabs [data-kt="P"]'); await rp.waitForTimeout(150);
     check("at 1440 px no ribbon group folds away, in English or French (Set Baseline and Schedule Options in sight)", bad.length === 0 && await rp.isVisible(".ribbon .rbw[data-l='Set Baseline'] button"), bad.join(" | "));
-    await rc.close(); }
+    await rc.close();
+    // 0.13.15: at 1280 px the ribbon tightens its buttons twice before it folds a group: none folds in English, the Sheets' Home included.
+    const c12 = await b.newContext({ viewport: { width: 1280, height: 800 } }), p12 = await c12.newPage(); await p12.addInitScript(mock, fix); await p12.goto(url); await p12.waitForTimeout(700);
+    if (await p12.$(".bs aside .back")) { await p12.click(".bs aside .back"); await p12.waitForTimeout(300); }
+    const bad12 = await fit(p12, "en");
+    await p12.click('.side button.sv[title="Sheets"]'); await p12.waitForTimeout(600); await p12.click('.tabs [data-kt="H"]'); await p12.waitForTimeout(200);
+    const sh12 = await p12.$$eval(".ribbon > .grp[data-fit]", g => g.map(x => x.dataset.g));
+    if (sh12.length) bad12.push(`Sheets H: ${sh12.join(", ")}`);
+    check("at 1280 px no ribbon group folds away in English (every main tab and the Sheets' Home), and the ribbon does not scroll", bad12.length === 0 && await p12.$eval(".ribbon", r => r.scrollWidth - r.clientWidth <= 1) && await p12.isVisible(".ribbon .rbw[data-l='Plan Data'] button"), bad12.join(" | "));
+    await c12.close(); }
   // KeyTips: Alt shows a letter on each tab, a letter opens the tab and letters its commands, their letters run one; Esc steps back.
   { await p.click(".gbody .row .c.nm >> nth=1"); await p.keyboard.press("Escape"); await p.waitForTimeout(100);
     await p.keyboard.press("Alt"); await p.waitForTimeout(120);
@@ -1427,6 +1436,73 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     if (await p.$(".dlg")) { await p.click(".dlg button:has-text('Not now')").catch(() => p.keyboard.press("Escape")); await p.waitForTimeout(200); }
     await p.click(".side button.stree"); await p.waitForTimeout(150);
     await p.click(".status button:has-text('Filter applied')").catch(() => {}); await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
+  // 0.13.15: an actual date typed after the status date asks first; the project tree renames and removes subplans and registers;
+  // Project Information sets the dashboard's own limits; dialog buttons in the modern style.
+  { const last15 = k => p.evaluate(k => window.__calls.filter(c => c[0] === "apply" && c[1].op[k]).pop()?.[1].op[k], k);
+    await p.evaluate(() => { window.__apply = (c, a, f) => {
+      window.__f15 = f;
+      // The Start column stands in for Actual Start (the mocked grid has one set of columns).
+      if (c === "query" && window.__trk15) return { ...f.query, cols: f.query.cols.map(x => (x.key === "start" ? { ...x, key: "astart", name: "Actual Start" } : x)) };
+      if (c === "future_actuals") return a.cells.filter(x => x[2] > "2026-11-13").map(x => ({ uid: x[0], name: "Pour slab", date: x[2] }));
+      if (c === "apply_to" || c === "remove_subplan") return window.__s15;
+      if (c === "apply" && a.op.Subplans) return window.__s15 = { ...window.__s15, rev: window.__s15.rev + 1, project: { ...window.__s15.project, subplans: a.op.Subplans.list } };
+      if (c === "apply" && (a.op.Ui || a.op.Modules)) { f.state = window.__s15; return undefined; }
+      if (c === "apply") return window.__s15;
+    }; });
+    const push = () => p.evaluate(() => (window.__ev?.["ai-change"] ?? []).forEach(h => h({ payload: { out: window.__s15, tool: "x" } })));
+    await p.evaluate(() => window.__TAURI__.core.invoke("nothing"));
+    await p.evaluate(() => { const s = window.__base15 = window.__f15.state; window.__s15 = { ...s, rev: s.rev + 50, tabs: [s.tabs[0], { ...(s.tabs[1] ?? s.tabs[0]), path: "C:/Plans/Area 100.dplan", name: "Area 100" }], project: { ...s.project, status: "2026-11-13", subplans: [{ file: "C:/Plans/Area 100.dplan", name: "Area 100", level: 0 }], modules: ["contract"] } }; });
+    await push(); await p.waitForTimeout(400);
+    // Typing an actual start after the status date asks: use the status date, keep it, or cancel.
+    await p.evaluate(() => { window.__trk15 = true; const s = window.__s15; window.__s15 = { ...s, rev: s.rev + 1, project: { ...s.project, columns: s.project.columns.map(c => (c[0] === "start" ? ["astart", c[1]] : c)) } }; }); await push(); await p.waitForTimeout(500);
+    const ac = await p.$$eval(".ghead .hc", h => h.findIndex(x => /Actual Start/.test(x.textContent)));
+    const typeAct = async v => { const c = await p.$eval(`.gbody .row:nth-child(3) > .c:nth-child(${ac + 1})`, e => { const b = e.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }); await p.mouse.dblclick(c[0], c[1]); await p.waitForTimeout(150); await p.keyboard.press("Control+a"); await p.keyboard.type(v); await p.keyboard.press("Enter"); await p.waitForTimeout(400); };
+    const nC = () => p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Cells).length);
+    let n0 = await nC();
+    await typeAct("2026-11-20");
+    const q = (await p.textContent(".dlg").catch(() => "")) ?? "";
+    check("typing an actual start after the status date asks first: use the status date, keep it, or cancel", ac >= 0 && q.includes("after the status date") && q.includes("Use the status date") && q.includes("Keep it") && (await nC()) === n0, JSON.stringify([ac, q.slice(0, 160)]));
+    await p.click(".dlg .btn.pri"); await p.waitForTimeout(400);
+    check("…Use the status date enters the status date instead", (await last15("Cells"))?.cells?.[0]?.[2] === "2026-11-13", JSON.stringify(await last15("Cells")));
+    await typeAct("2026-11-21"); await p.click(".dlg footer .btn:has-text('Keep it')"); await p.waitForTimeout(400);
+    check("…Keep it enters the date as typed", (await last15("Cells"))?.cells?.[0]?.[2] === "2026-11-21", JSON.stringify(await last15("Cells")));
+    n0 = await nC(); await typeAct("2026-11-22"); await p.click(".dlg footer .btn:text-is('Cancel')"); await p.waitForTimeout(400);
+    check("…Cancel changes nothing", (await nC()) === n0 && !(await p.$(".dlg")));
+    n0 = await nC(); await typeAct("2026-11-10");
+    check("…a date on or before the status date goes straight in", (await nC()) === n0 + 1 && !(await p.$(".dlg")));
+    await p.evaluate(() => { window.__trk15 = false; const s = window.__s15; window.__s15 = { ...s, rev: s.rev + 1, project: { ...s.project, columns: s.project.columns.map(c => (c[0] === "astart" ? ["start", c[1]] : c)) } }; }); await push(); await p.waitForTimeout(400);
+    // Dialog buttons: sentence case, rounded, the main one filled blue.
+    await p.keyboard.press("Escape");
+    await p.click(".tabs > button:text-is('Project')"); await p.waitForTimeout(150);
+    await p.click(".ribbon .rbw[data-l='Project Information'] button"); await p.waitForTimeout(400);
+    const bt = await p.$$eval(".dlg footer .btn", b => b.map(x => { const s = getComputedStyle(x); return [x.classList.contains("pri"), s.textTransform, s.borderTopLeftRadius, s.backgroundColor, s.fontFamily.split(",")[0]]; }));
+    check("dialog buttons are in the modern style: sentence case, rounded, OK filled blue, Cancel outlined", bt.length === 2 && bt.every(x => x[1] === "none" && x[2] === "4px" && /Plex Sans/.test(x[4])) && bt[0][0] && bt[0][3] === "rgb(11, 92, 173)" && bt[1][3] === "rgb(255, 255, 255)", JSON.stringify(bt));
+    // Project Information: the dashboard's limits and the near-critical float, kept with the plan.
+    const lim = await p.$$(".dlg .dlim input"); check("Project Information has the dashboard's status limits (three rows of two) and the near-critical float", lim.length === 6 && !!(await p.$(".dlg .form input.num")));
+    await lim[0].fill("0.9"); await lim[0].dispatchEvent("change");
+    await p.evaluate(() => { const i = [...document.querySelectorAll(".dlg .form input.num")].pop(); i.value = "5"; i.dispatchEvent(new Event("change", { bubbles: true })); });
+    await p.click(".dlg .btn.pri"); await p.waitForTimeout(400);
+    const bo = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Batch).pop()?.[1].op.Batch.find(o => o.ProjectSet?.field === "limits")?.ProjectSet.value);
+    check("…OK saves them with the plan in the same step", bo?.idx?.[0] === 0.9 && bo.near === 5 && bo.idx[1] === 0.85, JSON.stringify(bo));
+    // The project tree: a subplan renamed (its open plan too) or taken out; a register renamed or switched off.
+    await p.click(".side button.stree"); await p.waitForTimeout(300);
+    await p.dblclick(".ptree .tn:has-text('Area 100')"); await p.waitForTimeout(200);
+    await p.fill(".ptree .tren", "Area 100 North"); await p.keyboard.press("Enter"); await p.waitForTimeout(400);
+    const to = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply_to").pop()?.[1]);
+    check("the project tree renames a subplan, and the plan itself where it is open", (await last15("Subplans"))?.list?.[0]?.name === "Area 100 North" && to?.k === 1 && to.op.ProjectSet?.value === "Area 100 North", JSON.stringify([await last15("Subplans"), to]));
+    await p.click(".ptree .tn:has-text('Area 100')", { button: "right" }); await p.waitForTimeout(200);
+    await p.click(".menu button:has-text('Remove from Project…')"); await p.waitForTimeout(200); await p.click(".dlg .btn.pri"); await p.waitForTimeout(300);
+    check("…and takes a subplan out of the project after asking (its file kept)", (await p.evaluate(() => window.__calls.filter(c => c[0] === "remove_subplan").pop()?.[1].file)) === "C:/Plans/Area 100.dplan");
+    await p.dblclick(".ptree .tn:has-text('Contract')"); await p.waitForTimeout(200);
+    await p.fill(".ptree .tren", "Main contract"); await p.keyboard.press("Enter"); await p.waitForTimeout(400);
+    const ui = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Ui?.key === "regNames").pop()?.[1].op.Ui.value);
+    check("…renames a register (the sidebar shows the name too)", ui?.contract === "Main contract" && ((await p.textContent(".side")) ?? "").includes("Main contract"), JSON.stringify(ui));
+    await p.click(".ptree .tn:has-text('Main contract')", { button: "right" }); await p.waitForTimeout(200);
+    await p.click(".menu button:has-text('Remove Register…')"); await p.waitForTimeout(200); await p.click(".dlg .btn.pri"); await p.waitForTimeout(300);
+    check("…and switches a register off after asking (its data kept)", JSON.stringify((await last15("Modules"))?.on) === "[]", JSON.stringify(await last15("Modules")));
+    await p.click(".side button.stree"); await p.waitForTimeout(150);
+    await p.evaluate(() => { window.__apply = null; window.__s15 = window.__f15.state = window.__base15; }); await push(); await p.waitForTimeout(300);
+    await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
   await p.click('.side button[title="Dashboard"]'); await p.waitForTimeout(600);
   await p.evaluate(() => { window.__calls.length = 0; });
   // 0.13.4: one style: square cards with 16 px padding and plain titles, one ⋯ menu per chart, the shared palette, month ticks and the data date.

@@ -534,13 +534,13 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::ProjectSet { field: f, .. } => match f.as_str() {
             "opts" => "Schedule options", "periods" => "Reporting periods", "pct_decimals" => "Percent decimals", "name" => "Rename project",
             "status" => "Status date", "logo" | "pictures" => "Pictures", "currency" => "Currency", "company" | "client" | "manager" | "location" | "code" | "description" => "Project information",
-            "health" => "Schedule check settings", "calendar" | "calendars" => "Change calendar", _ => "Project settings",
+            "health" => "Schedule check settings", "limits" => "Dashboard limits", "calendar" | "calendars" => "Change calendar", _ => "Project settings",
         }.into(),
         Op::Ui { key, .. } => match key.as_str() {
             "wrap" => "Wrap Text", "tables" | "rgw" => "Column widths",
             "gantt" => "Gantt style", "textStyles" => "Text styles", "cf" => "Conditional formatting", "filters" => "Filters", "dashboards" | "dashcards" => "Dashboard",
             "reports" => "Reports", "page" => "Page setup", "scurve" => "S-curve settings", "risk" => "Risk settings", "freeze" => "Freeze panes", "projectColor" | "projectRow" => "Project row",
-            "chartLooks" => "Chart look", "tabName" => "Rename tab", _ => "View settings",
+            "chartLooks" => "Chart look", "tabName" => "Rename tab", "regNames" => "Rename register", _ => "View settings",
         }.into(),
         Op::Layout { old, layout } => match (old, layout) { (_, None) => "Delete layout", (Some(o), Some(l)) if o != &l.name => "Rename layout", _ => "Save layout" }.into(),
         Op::LayoutDefault { .. } => "Default layout".into(),
@@ -1320,6 +1320,7 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             *p = serde_json::from_value(v).map_err(|e| format!("That value does not fit {field}: {e}"))?;
             p.baseline_unlocked = unlocked;
             p.pct_decimals = p.pct_decimals.min(2);
+            p.limits.clean();
         }
         Op::FieldDef { def } => {
             if crate::sheet::is_excel(&def.formula) {

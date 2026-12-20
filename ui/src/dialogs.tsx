@@ -2,7 +2,7 @@
 import { monName, term, tx, tl, t } from "./i18n";
 import { For, Show, createSignal, createMemo, createEffect, createResource, Index, JSX, onCleanup } from "solid-js";
 import { createStore, produce } from "solid-js/store";
-import { Calendar, CustomDef, Filter, Rule, Out, iso, dateDay, invoke, LevelPreview, fmtAt, Changes, Trend, fmtDay, isoLong } from "./api";
+import { Calendar, CustomDef, Filter, Rule, Out, iso, dateDay, invoke, LevelPreview, fmtAt, Changes, Trend, fmtDay, isoLong, DashLimits } from "./api";
 import { actGroup, kept, allCols, saveAll, deleteCol, act, call, closeDialog, cols, fields, filter, group, openDialog, out, P, saveCols, setFilter, setGroup, setSort, sort, toast, setOut, useTable, tables, table, opts, setBackstage, grid, query, ghost, setGhost } from "./store";
 import { ChartBox, line } from "./charts";
 import { Dialog, Row, Text, Pick, Check, Tabs, askText, askYes } from "./ui";
@@ -49,12 +49,15 @@ export const inspect = (uid?: number) => uid && openDialog(() => {
 export const projectInfo = () => openDialog(() => {
   const p = P();
   const [v, setV] = createStore({ name: p.name, start: p.start, status: p.status ?? "", calendar: p.calendar, day_hours: p.day_min / 60, manual_default: p.manual_default,
-    code: p.code, description: p.description, client: p.client, manager: p.manager, location: p.location, company: p.company });
+    code: p.code, description: p.description, client: p.client, manager: p.manager, location: p.location, company: p.company, limits: p.limits ? JSON.parse(JSON.stringify(p.limits)) as DashLimits : null });
   const s = out()!.summary;
   const op = () => ({ Batch: [
     { Project: { name: v.name, start: v.start, status: v.status, calendar: v.calendar, day_hours: +v.day_hours, manual_default: v.manual_default } },
     ...(["code", "description", "client", "manager", "location", "company"] as const).map(k => ({ ProjectSet: { field: k, value: v[k] } })),
+    ...(v.limits && JSON.stringify(v.limits) !== JSON.stringify(p.limits) ? [{ ProjectSet: { field: "limits", value: v.limits } }] : []),
   ] });
+  // The dashboard's status limits: two numbers a row (on track, behind), and the near-critical float.
+  const lim = (k: "idx" | "pts" | "days", i: 0 | 1) => <input class="num" type="number" step={k === "idx" ? 0.01 : 1} min="0" value={v.limits![k][i]} onChange={e => setV("limits", k, i, +e.currentTarget.value)} />;
   return (
     <Dialog title={`Project Information for '${p.name}'`} wide ok={() => act(op())}>
       <div class="cols2">
@@ -77,6 +80,14 @@ export const projectInfo = () => openDialog(() => {
           <Row label="Description"><textarea value={v.description} onChange={e => setV("description", e.currentTarget.value)} /></Row>
         </div>
       </div>
+      <Show when={v.limits}><h4>Dashboard status</h4>
+        <table class="tbl dlim"><thead><tr><th /><th>On track</th><th>Behind</th></tr></thead><tbody>
+          <tr><td>SPI and CPI</td><td>≥ {lim("idx", 0)}</td><td>&lt; {lim("idx", 1)}</td></tr>
+          <tr><td>Progress behind plan (points)</td><td>≤ {lim("pts", 0)}</td><td>&gt; {lim("pts", 1)}</td></tr>
+          <tr><td>Finish after the baseline (working days)</td><td>≤ {lim("days", 0)}</td><td>&gt; {lim("days", 1)}</td></tr>
+        </tbody></table>
+        <div class="form"><Row label="Near-critical: total float up to (days)"><input class="num" type="number" min="0" value={v.limits!.near} onChange={e => setV("limits", "near", +e.currentTarget.value)} /></Row></div>
+        <p class="muted">Between the two limits a figure is to Watch. The Project Dashboard and its visuals use these for this plan.</p></Show>
       <Impact op={op} />
       <Show when={p.import}><p><button class="btn sm" onClick={() => importReport()}>Import Report…</button> <span class="muted">What Datum Plan noticed when it imported {p.import!.file}:</span></p></Show>
       <h4>Statistics</h4>
@@ -852,7 +863,7 @@ export const GLOSSARY: [string, [string, string][]][] = [
     ["Manual / Auto scheduled", "Auto tasks move with their links and calendars; manual ones stay where you put them."], ["Constraint", "A fixed date rule, e.g. Start No Earlier Than (SNET) or Must Finish On (MFO). As Soon As Possible means none."],
     ["Deadline", "A target date that flags the task when missed without moving it."], ["Activity ID", "A short code for each task (A1010…)."], ["Task type", "Which of duration, work and units stays fixed when you change one of them."], ["Work contour", "How the people’s hours spread over the task: flat, front or back loaded, peaks, bell, turtle or your own curve."]]],
   ["Progress", [["Status date", "The date the progress is reported to. Work before it should be done; after it, still to do."], ["% complete", "How much of the duration is done."], ["Baseline", "A saved copy of the plan, used to compare later (variance)."],
-    ["Snapshot", "A record of the plan at a reporting period, used for trends."], ["SPI / CPI", "Earned value indices: below 1 means behind schedule (SPI) or over budget (CPI)."]]],
+    ["Closed period", "A record of the plan at a reporting period (Close Period), used for trends."], ["SPI / CPI", "Earned value indices: below 1 means behind schedule (SPI) or over budget (CPI)."]]],
 ];
 export const glossary = () => openDialog(() => {
   const [q, setQ] = createSignal("");

@@ -501,7 +501,7 @@ const REPORTS: [string, string, string][] = [
   ["critical", "Critical Tasks", "The tasks that drive the finish date."],
   ["late", "Late & Slipping Tasks", "Late tasks and tasks behind their baseline."],
   ["milestones", "Milestone Report", "Every milestone with baseline and variance."],
-  ["trend", "Trend (Snapshots)", "Finish date, complete and cost across stored snapshots."],
+  ["trend", "Trend (Closed Periods)", "Finish date, complete and cost at each closed period."],
 ];
 const [pick, setPick] = createSignal<string | null>(null);
 export const Reports = () => {
@@ -553,10 +553,10 @@ const Report = (p: { kind: string; back: () => void }) => {
       }}</Show>
       <Show when={p.kind === "work" && res()}>{x => <ChartBox title="Hours per resource" type="bar" horizontal fmt="hours" labels={x().map(v => v[2][0])} datasets={[bar("Hours", x().map(v => parseFloat(v[2][1].replace(/,/g, "")) || 0), COL.orange)]} />}</Show>
       <Show when={p.kind === "trend"}>
-        <Show when={P().snapshots.length} fallback={<div class="panel"><p class="empty">No snapshots yet. Use Progress › Close Period each reporting period.</p></div>}>
+        <Show when={P().snapshots.length} fallback={<div class="panel"><p class="empty">No closed periods yet. Use Progress › Close Period each reporting period.</p></div>}>
           <div class="charts">
-            <ChartBox title="Complete at each snapshot" type="line" fmt="pct" max={100} labels={P().snapshots.map(x => snapDay(x.date))} datasets={[line("% complete", P().snapshots.map(x => x.pct), COL.blue)]} />
-            <ChartBox title="Forecast finish at each snapshot (days from first)" type="line" labels={P().snapshots.map(x => snapDay(x.date))} datasets={[line("Finish slip (days)", P().snapshots.map(x => (x.finish - P().snapshots[0].finish) / 1440), COL.blue)]} />
+            <ChartBox title="Complete at each closed period" type="line" fmt="pct" max={100} labels={P().snapshots.map(x => snapDay(x.date))} datasets={[line("% complete", P().snapshots.map(x => x.pct), COL.blue)]} />
+            <ChartBox title="Forecast finish at each closed period (days from the first)" type="line" labels={P().snapshots.map(x => snapDay(x.date))} datasets={[line("Finish slip (days)", P().snapshots.map(x => (x.finish - P().snapshots[0].finish) / 1440), COL.blue)]} />
           </div>
           <div class="panel"><table class="tbl"><thead><tr><th>Date</th><th>Label</th><th>Finish</th><th class="r">Complete</th><th class="r">Cost</th><th>Comment</th></tr></thead>
             <tbody><For each={P().snapshots}>{x => <tr><td>{snapDay(x.date)}</td><td>{x.label}</td><td>{fmtDay(x.finish / 1440 - 0.01, "long")}</td><td class="r">{Math.round(x.pct)}%</td><td class="r">{money(x.cost, P().currency)}</td><td>{x.comment}</td></tr>}</For></tbody></table></div>
@@ -567,7 +567,7 @@ const Report = (p: { kind: string; back: () => void }) => {
   );
 };
 
-/** A snapshot's day (stored as yyyy-mm-dd) in the plan's date format. */
+/** A closed period's day (stored as yyyy-mm-dd) in the plan's date format. */
 const snapDay = (d: string | null) => (d ? fmtDay(dateDay(new Date(`${d}T00:00`))) : "");
 
 /** Saves the visible report as a standalone HTML file; charts become pictures. */

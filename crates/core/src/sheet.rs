@@ -1021,7 +1021,15 @@ pub(crate) fn view_in(c: &Calc, wb: &Workbook, k: usize, stopped: Vec<String>) -
             }
         }
     }
-    let (filtered, lists) = crate::sheetx::for_view(s, &cells, |n, r, k| Some(wb.sheet(wb.sheet_index(n)?)?.value(CellRef::new(r, k)).display()));
+    // Conditional formatting values that are references or formulas (=$B$1), worked out at each rule's first cell.
+    let cond = if s.cond.iter().any(|r| r.a.starts_with('=') || r.b.starts_with('=')) {
+        s.cond.iter().map(|r| {
+            let at = crate::model::sheet_range(&r.range).map_or(CellRef::new(0, 0), |g| CellRef::new(g.0, g.1));
+            let one = |x: &str| if x.starts_with('=') && x.len() > 1 { match gridcraft_calc::evaluate(wb, k + BUILT_IN, at, &excel_formula(c, x)) { Value::Number(n) => n.to_string(), v => v.display() } } else { x.to_string() };
+            [one(&r.a), one(&r.b)]
+        }).collect()
+    } else { vec![] };
+    let (filtered, lists) = crate::sheetx::for_view(s, &cells, &cond, |n, r, k| Some(wb.sheet(wb.sheet_index(n)?)?.value(CellRef::new(r, k)).display()));
     // Links: a typed address, or HYPERLINK's first argument worked out on this sheet.
     let links = s.cells.iter().filter_map(|(a1, input)| {
         let url = match input.strip_prefix('=') {
@@ -1043,14 +1051,6 @@ pub(crate) fn view_in(c: &Calc, wb: &Workbook, k: usize, stopped: Vec<String>) -
             if invalid.len() < 5_000 && !invalid.contains(&x.0) && !passes(c, wb, k, i, at, (if x.1.starts_with('=') || x.1.is_empty() { &x.2 } else { &x.1 }, x.4), &lists) { invalid.push(x.0.clone()) }
         }
     }
-    // Conditional formatting values that are references or formulas (=$B$1), worked out at each rule's first cell.
-    let cond = if s.cond.iter().any(|r| r.a.starts_with('=') || r.b.starts_with('=')) {
-        s.cond.iter().map(|r| {
-            let at = crate::model::sheet_range(&r.range).map_or(CellRef::new(0, 0), |g| CellRef::new(g.0, g.1));
-            let one = |x: &str| if x.starts_with('=') && x.len() > 1 { match gridcraft_calc::evaluate(wb, k + BUILT_IN, at, &excel_formula(c, x)) { Value::Number(n) => n.to_string(), v => v.display() } } else { x.to_string() };
-            [one(&r.a), one(&r.b)]
-        }).collect()
-    } else { vec![] };
     let live = live.into_iter().map(|((r0, c0), (r1, c1))| if (r0, c0) == (r1, c1) { format!("{}{}", col_name(c0), r0 + 1) } else { format!("{}{}:{}{}", col_name(c0), r0 + 1, col_name(c1), r1 + 1) }).collect();
     // Sparklines: each cell's row (or column) of the source, read from its sheet.
     let mut sparks = vec![];

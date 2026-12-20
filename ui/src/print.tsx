@@ -13,8 +13,8 @@ import { NetDraw, netSize, netBox, setNetBox, netSums, netWbs, loadNet, NET_COLS
 import { sheetK } from "./sheetlayout";
 import { picData } from "./pictures";
 import { FlagText } from "./flags";
-import { condLooks, lookCss } from "./condfmt";
-import { liveTables, tableStyle } from "./sheetvis";
+import { condLooks, lookCss, CellIcon, type Look } from "./condfmt";
+import { liveTables, tableStyle, Spark } from "./sheetvis";
 import { sheetRowH, fitBox } from "./sheetlayout";
 import type { SheetPage } from "./api";
 import { gstyle, floorU, nextU, label, off, Unit, barLabel } from "./gantt";
@@ -446,7 +446,7 @@ const Sheet = (p: { pg: Page; pages: number }) => {
 export type PKind = "gantt" | "net" | "cal" | "table" | "flow";
 export const pkind = (): PKind => { const v = view(); return ["gantt", "tracking", "timeline"].includes(v) ? "gantt" : v === "network" ? "net" : v === "calendar" ? "cal" : ["ressheet", "taskusage", "resusage", "team", "sheets"].includes(v) ? "table" : "flow"; };
 const VIEW_NAMES: Record<string, string> = { network: "Network Diagram", calendar: "Calendar", ressheet: "Resource Sheet", taskusage: "Task Usage", resusage: "Resource Usage", team: "Team Planner", sheets: "Sheet", simrisk: "Schedule Risk", lookahead: "Look-ahead", board: "Task Board", milestones: "Milestones", workload: "Workload", manpower: "Manpower", dashboard: "Dashboard", scurve: "S-Curves", progress: "Progress Report" };
-type PT = { rowAt?: number[]; colAt?: number[]; nrows?: number; titlesOut?: boolean; cbreaks?: number[]; bars?: Map<string, [number, string]>; flags?: Set<string>; r0?: number; c0?: number; head: string[]; w: number[]; right: boolean[]; h?: number[]; bare?: boolean; grid?: boolean; center?: boolean; titles?: [number, number]; breaks?: number[]; font?: number; merges?: { r: number; c: number; rs: number; cs: number }[]; imgs?: { src: string; r: number; re?: number; c: number; w: number; h: number; dx?: number; dy?: number }[]; wCells?: number; rows: { c: string[]; b?: boolean; ind?: number; st?: (string | undefined)[] }[] };
+type PT = { rowAt?: number[]; colAt?: number[]; nrows?: number; titlesOut?: boolean; cbreaks?: number[]; bars?: Map<string, Look>; sparks?: Map<string, [string, string, string, (number | null)[]]>; flags?: Set<string>; r0?: number; c0?: number; head: string[]; w: number[]; right: boolean[]; h?: number[]; bare?: boolean; grid?: boolean; center?: boolean; titles?: [number, number]; breaks?: number[]; font?: number; merges?: { r: number; c: number; rs: number; cs: number }[]; imgs?: { src: string; r: number; re?: number; c: number; w: number; h: number; dx?: number; dy?: number }[]; wCells?: number; rows: { c: string[]; b?: boolean; ind?: number; st?: (string | undefined)[] }[] };
 type VPage = { n: number; rows?: [number, number]; cols?: number[]; win?: [number, number, number, number]; month?: number };
 const unitOf = () => (ps.unit === "auto" ? "week" : ps.unit);
 const [vdata] = createResource(() => (pkind() === "gantt" || pkind() === "flow" ? null : [view(), tick(), unitOf(), sheetK(), netBox(), netSums(), netWbs()] as const), async ([v]) => {
@@ -480,6 +480,8 @@ const [vdata] = createResource(() => (pkind() === "gantt" || pkind() === "flow" 
     for (const m of sh.merges ?? []) { const b = ref(m.split(":")[1] ?? m); if (b) { r1 = Math.max(r1, b[0]); c1 = Math.max(c1, b[1]); } }
     // Cells with only a style or a format (a border, a fill) print too.
     for (const a of [...Object.keys(sh.style ?? {}), ...Object.keys(sh.fmt ?? {})]) { const x = ref(a); if (x && (sh.style?.[a] || sh.fmt?.[a] === "flag") && x[0] < 5000) { r1 = Math.max(r1, x[0]); c1 = Math.max(c1, x[1]); } }
+    // Sparklines and date bars draw in empty cells: they print too.
+    for (const a of [...(sv?.sparks ?? []).map(x => x[0]), ...(sh.cond ?? []).filter(x => x.op === "datebar").map(x => x.range.split(":").pop()!)]) { const x = ref(a); if (x && x[0] < 5000) { r1 = Math.max(r1, x[0]); c1 = Math.max(c1, x[1]); } }
     // Pictures and charts reach as far as they cover, by the real column widths and row heights (a chart on a
     // small sheet printed a second page of empty cells); the cells alone are kept to tell when only a chart is too wide.
     const cellsC = c1, skipR = new Set(sh.hide_rows ?? []), skipC = new Set(sh.hide_cols ?? []);
@@ -506,7 +508,10 @@ const [vdata] = createResource(() => (pkind() === "gantt" || pkind() === "flow" 
     t.rows.forEach((row, i) => cs.forEach((c, j) => { const a1 = col(c) + (rows[i] + 1), ts = tableStyle(tl, rows[i], c); if (ts) row.st![j + 1] = [ts, row.st![j + 1]].filter(Boolean).join(";"); if (sh.fmt?.[a1] === "check" && /^(TRUE|FALSE)$/i.test(row.c[j + 1])) row.c[j + 1] = /^TRUE$/i.test(row.c[j + 1]) ? "☑" : "☐"; }));
     // Conditional formatting, as on screen.
     const lk = condLooks(sh, cells as Map<string, [string, string, string, boolean, number | null]>, sv?.cond);
-    t.rows.forEach((row, i) => cs.forEach((c, j) => { const l = lk.get(col(c) + (rows[i] + 1)); if (l) row.st![j + 1] = [row.st![j + 1], l.st, l.bg && `f:${l.bg}`].filter(Boolean).join(";"); if (l?.bar) (t.bars ??= new Map()).set(`${i},${j + 1}`, l.bar); }));
+    t.rows.forEach((row, i) => cs.forEach((c, j) => { const l = lk.get(col(c) + (rows[i] + 1)); if (l) row.st![j + 1] = [row.st![j + 1], l.st, l.bg && `f:${l.bg}`].filter(Boolean).join(";"); if (l?.bar || l?.icon || l?.span) (t.bars ??= new Map()).set(`${i},${j + 1}`, { bar: l.bar, icon: l.icon, span: l.span }); }));
+    // Sparklines, as on screen.
+    const sk = new Map((sv?.sparks ?? []).map(x => [x[0], x]));
+    if (sk.size) t.sparks = new Map(rows.flatMap((r, i) => cs.flatMap((c, j) => { const x = sk.get(col(c) + (r + 1)); return x ? [[`${i},${j + 1}`, x] as [string, typeof x]] : []; })));
     // Row heights as on screen (bigger fonts and wrapped text make taller rows), merged cells, pictures.
     t.h = rows.map(r => sheetRowH(sh, r, cells));
     t.merges = (sh.merges ?? []).flatMap(m => { const [a, b = a] = m.split(":"), p1 = ref(a), p2 = ref(b); if (!p1 || !p2) return []; return [{ r: p1[0] - r0, c: p1[1] - c0 + 1, rs: p2[0] - p1[0] + 1, cs: p2[1] - p1[1] + 1 }]; }).filter(m => m.r + m.rs > 0 && m.r < nr && m.c + m.cs > 1 && m.c <= nc);
@@ -635,6 +640,9 @@ const TablePage = (p: { t: PT; pg: VPage }) => {
   const yOf = (r: number) => (t.bare ? 0 : RH) + title.reduce((a, x) => a + hOf(x), 0) + Array.from({ length: Math.max(0, r - r0) }, (_, i) => hOf(r0 + i)).reduce((a, b) => a + b, 0);
   // Wrapped text wraps; line breaks typed with Alt+Enter print on their own lines.
   const lines = (st?: string, v?: string): JSX.CSSProperties => (F.parse(st).w ? { "white-space": "pre-wrap" } : String(v ?? "").includes("\n") ? { "white-space": "pre" } : {});
+  // What a cell prints: its sparkline, its flag, or its text after an icon set's icon.
+  const cellOf = (R0: number, c: number, v?: string) => { const k = `${R0},${c}`, sk = t.sparks?.get(k), ic = t.bars?.get(k)?.icon;
+    return sk ? <Spark kind={sk[1]} color={sk[2]} vals={sk[3]} w={t.w[c] - 8} h={hOf(R0) - 7} /> : v && t.flags?.has(k) ? <FlagText country={v} /> : ic ? <><CellIcon set={ic[0]} level={ic[1]} />{v}</> : v; };
   const vAlign = (st?: string) => { const v = F.parse(st).v; return v === "t" ? "top" : v === "b" ? "bottom" : "middle"; };
   return (
     <div class="ptwrap" classList={{ pcenter: t.center }}>
@@ -648,7 +656,7 @@ const TablePage = (p: { t: PT; pg: VPage }) => {
             return R0 === top && c === first ? { rs: Math.min(m.r + m.rs, hi) - top, cs: p.pg.cols!.filter(x => x >= m.c && x < m.c + m.cs).length, st: t.rows[m.r]?.st?.[m.c], v: t.rows[m.r]?.c[m.c] } : "skip"; };
           return <tr style={{ height: `${hOf(R0)}px` }} classList={{ b: r?.b }}><For each={p.pg.cols}>{c => { const sp = span(c); return sp === "skip" ? null
             : sp ? <td rowSpan={sp.rs} colSpan={sp.cs} classList={{ r: t.right[c] }} style={{ ...F.css(sp.st), "vertical-align": vAlign(sp.st), ...lines(sp.st, sp.v) }}>{sp.v}</td>
-            : <td classList={{ r: t.right[c] }} style={{ ...(c === 0 && r?.ind ? { "padding-left": `${4 + r.ind * 12}px` } : {}), ...F.css(r?.st?.[c]), ...lines(r?.st?.[c], r?.c[c]), ...(t.font ? { "vertical-align": vAlign(r?.st?.[c]) } : {}), ...(t.bars?.has(`${R0},${c}`) ? lookCss({ bar: t.bars.get(`${R0},${c}`) }) : {}) }}>{r?.c[c] && t.flags?.has(`${R0},${c}`) ? <FlagText country={r.c[c]} /> : r?.c[c]}</td>; }}</For></tr>; }}</For></tbody>
+            : <td classList={{ r: t.right[c] }} style={{ ...(c === 0 && r?.ind ? { "padding-left": `${4 + r.ind * 12}px` } : {}), ...F.css(r?.st?.[c]), ...lines(r?.st?.[c], r?.c[c]), ...(t.font ? { "vertical-align": vAlign(r?.st?.[c]) } : {}), ...lookCss(t.bars?.get(`${R0},${c}`)) }}>{cellOf(R0, c, r?.c[c])}</td>; }}</For></tr>; }}</For></tbody>
       </table>
       <For each={t.imgs?.filter(im => im.r >= r0 && im.r < r1 && p.pg.cols!.includes(im.c))}>{im => {
         const x = p.pg.cols!.slice(0, p.pg.cols!.indexOf(im.c)).reduce((a, c) => a + t.w[c], 0);
