@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.14.1 — 2026-12-20
+
+**Share a plan with a team.** A plan on a shared drive (a network folder or a synced cloud folder) can be updated by a few planners, each on their own computer. Datum Plan stays local: no accounts, no server, nothing sent anywhere. It is off by default and switched on per plan in the new File › Info page: tick This plan is shared by a team and type your name. The name is kept on this computer only and shown in the plan's history; Datum Plan never takes the Windows login, e-mail or computer name. Left empty, your saves go under Planner 1, Planner 2 and so on for that plan.
+
+**Saving is safe.** Before a shared plan is saved, the file is checked. When someone else saved it since you opened it, their changes are merged with yours, three ways, with the same engine as Bring in a Revision: changes to different tasks and settings come in by themselves, with a note naming who saved and how many changes were taken (Ctrl+Z takes them back); where you both changed the same thing you are always asked, Mine or Theirs, on the same review screen. A change that would touch a protected date is never merged without asking. Resources, calendars, codes, custom fields, registers and the plan's settings merge too; each person's columns and views stay their own.
+
+**The plan's history.** Each save of a shared plan adds a line to File › Info › Saves: who, when and what changed (click a line for the changes). Colour the Gantt by who changed tasks since a date marks each task's row in the colour of the person who last changed it, with a legend under the Gantt.
+
+**Who has it open.** With Show who has it open ticked, a small note file next to the plan holds only your name and when you opened it, and goes when you close the plan. File › Info lists who else has it open now. It is a heads-up, never a lock: a note left behind after a crash is ignored after twelve hours.
+
+**Changed on disk, for every plan.** When a plan's file changed since you opened it, Datum Plan asks before writing over it: Compare (the changes on both sides, conflicts Mine or Theirs), Reload (the version on disk; Ctrl+Z brings yours back) or Keep mine. It also checks when the window comes back into focus: a shared plan with no unsaved changes simply reloads. A file that can no longer be read as this plan, or holds another plan, is never overwritten: your plan is saved as a copy beside it and you are told. When a cloud drive kept a second "conflicted copy" of the plan because two computers saved at once, Datum Plan says so once, and File › Info compares it.
+
+**Easy to find.** Tell Me finds "shared plan", "who changed" and "changed on disk"; the guide has a new section, Sharing a plan with a team.
+
 ## 0.14.0 — 2026-12-20
 
 **Protected dates.** A milestone's contract date can be marked Protected: tick Protected Date in Task Information (beside the deadline) or Protected beside the date in the Contract Register. The protected date is the task's deadline and the contract dates that name it; it is a target, never a pin on the forecast. Nothing changes it without you: imports, revisions brought in, bulk edits (paste, fill, several cells), scenario merges, the AI tools and the command line are refused. Changing it directly asks you to confirm, and Ctrl+Z takes it back. A lock marks it on the Gantt bar and in the Milestones list.
