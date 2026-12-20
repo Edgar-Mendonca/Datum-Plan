@@ -87,7 +87,7 @@
     {
       "v": "0.13",
       "title": "Fix and polish",
-      "when": "Now",
+      "when": "Done",
       "items": [
         "Printing that works: dashboards and reports on real pages, light on paper, the preview shows what prints (0.13.0).",
         "Bug fixes, and nothing moves without telling you: a preview before a change moves dates, and a note after (0.13.1 to 0.13.3).",
