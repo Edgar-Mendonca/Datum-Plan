@@ -182,6 +182,7 @@ export const shareSetup = () => {
 };
 /** After opening a plan: a master offers to open its subplans too. */
 export const afterOpen = () => {
+  import("./revision").then(m => m.protectTip());
   const subs = P().subplans ?? [], open = new Set((out()?.tabs ?? []).map(t => (t.path ?? "").split(/[\\/]/).pop()!.toLowerCase()));
   const shut = subs.filter(s => !open.has(s.file.split(/[\\/]/).pop()!.toLowerCase()));
   if (!shut.length) return;

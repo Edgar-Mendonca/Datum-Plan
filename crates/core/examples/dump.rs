@@ -161,6 +161,26 @@ fn home_cards(today: NaiveDate) -> (serde_json::Value, serde_json::Value) {
 
 /// The engine's answers the mocked window reads for plan `p`.
 /// Man-hours by package: the linked example (a master and its subplans) baselined, or the plan alone.
+/// Bring in a Revision: a vendor's revision against the plan, with a change of theirs, one of ours, a
+/// conflict, a protected date they moved and a task they added.
+fn revision(p: &Project) -> serde_json::Value {
+    let leaves: Vec<usize> = (0..p.tasks.len()).filter(|&i| p.tasks[i].dur > 0 && !p.is_summary(i)).collect();
+    let Some(ms) = p.tasks.iter().rposition(|t| t.dur == 0) else { return serde_json::Value::Null };
+    if leaves.len() < 3 { return serde_json::Value::Null }
+    let mut base = p.clone();
+    (base.tasks[ms].protect, base.tasks[ms].deadline) = (true, NaiveDate::from_ymd_opt(2027, 1, 29));
+    let (mut ours, mut theirs) = (base.clone(), base.clone());
+    ours.tasks[leaves[0]].dur += 480;
+    theirs.tasks[leaves[0]].dur += 960;
+    theirs.tasks[leaves[1]].dur += 1440;
+    ours.tasks[leaves[2]].notes = "Crane booked".into();
+    theirs.tasks[ms].deadline = NaiveDate::from_ymd_opt(2027, 2, 12);
+    let mut t = theirs.new_task("Factory acceptance test", theirs.tasks[leaves[1]].level, 960);
+    t.uid = 9000;
+    theirs.tasks.insert(leaves[1] + 1, t);
+    serde_json::json!(["Package A rev B.xml", "opened", merge::changes(&base, &ours, &theirs, &[], "%d-%b-%y")])
+}
+
 fn manhours(p: &Project, today: NaiveDate) -> progress::ManHours {
     let mut ps: Vec<Project> = templates::linked_example(today).into_iter().map(|(_, q)| { let mut d = Doc::new(q); let _ = d.apply(Op::Baseline { uids: vec![], clear: false, n: 0 }, "%d-%b-%y"); d.p }).collect();
     let cs: Vec<Calc> = ps.iter().map(|q| Calc::new(q, "%d-%b-%y", today)).collect();
@@ -234,6 +254,7 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
         "sheet_catalog": { "functions": sheet::functions(), "names": sheet::project_names(&c).into_iter().map(|(n, _, d)| (n, d)).collect::<Vec<_>>(), "tasks": sheet::task_columns(&c).into_iter().map(|x| x.1).collect::<Vec<_>>(), "resources": sheet::RES_COLS.iter().map(|x| x.1).collect::<Vec<_>>() },
         "resources": c.res_grid(&["name", "kind", "label", "initials", "group", "max", "rate", "ovt", "per_use", "cal", "code", "country", "email", "work", "cost"].map(String::from)), "network": network::layout(&c, &rows), "empty": if guide { serde_json::Value::Null } else { empty_plan() }, "field_list": { "task": fields::task_fields(), "resource": fields::resource_fields(), "filters": query::builtin_filters(), "layouts": datum_core::layouts::builtins() },
     });
+    v["revision_open"] = revision(&p);
     v["manhours"] = serde_json::to_value(manhours(&p, today)).unwrap();
     (v["period_start"], v["period_preview"]) = (serde_json::to_value(pstart).unwrap(), serde_json::to_value(ppv).unwrap());
     for (k, x) in [("perf_trend", serde_json::to_value(controls::perf_trend(&c))), ("dash_figures", serde_json::to_value(controls::dash_figures(&c, "week"))), ("period_delta", serde_json::to_value(controls::period_delta(&c))), ("wbs_variance", serde_json::to_value(controls::wbs_variance(&c, 1))), ("progress_heat", serde_json::to_value(controls::progress_heat(&c, "week", 1, 8)))] { v[k] = x.unwrap() }

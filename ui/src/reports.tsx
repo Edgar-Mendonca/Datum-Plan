@@ -1,11 +1,13 @@
 // Dashboards and reports in this order: KPIs → charts → tables → notes. Period reports compare
 // this week or month with the previous one; S-curves for the project, phases, cost and hours.
 import { RecordSection } from "./changes";
-import { tx } from "./i18n";
+import { RevisionLog, warnText } from "./revision";
+import { Attention } from "./regkit";
+import { t, tx } from "./i18n";
 import { CustomDashboard, DashTabs, dashK, dashboards } from "./dashboards";
 import { For, Show, createSignal, createResource, createMemo, createEffect, on, JSX } from "solid-js";
 import { createStore } from "solid-js/store";
-import { Curve, Filter, Grid, Rule, fmtDay, fmtDate, money, dateDay, iso, SCurve, PeriodReport, PeriodNote, PRow, Usage, EarnedSchedule, fmtAt } from "./api";
+import { Curve, Filter, Grid, Rule, fmtDay, fmtDate, money, dateDay, iso, SCurve, PeriodReport, PeriodNote, PRow, Usage, EarnedSchedule, fmtAt, Warn } from "./api";
 import { call, out, P, tick, toast, act, openMenu, openDialog, closeDialog, setView, setFilter } from "./store";
 import { Visual } from "./visuals";
 import { setSheetK } from "./sheetlayout";
@@ -225,7 +227,7 @@ const [cardsMenu, setCardsMenu] = createSignal<((e: MouseEvent) => void) | null>
 /** The engine's figures for the Project Dashboard (controls::dash_figures). */
 type Stat = { key: string; n: number; of: number | null; filter: Filter | null };
 type DashFig = { actual: number; planned: number; finish_days: number | null; bac: number | null; eac: number | null; progress_st: string; finish_st: string; spi_st: string; cpi_st: string;
-  limits: { idx: [number, number]; pts: [number, number]; days: [number, number] } | null; stats: Stat[]; slipping: { uid: number; code: string; name: string; days: number; crit: boolean }[]; due_days: number };
+  limits: { idx: [number, number]; pts: [number, number]; days: [number, number] } | null; stats: Stat[]; slipping: { uid: number; code: string; name: string; days: number; crit: boolean }[]; due_days: number; protect?: Warn[] };
 /** The cards of the Project Dashboard, in Cards ▾ order: key, name, and whether the plan has data for it. */
 const CARD_KEYS = ["progress", "finish", "spi", "cost", "strip", "scurve", "why", "evm", "capacity", "mstrend", "lookahead", "latelist", "critlist", "milestones", "period", "phase"] as const;
 /** Choices saved before 0.13.6 (one card per figure): a new card is hidden when every old card it replaces was hidden. */
@@ -337,6 +339,9 @@ const ProjectDashboard = () => {
               <b>{x().n}<Show when={x().of !== null}><small> / {x().of}</small></Show></b><span>{tx(l)}<Show when={k === "msdue"}> ({fig()!.due_days} {tx("d")})</Show></span>
             </button>)}</Show>}</For>
         </div>
+      </Show>
+      <Show when={fig()?.protect?.length}>
+        <Attention title={tx("Protected dates the forecast passes")} empty="" rows={fig()!.protect!.map(w => ({ key: w.name, text: warnText(w), note: t("+{0} d", w.days), bad: true, open: () => selectUid(w.uid) }))} />
       </Show>
       <Show when={(on("scurve") && sc()) || on("why")}>
         <div class="pdrow pdmain">
@@ -473,6 +478,7 @@ export const Progress = () => {
           <div class="panel"><h2>Milestones</h2><Rows rows={x().milestones} note="Variance" empty="No milestones." /></div>
         </div>
         <RecordSection />
+        <RevisionLog />
         <div class="panel" classList={{ pnone: !draft.photos.length && (["summary", "progress", "issues", "actions", "look_ahead"] as const).every(k => !String(draft[k] ?? "").trim()) }}><h2>Notes</h2>
           {sec("summary", "Executive summary", "The headline of this period: overall status, key achievements, main concerns.")}
           {sec("progress", "Progress narrative", "What was done this period by area or phase.")}

@@ -269,6 +269,8 @@ pub struct DashFigures {
     pub slipping: Vec<Slip>,
     /// The days the "milestones due" figure looks ahead.
     pub due_days: i64,
+    /// Forecasts past a protected date.
+    pub protect: Vec<crate::protect::Warn>,
 }
 
 pub fn dash_figures(c: &Calc, unit: &str) -> DashFigures {
@@ -314,6 +316,6 @@ pub fn dash_figures(c: &Calc, unit: &str) -> DashFigures {
         finish_st: finish_days.map_or(String::new(), |d| rag(-d, -l.days.0, -l.days.1)),
         spi_st: sm.spi.map_or(String::new(), |v| rag(v, l.idx.0, l.idx.1)),
         cpi_st: sm.cpi.map_or(String::new(), |v| rag(v, l.idx.0, l.idx.1)),
-        limits: Some(l), stats, slipping, due_days: DUE,
+        limits: Some(l), stats, slipping, due_days: DUE, protect: crate::protect::warnings(c),
     }
 }

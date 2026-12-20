@@ -55,6 +55,8 @@ fn hours_xml(out: &mut String, h: &Hours) {
 const CCPM_ATTRS: [(u32, &str); 5] = [(188743783, "Safe Duration"), (188743784, "Focused Duration"), (188743785, "Buffer Size"), (188743734, "Buffer Type"), (188743737, "Buffer Chain")];
 /** A started task's own duration (Duration4): the file's duration runs to its finish for other programs. */
 const PLAN_DUR: (u32, &str) = (188743955, "Plan Duration");
+/// A protected contract date (the task's deadline) as Flag20, named so it is found again.
+const PROTECT: (u32, &str) = (188743965, "Protected Date");
 /// Keep Dates travels in the alias of an otherwise unused text field: "Datum Plan Keep Dates: started on, unstarted off".
 const KEEP: &str = "Datum Plan Keep Dates:";
 const KEEP_FIELD: u32 = 188743740;
@@ -85,6 +87,9 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
         for (id, name) in CCPM_ATTRS {
             let _ = write!(o, "<ExtendedAttribute><FieldID>{id}</FieldID><FieldName>{}</FieldName><Alias>{name}</Alias></ExtendedAttribute>", if id > 188743780 { format!("Duration{}", id - 188743782) } else { format!("Text{}", (id - 188743731) / 3 + 1) });
         }
+    }
+    if p.tasks.iter().any(|t| t.protect) {
+        let _ = write!(o, "<ExtendedAttribute><FieldID>{}</FieldID><FieldName>Flag20</FieldName><Alias>{}</Alias></ExtendedAttribute>", PROTECT.0, PROTECT.1);
     }
     o.push_str("</ExtendedAttributes>");
     o.push_str("\n<Calendars>");
@@ -180,6 +185,7 @@ pub fn write(p: &Project, s: &Sched, cost: &[f64]) -> String {
         }
         let attr = |o: &mut String, id: u32, v: &str| { let _ = write!(o, "<ExtendedAttribute><FieldID>{id}</FieldID><Value>{v}</Value></ExtendedAttribute>"); };
         if started { attr(&mut o, PLAN_DUR.0, &dur(dn)) }
+        if t.protect { attr(&mut o, PROTECT.0, "1") }
         if t.safe > 0 { attr(&mut o, CCPM_ATTRS[0].0, &dur(t.safe)) }
         if t.focused > 0 { attr(&mut o, CCPM_ATTRS[1].0, &dur(t.focused)) }
         if let Some(b) = &t.buffer {
@@ -312,6 +318,7 @@ pub fn read_notes(text: &str) -> Result<(Project, Vec<String>), String> {
     let ccpm_id = |name: &str| root.get("ExtendedAttributes").into_iter().flat_map(|x| x.all("ExtendedAttribute")).find(|a| a.val("Alias").eq_ignore_ascii_case(name)).map(|a| a.val("FieldID").to_string());
     let ids: Vec<Option<String>> = CCPM_ATTRS.iter().map(|(_, n)| ccpm_id(n)).collect();
     let plan_dur = ccpm_id(PLAN_DUR.1);
+    let protect = ccpm_id(PROTECT.1);
     let mut chains: Vec<(u32, String)> = vec![];
     let unit = |c: &str| match c { "3" | "4" => Unit::M, "5" | "6" => Unit::H, "9" | "10" => Unit::W, "11" | "12" => Unit::Mo, _ => Unit::D };
     let mut tasks: Vec<(i64, Task)> = vec![];
@@ -341,6 +348,7 @@ pub fn read_notes(text: &str) -> Result<(Project, Vec<String>), String> {
         let mut buf = (None, None, String::new());
         for a in t.all("ExtendedAttribute") {
             if plan_dur.as_deref() == Some(a.val("FieldID")) { k.dur = read_dur(a.val("Value")); continue }
+            if protect.as_deref() == Some(a.val("FieldID")) { k.protect = matches!(a.val("Value"), "1" | "true" | "Yes" | "yes"); continue }
             let Some(w) = ids.iter().position(|x| x.as_deref() == Some(a.val("FieldID"))) else { continue };
             let v = a.val("Value");
             match w { 0 => k.safe = read_dur(v), 1 => k.focused = read_dur(v), 2 => buf.0 = Some(read_dur(v)), 3 => buf.1 = Some(v.to_string()), _ => buf.2 = v.to_string() }

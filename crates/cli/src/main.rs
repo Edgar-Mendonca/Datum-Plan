@@ -75,6 +75,7 @@ fn run(args: &[String]) -> Result<String, String> {
             if list.is_empty() { return Err("Give at least one --op JSON (see `datum-cli ops`).".into()) }
             for (k, j) in list.iter().enumerate() {
                 let op = serde_json::from_str(j).map_err(|e| format!("--op {}: not an operation ({e})", k + 1))?;
+                if datum_core::protect::confirms(&op) { return Err(format!("--op {}: {}", k + 1, datum_core::protect::REFUSED)) }
                 d.apply(op, FMT).map_err(|e| format!("--op {}: {e}", k + 1))?;
             }
             if let Some(out) = flag(args, "--save") { save(&mut d, out)? }

@@ -197,6 +197,10 @@ pub struct Task {
     pub cdate: Option<NaiveDate>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deadline: Option<NaiveDate>,
+    /// Its contract date (the deadline, and the Contract Register dates that name it) is protected:
+    /// only a direct edit, confirmed, changes it (see `protect`).
+    #[serde(skip_serializing_if = "is_false")]
+    pub protect: bool,
     /// Expected Finish: a task under way finishes at the end of this day; its remaining work
     /// stretches or shrinks to fit (ignored before it starts and once it is finished).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1010,6 +1014,10 @@ pub struct Project {
     /// The import report of a plan that came from another format, kept to read again later.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub import: Option<ImportReport>,
+    /// Revisions taken in from another version of the plan (a vendor's): the starting point of the
+    /// next one and the record of each (see `merge`).
+    #[serde(skip_serializing_if = "crate::merge::Revisions::is_empty")]
+    pub revisions: crate::merge::Revisions,
 }
 
 /// What an import noticed: the notes, how Keep Dates was set and why, how many tasks got the file's
@@ -1519,7 +1527,7 @@ impl Project {
             code: String::new(), description: String::new(), client: String::new(), manager: String::new(), location: String::new(),
             company: String::new(), logo: String::new(), currency: Currency::default(), setup_done: false,
             id_prefix: "A".into(), id_start: 1000, id_step: 10, opts: SchedOpts::default(), health: Default::default(), limits: Default::default(), delays: vec![],
-            fields: vec![], codes: vec![], risks: vec![], snapshots: vec![], credit: vec![], log: vec![], titles: BTreeMap::new(), sheets: vec![], names: vec![], pictures: vec![], periods: PeriodOpts::default(), notes: vec![], ui: Value::Null, layouts: Default::default(), subplans: vec![], master: String::new(), scenario_of: String::new(), scenario_mark: None, modules: vec![], baseline_unlocked: false, pct_decimals: 0, ccpm: None, contract: Contract::default(), documents: DocRegister::default(), procurement: ProcRegister::default(), hse: Default::default(), board: Board::default(), import: None, baseline_dates: BTreeMap::new(),
+            fields: vec![], codes: vec![], risks: vec![], snapshots: vec![], credit: vec![], log: vec![], titles: BTreeMap::new(), sheets: vec![], names: vec![], pictures: vec![], periods: PeriodOpts::default(), notes: vec![], ui: Value::Null, layouts: Default::default(), subplans: vec![], master: String::new(), scenario_of: String::new(), scenario_mark: None, modules: vec![], baseline_unlocked: false, pct_decimals: 0, ccpm: None, contract: Contract::default(), documents: DocRegister::default(), procurement: ProcRegister::default(), hse: Default::default(), board: Board::default(), import: None, revisions: Default::default(), baseline_dates: BTreeMap::new(),
         }
     }
 
@@ -1618,7 +1626,7 @@ impl Project {
     #[allow(clippy::clone_on_copy)]
     pub fn head(&self) -> Project {
         let snapshots = self.snapshots.iter().map(|s| Snapshot { rows: vec![], ..Snapshot { date: s.date, label: s.label.clone(), comment: s.comment.clone(), finish: s.finish, pct: s.pct, cost: s.cost, rows: vec![], health: s.health, spi: s.spi, cpi: s.cpi, spi_t: s.spi_t } }).collect();
-        Project { tasks: vec![], snapshots, id: self.id.clone(), format: self.format.clone(), name: self.name.clone(), start: self.start.clone(), status: self.status.clone(), day_min: self.day_min.clone(), manual_default: self.manual_default.clone(), calendar: self.calendar.clone(), calendars: self.calendars.clone(), resources: self.resources.clone(), next_uid: self.next_uid.clone(), columns: self.columns.clone(), code: self.code.clone(), description: self.description.clone(), client: self.client.clone(), manager: self.manager.clone(), location: self.location.clone(), company: self.company.clone(), logo: self.logo.clone(), currency: self.currency.clone(), setup_done: self.setup_done.clone(), id_prefix: self.id_prefix.clone(), id_start: self.id_start.clone(), id_step: self.id_step.clone(), opts: self.opts.clone(), health: self.health.clone(), limits: self.limits.clone(), delays: self.delays.clone(), fields: self.fields.clone(), codes: self.codes.clone(), risks: self.risks.clone(), credit: self.credit.clone(), log: self.log.clone(), titles: self.titles.clone(), sheets: self.sheets.clone(), names: self.names.clone(), pictures: self.pictures.clone(), periods: self.periods.clone(), notes: self.notes.clone(), ui: self.ui.clone(), layouts: self.layouts.clone(), subplans: self.subplans.clone(), master: self.master.clone(), scenario_of: self.scenario_of.clone(), scenario_mark: self.scenario_mark, modules: self.modules.clone(), baseline_unlocked: self.baseline_unlocked, pct_decimals: self.pct_decimals, ccpm: self.ccpm.clone(), contract: self.contract.clone(), documents: self.documents.clone(), procurement: self.procurement.clone(), hse: self.hse.clone(), board: self.board.clone(), import: self.import.clone(), baseline_dates: self.baseline_dates.clone() }
+        Project { tasks: vec![], snapshots, id: self.id.clone(), format: self.format.clone(), name: self.name.clone(), start: self.start.clone(), status: self.status.clone(), day_min: self.day_min.clone(), manual_default: self.manual_default.clone(), calendar: self.calendar.clone(), calendars: self.calendars.clone(), resources: self.resources.clone(), next_uid: self.next_uid.clone(), columns: self.columns.clone(), code: self.code.clone(), description: self.description.clone(), client: self.client.clone(), manager: self.manager.clone(), location: self.location.clone(), company: self.company.clone(), logo: self.logo.clone(), currency: self.currency.clone(), setup_done: self.setup_done.clone(), id_prefix: self.id_prefix.clone(), id_start: self.id_start.clone(), id_step: self.id_step.clone(), opts: self.opts.clone(), health: self.health.clone(), limits: self.limits.clone(), delays: self.delays.clone(), fields: self.fields.clone(), codes: self.codes.clone(), risks: self.risks.clone(), credit: self.credit.clone(), log: self.log.clone(), titles: self.titles.clone(), sheets: self.sheets.clone(), names: self.names.clone(), pictures: self.pictures.clone(), periods: self.periods.clone(), notes: self.notes.clone(), ui: self.ui.clone(), layouts: self.layouts.clone(), subplans: self.subplans.clone(), master: self.master.clone(), scenario_of: self.scenario_of.clone(), scenario_mark: self.scenario_mark, modules: self.modules.clone(), baseline_unlocked: self.baseline_unlocked, pct_decimals: self.pct_decimals, ccpm: self.ccpm.clone(), contract: self.contract.clone(), documents: self.documents.clone(), procurement: self.procurement.clone(), hse: self.hse.clone(), board: self.board.clone(), import: self.import.clone(), revisions: crate::merge::Revisions { base: None, map: vec![], log: self.revisions.log.clone() }, baseline_dates: self.baseline_dates.clone() }
     }
 
     pub fn cal(&self, name: Option<&str>) -> &Calendar {

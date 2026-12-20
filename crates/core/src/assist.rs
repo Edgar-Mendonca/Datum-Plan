@@ -555,7 +555,8 @@ fn page(c: &Calc, all: Vec<usize>, keys: &[String], a: &Value) -> Value {
 
 /// Runs one tool on `doc`. `fmt` is the user's date format (typed dates are read in it or as YYYY-MM-DD).
 pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -> Result<Value, String> {
-    let apply = |doc: &mut Doc, op: Op| -> Result<(), String> { doc.apply(op, fmt) };
+    // A protected date changes only by a direct edit in the window, confirmed there.
+    let apply = |doc: &mut Doc, op: Op| -> Result<(), String> { if crate::protect::confirms(&op) { return Err(crate::protect::REFUSED.into()) } doc.apply(op, fmt) };
     match name {
         "plan_summary" => Ok(summary(&Calc::new(&doc.p, fmt, today))),
         "list_fields" => Ok(json!(task_fields().iter().map(|f| json!({ "key": f.key, "name": f.name, "group": f.group, "editable": f.edit })).collect::<Vec<_>>())),

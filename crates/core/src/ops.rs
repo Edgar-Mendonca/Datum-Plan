@@ -14,7 +14,7 @@ pub fn catalog() -> Vec<OpInfo> {
         o("Insert", "Insert a task (or a milestone with ms: true) at a row position.", json!({"Insert": {"at": 0, "name": "Site survey", "ms": false}})),
         o("QuickAdd", "Add a task from a sentence: name, duration, links and people.", json!({"QuickAdd": {"at": 0, "text": "Pour slab 5d after 3 @Crew"}})),
         o("InsertRows", "Insert several tasks from (field, value) pairs. A preds value names task IDs (row numbers) as they were before the insert; to link new tasks to each other, use LinkSet afterwards.", json!({"InsertRows": {"at": 0, "rows": [[["name", "Design"], ["dur", "5d"]], [["name", "Build"], ["dur", "10d"], ["res", "Crew"]]]}})),
-        o("Set", "Set one field of a task: name, dur, start, finish, preds, res, pct, astart, afinish, ctype, cdate, deadline, cal, notes, fixedcost, qty, qtydone, dmin, dmax…", json!({"Set": {"uid": 2, "field": "dur", "value": "4d"}})),
+        o("Set", "Set one field of a task: name, dur, start, finish, preds, res, pct, astart, afinish, ctype, cdate, deadline, protect (yes protects the deadline; a protected date cannot be changed here), cal, notes, fixedcost, qty, qtydone, dmin, dmax…", json!({"Set": {"uid": 2, "field": "dur", "value": "4d"}})),
         o("Cells", "Set many task fields at once (like a paste).", json!({"Cells": {"cells": [[2, "pct", "50"], [3, "res", "Crew[200%]"]]}})),
         o("Delete", "Delete tasks (a summary with its subtasks).", json!({"Delete": {"uids": [5]}})),
         o("Indent", "Indent tasks under the task above.", json!({"Indent": {"uids": [3]}})),

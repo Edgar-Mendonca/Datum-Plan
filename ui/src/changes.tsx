@@ -8,6 +8,7 @@ import { call, out, P, rec, setRec, ghost, setGhost, setOut, toast, openDialog, 
 import { Dialog } from "./ui";
 import { Entry, Out, Rec, fmtDate, dateDay } from "./api";
 import { selectUid } from "./cmds";
+import { ProtectLines } from "./revision";
 
 /** A yyyy-mm-dd date in the app's date format. */
 const fd = (s: string) => { const [y, m, d] = s.split("-").map(Number); return fmtDate(dateDay(new Date(y, m - 1, d))); };
@@ -44,7 +45,7 @@ export const compare = () => openDialog(() => {
   const [w, setW] = createSignal(out()!.path ? "saved" : "opened");
   const [bl, setBl] = createSignal(bls[0] ?? 0), [pd, setPd] = createSignal(Math.max(0, snaps.length - 1));
   const opt = (k: string, l: string, off = false, more?: JSX.Element) => <label class="chk" classList={{ off }}><input type="radio" name="cmpw" checked={w() === k} disabled={off} onChange={() => setW(k)} />{tx(l)}{more}</label>;
-  return <Dialog title="Compare Projects" okText="Compare" help="compare" ok={() => run(w(), w() === "baseline" ? bl() : w() === "period" ? pd() : 0).then(ok => ok || false)}>
+  return <Dialog title="Compare Projects" okText="Compare" help="compare" ok={() => w() === "revision" ? (setTimeout(() => import("./revision").then(m => m.bringIn()), 0), undefined) : run(w(), w() === "baseline" ? bl() : w() === "period" ? pd() : 0).then(ok => ok || false)}>
     <p class="muted">The change record lists the tasks added and deleted and every change of dates, durations, links, constraints, progress, resources and cost, with why the dates moved, the tasks critical first.</p>
     <div class="cmpw">
       {opt("saved", "The last saved version of this file", !out()!.path)}
@@ -52,6 +53,7 @@ export const compare = () => openDialog(() => {
       {opt("baseline", "A baseline", !bls.length, <select disabled={!bls.length} onChange={e => { setBl(+e.currentTarget.value); setW("baseline"); }}><For each={bls}>{n => <option value={n} selected={n === bl()}>{n ? t("Baseline {0}", n) : tx("Baseline")}</option>}</For></select>)}
       {opt("period", "A closed period", !snaps.length, <select disabled={!snaps.length} onChange={e => { setPd(+e.currentTarget.value); setW("period"); }}><For each={snaps}>{(x, i) => <option value={i()} selected={i() === pd()}>{x.label || x.date || ""}</option>}</For></select>)}
       {opt("file", "Another plan file (.dplan, .xml, .xer)…")}
+      {opt("revision", "A revision of this plan from someone else: accept or reject its changes…")}
     </div>
   </Dialog>;
 });
@@ -89,6 +91,7 @@ export const ChangesPane = () => {
       <label class="chk"><input type="checkbox" checked={ghost()?.name === "changes"} onChange={e => showMarks(e.currentTarget.checked)} />{tx("Show changes on the Gantt")}</label>
       <button class="btn sm" onClick={compare}>Compare with…</button><button class="btn sm" onClick={sheet}>To a sheet</button><button class="btn sm" onClick={exp}>Export…</button>
       <button class="x" title="Close the change record" onClick={closeRecord}>×</button></div>
+    <ProtectLines list={x().r.protect} />
     <div class="chgbar"><div class="chips"><button class="chip" classList={{ on: !kind() }} onClick={() => setKind("")}>{t("All {0}", x().r.items.length)}</button><For each={x().r.counts}>{([k, n]) => <button class="chip" classList={{ on: kind() === k }} onClick={() => setKind(kind() === k ? "" : k)}>{tx(k)} {n}</button>}</For></div>
       <input class="chgq" type="search" placeholder="Search ID, task or value" value={q()} onInput={e => setQ(e.currentTarget.value)} /></div>
     <div class="chgbody"><Show when={x().r.items.length} fallback={<p class="empty">No changes.</p>}><RecordTable items={items()} click={go} /></Show></div>
@@ -108,6 +111,7 @@ export const RecordSection = (p: { max?: number }) => {
   return <div class="panel rsec"><h2>{r()?.title ?? tx("Changes")}</h2>
     <Show when={r()} fallback={<p class="empty">Close a period (Progress › Close Period) or compare the plan (Report › Compare Projects) to see what changed.</p>}>{x => <>
       <p class="muted">{summary(x().r)}</p>
+      <ProtectLines list={x().r.protect} />
       <Show when={x().r.items.length} fallback={<p class="empty">No changes.</p>}><RecordTable items={x().r.items} max={p.max ?? 60} /></Show>
     </>}</Show>
   </div>;

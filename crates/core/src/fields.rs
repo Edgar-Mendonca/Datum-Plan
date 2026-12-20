@@ -46,7 +46,7 @@ pub fn task_fields() -> &'static [FieldDef] {
         ] { add(k, n, kd, "General", e) }
         for (k, n, kd, e) in [
             ("dur", "Duration", Dur, true), ("start", "Start", Date, true), ("finish", "Finish", Fin, true), ("preds", "Predecessors", Text, true),
-            ("succs", "Successors", Text, false), ("ctype", "Constraint Type", Text, true), ("cdate", "Constraint Date", Date, true), ("deadline", "Deadline", Fin, true), ("expfinish", "Expected Finish", Fin, true), ("locfrom", "Chainage From", Num, true), ("locto", "Chainage To", Num, true),
+            ("succs", "Successors", Text, false), ("ctype", "Constraint Type", Text, true), ("cdate", "Constraint Date", Date, true), ("deadline", "Deadline", Fin, true), ("protect", "Protected Date", Flag, true), ("expfinish", "Expected Finish", Fin, true), ("locfrom", "Chainage From", Num, true), ("locto", "Chainage To", Num, true),
             ("cal", "Task Calendar", Text, true), ("type", "Type", Text, true), ("contour", "Work Contour", Text, true), ("effort", "Effort Driven", Flag, true), ("priority", "Priority", Int, true),
             ("es", "Early Start", Date, false), ("ef", "Early Finish", Fin, false), ("ls", "Late Start", Date, false), ("lf", "Late Finish", Fin, false),
             ("tf", "Total Slack", Dur, false), ("ff", "Free Slack", Dur, false), ("leveldelay", "Leveling Delay", Dur, true), ("acttype", "Activity Type", Text, true),
@@ -479,6 +479,7 @@ impl<'a> Calc<'a> {
                 // started work kept where planned: what was due by the status date is not done
                 || (p.opts.keep_started && t.act_start.is_some() && p.status.is_some_and(|d| s.rs[i] < crate::cal::at(d) + crate::cal::DAY)))),
             "timeline" => F::Bool(t.timeline),
+            "protect" => F::Bool(t.protect),
             "responsible" => txt(&t.responsible),
             "indicators" => txt(&self.indicators(i).join("; ")),
             "dur" => F::Num(dur as f64),

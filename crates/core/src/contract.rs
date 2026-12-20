@@ -23,6 +23,8 @@ pub struct MsOut {
     pub task: u32,
     pub task_name: String,
     pub date: Option<NaiveDate>,
+    /// The task's contract dates are protected (see `protect`).
+    pub protect: bool,
     /// The task's finish: actual when done, else forecast.
     pub forecast: Option<NaiveDate>,
     pub baseline: Option<NaiveDate>,
@@ -145,6 +147,7 @@ pub fn status(c: &Calc) -> Out {
         if let Some(i) = i {
             let t = &p.tasks[i];
             r.task_name = t.name.clone();
+            r.protect = t.protect;
             r.done = c.pct[i] >= 100;
             r.forecast = Some(finish(c, i));
             r.baseline = t.bls.get(&0).map(|b| date_of(b.finish - 1));

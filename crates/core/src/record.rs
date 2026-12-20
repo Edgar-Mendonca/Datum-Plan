@@ -34,6 +34,8 @@ pub struct Record {
     pub tasks: usize, pub moved: usize, pub added: usize, pub deleted: usize, pub entered: usize, pub left: usize,
     pub counts: Vec<(String, usize)>, pub items: Vec<Entry>,
     pub ghost: Vec<(u32, f64, f64)>, pub marks: Vec<(u32, u8)>,
+    /// Forecasts past a protected date now.
+    pub protect: Vec<crate::protect::Warn>,
 }
 
 /// One task of the version compared with: what that version knows of it.
@@ -176,7 +178,7 @@ pub fn record(was: Was, now: &Calc) -> Record {
     let pc = &s.cals[p.calendars.iter().position(|c| c.name == p.calendar).unwrap_or(0)];
     let var = if b >= a { pc.between(a, b) } else { -pc.between(b, a) };
     Record { finish: [date_of(a - 1).to_string(), date_of(b - 1).to_string()], finish_var: parse::fmt_dur(var, Unit::D, p.day_min), days: fday(b) - fday(a),
-        tasks, moved, added, deleted: deleted.len(), entered, left, counts, items, ghost, marks }
+        tasks, moved, added, deleted: deleted.len(), entered, left, counts, items, ghost, marks, protect: crate::protect::warnings(now) }
 }
 
 /// Why a task's dates moved, in words (for a sheet or a workbook).

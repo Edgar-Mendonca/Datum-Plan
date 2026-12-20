@@ -25,6 +25,8 @@ pub struct MsRow {
     /// The contract date it meets (Contract Register), and that date.
     pub contract: String,
     pub contract_date: Option<NaiveDate>,
+    /// Its protected date (see `protect`), when protected.
+    pub protect: Option<NaiveDate>,
     /// Total float in working days (not when done).
     pub float_days: Option<i64>,
     pub critical: bool,
@@ -95,7 +97,7 @@ pub fn list(c: &Calc, base: u8, warn: i64) -> MsOut {
         let phase = (0..i).rev().find(|&k| p.tasks[k].level == 0 && p.tasks.get(k + 1).is_some_and(|n| n.level > 0)).filter(|_| t.level > 0).map_or(String::new(), |k| p.tasks[k].name.clone());
         out.rows.push(MsRow {
             uid: t.uid, id: i + 1, code: t.code.clone(), name: t.name.clone(), phase, forecast: Some(forecast), actual, done, baselines, var,
-            deadline: t.deadline, contract, contract_date, float_days, critical: s.critical(p, i), moved, trend, status: status.into(), key: key.into(),
+            deadline: t.deadline, contract, contract_date, protect: crate::protect::date(p, t), float_days, critical: s.critical(p, i), moved, trend, status: status.into(), key: key.into(),
         });
     }
     all.sort();

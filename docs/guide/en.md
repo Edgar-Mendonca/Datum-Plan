@@ -326,6 +326,16 @@ A plan keeps up to eleven baselines (Baseline, Baseline 1 to 10: **Set Baseline*
 
 The figures at the top count them. **All**, **Open**, **Late or slipping** and **Next 6 weeks** choose which show. Below the table, a chart puts each milestone on one time axis: a small diamond per baseline (in that baseline's colour), the forecast as a larger diamond (red when late, green when achieved), a line from the baseline compared with to the forecast, the deadline or contract date as an amber mark and the status date as a blue line. **Trend chart…** shows each milestone's forecast at every period close. Double-click a milestone to show it in the Gantt chart.
 
+### Protected dates and revisions from others
+
+A contract date is a target; the forecast moves with the work. Never hold the forecast with a hard constraint to "protect" a date: protect the date itself.
+
+**Protect a date.** Select the milestone and tick **Protected Date** in Task Information (General tab, beside the deadline), or tick **Protected** beside its contract date in the Contract Register. The protected date is the task's deadline and the contract dates that name it. A lock marks it on the Gantt bar and in the Milestones list. From then on an import, a revision brought in, a bulk edit (a paste or fill), the AI tools and the command line cannot change it; a direct edit asks you to confirm first (Ctrl+Z takes it back).
+
+**When the forecast passes it,** the lock turns red and the overrun is shaded on the Gantt, and the Project Dashboard, Update Period and the change record (Compare Projects) say so in one line, for example "Contract milestone M3: forecast 12 days after the protected date 31-Mar-27, driven by Package A fabrication" (the nearest task with work on the milestone's driving path).
+
+**Bring in a revision.** When a vendor sends a new revision of a package plan, choose **Report › Bring in a Revision** (or **Compare Projects › A revision of this plan from someone else**) and open their file in any format Datum Plan reads. It is compared three ways: the starting point (the revision you last accepted, or the plan as it was opened the first time), your plan and theirs. Every change is listed with its three values: **theirs** (ticked), **ours** (your own changes, kept), and **conflicts**, where both of you changed the same thing differently: choose **Mine** or **Theirs** for each. Changes that would touch a protected date are flagged and not ticked; ticking one asks you to confirm. **Accept the ticked changes** takes them in as one step (Ctrl+Z takes it back). The next revision starts from this one, so what you rejected is not offered again. In a subplan, the master's Update Links preview then shows what the links move. The Progress report lists each revision taken in with the changes accepted.
+
 ### Rules of credit and installed quantities
 
 For work measured by steps or quantities, **Progress › Rules of Credit** gives tasks weighted steps, for example cable: pulled 60%, terminated 30%, tested 10%. There are built-in rules (concrete, steel, piping, cable, equipment, documents, software) and you can make your own. Tick the steps in the task's **Steps** tab and the task's physical % complete follows.
@@ -408,7 +418,7 @@ Point at any chart to see the values at that place; right-click it for its menu 
 
 1. **View Reports:** Dashboard, Progress Report, S-Curves, Manpower, **Report Builder** (your own report from ready-made sections, with templates such as weekly management, monthly client, schedule health and cost) and **Reports** (ready-made reports).
 2. **Risk & Delay:** **Risks**, **Schedule Risk**, **Delay Analysis** and **Milestone Trend**.
-3. **Portfolio:** **Portfolio** and **Compare Projects**.
+3. **Portfolio:** **Portfolio**, **Compare Projects** and **Bring in a Revision**.
 4. **Export:** **Print / PDF**, **Export** (other file formats), **Page Setup** and **Copy Picture**.
 
 ![File › Print.](img/print.png)

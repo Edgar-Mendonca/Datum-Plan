@@ -35,7 +35,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   const errors = [];
   p.on("pageerror", e => { errors.push(e.message); if (process.env.DBG) console.log("PAGEERR", e.message, e.stack); });
   const mock = f => {
-    const opts = { dateFmt: "%d-%b-%y", autosave: 0, beta: false, currency: { code: "USD", symbol: "$", decimals: 2, after: false }, company: "", logo: "", workspace: "", setupPanel: false, theme: "light" };
+    const opts = { dateFmt: "%d-%b-%y", autosave: 0, beta: false, currency: { code: "USD", symbol: "$", decimals: 2, after: false }, company: "", logo: "", workspace: "", setupPanel: false, theme: "light", tips: ["protect"] };
     const m = { ...f, options: opts, startup_file: null, recovery: null, check_update: null, templates: [], recent: [], version: "test", resources: [], checks: { checks: [{ key: "logic", name: "1. Missing logic", about: "Open ends.", count: 3, total: 20, value: 15, limit: "≤ 5%", pass: false, uids: [2, 3, 4], lim: 5 }, { key: "negative", name: "7. Negative float", about: "Below zero.", count: 0, total: 20, value: 0, limit: "≤ 0%", pass: true, uids: [], lim: 0 }], score: { score: 72.5, grade: "Fair", parts: [{ key: "logic", weight: 3, earned: 0.5, counted: true }, { key: "negative", weight: 3, earned: 1, counted: true }] }, trend: [["2026-11-06", "Week 1", 80], ["2026-11-13", "Week 2", 76]] },
       compare: ["Update 3.dplan", { finish: ["2026-12-01", "2026-12-04"], finish_var: "3 days", days: 3, tasks: 2, moved: 1, added: 0, deleted: 0, entered: 1, left: 0, counts: [["Critical path", 1], ["Finish", 1], ["Duration", 1], ["Link added", 1]],
         items: [{ uid: 3, id: "A1020", name: "Build", kind: "Critical path", was: "Not critical", now: "Critical", days: 5, why: "duration", by: "", cp: 1, crit: true }, { uid: 3, id: "A1020", name: "Build", kind: "Finish", was: "13-Nov-26", now: "18-Nov-26", days: 5, why: "duration", by: "", cp: 1, crit: true }, { uid: 3, id: "A1020", name: "Build", kind: "Duration", was: "5 days", now: "8 days", days: 5, why: "duration", by: "", cp: 1, crit: true }, { uid: 2, id: "A1010", name: "Design", kind: "Link added", was: "", now: "A1000 Survey: FS", days: 0, why: "", by: "", cp: 0, crit: false }],
@@ -1116,7 +1116,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   // 0.13.13: the change record against the saved file, the plan as opened, a baseline, a closed period or another file.
   await p.click(".ribbon button:has-text('Compare Projects')"); await p.waitForTimeout(400);
   const cw = await p.$$eval(".dlg .cmpw input[type=radio]", b => b.map(x => [x.checked, x.disabled]));
-  check("Compare Projects asks what to compare with: the saved file, the plan as opened, a baseline, a closed period or another plan file", cw.length === 5 && !cw[1][1] && !cw[4][1] && cw.filter(x => x[0]).length === 1 && (await p.textContent(".dlg")).includes("changes since opened"), JSON.stringify(cw));
+  check("Compare Projects asks what to compare with: the saved file, the plan as opened, a baseline, a closed period, another plan file or a revision from someone else", cw.length === 6 && !cw[5][1] && !cw[1][1] && !cw[4][1] && cw.filter(x => x[0]).length === 1 && (await p.textContent(".dlg")).includes("changes since opened"), JSON.stringify(cw));
   await p.click(".dlg .cmpw label:has-text('Another plan file')"); await p.click(".dlg footer button.pri"); await p.waitForTimeout(500);
   const cmpArgs = await p.evaluate(() => window.__calls.filter(c => c[0] === "compare").pop()?.[1]);
   check("…another file: the record opens under the Gantt with the finish, tasks moved and the critical path in one line", cmpArgs?.against === "file" && !(await p.$(".dlg")) && (await p.textContent(".chgpane .chghead")).includes("Changes against Update 3.dplan") && /\+3 d, 3 days/.test(await p.textContent(".chghead")) && (await p.textContent(".chghead")).includes("1 joined the critical path") && !!(await p.$(".gmain")), JSON.stringify(cmpArgs));
@@ -1450,7 +1450,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
       if (c === "apply") return window.__s15;
     }; });
     const push = () => p.evaluate(() => (window.__ev?.["ai-change"] ?? []).forEach(h => h({ payload: { out: window.__s15, tool: "x" } })));
-    await p.evaluate(() => window.__TAURI__.core.invoke("nothing"));
+    if (!(await p.evaluate(() => !!window.__f15))) await p.evaluate(() => window.__TAURI__.core.invoke("state"));
     await p.evaluate(() => { const s = window.__base15 = window.__f15.state; window.__s15 = { ...s, rev: s.rev + 50, tabs: [s.tabs[0], { ...(s.tabs[1] ?? s.tabs[0]), path: "C:/Plans/Area 100.dplan", name: "Area 100" }], project: { ...s.project, status: "2026-11-13", subplans: [{ file: "C:/Plans/Area 100.dplan", name: "Area 100", level: 0 }], modules: ["contract"] } }; });
     await push(); await p.waitForTimeout(400);
     // Typing an actual start after the status date asks: use the status date, keep it, or cancel.
@@ -3168,6 +3168,72 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     check("AutoSave saves the open plans shortly after a change", n1 > n0, `${n0} → ${n1}`);
     await p.click(".qat button.asw"); await p.waitForTimeout(150);
     await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv6; }); }
+
+  // 0.14.0: protected dates and bringing in a revision: the accept-or-reject screen (theirs ticked, protected
+  // unticked, conflicts must be chosen), the choice sent once; a direct edit of a protected date asks first;
+  // the dashboard and Compare say when the forecast passes one.
+  { await p.evaluate(rev => { const inv = window.__TAURI__.core.invoke; window.__inv140 = inv; window.__TAURI__.core.invoke = async (c, a) => {
+      if (c === "revision_open") return rev;
+      if (c === "task_info") return { task: { uid: a.uid }, preds: [], succs: [], assigns: [], fields: [["code", "Activity ID", "Text", "A1"], ["name", "Name", "Text", "Project close"], ["dur", "Duration", "Dur", "0 days"], ["deadline", "Deadline", "Fin", "29-Jan-27"], ["protect", "Protected Date", "Flag", "Yes"], ["expfinish", "Expected Finish", "Fin", ""]] };
+      if (c === "revision_apply") { window.__revApply = a; return await inv("state"); }
+      if (c === "apply" && a?.op?.Set?.field === "deadline") throw "“Project close” has a protected date (29-Jan-27): only a direct edit, confirmed, can change or remove it.";
+      if (c === "apply" && a?.op?.Confirm) { window.__confirmed = a.op.Confirm; return await inv("state"); }
+      const w = [{ uid: 2, name: "Project close", date: "2027-01-29", forecast: "2027-02-05", days: 7, by_uid: 3, by: "Testing" }];
+      if (c === "dash_figures") { const r = await inv(c, a); return r && { ...r, protect: w }; }
+      if (c === "compare") { const r = await inv(c, a); return r && [r[0], { ...r[1], protect: w }]; }
+      return inv(c, a); }; }, fix.revision_open);
+    await p.mouse.move(2, 2); await p.keyboard.press("Escape");
+    await p.click(".tabs > button:text-is('Report')"); await p.waitForTimeout(150);
+    const btn = !!(await p.$(".ribbon .rb:has(span:text-is('Bring in a Revision'))"));
+    await p.click(".ribbon .rb:has(span:text-is('Bring in a Revision'))"); await p.waitForTimeout(400);
+    const rows = await p.$$eval(".revtbl tbody tr", rs => rs.map(r => ({ text: r.textContent, box: r.querySelector("input[type=checkbox]")?.checked ?? null, radios: r.querySelectorAll("input[type=radio]").length, prot: r.classList.contains("prot") })));
+    const prot = rows.find(r => r.prot), conf = rows.find(r => r.radios === 2), theirs = rows.filter(r => r.box === true);
+    check("Bring in a Revision (Report, beside Compare Projects) lists theirs ticked, the protected date flagged and unticked, the conflict with Mine / Theirs", btn && rows.length === fix.revision_open[2].changes.length && prot?.box === false && /Deadline/.test(prot.text) && !!conf && theirs.length === 2 && (await p.textContent(".dlg")).includes("would touch a protected date"), JSON.stringify(rows));
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
+    const stays = !!(await p.$(".revtbl")) && !(await p.evaluate(() => window.__revApply));
+    await p.click(".revtbl tr.conflict input[type=radio]"); await p.waitForTimeout(100);
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(400);
+    const sent = await p.evaluate(() => window.__revApply);
+    const ck = fix.revision_open[2].changes, key = k => ck.find(c => c[k])?.key;
+    check("…a conflict must be chosen first; then the choice goes once: theirs taken, the protected one not, the conflict as chosen (Mine)", stays && sent && sent.confirm === false && sent.pick[key("protected")] === false && sent.pick[key("conflict")] === false && Object.values(sent.pick).filter(Boolean).length === 2, JSON.stringify(sent));
+    // A direct edit of a protected date: refused by the engine, asked, then sent confirmed.
+    await p.evaluate(() => window.__TAURI__.core.invoke("nothing"));
+    await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(150);
+    await p.keyboard.press("Control+k"); await p.waitForTimeout(150); await p.fill(".pal input", "protect date"); await p.waitForTimeout(150);
+    const tm = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    check("Tell Me finds protect date, vendor revision and accept changes", tm.some(x => /Protect date/.test(x)), JSON.stringify(tm.slice(0, 4)));
+    await p.fill(".pal input", "vendor revision"); await p.waitForTimeout(150);
+    const tm2 = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    await p.fill(".pal input", "accept changes"); await p.waitForTimeout(150);
+    const tm3 = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    check("…vendor revision and accept changes lead to Bring in a Revision", tm2.some(x => /Bring in a revision/i.test(x)) && tm3.some(x => /Bring in a revision/i.test(x)), JSON.stringify([tm2.slice(0, 3), tm3.slice(0, 3)]));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+    // The edit through the window's own path: Task Information's Deadline box.
+    const at = await p.evaluate(() => { const c = document.querySelector(".gbody .row:not(.sum) .c.name") ?? document.querySelector(".gbody .c.name"); const r = c?.getBoundingClientRect(); return r ? [r.x + 20, r.y + r.height / 2] : null; });
+    if (at) { await p.mouse.click(at[0], at[1]); await p.waitForTimeout(400); }
+    const box = await p.evaluateHandle(() => { const l = [...document.querySelectorAll(".dgrid label")].find(x => x.textContent.trim() === "Deadline"); return l?.nextElementSibling?.querySelector("input") ?? null; });
+    let asked = "", confirmed = null;
+    if (await box.evaluate(b => !!b)) {
+      await box.evaluate(b => { b.value = "15-Feb-27"; b.dispatchEvent(new Event("change", { bubbles: true })); }); await p.waitForTimeout(400);
+      asked = (await p.textContent(".dlg").catch(() => "")) ?? "";
+      await p.click(".dlg footer button.pri").catch(() => {}); await p.waitForTimeout(300);
+      confirmed = await p.evaluate(() => window.__confirmed);
+    }
+    check("A direct edit of a protected date asks first, then goes as a confirmed edit", /protected date \(29-Jan-27\)/.test(asked) && confirmed?.Set?.field === "deadline", JSON.stringify({ asked: asked.slice(0, 120), confirmed }));
+    check("…the Protected Date tick sits beside the deadline in the General tab", await p.evaluate(() => [...document.querySelectorAll(".dgrid label")].some(x => x.textContent.trim() === "Protected Date")));
+    // The dashboard and Compare say when the forecast passes a protected date, and which task drives it.
+    await p.click(".tabs > button:text-is('Report')"); await p.waitForTimeout(150);
+    await p.click(".ribbon .rb:has(span:text-is('Dashboard'))"); await p.waitForTimeout(700);
+    const attn = await p.textContent(".pdash").catch(() => "");
+    check("The dashboard lists a forecast past a protected date: days after it and the driving task", /Project close: forecast 7 days after the protected date .*driven by Testing/.test(attn ?? ""), (attn ?? "").slice(0, 200));
+    await p.click(".ribbon .rb:has(span:text-is('Compare Projects'))"); await p.waitForTimeout(300);
+    const cmpText = await p.textContent(".dlg");
+    await p.click(".dlg .cmpw label:has-text('The plan as it was opened') input"); await p.click(".dlg footer button.pri"); await p.waitForTimeout(500);
+    const pane = await p.textContent(".chgpane").catch(() => "");
+    check("Compare offers a revision from someone else, and the change record says the forecast passes the protected date", /A revision of this plan from someone else/.test(cmpText) && /forecast 7 days after the protected date/.test(pane ?? ""), (pane ?? "").slice(0, 200));
+    await p.click(".chgpane .x").catch(() => {}); await p.waitForTimeout(150);
+    await p.click('.side button[title="Gantt"]').catch(() => {}); await p.waitForTimeout(200);
+    await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv140; }); }
 
   // 6. Every view opens without script errors.
   for (const v of await p.$$eval(".side button.sv", bs => bs.map(x => x.title))) {

@@ -6,7 +6,8 @@ import { For, Show, createSignal, createEffect, createMemo, onCleanup } from "so
 import { t, tx } from "./i18n";
 import { act, call, toast, openDialog, closeDialog as closeDlg, P } from "./store";
 import { Dialog, Row, Text, Check, Seg } from "./ui";
-import { Moved, fmtAt, fmtDate, dateDay } from "./api";
+import { Moved, Warn, fmtAt, fmtDate, dateDay } from "./api";
+import { ProtectLines } from "./revision";
 import { Impact } from "./moved";
 import { keepState } from "./dialogs";
 
@@ -16,7 +17,7 @@ type Entry = { uid: number; state: string; start: string | null; finish: string 
 type Flag = { uid: number; name: string; date: string | null };
 type Checks = { future: Flag[]; wipes: Flag[]; late: Flag[]; adds: number; keeps: number; keep: boolean };
 type Closed = { date: string | null; label: string; finish: number; pct: number; spi: number | null; cpi: number | null };
-type Result = { date: string | null; prev: string | null; finish: number; new_finish: number; days: number; pct: number; spi: number | null; cpi: number | null; last: Closed | null; started: number; finished: number; moved: Moved; why: { uid: number; kind: string; by: string }[]; closed: boolean };
+type Result = { date: string | null; prev: string | null; finish: number; new_finish: number; days: number; pct: number; spi: number | null; cpi: number | null; last: Closed | null; started: number; finished: number; moved: Moved; why: { uid: number; kind: string; by: string }[]; closed: boolean; protect?: Warn[] };
 type Preview = { checks: Checks; result: Result };
 
 /** A yyyy-mm-dd date in the app's date format. */
@@ -133,6 +134,7 @@ export const updatePeriod = async () => {
               <div class="kpi" classList={{ bad: (r().cpi ?? 1) < 1 }}><div class="v">{idx(r().cpi)}</div><div class="l">{r().last ? t("CPI, last period {0}", idx(r().last!.cpi)) : tx("CPI")}</div></div>
             </div>
             <p>{t("{0} tasks started and {1} finished; {2} tasks move.", r().started, r().finished, r().moved.count)} <Show when={r().last}>{t("Compared with the last closed period: {0} ({1}).", r().last!.label, fd(r().last!.date))}</Show></p>
+            <ProtectLines list={r().protect} />
             <Show when={r().moved.count}><div class="mapwrap movedtbl"><table class="tbl"><thead><tr><th>Task</th><th>Finish</th><th>New finish</th><th>Why</th></tr></thead>
               <tbody><For each={r().moved.tasks}>{(m, k) => <tr><td>{m.name}</td><td>{fmtAt(m.finish, true)}</td><td classList={{ chg: m.finish !== m.new_finish }}>{fmtAt(m.new_finish, true)}</td><td>{why(r().why[k()])}</td></tr>}</For></tbody></table>
               <Show when={r().moved.count > r().moved.tasks.length}><p class="muted">{t("The first {0} of {1} are listed.", r().moved.tasks.length, r().moved.count)}</p></Show></div></Show>

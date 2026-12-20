@@ -2,7 +2,7 @@
 import { order as fillOrder } from "./cells";
 import { createSignal, createEffect, createMemo, createRoot, on, batch, JSX } from "solid-js";
 import { invoke, Out, Grid, Query, Filter, FieldList, Options, Moved, dateStyle } from "./api";
-import { setLang, setTermsOn, setDatesOn } from "./i18n";
+import { setLang, setTermsOn, setDatesOn, t } from "./i18n";
 
 export const [out, setOutRaw] = createSignal<Out | null>(null);
 export const [tick, setTick] = createSignal(0);
@@ -171,8 +171,19 @@ export const act = async (op: object, quiet = false): Promise<boolean> => {
   const z = quiet ? 0 : zeroed(op);
   if (z && !(await (await import("./ui")).askYes("Clear Progress", z === 1 ? "Setting 0 % clears the task's actual start and finish too, not only its % complete. Ctrl+Z takes it back." : `Setting 0 % clears the actual start and finish of ${z} tasks too, not only their % complete. Ctrl+Z takes it back.`, "Clear Progress"))) return false;
   try { setOut(await invoke<Out>("apply", { op })); return true; }
-  catch (e) { if (!quiet) toast(String(e)); return false; }
+  catch (e) {
+    // A protected date: a direct edit of one task (or the Contract Register) may change it once confirmed.
+    const m = String(e).match(PROTECTED);
+    if (!quiet && m && direct(op) && (await (await import("./ui")).askYes("Protected date", t("“{0}” has a protected date ({1}). Change it anyway? Ctrl+Z takes it back.", m[1], m[2]), "Change it"))) {
+      try { setOut(await invoke<Out>("apply", { op: { Confirm: op } })); return true; } catch (e2) { toast(String(e2)); return false; }
+    }
+    if (!quiet) toast(String(e)); return false;
+  }
 };
+/** The engine's refusal of a change to a protected date (protect.rs). */
+export const PROTECTED = /“(.*)” has a protected date \(([^)]*)\)/;
+/** A direct edit: one field of one task, a task deleted, or the Contract Register. */
+const direct = (op: object) => { const o = op as Record<string, { cells?: unknown[]; uids?: unknown[] }>; return !!(o.Set || o.Contract || (o.Cells && o.Cells.cells!.length === 1) || (o.Delete && o.Delete.uids!.length === 1)); };
 /** One change to the plan shown and the other open plans of its project (master and subplans),
  * each its own Undo step; returns the names of the plans changed (none when it failed). */
 export const actGroup = async (op: object): Promise<string[]> => {

@@ -84,6 +84,12 @@ pub enum Op {
     DelayFrag { id: u32 },
     /// Take the chosen kinds of change from a what-if scenario (see `scenario::KINDS`).
     Merge { from: Box<Project>, kinds: Vec<String> },
+    /// Takes the chosen changes of another version of the plan (a vendor's revision), three ways
+    /// against a starting point (see `merge`), as one step.
+    Revision(Box<crate::merge::Take>),
+    /// A change the user confirmed: it may change protected dates (see `protect`). Only the window
+    /// sends it; scripts and assistants cannot.
+    Confirm(Box<Op>),
     /// Sets a task list (steps, notebook, expenses, docs) from JSON.
     TaskList { uid: u32, field: String, value: serde_json::Value },
     /// Sets a resource list or value (rate tables, availability, custom) from JSON.
@@ -250,8 +256,10 @@ impl Doc {
         if let Op::BaselineLock { unlocked } = op { self.p.baseline_unlocked = unlocked; return Ok(()) }
         let mut q = self.p.clone();
         let name = op_name(&op, &self.p);
+        let confirmed = matches!(op, Op::Confirm(_));
         exec(&mut q, op, fmt)?;
         q.normalize();
+        if !confirmed { crate::protect::check(&self.p, &q, fmt)? }
         let s = sched::schedule(&q)?;
         if q == self.p {
             return Ok(());
@@ -577,6 +585,8 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::RoleAssign { .. } | Op::WorkMove { .. } => "Reassign work".into(),
         Op::BoardMove { .. } => "Move card".into(),
         Op::Merge { .. } => "Merge scenario".into(),
+        Op::Revision(_) => "Bring in revision".into(),
+        Op::Confirm(op) => op_name(op, p),
         Op::AdoptSetup { .. } => "Apply setup".into(),
         Op::DayWork { .. } | Op::Interim { .. } => "Record progress".into(),
         _ => {
@@ -699,7 +709,7 @@ fn set_by(p: &mut Project, i: usize, field: &str, value: &str, fmt: &str, s: Opt
     }
     // Progress typed in is measured progress.
     if matches!(field, "pct" | "phys" | "astart" | "afinish" | "adur" | "rem" | "qtydone") { p.tasks[i].assumed = false }
-    let any_row = field.starts_with("c:") || field.starts_with("code:") || matches!(field, "name" | "notes" | "code" | "preds" | "active" | "timeline" | "deadline" | "priority" | "costaccount" | "responsible" | "hyperlink" | "style" | "fixedcost");
+    let any_row = field.starts_with("c:") || field.starts_with("code:") || matches!(field, "name" | "notes" | "code" | "preds" | "active" | "timeline" | "deadline" | "protect" | "priority" | "costaccount" | "responsible" | "hyperlink" | "style" | "fixedcost");
     if p.is_summary(i) && !any_row {
         return Err(format!("A summary task's {field} comes from the tasks under it."));
     }
@@ -924,6 +934,7 @@ fn set_by(p: &mut Project, i: usize, field: &str, value: &str, fmt: &str, s: Opt
             }
         }
         "deadline" => p.tasks[i].deadline = date(v)?,
+        "protect" => p.tasks[i].protect = yes(v),
         "expfinish" => p.tasks[i].exp_finish = date(v)?,
         // A chainage: a number (km, m or any unit), "12+500" read as 12.5, or empty for none.
         "locfrom" | "locto" => {
@@ -1384,6 +1395,8 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
                 p.log.sort_by_key(|x| x.id);
             }
         }
+        Op::Revision(t) => crate::merge::take_in(p, *t, fmt)?,
+        Op::Confirm(op) => exec(p, *op, fmt)?,
         Op::Merge { from, kinds } => {
             if let Some(k) = kinds.iter().find(|k| !crate::scenario::KINDS.iter().any(|x| x.0 == k.as_str())) { return Err(format!("Unknown kind of change: {k}.")) }
             let q = crate::scenario::merge(p, &from, &kinds);

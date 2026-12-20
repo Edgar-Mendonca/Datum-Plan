@@ -221,6 +221,8 @@ pub struct PeriodResult {
     pub started: usize, pub finished: usize,
     pub moved: Moved, pub why: Vec<Why>,
     pub closed: bool,
+    /// Forecasts past a protected date after the update.
+    pub protect: Vec<crate::protect::Warn>,
 }
 
 /// Why task `i` of `p` (scheduled as `s`) is where it is: its actual dates, its driving predecessor
@@ -255,7 +257,7 @@ pub fn result(before: &Project, after: &Project, fmt: &str) -> Result<PeriodResu
         Some(Why { uid: m.uid, kind: kind.into(), by })
     }).collect();
     Ok(PeriodResult { date, prev: before.status, finish: sb.finish, new_finish: sa.finish, days: day(sa.finish) - day(sb.finish), pct: sm.pct, spi: sm.spi, cpi: sm.cpi, last,
-        started, finished, moved, why, closed: after.snapshots.len() > before.snapshots.len() })
+        started, finished, moved, why, closed: after.snapshots.len() > before.snapshots.len(), protect: crate::protect::warnings(&c) })
 }
 
 /// The checks and the result of an update, before it is made; nothing is changed.

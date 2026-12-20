@@ -275,7 +275,14 @@ export const Gantt = () => {
           if (r.manual) { ctx.fillRect(a1, by, 3, bh); ctx.fillRect(a1 + wd - 3, by, 3, bh); } else ctx.strokeRect(a1 + 0.5, by + 0.5, wd - 1, bh - 1);
         });
       }
-      if (B.dl !== null) {
+      // A protected date: a lock at the date; red, with the overrun shaded, when the forecast passes it.
+      if (B.pd != null) {
+        const px = X(B.pd), past = B.pct < 100 && B.f > B.pd + 1e-6;
+        if (past) { ctx.fillStyle = "rgba(200,16,46,.16)"; ctx.fillRect(px, by - 2, Math.max(X(B.f) - px, 2), bh + 4); }
+        ctx.fillStyle = ctx.strokeStyle = past ? K.crit : K.blue;
+        ctx.fillRect(px - 3.5, y + 3, 7, 5); ctx.beginPath(); ctx.arc(px, y + 3, 2.2, Math.PI, 0); ctx.stroke(); ctx.fillRect(px - 0.5, y + 8, 1, 10);
+      }
+      if (B.dl !== null && B.dl !== B.pd) {
         const dx = X(B.dl);
         ctx.fillStyle = B.dl < B.f ? K.crit : "#2E9D57";
         ctx.beginPath(); ctx.moveTo(dx - 4, y + 1); ctx.lineTo(dx + 4, y + 1); ctx.lineTo(dx, y + 7); ctx.fill(); ctx.fillRect(dx - 0.5, y + 5, 1, 13);

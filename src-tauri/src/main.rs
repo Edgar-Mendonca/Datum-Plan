@@ -5,7 +5,7 @@ mod clip;
 mod pdf;
 mod update;
 
-use datum_core::{check, doc::{self, Doc, Op}, fields::{self, Calc}, io, links, network, query::{self, Query}, record, report, templates, Project, Task};
+use datum_core::{check, doc::{self, Doc, Op}, fields::{self, Calc}, io, links, merge, network, query::{self, Query}, record, report, templates, Project, Task};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, path::{Path, PathBuf}, sync::Mutex};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -71,11 +71,13 @@ struct Options {
     lang_terms: bool,
     lang_dates: bool,
     lang_asked: bool,
+    /// The one-time tips already shown (e.g. "protect" for protected dates).
+    tips: Vec<String>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { date_fmt: "%d-%b-%y".into(), autosave: 5, auto_save: false, beta: false, currency: Default::default(), company: String::new(), logo: String::new(), workspace: String::new(), pool: String::new(), setup_panel: true, theme: "auto".into(), colour_safe: false, open_last: false, start_view: "gantt".into(), manual_default: false, week_end: 4, month_end: 0, paper: "A4".into(), landscape: true, spell_lang: "en-GB".into(), dictionary: vec![], ai_link: false, chart_styles: serde_json::json!({}), doc_templates: serde_json::json!({}), proc_templates: serde_json::json!({}), alt_cal: String::new(), pct_style: "bar".into(), neg_red: String::new(), lang: "en".into(), lang_terms: false, lang_dates: false, lang_asked: false }
+        Self { date_fmt: "%d-%b-%y".into(), autosave: 5, auto_save: false, beta: false, currency: Default::default(), company: String::new(), logo: String::new(), workspace: String::new(), pool: String::new(), setup_panel: true, theme: "auto".into(), colour_safe: false, open_last: false, start_view: "gantt".into(), manual_default: false, week_end: 4, month_end: 0, paper: "A4".into(), landscape: true, spell_lang: "en-GB".into(), dictionary: vec![], ai_link: false, chart_styles: serde_json::json!({}), doc_templates: serde_json::json!({}), proc_templates: serde_json::json!({}), alt_cal: String::new(), pct_style: "bar".into(), neg_red: String::new(), lang: "en".into(), lang_terms: false, lang_dates: false, lang_asked: false, tips: vec![] }
     }
 }
 
@@ -89,7 +91,11 @@ struct App {
     table: Option<(io::table::Table, String)>,
     /// Subplan files read for the master's combined view, with their modified time.
     files: HashMap<PathBuf, (std::time::SystemTime, Project)>,
+    /// A revision being brought in: the tab, the file, the starting point, theirs and how theirs maps to ours.
+    rev: Option<Pending>,
 }
+
+struct Pending { tab: usize, source: String, base: Project, theirs: Project, map: Vec<(u32, u32)> }
 
 struct St(Mutex<App>);
 
@@ -1401,6 +1407,42 @@ fn compare_in(a: &App, against: &str, n: usize, file: Option<PathBuf>) -> R<(Str
     })
 }
 
+/// Bring in a Revision: reads another version of the plan shown (a vendor's revision, in any format
+/// Datum Plan reads; a spreadsheet with its columns as guessed) and gives the three-way change set
+/// against the version last accepted (or, the first time, the plan as opened): the file's name,
+/// "accepted" or "opened", and the changes.
+#[tauri::command]
+async fn revision_open(app: AppHandle, st: State<'_, St>, path: Option<String>) -> R<Option<(String, String, merge::ChangeSet)>> {
+    let Some(path) = path.map(PathBuf::from).or_else(|| pick(&app, "Plans", &["dplan", "xml", "xer", "json", "xlsx", "xls", "csv"])) else { return Ok(None) };
+    guard(|| revision_open_in(&mut st.lock(), &path)).map(Some)
+}
+fn revision_open_in(a: &mut App, path: &Path) -> R<(String, String, merge::ChangeSet)> {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let theirs = match io::import(path)? {
+        io::Imported::Plan(p, _) => *p,
+        io::Imported::Table(t) => io::table::to_project(&t, &t.guess, &name, today(), &a.opts.date_fmt)?.0,
+    };
+    if theirs.tasks.is_empty() { return Err(format!("{name} holds no tasks.")) }
+    let r = &a.doc.p.revisions;
+    let (base, map, from) = match &r.base { Some(b) => ((**b).clone(), r.map.clone(), "accepted"), None => (a.doc.opened().clone(), vec![], "opened") };
+    let set = merge::changes(&base, &a.doc.p, &theirs, &map, &a.opts.date_fmt);
+    a.rev = Some(Pending { tab: a.cur, source: name.clone(), base, theirs, map });
+    Ok((name, from.into(), set))
+}
+
+/// Takes the chosen changes of the revision brought in (key → true for theirs) as one Undo step;
+/// `confirm`: the user confirmed changes to protected dates.
+#[tauri::command]
+fn revision_apply(st: State<St>, pick: std::collections::BTreeMap<String, bool>, confirm: bool) -> R<Out> { guard(|| { let mut a = st.lock(); revision_apply_in(&mut a, pick, confirm)?; regroup(&mut a); Ok(out(&a)) }) }
+fn revision_apply_in(a: &mut App, pick: std::collections::BTreeMap<String, bool>, confirm: bool) -> R<()> {
+    let r = a.rev.take().ok_or("Bring in a revision first.")?;
+    if r.tab != a.cur { return Err("Another plan is shown now: bring in the revision again.".into()) }
+    let op = Op::Revision(Box::new(merge::Take { base: r.base.clone(), theirs: r.theirs.clone(), map: r.map.clone(), pick, source: r.source.clone(), date: Some(today()), keep: true }));
+    let op = if confirm { Op::Confirm(Box::new(op)) } else { op };
+    let k = a.cur;
+    apply_at(a, k, op).inspect_err(|_| a.rev = Some(r))
+}
+
 /// What changed from `old` (Was) to the plan shown (Now).
 fn compare_with(a: &App, old: Project) -> record::Record {
     record::record(record::Was::Plan(&Calc::new(&old, &a.opts.date_fmt, today())), &calc(a))
@@ -2436,7 +2478,7 @@ fn main() {
             let opts = options_file(app.handle()).and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
             let opts: Options = opts;
             let link = opts.ai_link;
-            app.manage(St(Mutex::new(App { doc: Doc::new(Project::new("Project1", today())), others: vec![None], cur: 0, opts, clip: vec![], table: None, files: HashMap::new() })));
+            app.manage(St(Mutex::new(App { doc: Doc::new(Project::new("Project1", today())), others: vec![None], cur: 0, opts, clip: vec![], table: None, files: HashMap::new(), rev: None })));
             if link { let _ = ai::start(app.handle()); }
             Ok(())
         })
@@ -2452,7 +2494,7 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
-            state, apply, history, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
+            state, apply, history, revision_open, revision_apply, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
             query, resources, field_list, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
             options, set_options, step_cell, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
@@ -2480,7 +2522,7 @@ mod tests {
         ds.push(other);
         let n = ds.len();
         let mut it = ds.into_iter();
-        let mut a = App { doc: it.next().unwrap(), others: std::iter::once(None).chain(it.map(Some)).collect(), cur: 0, opts: Options::default(), clip: vec![], table: None, files: HashMap::new() };
+        let mut a = App { doc: it.next().unwrap(), others: std::iter::once(None).chain(it.map(Some)).collect(), cur: 0, opts: Options::default(), clip: vec![], table: None, files: HashMap::new(), rev: None };
         regroup(&mut a);
         // from a subplan's tab: the master and every subplan, not the other project
         let sub = (0..n).find(|&k| tab_list(&a)[k].role == "sub").unwrap();
@@ -2542,7 +2584,7 @@ mod tests {
         let (mut dm, mut dp) = (Doc::new(m), Doc::new(pk));
         dm.save(&dir.join("Master.dplan")).unwrap();
         dp.save(&dir.join("Package.dplan")).unwrap();
-        let mut a = App { doc: dm, others: vec![None, Some(dp)], cur: 0, opts: Options::default(), clip: vec![], table: None, files: HashMap::new() };
+        let mut a = App { doc: dm, others: vec![None, Some(dp)], cur: 0, opts: Options::default(), clip: vec![], table: None, files: HashMap::new(), rev: None };
         let (_, msg) = update_links_in(&mut a, true).unwrap();
         assert_eq!(a.doc.p.tasks[0].pct, 30.0, "{msg}");
         assert!(a.doc.p.tasks[0].ext_work > 0 && a.doc.p.tasks[0].act_start == Some(d0));
@@ -2557,6 +2599,35 @@ mod tests {
     }
 
     #[test]
+    fn a_revision_is_brought_in_three_ways_and_kept() {
+        let dir = std::env::temp_dir().join(format!("dp-rev-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = templates::build(&templates::TEMPLATES[0], chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap());
+        let mut a = App { doc: Doc::new(p.clone()), others: vec![None], cur: 0, opts: Options::default(), clip: vec![], table: None, files: HashMap::new(), rev: None };
+        let leaf = p.tasks.iter().position(|t| t.dur > 0 && !p.tasks.iter().any(|x| x.level > t.level)).unwrap();
+        // Their revision (Project XML): one duration changed.
+        let mut theirs = p.clone();
+        theirs.tasks[leaf].dur += 480;
+        let f = dir.join("Package A rev B.xml");
+        io::export(&theirs, &f, "%d-%b-%y", today(), &[]).unwrap();
+        let (name, from, set) = revision_open_in(&mut a, &f).unwrap();
+        assert_eq!((name.as_str(), from.as_str()), ("Package A rev B.xml", "opened"));
+        let c = set.changes.iter().find(|c| c.uid == p.tasks[leaf].uid && c.kind == "Duration").unwrap_or_else(|| panic!("{:#?}", set.changes));
+        assert!(c.by == "theirs" && c.take);
+        let pick = set.changes.iter().map(|c| (c.key.clone(), c.take)).collect();
+        revision_apply_in(&mut a, pick, false).unwrap();
+        assert_eq!(a.doc.p.tasks[leaf].dur, theirs.tasks[leaf].dur);
+        assert_eq!(a.doc.p.revisions.log.len(), 1);
+        assert!(revision_apply_in(&mut a, Default::default(), false).is_err(), "taken once");
+        // The next one starts from the version accepted: nothing new.
+        let (_, from, set) = revision_open_in(&mut a, &f).unwrap();
+        assert_eq!(from, "accepted");
+        assert!(set.changes.iter().all(|c| c.by != "theirs"), "{:#?}", set.changes);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn many_plans_links_subplans_scenarios_compare_and_portfolio() {
         let dir = std::env::temp_dir().join(format!("dp-many-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -2566,7 +2637,7 @@ mod tests {
         let n = ds.len();
         let mut it = ds.into_iter();
         let doc = it.next().unwrap();
-        let mut a = App { doc, others: std::iter::once(None).chain(it.map(Some)).collect(), cur: 0, opts: Options::default(), clip: vec![], table: None, files: HashMap::new() };
+        let mut a = App { doc, others: std::iter::once(None).chain(it.map(Some)).collect(), cur: 0, opts: Options::default(), clip: vec![], table: None, files: HashMap::new(), rev: None };
         let rows = subplan_rows_in(&a);
         assert_eq!(rows.len(), n - 1);
         assert!(rows.iter().all(|r| r.found && r.open && r.finish > r.start), "every subplan found and scheduled");

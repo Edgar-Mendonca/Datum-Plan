@@ -95,6 +95,9 @@ export const ContractView = () => {
     return v;
   };
   const setRows = (key: LKey) => (e: Edit<Any>[]) => {
+    // Protected is the task's: a direct edit of it (taking it off asks first).
+    const prot = e.filter(x => x.key === "prot");
+    if (prot.length) { e = e.filter(x => x.key !== "prot"); for (const x of prot) { const u = x.row.task as number; if (u) act({ Set: { uid: u, field: "protect", value: x.value ? "Yes" : "No" } }); else toast("Pick the task that meets this contract date first."); } if (!e.length) return; }
     const m = new Map(rows(key).map(x => [x.id, { ...x }])); let bad = 0;
     for (const x of e) { const r = m.get(x.row.id), v = conv(x.key, x.value); if (!r) continue; if (v === undefined) { bad++; continue; } r[x.key] = v; }
     if (bad) toast(`${bad} value${bad > 1 ? "s were" : " was"} not understood (a date, a number, or a task or payment of the plan) and left as it was.`);
@@ -126,6 +129,7 @@ export const ContractView = () => {
   const ms = (id: number) => o()?.milestones.find(x => x.id === id), py = (id: number) => o()?.payments.find(x => x.id === id);
   const COLS: Record<LKey, () => Col<Any>[]> = {
     dates: () => [txt("name", "Contract date", 220), taskCol("Met by task"), date("date", "Contract"),
+      { key: "prot", name: "Protected", width: 70, kind: "check", get: r => (ms(r.id)?.protect ? "Yes" : ""), tip: "A protected date changes only by a direct edit you confirm: never by an import, a revision brought in, a bulk edit, AI tools or the command line" },
       { key: "fc", name: "Forecast", width: 84, kind: "calc", date: true, get: r => ms(r.id)?.forecast ?? "" },
       { key: "bl", name: "Baseline", width: 84, kind: "calc", date: true, get: r => ms(r.id)?.baseline ?? "" },
       { key: "var", name: "Against contract", width: 84, kind: "calc", get: r => { const v = ms(r.id)?.var; return v === null || v === undefined ? "" : v > 0 ? `${v} d late` : v < 0 ? `${-v} d early` : "on the day"; }, cls: r => ((ms(r.id)?.var ?? 0) > 0 ? "late" : "") },

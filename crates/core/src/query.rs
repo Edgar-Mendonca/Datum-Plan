@@ -62,6 +62,9 @@ pub struct Bar {
     pub bf: Option<f64>,
     #[serde(serialize_with = "r5o")]
     pub dl: Option<f64>,
+    /// A protected date (end of its day), when the task has one.
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "r5o")]
+    pub pd: Option<f64>,
     pub pct: u8,
     pub segs: Vec<(f64, f64)>,
     pub links: Vec<(u32, LinkType)>,
@@ -199,7 +202,7 @@ impl Calc<'_> {
         Bar {
             s: day(s.es[i]), f: day(s.ef[i]), ls: day(s.ls[i]), lf: day(s.lf[i]),
             bs: b.map(|b| day(b.start)), bf: b.map(|b| day(b.finish)),
-            dl: t.deadline.map(|d| day(at(d) + DAY)), pct: self.pct[i], segs,
+            dl: t.deadline.map(|d| day(at(d) + DAY)), pd: crate::protect::date(p, t).map(|d| day(at(d) + DAY)), pct: self.pct[i], segs,
             links: t.preds.iter().map(|l| (l.pred, l.kind)).collect(),
             more: bls.iter().filter(|n| **n != baseline).take(10).filter_map(|n| t.bls.get(n).map(|b| (*n, day(b.start), day(b.finish)))).collect(),
         }

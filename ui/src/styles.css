@@ -2232,3 +2232,8 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 .ribbon[data-fit="2"] .fsize { width: 48px; }
 /* Alignment's Wrap Text and Merge show as icons beside the other alignment icons (their names in the tooltips). */
 .ribbon[data-fit="2"] > .grp[data-g="Alignment"] .stack .rb span { display: none; }
+/* Protected dates (0.14.0): the lock mark beside a milestone, red when the forecast passes the date. */
+.lockmark { display: inline-flex; vertical-align: -2px; margin-left: 6px; color: var(--blue); }
+.lockmark.late { color: var(--crit); }
+.pwarn { border-left: 3px solid var(--crit); }
+.pwarn p { margin: 2px 0; }

@@ -5,11 +5,12 @@ import { For, Show, createMemo, createResource, createSignal } from "solid-js";
 import { call, out, tick, setSel, setView, kept, BL_COLOURS } from "./store";
 import { Page } from "./views";
 import { Kpi } from "./reports";
-import { Seg } from "./ui";
+import { Seg, Icon } from "./ui";
+import { t } from "./i18n";
 import { dt } from "./regrid";
 import { milestoneTrend } from "./dialogs";
 
-type MsRow = { uid: number; id: number; code: string; name: string; phase: string; forecast: string | null; actual: string | null; done: boolean; baselines: [number, string][]; var: number | null; deadline: string | null; contract: string; contract_date: string | null; float_days: number | null; critical: boolean; moved: number | null; trend: [string, string][]; status: string; key: string };
+type MsRow = { uid: number; id: number; code: string; name: string; phase: string; forecast: string | null; actual: string | null; done: boolean; baselines: [number, string][]; var: number | null; deadline: string | null; contract: string; contract_date: string | null; protect: string | null; float_days: number | null; critical: boolean; moved: number | null; trend: [string, string][]; status: string; key: string };
 type MsOut = { rows: MsRow[]; baselines: number[]; day: string | null; achieved: number; late: number; slipping: number; at_risk: number };
 const KEY: Record<string, string> = { ok: "good", warn: "warn", bad: "bad" };
 const [base, setBase] = kept("ms-base", 0);
@@ -67,7 +68,7 @@ export const MilestonesView = () => {
             <For each={d().baselines}>{n => <th classList={{ on: n === base() }} title={n === base() ? "Compared with" : ""}><i class="blkey" style={{ background: BL_COLOURS[n % BL_COLOURS.length] }} />{blName(n)}</th>}</For>
             <th>Forecast / actual</th><th class="r" title={`Against ${blName(base())}, calendar days`}>Var.</th><th>Deadline</th><th>Contract date</th><th class="r" title="Total float, working days">Float</th><th class="r" title="Days moved since the last period close">Moved</th><th>Status</th></tr></thead>
             <tbody><For each={rows()} fallback={<tr><td colspan="12" class="muted">No milestones here.</td></tr>}>{r => <tr onDblClick={() => open(r)} title="Double-click to show it in the Gantt chart" classList={{ crit: r.critical && !r.done }}>
-              <td class="mono">{r.code || r.id}</td><td><b>{r.name}</b></td><td class="muted">{r.phase}</td>
+              <td class="mono">{r.code || r.id}</td><td><b>{r.name}</b><Show when={r.protect}>{pd => <span class="lockmark" classList={{ late: !r.done && !!r.forecast && r.forecast > pd() }} title={t("Protected date {0}: only a direct edit you confirm changes it", dt(pd()))}><Icon n="lock" size={13} /></span>}</Show></td><td class="muted">{r.phase}</td>
               <For each={d().baselines}>{n => <td classList={{ on: n === base() }}>{dt(bl(r, n))}</td>}</For>
               <td>{r.done ? <span title="Actual">✓ {dt(r.actual ?? r.forecast)}</span> : dt(r.forecast)}</td>
               <td class="r" classList={{ late: (r.var ?? 0) > 0 }}>{r.var === null ? "" : r.var > 0 ? `+${r.var}` : r.var}</td>
