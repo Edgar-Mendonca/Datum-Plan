@@ -191,6 +191,8 @@ pub enum Op {
     SheetDedupe { k: usize, range: String, cols: Vec<u32>, header: bool },
     /// Sets the plan's defined names (the whole list, as the Name Manager edits it).
     Names { names: Vec<DefName> },
+    /// Shared plan mode on or off, and whether open copies leave a note of who has it open (see `shared`).
+    Team { on: bool, presence: bool },
     Batch(Vec<Op>),
 }
 
@@ -212,7 +214,23 @@ pub struct Doc {
     pub live: std::sync::Mutex<crate::sheetlive::Live>,
     /// The plan as it was opened, kept at the first change (Changes since opened).
     opened: Option<std::sync::Arc<Project>>,
+    /// The plan as last read from or written to its file (None: as opened): the starting point when
+    /// the file changed on disk since (see `shared`).
+    synced: Option<std::sync::Arc<Project>>,
+    /// The file's size and time as last read or written.
+    pub stamp: Option<Stamp>,
 }
+
+/// A file's size and modified time: when they differ from the last read or write, the file is read
+/// again to tell whether someone else saved it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stamp { pub len: u64, pub modified: Option<std::time::SystemTime> }
+impl Stamp {
+    pub fn of(path: &Path) -> Option<Stamp> { std::fs::metadata(path).ok().map(|m| Stamp { len: m.len(), modified: m.modified().ok() }) }
+}
+
+/// Saving is refused because the file changed on disk since it was read or written (the window asks).
+pub const DISK_CHANGED: &str = "This plan changed on disk since you opened it."; // i18n
 
 /// Tells one change's `Moved` from the next, across every open plan.
 static STAMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -239,7 +257,7 @@ fn sheet_name_ok(n: &str) -> Result<(), String> {
 
 impl Doc {
     pub fn new(p: Project) -> Self {
-        Self { p, path: None, dirty: false, undo: vec![], redo: vec![], undo_names: vec![], redo_names: vec![], dates: None, moved: None, live: Default::default(), opened: None }
+        Self { p, path: None, dirty: false, undo: vec![], redo: vec![], undo_names: vec![], redo_names: vec![], dates: None, moved: None, live: Default::default(), opened: None, synced: None, stamp: None }
     }
 
     /// The sheets' live workbook (a command that panicked must not lock it out).
@@ -288,6 +306,44 @@ impl Doc {
     /// The plan as it was opened (or made), before the first change since.
     pub fn opened(&self) -> &Project { self.opened.as_deref().unwrap_or(&self.p) }
 
+    /// The plan as last read from or written to its file.
+    pub fn synced(&self) -> &Project { self.synced.as_deref().unwrap_or_else(|| self.opened()) }
+
+    /// The file on disk against this copy (unchanged when only its time changed).
+    pub fn disk(&mut self) -> crate::shared::Disk {
+        use crate::shared::Disk;
+        let Some(path) = self.path.clone() else { return Disk::Same };
+        let Some(now) = Stamp::of(&path) else { return Disk::Gone };
+        if self.stamp.as_ref() == Some(&now) { return Disk::Same }
+        let text = match read_limited(&path) { Ok(t) => t, Err(e) => return Disk::Unreadable(e) };
+        let theirs = match Project::from_json(&text) { Ok(p) => p, Err(e) => return Disk::Unreadable(e) };
+        let base = self.synced();
+        if !base.id.is_empty() && !theirs.id.is_empty() && base.id != theirs.id { return Disk::Other(theirs.name) }
+        if theirs == *base || serde_json::to_string_pretty(base).is_ok_and(|s| s == text) { self.stamp = Some(now); return Disk::Same }
+        Disk::Changed(Box::new(theirs))
+    }
+
+    /// The version on disk taken in (merged): it is the starting point of the next comparison.
+    pub fn took(&mut self, theirs: Project) {
+        self.stamp = self.path.as_deref().and_then(Stamp::of);
+        self.synced = Some(std::sync::Arc::new(theirs));
+    }
+
+    /// Reload: the version on disk replaces this one as one Undo step (Undo brings this one back).
+    pub fn reload(&mut self, theirs: Project) {
+        if self.opened.is_none() { self.opened = Some(std::sync::Arc::new(self.p.clone())) }
+        let before = self.dates.take();
+        let mut q = theirs.clone();
+        q.baseline_unlocked = self.p.baseline_unlocked;
+        self.undo.push((std::mem::replace(&mut self.p, q), before));
+        self.undo_names.push("Reload from disk".into());
+        self.redo.clear();
+        self.redo_names.clear();
+        self.moved = None;
+        self.took(theirs);
+        self.dirty = false;
+    }
+
     /// Takes `steps` steps back (or forward with `redo`); `moved` says what they moved in all.
     pub fn history(&mut self, redo: bool, steps: usize) {
         let before = self.now();
@@ -296,6 +352,8 @@ impl Doc {
             let (from, to, nf, nt) = if redo { (&mut self.redo, &mut self.undo, &mut self.redo_names, &mut self.undo_names) } else { (&mut self.undo, &mut self.redo, &mut self.undo_names, &mut self.redo_names) };
             let Some((mut p, d)) = from.pop() else { break };
             p.baseline_unlocked = self.p.baseline_unlocked;
+            // The history of saves is not undone (it is what the file holds).
+            if p.team.log != self.p.team.log { p.team.log = std::mem::take(&mut self.p.team.log) }
             to.push((std::mem::replace(&mut self.p, p), self.dates.take()));
             nt.push(nf.pop().unwrap_or_default());
             self.dates = d;
@@ -334,14 +392,25 @@ impl Doc {
         let p = Project::from_json(&text).map_err(|e| format!("This is not a Datum Plan file ({e})."))?;
         let mut d = Self::new(p);
         d.path = Some(path.into());
+        d.stamp = Stamp::of(path);
         Ok(d)
     }
 
+    /// Saves to `path`; refused (`DISK_CHANGED`) when it is this plan's file and someone else saved it,
+    /// or it cannot be read, since it was read or written: their work is never overwritten unasked.
     pub fn save(&mut self, path: &Path) -> Result<(), String> {
+        if self.path.as_deref() == Some(path) && !matches!(self.disk(), crate::shared::Disk::Same | crate::shared::Disk::Gone) { return Err(DISK_CHANGED.into()) }
+        self.write(path)
+    }
+
+    /// Writes the plan to `path` whatever is there (Keep mine).
+    pub fn write(&mut self, path: &Path) -> Result<(), String> {
         if self.p.id.is_empty() { self.p.id = crate::model::new_id() }
         write_atomic(path, self.json().as_bytes())?;
         self.path = Some(path.into());
         self.dirty = false;
+        self.stamp = Stamp::of(path);
+        self.synced = Some(std::sync::Arc::new(self.p.clone()));
         Ok(())
     }
 
@@ -585,7 +654,8 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::RoleAssign { .. } | Op::WorkMove { .. } => "Reassign work".into(),
         Op::BoardMove { .. } => "Move card".into(),
         Op::Merge { .. } => "Merge scenario".into(),
-        Op::Revision(_) => "Bring in revision".into(),
+        Op::Revision(t) => if t.keep { "Bring in revision".into() } else { "Merge with the saved file".into() },
+        Op::Team { .. } => "Shared plan".into(),
         Op::Confirm(op) => op_name(op, p),
         Op::AdoptSetup { .. } => "Apply setup".into(),
         Op::DayWork { .. } | Op::Interim { .. } => "Record progress".into(),
@@ -1396,6 +1466,7 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             }
         }
         Op::Revision(t) => crate::merge::take_in(p, *t, fmt)?,
+        Op::Team { on, presence } => { p.team.on = on; p.team.presence = presence }
         Op::Confirm(op) => exec(p, *op, fmt)?,
         Op::Merge { from, kinds } => {
             if let Some(k) = kinds.iter().find(|k| !crate::scenario::KINDS.iter().any(|x| x.0 == k.as_str())) { return Err(format!("Unknown kind of change: {k}.")) }

@@ -9,6 +9,7 @@ import { critHi, grid, out, sel, setSel, cur, setCur, zoom, setZoom, set, act, o
 import { RH, rowTop, rowHt, rowIdx, tops } from "./grid";
 import { C } from "./cmds";
 import { pathMap, pathColor } from "./path";
+import { series } from "./palette";
 
 export const [showCrit, setShowCrit] = pane("show-crit", true);
 export { showBase, setShowBase } from "./store";
@@ -230,7 +231,8 @@ export const Gantt = () => {
       });
       // Change mark (Show changes): a stripe at the row's left edge, green added, red later, blue earlier, amber changed in place.
       const mk = gm?.get(r.uid);
-      if (mk) { ctx.fillStyle = CHG_MARK[mk]; ctx.fillRect(0, y + 2, 4, RH - 4); }
+      // 10 and up: who last changed it (shared plans), one colour per person.
+      if (mk) { ctx.fillStyle = mk >= 10 ? series()[(mk - 10) % 7] : CHG_MARK[mk]; ctx.fillRect(0, y + 2, mk >= 10 ? 6 : 4, RH - 4); }
       // Ghost bar: where the compared version had this task, faint behind today's bar.
       const gb = gh?.get(r.uid);
       if (gb && r.kind !== "summary") {

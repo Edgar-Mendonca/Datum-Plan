@@ -49,6 +49,7 @@ import { ProcurementView } from "./procure";
 import { HseView } from "./hse";
 import { BuffersView } from "./ccpm";
 import { ChangesPane } from "./changes";
+import { WhoPane, checkDisk, DISK, onDisk } from "./shared";
 import { ProjectTree, treeOn } from "./tree";
 
 const GanttView = () => {
@@ -75,6 +76,7 @@ const GanttView = () => {
         <Gantt />
       </div>
       <Show when={rec() && rec()!.tab === out()?.tab}><ChangesPane /></Show>
+      <WhoPane />
       <Show when={details()}><div class="dsplit" onMouseDown={e => drag(e, setDetH, detH(), "y", -1)} /><div style={{ height: `min(${detH()}px, 34vh)`, display: "flex", "flex-direction": "column" }}><Details /></div></Show>
     </div>
   );
@@ -155,7 +157,10 @@ const App = () => {
       setInterval(() => { if (opts().autosave > 0) invoke("autosave").catch(() => {}); }, Math.max(1, opts().autosave) * 60000);
       // AutoSave: 10 seconds after the last change, every open plan that has a file is saved to it.
       let saving: ReturnType<typeof setTimeout> | undefined;
-      createEffect(() => { const o = out(); if (!opts().autoSave || !o) return; o.rev; const dirty = o.dirty || o.tabs.some(t => t.dirty); clearTimeout(saving); if (dirty) saving = setTimeout(() => invoke<Out | null>("save_open").then(r => { if (r) setOut(r); }).catch(e => toast(`AutoSave: ${e}`)), 10000); });
+      createEffect(() => { const o = out(); if (!opts().autoSave || !o) return; o.rev; const dirty = o.dirty || o.tabs.some(t => t.dirty); clearTimeout(saving); if (dirty) saving = setTimeout(() => invoke<Out | null>("save_open").then(r => { if (r) { setOut(r); if (r.note) toast(r.note, true); } }).catch(e => DISK.test(String(e)) ? onDisk() : toast(`AutoSave: ${e}`)), 10000); });
+      // The plan's file changed on disk (someone else saved it): checked when the window comes back and every minute.
+      addEventListener("focus", () => checkDisk());
+      setInterval(() => checkDisk(), 60000);
       listen("close-requested", () => D.confirmClose(() => invoke("quit")));
       initAi();
       // No browser menu (Back, Reload…) outside text fields: our own menus open where they apply.

@@ -56,10 +56,11 @@ pub const FIELDS: [(&str, &str); 11] = [("name", "Name"), ("dur", "Duration"), (
 
 /// A taken-in revision as an operation's data: the three versions (ours is the plan the operation is
 /// applied to), the choices by key (true = theirs), where it came from, and whether to keep theirs as
-/// the starting point of the next revision (with a line in the record).
+/// the starting point of the next revision (with a line in the record), and whether the parts of the
+/// plan the task fields leave out are merged too (a shared plan's save, see `shared`).
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
-pub struct Take { pub base: Project, pub theirs: Project, pub map: Vec<(u32, u32)>, pub pick: BTreeMap<String, bool>, pub source: String, pub date: Option<NaiveDate>, pub keep: bool }
+pub struct Take { pub base: Project, pub theirs: Project, pub map: Vec<(u32, u32)>, pub pick: BTreeMap<String, bool>, pub source: String, pub date: Option<NaiveDate>, pub keep: bool, pub extra: bool }
 
 /// Outline numbers (1, 1.1, 1.2, 2…) from the tasks' levels.
 fn outline(p: &Project) -> Vec<String> {
@@ -136,7 +137,7 @@ fn val(p: &Project, t: &Task, f: &str, fmt: &str, key: &dyn Fn(u32) -> (String, 
 }
 
 /// The three versions matched: for every task of base, ours and theirs, the base task it is.
-struct Three<'a> { base: &'a Project, ours: &'a Project, theirs: &'a Project, o_of: Vec<Option<usize>>, t_of: Vec<Option<usize>>, ob: Vec<Option<usize>>, tb: Vec<Option<usize>> }
+struct Three<'a> { base: &'a Project, ours: &'a Project, theirs: &'a Project, o_of: Vec<Option<usize>>, t_of: Vec<Option<usize>>, ob: Vec<Option<usize>>, tb: Vec<Option<usize>>, at: [HashMap<u32, usize>; 3] }
 
 impl<'a> Three<'a> {
     fn new(base: &'a Project, ours: &'a Project, theirs: &'a Project, map: &[(u32, u32)]) -> Self {
@@ -147,12 +148,13 @@ impl<'a> Three<'a> {
         for (j, i) in o_of.iter().enumerate() { if let Some(i) = i { ob[*i] = Some(j) } }
         let mut tb = vec![None; base.tasks.len()];
         for (j, i) in t_of.iter().enumerate() { if let Some(i) = i { tb[*i] = Some(j) } }
-        Self { base, ours, theirs, o_of, t_of, ob, tb }
+        let at = [base, ours, theirs].map(|p| p.tasks.iter().enumerate().map(|(i, t)| (t.uid, i)).collect());
+        Self { base, ours, theirs, o_of, t_of, ob, tb, at }
     }
     /// A task's shared key and name, by version (0 base, 1 ours, 2 theirs) and uid.
     fn key(&self, v: u8, uid: u32) -> (String, String) {
         let (p, of): (&Project, Option<&Vec<Option<usize>>>) = match v { 0 => (self.base, None), 1 => (self.ours, Some(&self.o_of)), _ => (self.theirs, Some(&self.t_of)) };
-        let Some(j) = p.idx(uid) else { return (format!("?{uid}"), format!("#{uid}")) };
+        let Some(&j) = self.at[v.min(2) as usize].get(&uid) else { return (format!("?{uid}"), format!("#{uid}")) };
         let b = match of { None => Some(j), Some(of) => of[j] };
         let name = p.tasks[j].name.clone();
         match b { Some(i) => (format!("b{}", self.base.tasks[i].uid), name), None => (format!("{}{uid}", if v == 1 { "o" } else { "t" }), name) }
@@ -172,8 +174,10 @@ pub fn changes(base: &Project, ours: &Project, theirs: &Project, map: &[(u32, u3
     let span = |p: &Project, t: &Task| format!("{} {}", t.name, val(p, t, "dur", fmt, &|_| Default::default()).1);
     for (i, bt) in base.tasks.iter().enumerate() {
         let (o, t) = (x.ob[i].map(|j| &ours.tasks[j]), x.tb[i].map(|j| &theirs.tasks[j]));
-        let bv = vals(base, 0, bt);
         let bk = format!("b{}", bt.uid);
+        // The same task, unchanged on both sides (most tasks of a large plan): nothing to compare.
+        if matches!((o, t), (Some(o), Some(t)) if o == bt && t == bt) { continue }
+        let bv = vals(base, 0, bt);
         match (o, t) {
             (Some(o), Some(t)) => {
                 let (ov, tv) = (vals(ours, 1, o), vals(theirs, 2, t));
@@ -331,7 +335,8 @@ pub fn strip(p: &Project) -> Project {
 
 /// Applies a revision taken in to `p` (see `Op::Revision`).
 pub fn take_in(p: &mut Project, t: Take, fmt: &str) -> Result<(), String> {
-    let (q, items, map) = apply(&t.base, p, &t.theirs, &t.map, &t.pick, fmt)?;
+    let (mut q, items, map) = apply(&t.base, p, &t.theirs, &t.map, &t.pick, fmt)?;
+    if t.extra { crate::shared::apply_extras(&t.base, p, &t.theirs, &mut q, &t.pick)? }
     *p = q;
     if t.keep {
         let taken = items.iter().filter(|i| i.took).count();
@@ -438,7 +443,7 @@ mod t {
         let dl = by(&s, ":deadline");
         assert!(dl.protected && !dl.take && s.protected == 1, "{dl:?}");
         // Taken as suggested: the protected date stays. Ticked anyway: the plan refuses it unless confirmed.
-        let take = |all: bool| -> Op { Op::Revision(Box::new(Take { base: base.clone(), theirs: theirs.clone(), map: vec![], pick: s.changes.iter().map(|c| (c.key.clone(), c.take || all)).collect(), source: "Package A rev B.xml".into(), date: Some(d(12, 1)), keep: true })) };
+        let take = |all: bool| -> Op { Op::Revision(Box::new(Take { base: base.clone(), theirs: theirs.clone(), map: vec![], pick: s.changes.iter().map(|c| (c.key.clone(), c.take || all)).collect(), source: "Package A rev B.xml".into(), date: Some(d(12, 1)), keep: true, extra: false })) };
         let mut doc = Doc::new(ours.clone());
         doc.apply(take(false), F).unwrap();
         assert_eq!(doc.p.tasks.iter().find(|t| t.uid == m).unwrap().deadline, Some(d(12, 15)));
@@ -463,7 +468,7 @@ mod t {
         let s = changes(&base, &base, &theirs, &[], F);
         let mut doc = Doc::new(base.clone());
         let pick: BTreeMap<String, bool> = s.changes.iter().map(|c| (c.key.clone(), false)).collect();
-        doc.apply(Op::Revision(Box::new(Take { base: base.clone(), theirs: theirs.clone(), map: vec![], pick, source: "rev B".into(), date: None, keep: true })), F).unwrap();
+        doc.apply(Op::Revision(Box::new(Take { base: base.clone(), theirs: theirs.clone(), map: vec![], pick, source: "rev B".into(), date: None, keep: true, extra: false })), F).unwrap();
         // Rejected: we keep 10 days. Their next revision renames a task only: the rejected duration is not offered again.
         let mut next = theirs.clone();
         set(&mut next, "Design", "name", "Detail design");

@@ -955,6 +955,23 @@ Months read as "Nov 2026"; the month holding the status date says how far it goe
 - **Export** writes workbooks (.xlsx, with formulas and formatting), OpenDocument spreadsheets (.ods, values), CSV, Project XML, XER, PMXML, MPX, HTML, iCalendar and JSON. A workbook, OpenDocument, CSV, HTML or JSON export writes the columns of a table: it opens on the table in view, can take another table's columns instead, and each column can be left out. A Project XML file opens in other scheduling programs with the same dates: each assignment carries its task's dates and tasks with people are Fixed Duration; a task that waits for another plan has Start No Earlier Than its exact start; a level-of-effort task is a fixed bar without links; a started task's duration runs from its actual start to its finish (its own duration travels as Plan Duration, and comes back when Datum Plan opens the file); the week and month lengths follow the project calendar.
 - **Send an XER.** **File › Export › XER** asks which version to write for: choose the version the receiving program runs, or an older one (a program cannot open a file written for a newer version). The file carries the WBS, activities, relationships, calendars, resources and assignments, activity codes, custom fields, steps and notes. A report then lists what went in and anything the format could not hold, such as baselines. Activity IDs must be unique in an XER: a repeated ID gets "-2".
 - **Recovery.** Datum Plan keeps a recovery copy as you work (**File › Options** sets how often). If it ever closes before you save, it offers to recover your work the next time it starts.
+- **Changed on disk.** If the plan's file changed since you opened it (someone else saved it, or it was copied over), Datum Plan asks before writing over it: **Compare** lists the changes on both sides (theirs ticked, yours kept, and where both changed the same thing you choose Mine or Theirs), **Reload** takes the version on disk (Ctrl+Z brings yours back), **Keep mine** writes yours over it. A file that can no longer be read as this plan is never overwritten: your plan is saved as a copy beside it.
+
+### Sharing a plan with a team
+
+A plan on a shared drive (a network folder or a synced cloud folder) can be updated by a few planners, each on their own computer. There is no server and no account: everything stays in the plan file.
+
+**Switch it on per plan:** **File › Info › This plan is shared by a team**. Type **Your name** there: it is kept on this computer only and shown in the plan's history (Datum Plan never takes your Windows login, e-mail or computer name). Left empty, your saves go under Planner 1, Planner 2 and so on for that plan.
+
+**Saving is safe.** Before a shared plan is saved, Datum Plan checks the file. If someone else saved it since you opened it, their changes are merged with yours: changes to different tasks and settings come in by themselves, and a note says who saved and how many changes were taken (Ctrl+Z takes them back). Where you both changed the same thing, you are always asked: the review screen lists the change with its three values, and you choose **Mine** or **Theirs**. A change that would touch a protected date is never merged without asking. Window settings (columns, views) stay each person's own.
+
+**The plan's history.** Each save of a shared plan adds a line to **File › Info › Saves**: who, when and what changed (click a line for the changes). **Colour the Gantt by who changed tasks since** a date marks each task's row with the colour of the person who last changed it, with a legend under the Gantt.
+
+**Who has it open.** With **Show who has it open** ticked, Datum Plan leaves a small note file next to the plan with only your name and when you opened it, and removes it when you close the plan. File › Info lists the others who have it open now. It is a heads-up, not a lock: a note left behind after a crash is ignored after twelve hours.
+
+**Cloud drive copies.** When two computers save at the same moment, a cloud drive may keep a second file ("Plan (Anna's conflicted copy).dplan"). Datum Plan mentions it once, and File › Info offers **Compare…** to take its changes in.
+
+If the plan is open with no unsaved changes when someone else saves it, it reloads by itself (Ctrl+Z goes back); with unsaved changes, you are asked as above.
 
 ## AI Link: an AI assistant works on your plan
 

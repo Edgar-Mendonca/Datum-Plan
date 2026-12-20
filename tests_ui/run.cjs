@@ -3235,6 +3235,77 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     await p.click('.side button[title="Gantt"]').catch(() => {}); await p.waitForTimeout(200);
     await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv140; }); }
 
+  // 0.14.1: shared plan mode. A save the engine refuses because the file changed on disk asks Compare / Reload /
+  // Keep mine; Compare opens the accept-or-reject screen (conflicts must be chosen), merges, then saves again;
+  // File › Info switches sharing on, keeps the name, lists the saves and colours the Gantt by who changed what;
+  // a shared plan with no unsaved changes reloads by itself when someone else saved it.
+  { await p.evaluate(rev => { const inv = window.__TAURI__.core.invoke; window.__inv141 = inv; window.__saves = 0; window.__refuse = 1;
+      const team = { on: true, presence: true, log: [{ who: "Anna", at: "2026-12-01T09:00:00", summary: "Duration 2, Name 1" }, { who: "Ben", at: "2026-12-02T10:30:00", summary: "Links 1" }] };
+      window.__TAURI__.core.invoke = async (c, a) => {
+      if (c === "save") { window.__saves++; if (window.__refuse-- > 0) throw "This plan changed on disk since you opened it."; const s = await inv("state"); return { ...s, note: window.__note ?? "" }; }
+      if (c === "disk_check") return window.__disk ?? { state: "changed", file: "C:/Plans/Plan.dplan", by: ["Anna"], shared: true, dirty: true, here: [{ name: "Ben", since: "2026-12-02T08:00:00", seen: "2026-12-02T09:00:00" }], copies: [], detail: "" };
+      if (c === "disk_compare") { window.__cmp = a; return rev[2]; }
+      if (c === "disk_merge") { window.__merge = a; return await inv("state"); }
+      if (c === "disk_keep") { window.__kept = true; return await inv("state"); }
+      if (c === "disk_reload") { window.__reloaded = (window.__reloaded ?? 0) + 1; return await inv("state"); }
+      if (c === "team_set") { window.__team = a; const s = await inv("state"); return { ...s, project: { ...s.project, team: { ...team, on: a.on, presence: a.presence } } }; }
+      if (c === "team_who") { window.__who = a; return { names: ["Anna", "Ben"], counts: [2, 1], marks: [[2, 0], [3, 0], [4, 1]] }; }
+      if (c === "team_entry") return { ...team.log[1 - a.i], items: [{ kind: "Duration", task: "Build", was: "5 days", now: "8 days", took: true }] };
+      return inv(c, a); }; }, fix.revision_open);
+    await p.keyboard.press("Control+s"); await p.waitForTimeout(400);
+    const ask = (await p.textContent(".dlg").catch(() => "")) ?? "";
+    const btns = await p.$$eval(".dlg footer button", bs => bs.map(b => b.textContent.trim()));
+    check("A save refused because the file changed on disk asks Compare / Reload / Keep mine, naming who saved it", /changed on disk since you opened it/.test(ask) && /Saved by Anna/.test(ask) && ["Compare", "Reload", "Keep mine"].every(x => btns.includes(x)), JSON.stringify({ ask: ask.slice(0, 140), btns }));
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(400);
+    const rows = await p.$$eval(".revtbl tbody tr", rs => rs.length);
+    const head = await p.textContent(".dlg header").catch(() => "");
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
+    const stays = !!(await p.$(".revtbl")) && !(await p.evaluate(() => window.__merge));
+    await p.click(".revtbl tr.conflict input[type=radio]"); await p.waitForTimeout(100);
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(500);
+    const merged = await p.evaluate(() => [window.__merge, window.__cmp, window.__saves]);
+    const ck = fix.revision_open[2].changes, key = k => ck.find(c => c[k])?.key;
+    check("…Compare: the review screen of the file on disk (mine / on disk), a conflict must be chosen, then merged and saved again", rows === ck.length && /file on disk/.test(head ?? "") && stays && merged[0] && merged[0].pick[key("conflict")] === false && merged[0].pick[key("protected")] === false && merged[0].confirm === false && merged[1].path === null && merged[2] === 2, JSON.stringify({ rows, head, merged }));
+    // Keep mine: the next save writes over it.
+    await p.evaluate(() => { window.__refuse = 1; window.__saves = 0; });
+    await p.keyboard.press("Control+s"); await p.waitForTimeout(400);
+    await p.click(".dlg footer button:text-is('Keep mine')"); await p.waitForTimeout(400);
+    check("…Keep mine: this copy's next save goes ahead", await p.evaluate(() => window.__kept === true && window.__saves === 2));
+    // A merge on save says so.
+    await p.evaluate(() => { window.__note = "Merged with the changes Anna saved since you opened it (3 taken); Ctrl+Z takes them back."; });
+    await p.keyboard.press("Control+s"); await p.waitForTimeout(300);
+    check("…a save that merged by itself says so", /Merged with the changes Anna saved/.test(await p.textContent("#toast").catch(() => "") ?? ""), await p.textContent("#toast").catch(() => ""));
+    await p.evaluate(() => { window.__note = ""; });
+    // File › Info: sharing on per plan, the name, who has it open, the saves; colour the Gantt by who changed what.
+    await p.click("button.file"); await p.waitForTimeout(300);
+    await p.click(".bs aside button:has-text('Info')"); await p.waitForTimeout(300);
+    const off = await p.evaluate(() => [...document.querySelectorAll(".infopage label.chk")].map(l => l.textContent));
+    await p.click(".infopage label.chk:has-text('This plan is shared by a team') input"); await p.waitForTimeout(400);
+    const info = await p.textContent(".infopage").catch(() => "");
+    const sent = await p.evaluate(() => window.__team);
+    check("File › Info: This plan is shared by a team switches it on (with the note of who has it open); then the name, who has it open and the saves", off.some(x => /shared by a team/.test(x)) && sent?.on === true && sent?.presence === true && /Your name/.test(info ?? "") && /Open now: Ben/.test(info ?? "") && /Anna/.test(info ?? "") && /Links 1/.test(info ?? ""), JSON.stringify({ sent, info: (info ?? "").slice(0, 300) }));
+    await p.click(".infopage .teamlog tbody tr"); await p.waitForTimeout(300);
+    const entry = await p.textContent(".dlg").catch(() => "");
+    check("…a save opens its changes", /Saved by Ben/.test(entry ?? "") && /Build/.test(entry ?? "") && /8 days/.test(entry ?? ""), (entry ?? "").slice(0, 160));
+    await p.click(".dlg footer button").catch(() => {}); await p.waitForTimeout(150);
+    await p.click(".infopage button:text-is('Show')"); await p.waitForTimeout(500);
+    const legend = await p.textContent(".whopane").catch(() => "");
+    check("…Colour the Gantt by who changed tasks since a date: the legend under the Gantt names each person with their count", (await p.evaluate(() => !!window.__who?.since)) && /Last changed by/.test(legend ?? "") && /Anna/.test(legend ?? "") && /Ben/.test(legend ?? ""), legend);
+    await p.click(".whopane .x").catch(() => {}); await p.waitForTimeout(150);
+    // A shared plan with no unsaved changes reloads by itself when someone saved it; a cloud drive's conflict copy is mentioned.
+    await p.evaluate(() => { window.__disk = { state: "same", file: "C:/Plans/Plan.dplan", by: [], shared: true, dirty: false, here: [], copies: ["Plan (Anna's conflicted copy).dplan"], detail: "" }; window.dispatchEvent(new Event("focus")); });
+    await p.waitForTimeout(400);
+    const copyToast = await p.textContent("#toast").catch(() => "");
+    await p.evaluate(() => { window.__disk = { ...window.__disk, state: "changed", by: ["Anna"] }; window.dispatchEvent(new Event("focus")); });
+    await p.waitForTimeout(400);
+    const reloadToast = await p.textContent("#toast").catch(() => "");
+    check("A shared plan with no unsaved changes reloads when someone else saved it, and a cloud drive's conflict copy is mentioned", (await p.evaluate(() => window.__reloaded)) >= 1 && /conflicted copy/.test(copyToast ?? "") && /Anna saved this plan: reloaded/.test(reloadToast ?? ""), JSON.stringify([copyToast, reloadToast]));
+    await p.keyboard.press("Control+k"); await p.waitForTimeout(150); await p.fill(".pal input", "shared drive"); await p.waitForTimeout(150);
+    const tm = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    check("Tell Me finds sharing a plan with a team", tm.some(x => /Share plan with a team/.test(x)), JSON.stringify(tm.slice(0, 3)));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+    await p.evaluate(() => { window.__disk = { state: "same", file: "", by: [], shared: false, dirty: false, here: [], copies: [], detail: "" }; window.__TAURI__.core.invoke = window.__inv141; }); }
+
   // 6. Every view opens without script errors.
   for (const v of await p.$$eval(".side button.sv", bs => bs.map(x => x.title))) {
     await p.click(`.side button[title="${v}"]`);

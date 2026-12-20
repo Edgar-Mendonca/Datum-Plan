@@ -192,7 +192,11 @@ export const actGroup = async (op: object): Promise<string[]> => {
 };
 export const set = (uid: number, field: string, value: string) => act({ Set: { uid, field, value } });
 export const call = async <T = any>(cmd: string, args?: object): Promise<T | undefined> => {
-  try { return await invoke<T>(cmd, args); } catch (e) { toast(String(e)); return undefined; }
+  try { return await invoke<T>(cmd, args); } catch (e) {
+    // The plan's file changed on disk since it was read or saved: ask (Compare / Reload / Keep mine), then save again.
+    if (/changed on disk since you opened it/.test(String(e)) && /^save/.test(cmd)) { import("./shared").then(m => m.onDisk(cmd === "save")); return undefined; }
+    toast(String(e)); return undefined;
+  }
 };
 export const loadOut = async (cmd: string, args?: object) => { const o = await call<Out | null>(cmd, args); if (o) { setOut(o); setBackstage(null); useTable(table()); setView((opts().startView || "gantt") as View); if (cmd === "open") { import("./layouts").then(m => m.openDefault()); import("./plans").then(m => m.afterOpen()); } } return o; };
 

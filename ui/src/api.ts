@@ -76,6 +76,8 @@ export interface Project {
   /** The report of the import this plan came from, to read again (File › Info, Project Information). */
   import?: ImportReport;
   revisions?: { log?: Accepted[] };
+  /** Shared plan mode (File › Info): on, the note of who has it open, the last saves (newest last). */
+  team?: { on?: boolean; presence?: boolean; log?: TeamEntry[] };
   /** The baseline dates can be typed in (never saved: a plan opens locked). */
   baseline_unlocked?: boolean;
   /** Decimal places for percentages in the task sheet (0–2). */
@@ -102,7 +104,7 @@ export interface Summary {
 }
 export interface SubPlan { file: string; name: string; level?: number }
 export interface TabInfo { name: string; path: string | null; dirty: boolean; moved: number; role: "master" | "sub" | ""; group: number; level: number; project: string; short: string; color: string }
-export interface Out { tabs: TabInfo[]; tab: number; project: Project; summary: Summary; path: string | null; dirty: boolean; undo: boolean; redo: boolean; undo_names?: string[]; redo_names?: string[]; clip: number; rev: number; moved?: Moved | null }
+export interface Out { tabs: TabInfo[]; tab: number; project: Project; summary: Summary; path: string | null; dirty: boolean; undo: boolean; redo: boolean; undo_names?: string[]; redo_names?: string[]; clip: number; rev: number; moved?: Moved | null; note?: string }
 /** What a change moved (or would move): how many tasks, the first of them, the project finish before and after. */
 export interface Moved { count: number; finish: number; new_finish: number; days: number; tasks: { uid: number; name: string; start: number; new_start: number; finish: number; new_finish: number }[]; stamp: number }
 export interface ImportReport { file: string; notes: string[]; keep_started: boolean; keep_unstarted: boolean; keep_why: string; checked: number; matched: number; fix: { keep_started: boolean; keep_unstarted: boolean; retained: boolean; matched: number } | null }
@@ -168,6 +170,14 @@ export interface Rec { finish: [string, string]; finish_var: string; days: numbe
 export interface Warn { uid: number; name: string; date: string; forecast: string; days: number; by_uid: number; by: string }
 /** One change of a three-way merge (merge.rs). */
 export interface MergeChange { key: string; kind: string; uid: number; id: string; name: string; base: string; ours: string; theirs: string; by: "theirs" | "ours" | "both"; conflict: boolean; protected: boolean; take: boolean }
+/** One save of a shared plan: who (the name typed on that computer), when, what. */
+export interface TeamEntry { who: string; at: string | null; summary: string; uids?: number[]; items?: Accepted["items"] }
+/** Someone else's copy open now (their note next to the plan). */
+export interface TeamNote { name: string; since: string | null; seen: string | null }
+/** The plan's file against this copy. */
+export interface DiskInfo { state: "same" | "gone" | "unreadable" | "other" | "changed"; file: string; by: string[]; shared: boolean; dirty: boolean; here: TeamNote[]; copies: string[]; detail: string }
+/** Who last changed each task since a day: names, how many tasks each, and per task the name's index. */
+export interface Who { names: string[]; counts: number[]; marks: [number, number][] }
 export interface ChangeSet { changes: MergeChange[]; theirs: number; ours: number; conflicts: number; protected: number; matched: number; tasks: number }
 export interface Accepted { date: string | null; source: string; taken: number; left: number; items: { kind: string; task: string; was: string; now: string; took: boolean }[] }
 export interface Changes { items: Change[]; finish: [string, string]; finish_var: string; counts: [string, number][]; ghost: [number, number, number][] }
@@ -175,7 +185,7 @@ export interface Trend { uid: number; name: string; points: [number, number][]; 
 export interface Net { nodes: { uid: number; col: number; row: number }[]; links: { from: number; to: number; kind: LinkType; crit: boolean; driving: boolean; lag: string }[]; cols: number; rows: number; bands?: { name: string; row: number; rows: number }[] }
 export interface Diff { uid: number; name: string; change: string; was: string[]; now: string[]; finish_var: string }
 export interface Options { lang?: string; langTerms?: boolean; langDates?: boolean; langAsked?: boolean; altCal?: string; pctStyle?: string; negRed?: string; autoSave?: boolean; chartStyles?: Record<string, Partial<import("./xchart").ChartDef>>; docTemplates?: Record<string, Partial<DocRegister>>; procTemplates?: Record<string, Partial<ProcRegister>>; dateFmt: string; autosave: number; beta: boolean; currency: Currency; company: string; logo: string; workspace: string; pool?: string; setupPanel: boolean; theme: string; colourSafe?: boolean;
-  openLast: boolean; startView: string; manualDefault: boolean; weekEnd: number; monthEnd: number; paper: string; landscape: boolean; spellLang?: string; dictionary?: string[]; aiLink?: boolean; tips?: string[] }
+  openLast: boolean; startView: string; manualDefault: boolean; weekEnd: number; monthEnd: number; paper: string; landscape: boolean; spellLang?: string; dictionary?: string[]; aiLink?: boolean; tips?: string[]; who?: string; planners?: Record<string, string> }
 
 /** Days since 1970-01-01 (local) to a Date at local midnight + fraction. */
 export const dayDate = (d: number) => { const x = new Date(1970, 0, 1); x.setDate(x.getDate() + Math.floor(d)); x.setMinutes(Math.round((d - Math.floor(d)) * 1440)); return x; };

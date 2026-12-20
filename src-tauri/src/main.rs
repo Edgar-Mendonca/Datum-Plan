@@ -5,7 +5,7 @@ mod clip;
 mod pdf;
 mod update;
 
-use datum_core::{check, doc::{self, Doc, Op}, fields::{self, Calc}, io, links, merge, network, query::{self, Query}, record, report, templates, Project, Task};
+use datum_core::{check, doc::{self, Doc, Op}, fields::{self, Calc}, io, links, merge, network, query::{self, Query}, record, report, shared, templates, Project, Task};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, path::{Path, PathBuf}, sync::Mutex};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -73,11 +73,15 @@ struct Options {
     lang_asked: bool,
     /// The one-time tips already shown (e.g. "protect" for protected dates).
     tips: Vec<String>,
+    /// The name this computer's saves of a shared plan go under (typed by the user; never taken from
+    /// the computer), and the "Planner N" names given to it per plan (plan id → name) while it is empty.
+    who: String,
+    planners: std::collections::BTreeMap<String, String>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { date_fmt: "%d-%b-%y".into(), autosave: 5, auto_save: false, beta: false, currency: Default::default(), company: String::new(), logo: String::new(), workspace: String::new(), pool: String::new(), setup_panel: true, theme: "auto".into(), colour_safe: false, open_last: false, start_view: "gantt".into(), manual_default: false, week_end: 4, month_end: 0, paper: "A4".into(), landscape: true, spell_lang: "en-GB".into(), dictionary: vec![], ai_link: false, chart_styles: serde_json::json!({}), doc_templates: serde_json::json!({}), proc_templates: serde_json::json!({}), alt_cal: String::new(), pct_style: "bar".into(), neg_red: String::new(), lang: "en".into(), lang_terms: false, lang_dates: false, lang_asked: false, tips: vec![] }
+        Self { date_fmt: "%d-%b-%y".into(), autosave: 5, auto_save: false, beta: false, currency: Default::default(), company: String::new(), logo: String::new(), workspace: String::new(), pool: String::new(), setup_panel: true, theme: "auto".into(), colour_safe: false, open_last: false, start_view: "gantt".into(), manual_default: false, week_end: 4, month_end: 0, paper: "A4".into(), landscape: true, spell_lang: "en-GB".into(), dictionary: vec![], ai_link: false, chart_styles: serde_json::json!({}), doc_templates: serde_json::json!({}), proc_templates: serde_json::json!({}), alt_cal: String::new(), pct_style: "bar".into(), neg_red: String::new(), lang: "en".into(), lang_terms: false, lang_dates: false, lang_asked: false, tips: vec![], who: String::new(), planners: Default::default() }
     }
 }
 
@@ -93,7 +97,14 @@ struct App {
     files: HashMap<PathBuf, (std::time::SystemTime, Project)>,
     /// A revision being brought in: the tab, the file, the starting point, theirs and how theirs maps to ours.
     rev: Option<Pending>,
+    /// Shared plans: the version on disk being compared, and the notes of who has a plan open.
+    team: TeamState,
 }
+
+/// The version on disk of the plan in tab `tab` that changed since it was read (Compare / Reload /
+/// Keep mine), this run's token for its notes and when each note was written (plan file → since, seen).
+#[derive(Default)]
+struct TeamState { disk: Option<(usize, Project)>, token: String, notes: HashMap<PathBuf, (chrono::NaiveDateTime, chrono::NaiveDateTime)> }
 
 struct Pending { tab: usize, source: String, base: Project, theirs: Project, map: Vec<(u32, u32)> }
 
@@ -134,6 +145,9 @@ struct Out {
     rev: u64,
     /// What the last change in this plan moved (tasks, the project finish); its stamp tells changes apart.
     moved: Option<datum_core::impact::Moved>,
+    /// What a save did beyond writing the file (merged with the file on disk, saved as a copy).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    note: String,
 }
 
 #[derive(Serialize)]
@@ -268,6 +282,7 @@ fn switch_tab(st: State<St>, k: usize) -> Out {
 fn close_tab(app: AppHandle, st: State<St>, k: usize) -> Out {
     let mut a = st.lock();
     close_at(&app, &mut a, k);
+    notes_tidy(&mut a, false);
     out(&a)
 }
 
@@ -295,6 +310,7 @@ fn close_all(app: AppHandle, st: State<St>) -> Out {
     a.doc = Doc::new(Project::new("Project1", today()));
     a.others = vec![None];
     a.cur = 0;
+    notes_tidy(&mut a, true);
     write_recovery(&app, &a);
     out(&a)
 }
@@ -323,6 +339,7 @@ fn out(a: &App) -> Out {
         clip: a.clip.len(),
         rev: d.undo_len() as u64 * 1_000_003 + d.p.next_uid as u64,
         moved: d.moved.clone(),
+        note: String::new(),
     }
 }
 
@@ -420,23 +437,29 @@ fn group_size(st: State<St>) -> usize { group_tabs(&st.lock()).len() }
 #[tauri::command]
 fn save_open(app: AppHandle, st: State<St>) -> R<Option<Out>> {
     let mut a = st.lock();
-    if save_open_in(&mut a)? == 0 { return Ok(None) }
+    let given = a.opts.planners.len();
+    let (n, notes) = save_open_in(&mut a)?;
+    if a.opts.planners.len() != given { keep_opts(&app, &a) }
+    if n == 0 { return Ok(None) }
     write_recovery(&app, &a);
-    Ok(Some(out(&a)))
+    let mut o = out(&a);
+    o.note = notes.join(" ");
+    Ok(Some(o))
 }
 
-/// Saves the open plans with a .dplan file and unsaved changes; how many were saved.
-fn save_open_in(a: &mut App) -> R<usize> {
-    let cur = a.cur;
-    let mut n = 0;
+/// Saves the open plans with a .dplan file and unsaved changes; how many were saved, and what the
+/// saves did beyond writing (see `save_doc`).
+fn save_open_in(a: &mut App) -> R<(usize, Vec<String>)> {
+    let (mut n, mut notes) = (0, vec![]);
     for k in 0..a.others.len() {
-        let d = if k == cur { &mut a.doc } else { match a.others.get_mut(k).and_then(Option::as_mut) { Some(d) => d, None => continue } };
+        let Some(d) = docs(a).get(k).copied() else { continue };
         let Some(p) = d.path.clone().filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("dplan"))) else { continue };
         if !d.dirty { continue }
-        d.save(&p)?;
+        let note = save_doc(a, k, &p)?;
+        if !note.is_empty() { notes.push(note) }
         n += 1;
     }
-    Ok(n)
+    Ok((n, notes))
 }
 
 #[tauri::command]
@@ -514,6 +537,8 @@ async fn open(app: AppHandle, st: State<'_, St>, path: Option<String>) -> R<Opti
     remember(&app, &path);
     let mut a = st.lock();
     add_tab(&mut a, d);
+    let k = a.cur;
+    presence(&mut a, k, true);
     Ok(Some(out(&a)))
 }
 
@@ -541,10 +566,19 @@ async fn save(app: AppHandle, st: State<'_, St>, as_new: bool) -> R<Option<Out>>
         },
     };
     let mut a = st.lock();
-    a.doc.save(&path)?;
+    let (k, given) = (a.cur, a.opts.planners.len());
+    let note = save_doc(&mut a, k, &path)?;
+    if a.opts.planners.len() != given { keep_opts(&app, &a) }
     remember(&app, &path);
     write_recovery(&app, &a);
-    Ok(Some(out(&a)))
+    let mut o = out(&a);
+    o.note = note;
+    Ok(Some(o))
+}
+
+/// Writes the options file (after something the shell set itself, such as a "Planner N" name).
+fn keep_opts(app: &AppHandle, a: &App) {
+    if let Some(f) = options_file(app) { let _ = doc::write_atomic(&f, serde_json::to_string(&a.opts).unwrap_or_default().as_bytes()); }
 }
 
 #[derive(Serialize)]
@@ -1437,10 +1471,231 @@ fn revision_apply(st: State<St>, pick: std::collections::BTreeMap<String, bool>,
 fn revision_apply_in(a: &mut App, pick: std::collections::BTreeMap<String, bool>, confirm: bool) -> R<()> {
     let r = a.rev.take().ok_or("Bring in a revision first.")?;
     if r.tab != a.cur { return Err("Another plan is shown now: bring in the revision again.".into()) }
-    let op = Op::Revision(Box::new(merge::Take { base: r.base.clone(), theirs: r.theirs.clone(), map: r.map.clone(), pick, source: r.source.clone(), date: Some(today()), keep: true }));
+    let op = Op::Revision(Box::new(merge::Take { base: r.base.clone(), theirs: r.theirs.clone(), map: r.map.clone(), pick, source: r.source.clone(), date: Some(today()), keep: true, extra: false }));
     let op = if confirm { Op::Confirm(Box::new(op)) } else { op };
     let k = a.cur;
     apply_at(a, k, op).inspect_err(|_| a.rev = Some(r))
+}
+
+// ---------- shared plans: safe save, the file changed on disk, who has it open ----------
+
+fn now() -> chrono::NaiveDateTime { chrono::Local::now().naive_local() }
+
+fn doc_at(a: &mut App, k: usize) -> R<&mut Doc> { Ok(doc_opts(a, k)?.0) }
+
+/// The plan in tab `k` and the options, both to change.
+fn doc_opts(a: &mut App, k: usize) -> R<(&mut Doc, &mut Options)> {
+    let d = if k == a.cur { &mut a.doc } else { a.others.get_mut(k).and_then(Option::as_mut).ok_or("That plan is not open.")? };
+    Ok((d, &mut a.opts))
+}
+
+/// The name this computer's saves of plan `p` go under: the name typed in File › Info, else the
+/// "Planner N" given to this plan here before (kept in the options), else a new one.
+fn planner(o: &mut Options, p: &Project) -> String {
+    let given = o.planners.get(&p.id).cloned();
+    let n = shared::planner(&o.who, p, given.as_deref());
+    if o.who.trim().is_empty() && given.is_none() && !p.id.is_empty() { o.planners.insert(p.id.clone(), n.clone()); }
+    n
+}
+
+/// Saves the plan in tab `k` to `path` safely. When the plan's file changed on disk since it was read
+/// or written: a shared plan takes the other changes in by itself (one Undo step) when nothing conflicts,
+/// else the save is refused (`DISK_CHANGED`: the window asks Compare / Reload / Keep mine); a file that
+/// cannot be read or holds another plan is left alone and this plan is saved as a copy beside it. A
+/// shared plan's save adds an entry to its history. Gives what was done beyond writing ("" for nothing).
+fn save_doc(a: &mut App, k: usize, path: &Path) -> R<String> {
+    let fmt = a.opts.date_fmt.clone();
+    let at = now();
+    let (d, o) = doc_opts(a, k)?;
+    let who = if d.p.team.on { planner(o, &d.p) } else { String::new() };
+    let mut note = String::new();
+    let mut target = path.to_path_buf();
+    if d.path.as_deref() == Some(path) {
+        match d.disk() {
+            shared::Disk::Same | shared::Disk::Gone => {}
+            shared::Disk::Unreadable(_) | shared::Disk::Other(_) => {
+                let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                target = path.with_file_name(shared::copy_name(&stem, at));
+                note = format!("{} on disk could not be read as this plan, so it was left as it is; this plan is saved as {}.", path.display(), target.display()); // i18n
+            }
+            shared::Disk::Changed(theirs) => {
+                let base = d.synced().clone();
+                let set = shared::changes(&base, &d.p, &theirs, &fmt);
+                let shared::Save::Merge(pick) = shared::decide(&shared::Disk::Changed(theirs.clone()), d.p.team.on, Some(&set)) else { return Err(doc::DISK_CHANGED.into()) };
+                let entry = shared::entry(&base, &d.p, &who, at, &fmt);
+                let by = shared::saved_by(&base, &theirs);
+                d.apply(Op::Revision(Box::new(merge::Take { base, theirs: (*theirs).clone(), map: vec![], pick, source: String::new(), date: None, keep: false, extra: true })), &fmt)?;
+                d.took(*theirs);
+                if let Some(e) = entry { shared::record(&mut d.p, e) }
+                d.write(path)?;
+                note = if by.is_empty() { format!("Merged with changes saved elsewhere since you opened it ({} taken); Ctrl+Z takes them back.", set.theirs) } else { format!("Merged with the changes {} saved since you opened it ({} taken); Ctrl+Z takes them back.", by.join(", "), set.theirs) }; // i18n
+                presence(a, k, true);
+                return Ok(note);
+            }
+        }
+    }
+    if d.p.team.on {
+        let base = d.synced().clone();
+        if let Some(e) = shared::entry(&base, &d.p, &who, at, &fmt) { shared::record(&mut d.p, e) }
+    }
+    let old = d.path.clone();
+    d.write(&target)?;
+    if old.as_deref() != Some(target.as_path()) { if let Some(o) = old { note_remove(a, &o) } }
+    presence(a, k, true);
+    Ok(note)
+}
+
+/// Writes (or, with the plan not shared or its notes off, removes) this copy's note of who has the plan
+/// in tab `k` open; `fresh`: write it even when it was written within the hour.
+fn presence(a: &mut App, k: usize, fresh: bool) {
+    let Some(d) = docs(a).get(k).copied() else { return };
+    let Some(path) = d.path.clone() else { return };
+    if !(d.p.team.on && d.p.team.presence) { note_remove(a, &path); return }
+    let t = now();
+    let (since, seen) = a.team.notes.get(&path).copied().unwrap_or((t, t - chrono::Duration::hours(2)));
+    if !fresh && (t - seen).num_minutes() < 60 { return }
+    if a.team.token.is_empty() { a.team.token = datum_core::model::new_id()[..12].to_string() }
+    let Ok((d, o)) = doc_opts(a, k) else { return };
+    let name = planner(o, &d.p);
+    let file = path.with_file_name(shared::note_file(&path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default(), &a.team.token));
+    let note = shared::Note { name, since: Some(since), seen: Some(t) };
+    if doc::write_atomic(&file, serde_json::to_string(&note).unwrap_or_default().as_bytes()).is_ok() { a.team.notes.insert(path, (since, t)); }
+}
+
+/// Removes this copy's note beside plan file `path`.
+fn note_remove(a: &mut App, path: &Path) {
+    if a.team.notes.remove(path).is_none() { return }
+    let name = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+    let _ = std::fs::remove_file(path.with_file_name(shared::note_file(&name, &a.team.token)));
+}
+
+/// Removes the notes of plans no longer open (closed tabs), or of every plan (`all`, when quitting).
+fn notes_tidy(a: &mut App, all: bool) {
+    let open: Vec<PathBuf> = if all { vec![] } else { docs(a).iter().filter_map(|d| d.path.clone()).collect() };
+    let gone: Vec<PathBuf> = a.team.notes.keys().filter(|p| !open.contains(p)).cloned().collect();
+    for p in gone { note_remove(a, &p) }
+}
+
+/// The other copies of plan file `path` open now (their notes; left-over notes are ignored), and the
+/// copies a cloud drive made of it when two computers saved at once.
+fn beside(path: &Path, token: &str) -> (Vec<shared::Note>, Vec<String>) {
+    let name = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+    let (mut notes, mut copies) = (vec![], vec![]);
+    let Ok(rd) = std::fs::read_dir(path.parent().unwrap_or(Path::new("."))) else { return (vec![], vec![]) };
+    for e in rd.flatten().take(5000) {
+        let f = e.file_name().to_string_lossy().into_owned();
+        if let Some(t) = shared::note_token(&name, &f) {
+            if e.metadata().is_ok_and(|m| m.len() < 4096) { if let Ok(s) = std::fs::read_to_string(e.path()) { notes.push((t.to_string(), s)) } }
+        } else if shared::sync_copy(&name, &f) { copies.push(f) }
+    }
+    copies.sort();
+    (shared::others(&notes, token, now()), copies)
+}
+
+/// The shown plan's file against this copy, for the window: "same", "gone", "unreadable", "other" or
+/// "changed" (with who saved it since, from its history), whether it is shared, the other copies open
+/// now and the cloud drive's conflict copies beside it.
+#[derive(Serialize)]
+struct DiskInfo { state: &'static str, file: String, by: Vec<String>, shared: bool, dirty: bool, here: Vec<shared::Note>, copies: Vec<String>, detail: String }
+
+#[tauri::command]
+fn disk_check(st: State<St>) -> DiskInfo { disk_check_in(&mut st.lock()) }
+fn disk_check_in(a: &mut App) -> DiskInfo {
+    let k = a.cur;
+    presence(a, k, false);
+    let token = a.team.token.clone();
+    let d = &mut a.doc;
+    let file = d.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+    let (here, copies) = match &d.path { Some(p) if d.p.team.on => beside(p, &token), Some(p) => (vec![], beside(p, &token).1), None => (vec![], vec![]) };
+    let (state, by, detail) = match d.disk() {
+        shared::Disk::Same => ("same", vec![], String::new()),
+        shared::Disk::Gone => ("gone", vec![], String::new()),
+        shared::Disk::Unreadable(e) => ("unreadable", vec![], e),
+        shared::Disk::Other(n) => ("other", vec![], n),
+        shared::Disk::Changed(t) => { let by = shared::saved_by(d.synced(), &t); a.team.disk = Some((k, *t)); ("changed", by, String::new()) }
+    };
+    let d = &a.doc;
+    DiskInfo { state, file, by, shared: d.p.team.on, dirty: d.dirty, here, copies, detail }
+}
+
+/// Compare: the changes between the plan as last read or written, this copy and the file on disk (or,
+/// with `path`, a cloud drive's conflict copy beside it).
+#[tauri::command]
+fn disk_compare(st: State<St>, path: Option<String>) -> R<merge::ChangeSet> { guard(|| disk_compare_in(&mut st.lock(), path)) }
+fn disk_compare_in(a: &mut App, path: Option<String>) -> R<merge::ChangeSet> {
+    let k = a.cur;
+    let theirs = match path {
+        Some(f) => { let f = a.doc.path.as_ref().and_then(|p| p.parent()).ok_or("Save the plan first.")?.join(links::file_name(&f)); Doc::open(&f)?.p }
+        None => match a.doc.disk() { shared::Disk::Changed(t) => *t, _ => return Err("The file on disk has not changed since this plan was read or saved.".into()) },
+    };
+    let set = shared::changes(a.doc.synced(), &a.doc.p, &theirs, &a.opts.date_fmt);
+    a.team.disk = Some((k, theirs));
+    Ok(set)
+}
+
+/// Takes the chosen changes of the version compared (key → true for theirs) as one Undo step; it is then
+/// the starting point of the next comparison. `confirm`: the user confirmed changes to protected dates.
+#[tauri::command]
+fn disk_merge(st: State<St>, pick: std::collections::BTreeMap<String, bool>, confirm: bool) -> R<Out> { guard(|| { let mut a = st.lock(); disk_merge_in(&mut a, pick, confirm)?; Ok(out(&a)) }) }
+fn disk_merge_in(a: &mut App, pick: std::collections::BTreeMap<String, bool>, confirm: bool) -> R<()> {
+    let (k, theirs) = a.team.disk.take().ok_or("Compare the plan with the file on disk first.")?;
+    if k != a.cur { return Err("Another plan is shown now: compare again.".into()) }
+    let fmt = a.opts.date_fmt.clone();
+    let base = a.doc.synced().clone();
+    let op = Op::Revision(Box::new(merge::Take { base, theirs: theirs.clone(), map: vec![], pick, source: String::new(), date: None, keep: false, extra: true }));
+    let op = if confirm { Op::Confirm(Box::new(op)) } else { op };
+    if let Err(e) = a.doc.apply(op, &fmt) { a.team.disk = Some((k, theirs)); return Err(e) }
+    // The file on disk now is what was compared, unless it changed again since: then the next save asks again.
+    if matches!(a.doc.disk(), shared::Disk::Changed(ref t) if **t == theirs) { a.doc.took(theirs) }
+    Ok(())
+}
+
+/// Reload: the version on disk replaces this copy (one Undo step brings this one back).
+#[tauri::command]
+fn disk_reload(st: State<St>) -> R<Out> {
+    let mut a = st.lock();
+    match a.doc.disk() {
+        shared::Disk::Changed(t) => a.doc.reload(*t),
+        shared::Disk::Same => {}
+        _ => return Err("The file on disk cannot be read as this plan.".into()),
+    }
+    a.team.disk = None;
+    Ok(out(&a))
+}
+
+/// Keep mine: the next save writes this copy over the version on disk.
+#[tauri::command]
+fn disk_keep(st: State<St>) -> R<Out> {
+    let mut a = st.lock();
+    if let shared::Disk::Unreadable(_) | shared::Disk::Other(_) = a.doc.disk() { return Err("The file on disk cannot be read as this plan: save this plan as a copy (File › Save As).".into()) }
+    a.doc.stamp = a.doc.path.as_deref().and_then(doc::Stamp::of);
+    a.team.disk = None;
+    Ok(out(&a))
+}
+
+/// File › Info: shared plan mode on or off for the shown plan, and its note of who has it open.
+#[tauri::command]
+fn team_set(st: State<St>, on: bool, presence: bool) -> R<Out> {
+    let mut a = st.lock();
+    let fmt = a.opts.date_fmt.clone();
+    a.doc.apply(Op::Team { on, presence }, &fmt)?;
+    let k = a.cur;
+    self::presence(&mut a, k, true);
+    Ok(out(&a))
+}
+
+/// Who last changed each task of the shown plan since a day (yyyy-mm-dd), from its history.
+#[tauri::command]
+fn team_who(st: State<St>, since: String) -> R<shared::Who> {
+    let d = chrono::NaiveDate::parse_from_str(&since, "%Y-%m-%d").map_err(|_| "Choose a date.")?;
+    Ok(shared::who(&st.lock().doc.p, d))
+}
+
+/// One save in the shown plan's history with what it changed (`i` counts from the newest).
+#[tauri::command]
+fn team_entry(st: State<St>, i: usize) -> R<shared::Entry> {
+    let a = st.lock();
+    a.doc.p.team.log.iter().rev().nth(i).cloned().ok_or_else(|| "That save is not in the history.".into())
 }
 
 /// What changed from `old` (Was) to the plan shown (Now).
@@ -1651,7 +1906,7 @@ async fn save_each(app: &AppHandle, st: &State<'_, St>, n: usize) -> R<bool> {
                 None => return Ok(false),
             },
         };
-        st.lock().doc.save(&path)?;
+        { let mut a = st.lock(); let k = a.cur; save_doc(&mut a, k, &path)?; }
         remember(app, &path);
     }
     write_recovery(app, &st.lock());
@@ -1686,8 +1941,8 @@ fn apply_at(a: &mut App, k: usize, op: Op) -> R<()> {
 /// Saves the plan in tab `k` after a project change when it had no other unsaved changes, so the
 /// master's list and a subplan's note of its master are not lost (other edits are never saved unasked).
 fn save_if_clean(a: &mut App, k: usize, was_clean: bool) -> R<()> {
-    let d = if k == a.cur { &mut a.doc } else { a.others.get_mut(k).and_then(Option::as_mut).ok_or("That plan is not open.")? };
-    match (was_clean, d.path.clone()) { (true, Some(p)) => d.save(&p), _ => Ok(()) }
+    let p = doc_at(a, k)?.path.clone();
+    match (was_clean, p) { (true, Some(p)) => save_doc(a, k, &p).map(|_| ()), _ => Ok(()) }
 }
 
 /// The tab showing a file, if it is open.
@@ -1841,6 +2096,7 @@ fn close_tabs(app: AppHandle, st: State<St>, ks: Vec<usize>) -> Out {
         a.others.remove(k);
         if a.cur > k { a.cur -= 1 }
     }
+    notes_tidy(&mut a, false);
     write_recovery(&app, &a);
     out(&a)
 }
@@ -2429,6 +2685,7 @@ fn version() -> &'static str {
 
 #[tauri::command]
 fn quit(app: AppHandle) {
+    notes_tidy(&mut app.state::<St>().lock(), true);
     clear_recovery(&app);
     ai::stop();
     app.exit(0);
@@ -2478,7 +2735,7 @@ fn main() {
             let opts = options_file(app.handle()).and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
             let opts: Options = opts;
             let link = opts.ai_link;
-            app.manage(St(Mutex::new(App { doc: Doc::new(Project::new("Project1", today())), others: vec![None], cur: 0, opts, clip: vec![], table: None, files: HashMap::new(), rev: None })));
+            app.manage(St(Mutex::new(App { doc: Doc::new(Project::new("Project1", today())), others: vec![None], cur: 0, opts, clip: vec![], table: None, files: HashMap::new(), rev: None, team: Default::default() })));
             if link { let _ = ai::start(app.handle()); }
             Ok(())
         })
@@ -2488,13 +2745,14 @@ fn main() {
                     api.prevent_close();
                     let _ = w.emit("close-requested", ());
                 } else {
+                    notes_tidy(&mut w.state::<St>().lock(), true);
                     clear_recovery(w.app_handle());
                     ai::stop();
                 }
             }
         })
         .invoke_handler(tauri::generate_handler![
-            state, apply, history, revision_open, revision_apply, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
+            state, apply, history, revision_open, revision_apply, disk_check, disk_compare, disk_merge, disk_reload, disk_keep, team_set, team_who, team_entry, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
             query, resources, field_list, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
             options, set_options, step_cell, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
@@ -2522,7 +2780,7 @@ mod tests {
         ds.push(other);
         let n = ds.len();
         let mut it = ds.into_iter();
-        let mut a = App { doc: it.next().unwrap(), others: std::iter::once(None).chain(it.map(Some)).collect(), cur: 0, opts: Options::default(), clip: vec![], table: None, files: HashMap::new(), rev: None };
+        let mut a = App { doc: it.next().unwrap(), others: std::iter::once(None).chain(it.map(Some)).collect(), cur: 0, opts: Options::default(), clip: vec![], table: None, files: HashMap::new(), rev: None, team: Default::default() };
         regroup(&mut a);
         // from a subplan's tab: the master and every subplan, not the other project
         let sub = (0..n).find(|&k| tab_list(&a)[k].role == "sub").unwrap();
@@ -2557,9 +2815,9 @@ mod tests {
         assert!(name == ps[0].name && mh.packages.iter().all(|x| ps.iter().any(|p| &p.name == x)));
         // AutoSave: the changed plans saved, the window stays where it was
         let shown = a.cur;
-        assert_eq!(save_open_in(&mut a).unwrap(), n - 1);
+        assert_eq!(save_open_in(&mut a).unwrap().0, n - 1);
         assert!(docs(&a).iter().all(|d| !d.dirty) && a.cur == shown);
-        assert_eq!(save_open_in(&mut a).unwrap(), 0, "nothing left to save");
+        assert_eq!(save_open_in(&mut a).unwrap().0, 0, "nothing left to save");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2584,7 +2842,7 @@ mod tests {
         let (mut dm, mut dp) = (Doc::new(m), Doc::new(pk));
         dm.save(&dir.join("Master.dplan")).unwrap();
         dp.save(&dir.join("Package.dplan")).unwrap();
-        let mut a = App { doc: dm, others: vec![None, Some(dp)], cur: 0, opts: Options::default(), clip: vec![], table: None, files: HashMap::new(), rev: None };
+        let mut a = App { doc: dm, others: vec![None, Some(dp)], cur: 0, opts: Options::default(), clip: vec![], table: None, files: HashMap::new(), rev: None, team: Default::default() };
         let (_, msg) = update_links_in(&mut a, true).unwrap();
         assert_eq!(a.doc.p.tasks[0].pct, 30.0, "{msg}");
         assert!(a.doc.p.tasks[0].ext_work > 0 && a.doc.p.tasks[0].act_start == Some(d0));
@@ -2604,7 +2862,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let p = templates::build(&templates::TEMPLATES[0], chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap());
-        let mut a = App { doc: Doc::new(p.clone()), others: vec![None], cur: 0, opts: Options::default(), clip: vec![], table: None, files: HashMap::new(), rev: None };
+        let mut a = App { doc: Doc::new(p.clone()), others: vec![None], cur: 0, opts: Options::default(), clip: vec![], table: None, files: HashMap::new(), rev: None, team: Default::default() };
         let leaf = p.tasks.iter().position(|t| t.dur > 0 && !p.tasks.iter().any(|x| x.level > t.level)).unwrap();
         // Their revision (Project XML): one duration changed.
         let mut theirs = p.clone();
@@ -2627,6 +2885,78 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Two planners save one shared plan: different parts merge on save, with the history and the notes
+    /// of who has it open; the same item changed by both is refused (the window asks) and merged as chosen;
+    /// a plan not shared asks too; a file that is not this plan is never overwritten.
+    #[test]
+    fn a_shared_plan_merges_on_save_and_asks_when_both_changed_the_same() {
+        let dir = std::env::temp_dir().join(format!("dp-shared-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("Plan.dplan");
+        let p = templates::build(&templates::TEMPLATES[0], chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap());
+        let app = |name: &str, d: Doc| App { doc: d, others: vec![None], cur: 0, opts: Options { who: name.into(), ..Options::default() }, clip: vec![], table: None, files: HashMap::new(), rev: None, team: Default::default() };
+        let mut first = Doc::new(p.clone());
+        first.apply(Op::Team { on: true, presence: true }, "%d-%b-%y").unwrap();
+        first.write(&f).unwrap();
+        let (mut a, mut b) = (app("Anna", Doc::open(&f).unwrap()), app("", Doc::open(&f).unwrap()));
+        presence(&mut a, 0, true);
+        presence(&mut b, 0, true);
+        let leaves: Vec<u32> = p.tasks.iter().filter(|t| t.dur > 0 && !p.tasks.iter().any(|x| x.level > t.level)).map(|t| t.uid).collect();
+        let set = |x: &mut App, u: u32, v: &str| { x.doc.apply(Op::Set { uid: u, field: "dur".into(), value: v.into() }, "%d-%b-%y").unwrap() };
+        // Each sees the other open; B has no name typed: "Planner 1" for this plan.
+        let info = disk_check_in(&mut a);
+        assert_eq!((info.state, info.here.iter().map(|n| n.name.as_str()).collect::<Vec<_>>()), ("same", vec!["Planner 1"]));
+        set(&mut b, leaves[0], "9d");
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        assert_eq!(save_doc(&mut b, 0, &f).unwrap(), "");
+        // A changed another task: the save merges by itself and says so.
+        set(&mut a, leaves[1], "8d");
+        assert_eq!(disk_check_in(&mut a).by, ["Planner 1"]);
+        let note = save_doc(&mut a, 0, &f).unwrap();
+        assert!(note.starts_with("Merged with the changes Planner 1 saved"), "{note}");
+        let back = Doc::open(&f).unwrap().p;
+        let dur = |q: &Project, u: u32| q.tasks[q.idx(u).unwrap()].dur / q.day_min;
+        assert_eq!((dur(&back, leaves[0]), dur(&back, leaves[1])), (9, 8));
+        assert_eq!(back.team.log.iter().map(|e| e.who.as_str()).collect::<Vec<_>>(), ["Planner 1", "Anna"]);
+        // Both change the same task: B's save is refused; Compare, B keeps "mine", saves.
+        set(&mut a, leaves[2], "11d");
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        save_doc(&mut a, 0, &f).unwrap();
+        set(&mut b, leaves[2], "12d");
+        assert_eq!(save_doc(&mut b, 0, &f).unwrap_err(), doc::DISK_CHANGED);
+        let cs = disk_compare_in(&mut b, None).unwrap();
+        let c = cs.changes.iter().find(|c| c.conflict).unwrap();
+        assert!(c.ours.contains("12") && c.theirs.contains("11"), "{c:?}");
+        let mut pick = shared::all_theirs(&cs);
+        pick.insert(c.key.clone(), false);
+        disk_merge_in(&mut b, pick, false).unwrap();
+        save_doc(&mut b, 0, &f).unwrap();
+        let back = Doc::open(&f).unwrap().p;
+        assert_eq!((dur(&back, leaves[0]), dur(&back, leaves[1]), dur(&back, leaves[2])), (9, 8, 12));
+        // Closing removes the note; a plan not shared asks; another plan in its place is never overwritten.
+        notes_tidy(&mut b, true);
+        assert!(disk_check_in(&mut a).here.is_empty());
+        let mut solo = app("", Doc::open(&f).unwrap());
+        solo.doc.apply(Op::Team { on: false, presence: false }, "%d-%b-%y").unwrap();
+        save_doc(&mut solo, 0, &f).unwrap();
+        set(&mut a, leaves[0], "3d");
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        a.doc.apply(Op::Team { on: false, presence: false }, "%d-%b-%y").unwrap();
+        assert_eq!(save_doc(&mut a, 0, &f).unwrap_err(), doc::DISK_CHANGED, "not shared: asks");
+        let mut other = p.clone();
+        other.id = "another plan".into();
+        std::fs::write(&f, serde_json::to_string(&other).unwrap()).unwrap();
+        let note = save_doc(&mut a, 0, &f).unwrap();
+        assert!(note.contains("left as it is") && a.doc.path.as_deref() != Some(f.as_path()), "{note}");
+        assert_eq!(Doc::open(&f).unwrap().p.id, "another plan");
+        // A cloud drive's conflict copy beside it is mentioned.
+        std::fs::write(dir.join("Plan (Ben's conflicted copy).dplan"), "{}").unwrap();
+        a.doc.path = Some(f.clone());
+        assert_eq!(disk_check_in(&mut a).copies, ["Plan (Ben's conflicted copy).dplan"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn many_plans_links_subplans_scenarios_compare_and_portfolio() {
         let dir = std::env::temp_dir().join(format!("dp-many-{}", std::process::id()));
@@ -2637,7 +2967,7 @@ mod tests {
         let n = ds.len();
         let mut it = ds.into_iter();
         let doc = it.next().unwrap();
-        let mut a = App { doc, others: std::iter::once(None).chain(it.map(Some)).collect(), cur: 0, opts: Options::default(), clip: vec![], table: None, files: HashMap::new(), rev: None };
+        let mut a = App { doc, others: std::iter::once(None).chain(it.map(Some)).collect(), cur: 0, opts: Options::default(), clip: vec![], table: None, files: HashMap::new(), rev: None, team: Default::default() };
         let rows = subplan_rows_in(&a);
         assert_eq!(rows.len(), n - 1);
         assert!(rows.iter().all(|r| r.found && r.open && r.finish > r.start), "every subplan found and scheduled");

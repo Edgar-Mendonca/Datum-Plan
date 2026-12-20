@@ -4,6 +4,7 @@ import { setColourSafe } from "./charts";
 import { For, Show, createSignal, createResource, onMount, onCleanup, JSX } from "solid-js";
 import { PAPERS, PrintPage } from "./print";
 import { RoadmapPage } from "./roadmap";
+import { InfoPage } from "./shared";
 import { Currency, Options, Out } from "./api";
 import { backstage, setBackstage, call, loadOut, out, setOut, opts, setOpts, toast, setSetupOpen, act, setThemeRaw, applyTheme, setLanguage, openDialog } from "./store";
 import { LANGS, systemLang, loadLang, inLang, t, tx } from "./i18n";
@@ -256,7 +257,7 @@ export const Backstage = () => (
   <div class="bs">
     <aside>
       <button class="back" onClick={() => out() && setBackstage(null)} title="Back">←</button>
-      <For each={[["home", "home", "Home"], ["new", "new", "New"], ["open", "open", "Open"], ["import", "import", "Import"], ["save", "save", "Save"], ["saveas", "save", "Save As"], ["saveall", "saveall", "Save All"], ["export", "export", "Export"], ["print", "print", "Print"], ["close", "clear", "Close"], ["closeall", "clear", "Close All"], ["roadmap", "list", "Roadmap"], ["guide", "pdf", "Guide"]]}>{([k, i, l]) =>
+      <For each={[["home", "home", "Home"], ["info", "list", "Info"], ["new", "new", "New"], ["open", "open", "Open"], ["import", "import", "Import"], ["save", "save", "Save"], ["saveas", "save", "Save As"], ["saveall", "saveall", "Save All"], ["export", "export", "Export"], ["print", "print", "Print"], ["close", "clear", "Close"], ["closeall", "clear", "Close All"], ["roadmap", "list", "Roadmap"], ["guide", "pdf", "Guide"]]}>{([k, i, l]) =>
         <button classList={{ on: backstage() === k }} onClick={() => {
           if (k === "open") C.open(); else if (k === "import") C.importFile(); else if (k === "save") C.save(); else if (k === "saveas") C.save(true); else if (k === "saveall") C.saveAll();
           else if (k === "close") import("./plans").then(m => { setBackstage(null); m.closeTab(out()!.tab); });
@@ -270,6 +271,7 @@ export const Backstage = () => (
     </aside>
     <section class="bsmain">
       <Show when={backstage() === "home"}><Home /></Show>
+      <Show when={backstage() === "info"}><InfoPage /></Show>
       <Show when={backstage() === "export"}><Export /></Show>
       <Show when={backstage() === "options"}><OptionsPage /></Show>
       <Show when={backstage() === "print"}><PrintPage /></Show>

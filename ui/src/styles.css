@@ -2237,3 +2237,11 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 .lockmark.late { color: var(--crit); }
 .pwarn { border-left: 3px solid var(--crit); }
 .pwarn p { margin: 2px 0; }
+/* Shared plans: who last changed each task (legend under the Gantt), File › Info. */
+.whopane { border-top: 1px solid var(--line); gap: 12px; }
+.whochip { display: inline-flex; align-items: center; gap: 5px; }
+.whochip i { width: 10px; height: 10px; display: inline-block; }
+.infopage .osec { max-width: 820px; }
+.infopage .inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.teamlog { margin-top: 8px; }
+.teamlog tr.link { cursor: pointer; }

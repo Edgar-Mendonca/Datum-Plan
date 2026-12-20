@@ -34,6 +34,7 @@ pub mod roles;
 pub mod scenario;
 pub mod sched;
 pub mod sheet;
+pub mod shared;
 pub mod contract;
 pub mod controls;
 pub mod docreg;
