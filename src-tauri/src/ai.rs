@@ -40,7 +40,7 @@ pub(crate) fn plan_ref(ap: &App, v: &Value) -> Result<(String, datum_core::Proje
 }
 
 /// What changed between two plans, for the assistant (at most 300 lines).
-fn changes_json(c: datum_core::report::Changes) -> Value {
+fn changes_json(c: datum_core::record::Record) -> Value {
     let more = c.items.len().saturating_sub(300);
     json!({ "finish_was": c.finish[0], "finish_now": c.finish[1], "finish_variance": c.finish_var, "counts": c.counts, "changes": c.items.into_iter().take(300).collect::<Vec<_>>(), "more": more })
 }

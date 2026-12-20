@@ -101,7 +101,9 @@ export const [moreBls, setMoreBls] = kept<number[]>("gantt-more-baselines", []);
 /** A baseline's colour on the Gantt (the main one keeps the theme's grey). */
 export const BL_COLOURS = ["#AEB7C4", "#2F80ED", "#9B51E0", "#F2994A", "#27AE60", "#EB5757", "#56CCF2", "#BB6BD9", "#6FCF97", "#F2C94C", "#828282"];
 /** Ghost bars: another version's bars (uid → start, finish in days) drawn behind the Gantt's, and its name. */
-export const [ghost, setGhost] = createSignal<{ name: string; bars: Map<number, [number, number]> } | null>(null);
+export const [ghost, setGhost] = createSignal<{ name: string; bars: Map<number, [number, number]>; marks?: Map<number, number> } | null>(null);
+/** The change record shown under the Gantt (Report › Compare Projects): what it compares with (against, n), its name, the plan's revision when it was made, and the record. */
+export const [rec, setRec] = createSignal<{ against: string; n: number; name: string; rev: number; tab: number; r: import("./api").Rec } | null>(null);
 /** A master's combined view: its subplans shown under its tasks, and which are expanded (files). */
 export const [showSubs, setShowSubs] = pane("show-subplans", true);
 export const [openSubs, setOpenSubs] = createSignal<string[]>([]);

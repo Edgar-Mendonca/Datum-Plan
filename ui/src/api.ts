@@ -153,6 +153,10 @@ export interface Health { limits: Limits; weights: Record<string, number> }
 export interface Score { score: number; grade: string; parts: { key: string; weight: number; earned: number; counted: boolean }[] }
 export interface CheckOut { checks: Check[]; score: Score; trend: [string | null, string, number][] }
 export interface Change { uid: number; id: string; name: string; kind: string; was: string; now: string }
+/** One change of the change record (record.rs): the task's finish move in calendar days, why its dates moved, whether it joined (1) or left (−1) the critical path. */
+export interface Entry extends Change { days: number; why: string; by: string; cp: number; crit: boolean }
+/** The change record: the finish before and after, counts, every change, ghost bars of the tasks that moved and a mark per changed task (1 added, 2 later, 3 earlier, 4 changed). */
+export interface Rec { finish: [string, string]; finish_var: string; days: number; tasks: number; moved: number; added: number; deleted: number; entered: number; left: number; counts: [string, number][]; items: Entry[]; ghost: [number, number, number][]; marks: [number, number][] }
 export interface Changes { items: Change[]; finish: [string, string]; finish_var: string; counts: [string, number][]; ghost: [number, number, number][] }
 export interface Trend { uid: number; name: string; points: [number, number][]; baseline: number | null }
 export interface Net { nodes: { uid: number; col: number; row: number }[]; links: { from: number; to: number; kind: LinkType; crit: boolean; driving: boolean; lag: string }[]; cols: number; rows: number; bands?: { name: string; row: number; rows: number }[] }

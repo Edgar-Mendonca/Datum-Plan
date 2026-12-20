@@ -24,6 +24,7 @@ pub mod period;
 pub mod progin;
 pub mod progress;
 pub mod query;
+pub mod record;
 pub mod report;
 pub mod risk;
 pub mod roles;

@@ -37,7 +37,9 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   const mock = f => {
     const opts = { dateFmt: "%d-%b-%y", autosave: 0, beta: false, currency: { code: "USD", symbol: "$", decimals: 2, after: false }, company: "", logo: "", workspace: "", setupPanel: false, theme: "light" };
     const m = { ...f, options: opts, startup_file: null, recovery: null, check_update: null, templates: [], recent: [], version: "test", resources: [], checks: { checks: [{ key: "logic", name: "1. Missing logic", about: "Open ends.", count: 3, total: 20, value: 15, limit: "≤ 5%", pass: false, uids: [2, 3, 4], lim: 5 }, { key: "negative", name: "7. Negative float", about: "Below zero.", count: 0, total: 20, value: 0, limit: "≤ 0%", pass: true, uids: [], lim: 0 }], score: { score: 72.5, grade: "Fair", parts: [{ key: "logic", weight: 3, earned: 0.5, counted: true }, { key: "negative", weight: 3, earned: 1, counted: true }] }, trend: [["2026-11-06", "Week 1", 80], ["2026-11-13", "Week 2", 76]] },
-      compare: ["Update 3.dplan", { items: [{ uid: 2, id: "A1010", name: "Design", kind: "Link added", was: "", now: "A1000 Survey: FS" }, { uid: 3, id: "A1020", name: "Build", kind: "Duration", was: "5 days", now: "8 days" }, { uid: 3, id: "A1020", name: "Build", kind: "Finish", was: "13-Nov-26", now: "18-Nov-26" }], finish: ["2026-12-01", "2026-12-04"], finish_var: "3 days", counts: [["Link added", 1], ["Duration", 1], ["Finish", 1]], ghost: [[2, 20760, 20765], [3, 20765, 20770]] }],
+      compare: ["Update 3.dplan", { finish: ["2026-12-01", "2026-12-04"], finish_var: "3 days", days: 3, tasks: 2, moved: 1, added: 0, deleted: 0, entered: 1, left: 0, counts: [["Critical path", 1], ["Finish", 1], ["Duration", 1], ["Link added", 1]],
+        items: [{ uid: 3, id: "A1020", name: "Build", kind: "Critical path", was: "Not critical", now: "Critical", days: 5, why: "duration", by: "", cp: 1, crit: true }, { uid: 3, id: "A1020", name: "Build", kind: "Finish", was: "13-Nov-26", now: "18-Nov-26", days: 5, why: "duration", by: "", cp: 1, crit: true }, { uid: 3, id: "A1020", name: "Build", kind: "Duration", was: "5 days", now: "8 days", days: 5, why: "duration", by: "", cp: 1, crit: true }, { uid: 2, id: "A1010", name: "Design", kind: "Link added", was: "", now: "A1000 Survey: FS", days: 0, why: "", by: "", cp: 0, crit: false }],
+        ghost: [[3, 20765, 20770]], marks: [[3, 2], [2, 4]] }], change_sheet: f.state,
       milestone_trend: [{ uid: 5, name: "Go live", points: [[20763, 20800], [20770, 20805]], baseline: 20798 }, { uid: 6, name: "Handover", points: [[20763, 20820], [20770, 20820]], baseline: null }], scenarios: ["Plan", "2026-12-01", [{ path: "C:/Plans/Plan - Two shifts.dplan", name: "Two shifts", finish: "2026-11-24", var: -5, health: 88, tasks: 40, open: false }]],
       scenario_compare: { items: [{ uid: 3, id: "A1020", name: "Build", kind: "Duration", was: "8 days", now: "4 days" }], finish: ["2026-12-01", "2026-11-24"], finish_var: "-5 days", counts: [["Duration", 1]], ghost: [[3, 20765, 20773]] },
       export_changes: "C:/Plans/Plan - Changes.xlsx", export_scurve: "C:/Plans/Plan - S-Curve.xlsx", board: { kind: "tasks", by: "status", cols: [["todo", "Not started"], ["doing", "In progress"], ["blocked", "Blocked"], ["done", "Done"]].map(([key, name]) => ({ key, name, count: 0, wip: 0, over: false })), lanes: [""], day: "2026-11-05", movable: true,
@@ -1111,16 +1113,37 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("…Weights… sets how much each check counts, kept with the plan (only the weights that differ from the defaults)", !!hop && hop.weights.logic === 6 && Object.keys(hop.weights).length === 1 && hop.limits.pct === 5, JSON.stringify(hop));
   await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(300);
   await p.click(".tabs > button:text-is('Report')"); await p.waitForTimeout(150);
+  // 0.13.13: the change record against the saved file, the plan as opened, a baseline, a closed period or another file.
   await p.click(".ribbon button:has-text('Compare Projects')"); await p.waitForTimeout(400);
-  check("Compare Projects lists every change, links and durations too, with the finish movement", (await p.textContent(".dlg")).includes("3 changes") && (await p.textContent(".dlg")).includes("A1000 Survey: FS") && (await p.$$(".dlg .chip")).length === 4);
-  await p.click(".dlg .chip:has-text('Duration')"); await p.waitForTimeout(150);
-  check("…filtered by kind of change", (await p.$$(".dlg tbody tr")).length === 1);
-  await p.click(".dlg button:has-text('Export…')"); await p.waitForTimeout(300);
+  const cw = await p.$$eval(".dlg .cmpw input[type=radio]", b => b.map(x => [x.checked, x.disabled]));
+  check("Compare Projects asks what to compare with: the saved file, the plan as opened, a baseline, a closed period or another plan file", cw.length === 5 && !cw[1][1] && !cw[4][1] && cw.filter(x => x[0]).length === 1 && (await p.textContent(".dlg")).includes("changes since opened"), JSON.stringify(cw));
+  await p.click(".dlg .cmpw label:has-text('Another plan file')"); await p.click(".dlg footer button.pri"); await p.waitForTimeout(500);
+  const cmpArgs = await p.evaluate(() => window.__calls.filter(c => c[0] === "compare").pop()?.[1]);
+  check("…another file: the record opens under the Gantt with the finish, tasks moved and the critical path in one line", cmpArgs?.against === "file" && !(await p.$(".dlg")) && (await p.textContent(".chgpane .chghead")).includes("Changes against Update 3.dplan") && /\+3 d, 3 days/.test(await p.textContent(".chghead")) && (await p.textContent(".chghead")).includes("1 joined the critical path") && !!(await p.$(".gmain")), JSON.stringify(cmpArgs));
+  check("…each change with was, now, the finish move and why, the critical task first", (await p.$$(".chgpane tbody tr")).length === 4 && (await p.textContent(".chgpane tbody tr >> nth=1")).includes("+5") && (await p.textContent(".chgpane tbody tr >> nth=1")).includes("Its duration") && (await p.textContent(".chgpane tbody tr >> nth=0")).includes("Not critical"));
+  await p.click(".chgpane .chip:has-text('Duration')"); await p.waitForTimeout(150);
+  const n1 = (await p.$$(".chgpane tbody tr")).length;
+  await p.click(".chgpane .chip:has-text('Duration')"); await p.fill(".chgpane .chgq", "survey"); await p.waitForTimeout(150);
+  check("…filtered by kind (a second click shows all) and by a search of IDs, tasks and values", n1 === 1 && (await p.$$(".chgpane tbody tr")).length === 1 && (await p.$$(".chgpane .chip")).length === 5);
+  await p.fill(".chgpane .chgq", ""); await p.click(".chgpane tbody tr >> nth=1"); await p.waitForTimeout(250);
+  check("…a click on a change selects its task in the task sheet and the Gantt", (await p.$$(".gbody .row.sel")).length === 1 && (await p.textContent(".gbody .row.sel")).includes("Requirements"));
+  await p.click(".chgpane .chghead label:has-text('Show changes on the Gantt')"); await p.waitForTimeout(200);
+  check("…Show changes marks the changed tasks on the Gantt with ghost bars of their old dates", await p.$eval(".chgpane .chghead input[type=checkbox]", x => x.checked));
+  await p.click(".chgpane button:has-text('To a sheet')"); await p.waitForTimeout(300);
+  const cs = await p.evaluate(() => window.__calls.filter(c => c[0] === "change_sheet").pop()?.[1]);
+  check("…To a sheet puts the changes shown in a new sheet, titled with the summary", cs?.items.length === 4 && cs.title.startsWith("Changes against Update 3.dplan: Finish"), JSON.stringify(cs)?.slice(0, 200));
+  await p.click(".chgpane .chip:has-text('Duration')"); await p.click(".chgpane button:has-text('Export…')"); await p.waitForTimeout(300);
   const ex = await p.evaluate(() => window.__calls.filter(c => c[0] === "export_changes").pop()?.[1]);
-  check("…exports the change log as shown", !!ex && ex.items.length === 1 && ex.title.includes("3 days"), JSON.stringify(ex));
-  await p.click(".dlg button:has-text('Show ghost bars')"); await p.waitForTimeout(300);
-  check("…and shows the other version's bars as ghost bars", (await p.textContent(".dlg")).includes("Hide ghost bars") && (await p.textContent("#toast")).includes("Ghost bars"));
-  await p.click(".dlg button:has-text('Hide ghost bars')"); await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+  check("…Export… writes the changes as shown to a workbook", !!ex && ex.items.length === 1 && ex.items[0].why === "duration" && ex.title.includes("3 days"), JSON.stringify(ex));
+  await p.click(".ribbon button:has-text('Progress Report')"); await p.waitForTimeout(600);
+  check("…the Weekly / Monthly Progress report prints the change record as a section", (await p.textContent(".report .rsec h2")).includes("Changes against Update 3.dplan") && (await p.$$(".report .rsec tbody tr")).length === 4);
+  await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(300);
+  await p.click(".chgpane button:has-text('Compare with…')"); await p.waitForTimeout(300);
+  await p.click(".dlg .cmpw label:has-text('changes since opened')"); await p.click(".dlg footer button.pri"); await p.waitForTimeout(500);
+  check("…Changes since opened: the same record against the plan as it was opened", (await p.evaluate(() => window.__calls.filter(c => c[0] === "compare").pop()?.[1].against)) === "opened" && (await p.textContent(".chgpane .chghead")).includes("Changes since opened"));
+  await p.click(".chgpane button[title='Close the change record']"); await p.waitForTimeout(200);
+  check("…× closes the record", !(await p.$(".chgpane")));
+  await p.click(".tabs > button:text-is('Report')"); await p.waitForTimeout(150);
   await p.click(".ribbon button:has-text('Milestone Trend')"); await p.waitForTimeout(500);
   check("Milestone Trend draws each milestone's forecast over the snapshots, and how far it moved", !!(await p.$(".dlg .chartbox svg")) && (await p.textContent(".dlg tbody")).includes("+5") && (await p.$$(".dlg tbody tr")).length === 2);
   await p.keyboard.press("Escape"); await p.waitForTimeout(150);

@@ -5,7 +5,7 @@ mod clip;
 mod pdf;
 mod update;
 
-use datum_core::{check, doc::{self, Doc, Op}, fields::{self, Calc}, io, links, network, query::{self, Query}, report, templates, Project, Task};
+use datum_core::{check, doc::{self, Doc, Op}, fields::{self, Calc}, io, links, network, query::{self, Query}, record, report, templates, Project, Task};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, path::{Path, PathBuf}, sync::Mutex};
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
@@ -1230,16 +1230,28 @@ fn wbs_variance(st: State<St>, level: u8) -> Vec<datum_core::controls::VarRow> {
 #[tauri::command]
 fn progress_heat(st: State<St>, unit: String, level: u8, n: usize) -> datum_core::controls::Heat { datum_core::controls::progress_heat(&calc(&st.lock()), &unit, level, n) }
 
-/// Saves the change log of the last comparison as a workbook (.xlsx) or OpenDocument spreadsheet.
+/// Saves the change record as shown as a workbook (.xlsx) or OpenDocument spreadsheet.
 #[tauri::command]
-async fn export_changes(app: AppHandle, st: State<'_, St>, items: Vec<report::Change>, title: String) -> R<Option<String>> {
+async fn export_changes(app: AppHandle, st: State<'_, St>, items: Vec<record::Entry>, title: String) -> R<Option<String>> {
     let name = st.lock().doc.p.name.clone();
     let Some(path) = app.dialog().file().add_filter("Workbook", &["xlsx"]).add_filter("OpenDocument spreadsheet", &["ods"]).set_file_name(format!("{name} - Changes.xlsx")).blocking_save_file().and_then(|f| f.into_path().ok()) else { return Ok(None) };
     use datum_core::io::book::{Cell, Sheet};
-    let mut rows = vec![vec![Cell::from(title)], vec![], ["Change", "Activity ID", "Name", "Was", "Now"].map(Cell::from).to_vec()];
-    rows.extend(items.into_iter().map(|c| vec![Cell::from(c.kind), Cell::from(c.id), Cell::from(c.name), Cell::from(c.was), Cell::from(c.now)]));
-    datum_core::io::book::write(&path, &[Sheet { name: "Changes".into(), widths: vec![16.0, 14.0, 44.0, 36.0, 36.0], rows }])?;
+    let mut rows = vec![vec![Cell::from(title)], vec![], ["Change", "Activity ID", "Name", "Was", "Now", "Finish moved (days)", "Why", "Critical now"].map(Cell::from).to_vec()];
+    rows.extend(items.into_iter().map(|c| { let why = record::why_text(&c); vec![Cell::from(c.kind), Cell::from(c.id), Cell::from(c.name), Cell::from(c.was), Cell::from(c.now), Cell::Num(c.days as f64), Cell::from(why), Cell::from(if c.crit { "Yes" } else { "No" })] }));
+    datum_core::io::book::write(&path, &[Sheet { name: "Changes".into(), widths: vec![16.0, 14.0, 44.0, 36.0, 36.0, 12.0, 30.0, 10.0], rows }])?;
     Ok(Some(path.display().to_string()))
+}
+
+/// The change record as shown, put in a new sheet as a table (one Undo step).
+#[tauri::command]
+fn change_sheet(st: State<St>, items: Vec<record::Entry>, title: String) -> R<Out> { change_sheet_in(&mut st.lock(), items, title) }
+fn change_sheet_in(a: &mut App, items: Vec<record::Entry>, title: String) -> R<Out> {
+    if items.is_empty() { return Err("There are no changes to put in a sheet.".into()) }
+    let sheet = record::sheet(&items, &title, &a.doc.p);
+    let (k, cur) = (a.doc.p.sheets.len(), a.cur);
+    let range = format!("A3:H{}", items.len() + 3);
+    apply_at(a, cur, Op::Batch(vec![Op::Sheet { k: None, sheet: Some(sheet) }, Op::SheetTable { k, range, total: false, style: String::new(), remove: false, nofilter: false }]))?;
+    Ok(out(a))
 }
 
 /// Network Diagram of the tasks the query shows (summaries left out).
@@ -1316,11 +1328,11 @@ fn new_scenario_in(app: &AppHandle, a: &mut App, name: String) -> R<Out> {
 
 /// What a scenario changes against its plan (Was = the plan, Now = the scenario), with ghost bars of the plan.
 #[tauri::command]
-fn scenario_compare(st: State<St>, path: String) -> R<report::Changes> { scenario_compare_in(&st.lock(), path) }
-fn scenario_compare_in(a: &App, path: String) -> R<report::Changes> {
+fn scenario_compare(st: State<St>, path: String) -> R<record::Record> { scenario_compare_in(&st.lock(), path) }
+fn scenario_compare_in(a: &App, path: String) -> R<record::Record> {
     let base = scenario_base(a)?;
     let (bp, sp) = (plan_now(a, &base)?, plan_now(a, Path::new(&path))?);
-    Ok(report::changes(&Calc::new(&bp, &a.opts.date_fmt, today()), &Calc::new(&sp, &a.opts.date_fmt, today())))
+    Ok(record::record(record::Was::Plan(&Calc::new(&bp, &a.opts.date_fmt, today())), &Calc::new(&sp, &a.opts.date_fmt, today())))
 }
 
 /// Takes the chosen kinds of change from a scenario into its plan (the shown tab must be the plan).
@@ -1334,21 +1346,51 @@ fn scenario_merge_in(a: &mut App, path: String, kinds: Vec<String>) -> R<Out> {
     Ok(out(a))
 }
 
-/// Compares the open plan with another plan file.
+/// The change record of the open plan against `against`: "saved" (its file as last saved), "opened"
+/// (as it was opened), "baseline" n, "period" n (a closed period), or "file" (another plan file, picked
+/// when `path` is not given). Gives what it was compared with, in words, and the record.
 #[tauri::command]
-async fn compare(app: AppHandle, st: State<'_, St>) -> R<Option<(String, report::Changes)>> {
-    let Some(path) = pick(&app, "Datum Plan", &["dplan", "xml", "xer"]) else { return Ok(None) };
-    let old = match io::import(&path)? {
-        io::Imported::Plan(p, _) => *p,
-        io::Imported::Table(_) => return Err("Compare needs a plan file (.dplan, .xml or .xer).".into()),
+async fn compare(app: AppHandle, st: State<'_, St>, against: Option<String>, n: Option<usize>, path: Option<String>) -> R<Option<(String, record::Record)>> {
+    let against = against.unwrap_or_else(|| "file".into());
+    let file = if against == "file" {
+        match path.map(PathBuf::from).or_else(|| pick(&app, "Datum Plan", &["dplan", "xml", "xer"])) { Some(p) => Some(p), None => return Ok(None) }
+    } else { None };
+    compare_in(&st.lock(), &against, n.unwrap_or(0), file).map(Some)
+}
+fn compare_in(a: &App, against: &str, n: usize, file: Option<PathBuf>) -> R<(String, record::Record)> {
+    let now = calc(a);
+    let read = |path: &Path| match io::import(path)? {
+        io::Imported::Plan(p, _) => Ok(*p),
+        io::Imported::Table(_) => Err::<Project, String>("Compare needs a plan file (.dplan, .xml or .xer).".into()),
     };
-    let a = st.lock();
-    Ok(Some((path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), compare_with(&a, old))))
+    let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    Ok(match against {
+        "saved" => {
+            let path = a.doc.path.clone().ok_or("The plan is not saved yet: save it first, then compare with the saved file.")?;
+            let old = read(&path)?;
+            (name(&path), record::record(record::Was::Plan(&Calc::new(&old, &a.opts.date_fmt, today())), &now))
+        }
+        "opened" => ("opened".into(), record::record(record::Was::Plan(&Calc::new(a.doc.opened(), &a.opts.date_fmt, today())), &now)),
+        "baseline" => {
+            let b = n.min(10) as u8;
+            if !a.doc.p.tasks.iter().any(|t| t.bls.contains_key(&b)) { return Err("That baseline has not been set.".into()) }
+            (format!("baseline {b}"), record::record(record::Was::Baseline(b), &now))
+        }
+        "period" => {
+            let sn = a.doc.p.snapshots.get(n).ok_or("That closed period does not exist.")?;
+            (sn.label.clone(), record::record(record::Was::Period(sn), &now))
+        }
+        _ => {
+            let path = file.ok_or("Choose a plan file to compare with.")?;
+            let old = read(&path)?;
+            (name(&path), record::record(record::Was::Plan(&Calc::new(&old, &a.opts.date_fmt, today())), &now))
+        }
+    })
 }
 
 /// What changed from `old` (Was) to the plan shown (Now).
-fn compare_with(a: &App, old: Project) -> report::Changes {
-    report::changes(&Calc::new(&old, &a.opts.date_fmt, today()), &calc(a))
+fn compare_with(a: &App, old: Project) -> record::Record {
+    record::record(record::Was::Plan(&Calc::new(&old, &a.opts.date_fmt, today())), &calc(a))
 }
 
 /// Every plan in the workspace folder with its headline figures (portfolio view).
@@ -2398,7 +2440,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
-            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, impact, apply_group, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
+            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, impact, apply_group, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
             options, set_options, step_cell, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
         .run(tauri::generate_context!())
@@ -2543,6 +2585,13 @@ mod tests {
         // Compare with the saved file: the merged duration shows.
         let old = Doc::open(&base).unwrap().p;
         assert!(compare_with(&a, old).items.iter().any(|c| c.uid == uid && c.kind == "Duration"));
+        // The change record against the saved file and against the plan as opened says the same; as a sheet, a table.
+        for w in ["saved", "opened"] { assert!(compare_in(&a, w, 0, None).unwrap().1.items.iter().any(|c| c.uid == uid && c.kind == "Duration"), "{w}") }
+        assert!(compare_in(&a, "baseline", 3, None).is_err() && compare_in(&a, "period", 99, None).is_err());
+        let items = compare_in(&a, "opened", 0, None).unwrap().1.items;
+        let k = a.doc.p.sheets.len();
+        change_sheet_in(&mut a, items, "Changes since opened".into()).unwrap();
+        assert_eq!((a.doc.p.sheets.len(), a.doc.p.sheets[k].tables.len()), (k + 1, 1));
         // The portfolio reads every plan in the folder.
         let cards = workspace_cards(&a, &dir.display().to_string()).unwrap();
         assert_eq!(cards.len(), n + 1);

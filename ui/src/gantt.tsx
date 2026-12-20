@@ -80,6 +80,8 @@ export const gstyle = () => ({ ...STYLES[0], grid: false, ...(out()?.project.ui?
 /** Canvas colours from the theme and the chosen Gantt Chart Style. */
 let K: Record<string, string> = {};
 /** "Engineering › A1180 Final documentation issued (FS+5d)" → "Engineering › A1180 Final documentat…". */
+/** Change marks' colours by kind (1 added, 2 later, 3 earlier, 4 changed in place). */
+const CHG_MARK = ["", "#2E9D57", "#C8102E", "#0B5CAD", "#D9A21B"];
 const short = (t: string) => { const s = t.replace(/ \([A-Z]{2}[^)]*\)$/, ""); return s.length > 42 ? `${s.slice(0, 41)}…` : s; };
 const pal = () => {
   const v = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -210,7 +212,7 @@ export const Gantt = () => {
     }));
     // Bars
     ctx.font = "11px 'Segoe UI', sans-serif"; ctx.textBaseline = "middle";
-    const gh = ghost()?.bars;
+    const gh = ghost()?.bars, gm = ghost()?.marks;
     for (let i = a; i < b; i++) {
       const r = rows[i], B = r.bar, y = Y(i), x1 = X(B.s), x2 = X(B.f);
       const isCrit = crit && r.crit, hasBase = base && B.bs !== null, by = hasBase ? y + 3 : y + 4, bh = hasBase ? 9 : 11;
@@ -226,6 +228,9 @@ export const Gantt = () => {
         const yy = y + 15 + j * 2;
         if (f === s) { const bx = X(s); ctx.fillRect(bx - 2, yy - 1, 4, 3); } else ctx.fillRect(X(s), yy, Math.max(X(f) - X(s), 2), 2);
       });
+      // Change mark (Show changes): a stripe at the row's left edge, green added, red later, blue earlier, amber changed in place.
+      const mk = gm?.get(r.uid);
+      if (mk) { ctx.fillStyle = CHG_MARK[mk]; ctx.fillRect(0, y + 2, 4, RH - 4); }
       // Ghost bar: where the compared version had this task, faint behind today's bar.
       const gb = gh?.get(r.uid);
       if (gb && r.kind !== "summary") {

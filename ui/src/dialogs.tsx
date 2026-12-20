@@ -690,10 +690,8 @@ const exportXer = () => openDialog(() => {
   </Dialog>;
 });
 /** Compare Projects: every change against another version (the logic change log), ghost bars, export. */
-export const compare = async () => {
-  const r = await call<[string, Changes] | null>("compare");
-  if (r) changesDialog(`Compare with ${r[0]}`, r[0], r[1], `Was = ${r[0]}, Now = this plan.`);
-};
+/** Compare Projects: the change record against the saved file, the plan as opened, a baseline, a closed period or another file (changes.tsx). */
+export const compare = () => import("./changes").then(m => m.compare());
 /** A change log between two versions: filter by kind, export, ghost bars of the other version. */
 const changesDialog = (title: string, name: string, ch: Changes, legend: string, extra?: () => JSX.Element) => {
   const day = (s: string) => { const [y, m, dd] = s.split("-").map(Number); return fmtDay(dateDay(new Date(y, m - 1, dd))); };

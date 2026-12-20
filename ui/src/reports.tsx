@@ -1,5 +1,6 @@
 // Dashboards and reports in this order: KPIs → charts → tables → notes. Period reports compare
 // this week or month with the previous one; S-curves for the project, phases, cost and hours.
+import { RecordSection } from "./changes";
 import { tx } from "./i18n";
 import { CustomDashboard, DashTabs, dashK, dashboards } from "./dashboards";
 import { For, Show, createSignal, createResource, createMemo, createEffect, on, JSX } from "solid-js";
@@ -471,6 +472,7 @@ export const Progress = () => {
           <div class="panel"><h2>Look-ahead: next {kind()}</h2><Rows rows={x().upcoming} empty="Nothing starts in the next period." /></div>
           <div class="panel"><h2>Milestones</h2><Rows rows={x().milestones} note="Variance" empty="No milestones." /></div>
         </div>
+        <RecordSection />
         <div class="panel" classList={{ pnone: !draft.photos.length && (["summary", "progress", "issues", "actions", "look_ahead"] as const).every(k => !String(draft[k] ?? "").trim()) }}><h2>Notes</h2>
           {sec("summary", "Executive summary", "The headline of this period: overall status, key achievements, main concerns.")}
           {sec("progress", "Progress narrative", "What was done this period by area or phase.")}

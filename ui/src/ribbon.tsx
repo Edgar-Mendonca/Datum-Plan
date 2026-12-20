@@ -92,7 +92,7 @@ const TIPS: Record<string, string> = {
   "Level All": tl("Delay tasks where a resource is overbooked, after a preview"), "Level Selection": tl("Level only the selected tasks"), "Clear Leveling": tl("Remove the delays leveling added"),
   "Leveling Options": tl("The leveling order and whether leveling stays within slack"),
   "Report Builder": tl("Build a report of your own from tables, charts and text"), "Reports": tl("Ready-made reports to view, print or export"), "Risks": tl("The risk register: causes, owners, scores and responses"),
-  "Schedule Risk": tl("Run the plan many times with uncertain durations: how likely each finish date is"), "Portfolio": tl("Every plan in the workspace folder, side by side"), "Compare Projects": tl("What changed between this plan and another file"),
+  "Schedule Risk": tl("Run the plan many times with uncertain durations: how likely each finish date is"), "Portfolio": tl("Every plan in the workspace folder, side by side"), "Compare Projects": tl("The change record: what changed against the saved file, the plan as opened, a baseline, a closed period or another plan file"),
   "Print / PDF": tl("Print the current view or save it as PDF (Ctrl+P)"), "Page Setup": tl("Paper, margins, header and footer, and what prints"), "Export": tl("Save the plan in another format: workbook, XML, XER, CSV and more"),
   "Project Information": tl("The project's name, dates, calendar and statistics; when its baseline was set"), "Custom Fields": tl("Your own columns: text, numbers, dates, flags, formulas and lookup lists"),
   "Activity Codes": tl("Codes to group and filter tasks by area, discipline, phase or anything else"), "Change Working Time": tl("Calendars: working days, hours and holidays"),
