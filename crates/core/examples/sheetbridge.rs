@@ -40,6 +40,7 @@ fn answer(doc: &mut Doc, c: &str, a: &Value) -> Result<Value, String> {
         "hse" => { let c = Calc::new(&doc.p, FMT, today); json!(datum_core::hse::view((&doc.p.hse, &[(doc.p.name.clone(), &c)]), &[], today)) }
         "manhours" => { let c = Calc::new(&doc.p, FMT, today); json!(datum_core::progress::manhours(&[(doc.p.name.clone(), &c)], a["unit"].as_str().unwrap_or("week"), a["weekHours"].as_f64().unwrap_or(0.0))) }
         "role_candidates" => json!(roles::candidates(&Calc::new(&doc.p, FMT, today), a["role"].as_u64().unwrap_or(0) as u32, &a["uids"].as_array().map(|v| v.iter().filter_map(|x| x.as_u64().map(|x| x as u32)).collect::<Vec<_>>()).unwrap_or_default())?),
+        "wbs_map" => json!(wbsmap::map(&Calc::new(&doc.p, FMT, today), &serde_json::from_value(a["o"].clone()).unwrap_or_default())),
         "linear_view" => json!(linear::linear(&Calc::new(&doc.p, FMT, today))),
         "logic_diagram" => json!(tsld::diagram(&Calc::new(&doc.p, FMT, today), a["phase"].as_bool().unwrap_or(true), a["gap"].as_i64().unwrap_or(0), a["per"].as_i64().unwrap_or(0))),
         "usage" => json!(report::usage(&Calc::new(&doc.p, FMT, today), a["by"].as_str().unwrap_or("task"), a["what"].as_str().unwrap_or("work"), a["unit"].as_str().unwrap_or("week"))),

@@ -115,7 +115,7 @@ fn empty_plan() -> serde_json::Value {
         "query": c.grid(&q), "query:timeline": c.grid(&q), "query:tracking": c.grid(&q), "scurve": report::scurve(&c, "week", "duration", None), "period_report": report::period_report(&c, "week", None),
         "periods": report::period_ends(&c, "week"), "curve": report::curve(&c, "week"), "usage": report::usage(&c, "resource", "work", "week"), "usage:group": report::usage(&c, "group", "work", "week"),
         "manpower": progress::manpower(&c, "week"), "earned_schedule": progress::earned_schedule(&c), "lookahead": progress::lookahead(&c, 3), "risk_run": null, "perf_trend": controls::perf_trend(&c), "dash_figures": controls::dash_figures(&c, "week"), "period_delta": controls::period_delta(&c), "wbs_variance": controls::wbs_variance(&c, 1), "progress_heat": controls::progress_heat(&c, "week", 1, 8), "level_preview": level::preview(&p, &[]).ok(),
-        "sheet_view": sheet::sheet_view(&c, 0), "dash_map": dash_map(&c), "network": network::layout(&c, &[]), "link_targets": [], "link_go": [], "subplan_rows": [], "link_users": [], "link_states": [], "query_subs": c.grid(&q),
+        "sheet_view": sheet::sheet_view(&c, 0), "dash_map": dash_map(&c), "network": network::layout(&c, &[]), "wbs_map": datum_core::wbsmap::map(&c, &Default::default()), "link_targets": [], "link_go": [], "subplan_rows": [], "link_users": [], "link_states": [], "query_subs": c.grid(&q),
         "resources": c.res_grid(&["name", "kind", "label", "initials", "group", "max", "rate", "ovt", "per_use", "cal", "code", "country", "email", "work", "cost"].map(String::from)),
     })
 }
@@ -255,6 +255,7 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
         "resources": c.res_grid(&["name", "kind", "label", "initials", "group", "max", "rate", "ovt", "per_use", "cal", "code", "country", "email", "work", "cost"].map(String::from)), "network": network::layout(&c, &rows), "empty": if guide { serde_json::Value::Null } else { empty_plan() }, "field_list": { "task": fields::task_fields(), "resource": fields::resource_fields(), "filters": query::builtin_filters(), "layouts": datum_core::layouts::builtins() },
     });
     v["revision_open"] = revision(&p);
+    v["wbs_map"] = serde_json::to_value(datum_core::wbsmap::map(&c, &Default::default())).unwrap();
     v["manhours"] = serde_json::to_value(manhours(&p, today)).unwrap();
     (v["period_start"], v["period_preview"]) = (serde_json::to_value(pstart).unwrap(), serde_json::to_value(ppv).unwrap());
     for (k, x) in [("perf_trend", serde_json::to_value(controls::perf_trend(&c))), ("dash_figures", serde_json::to_value(controls::dash_figures(&c, "week"))), ("period_delta", serde_json::to_value(controls::period_delta(&c))), ("wbs_variance", serde_json::to_value(controls::wbs_variance(&c, 1))), ("progress_heat", serde_json::to_value(controls::progress_heat(&c, "week", 1, 8)))] { v[k] = x.unwrap() }

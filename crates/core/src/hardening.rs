@@ -231,7 +231,9 @@ fn random_edits_never_break_the_plan() {
             let uids: Vec<u32> = d.p.tasks.iter().map(|t| t.uid).collect();
             let uid = |r: &mut Rng| if uids.is_empty() || r.below(20) == 0 { 99_999 } else { uids[r.below(uids.len() as u64) as usize] };
             let some = |r: &mut Rng| (0..1 + r.below(3)).map(|_| uid(r)).collect::<Vec<u32>>();
-            let o = match r.below(12) {
+            let o = match r.below(14) {
+                12 => Op::AddTask { near: if r.below(4) == 0 { 0 } else { uid(&mut r) }, child: r.below(2) == 0, name: "New".into() },
+                13 => Op::MoveBranch { uids: some(&mut r), to: if r.below(5) == 0 { 0 } else { uid(&mut r) }, place: ["child", "before", "after"][r.below(3) as usize].into() },
                 0 => Op::Insert { at: r.below(uids.len() as u64 + 3) as usize, name: "New".into(), ms: r.below(2) == 0 },
                 1 => Op::Delete { uids: some(&mut r) },
                 2 => Op::Indent { uids: some(&mut r) },

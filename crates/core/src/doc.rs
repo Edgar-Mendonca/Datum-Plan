@@ -21,6 +21,12 @@ pub enum Op {
     /// Move tasks (each with the tasks under it) to just before task `before`, or to the end with
     /// none; they take that row's outline level, keeping their own outline below it.
     MoveTo { uids: Vec<u32>, before: Option<u32> },
+    /// A new task next to task `near` (WBS map): its last child (`child`), else its next sibling;
+    /// `near` 0 adds a task at the end of the top level.
+    AddTask { near: u32, child: bool, name: String },
+    /// Moves branches (each task with the tasks under it) to be the last child of `to` ("child"; `to`
+    /// 0: the top level) or its sibling just "before" or "after" it, keeping their own outline.
+    MoveBranch { uids: Vec<u32>, to: u32, place: String },
     Link { uids: Vec<u32> },
     /// Resource leveling of the given tasks (all when empty), or clearing it.
     Level { uids: Vec<u32>, clear: bool },
@@ -556,6 +562,32 @@ fn move_to(p: &mut Project, uids: &[u32], before: Option<u32>) -> Result<(), Str
     Ok(())
 }
 
+/// WBS map: the branches of `uids` become the last children of `to` (0: the top level), or go just
+/// before or after it as its siblings; each keeps its own outline below its top task.
+fn move_branch(p: &mut Project, uids: &[u32], to: u32, place: &str) -> Result<(), String> {
+    let mut blocks: Vec<std::ops::Range<usize>> = vec![];
+    for i in idxs(p, uids) {
+        if !blocks.last().is_some_and(|r| r.contains(&i)) { blocks.push(p.subtree(i)) }
+    }
+    if blocks.is_empty() { return Ok(()) }
+    let moving: HashMap<usize, u8> = blocks.iter().flat_map(|r| r.clone().map(|i| (i, p.tasks[r.start].level))).collect();
+    let tgt = if to == 0 { None } else { Some(p.idx(to).ok_or("That task no longer exists.")?) };
+    if tgt.is_some_and(|k| moving.contains_key(&k)) { return Err("A branch cannot move under itself.".into()) }
+    let (mut taken, mut rest): (Vec<(Task, u8)>, Vec<Task>) = (vec![], vec![]);
+    for (i, t) in std::mem::take(&mut p.tasks).into_iter().enumerate() {
+        match moving.get(&i) { Some(&top) => taken.push((t, top)), None => rest.push(t) }
+    }
+    let end = |v: &[Task], k: usize| { let l = v[k].level; let mut j = k + 1; while j < v.len() && v[j].level > l { j += 1 } j };
+    let (at, level) = match tgt.map(|_| rest.iter().position(|t| t.uid == to).unwrap()) {
+        None => (rest.len(), 0),
+        Some(k) => match place { "before" => (k, rest[k].level), "after" => (end(&rest, k), rest[k].level), _ => (end(&rest, k), rest[k].level + 1) },
+    };
+    let moved: Vec<Task> = taken.into_iter().map(|(mut t, top)| { t.level = (t.level as i32 - top as i32 + level as i32).max(0) as u8; t }).collect();
+    rest.splice(at..at, moved);
+    p.tasks = rest;
+    Ok(())
+}
+
 /// A short name for what an operation does, for the Undo list ("Edit Duration", "Move tasks").
 /// Critical chain settings beyond the first ones (left out: kept as they are).
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -588,7 +620,8 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::Delete { uids } => n(uids.len(), "Delete task", "Delete tasks"),
         Op::Indent { .. } => "Indent".into(),
         Op::Outdent { .. } => "Outdent".into(),
-        Op::Move { .. } | Op::MoveTo { .. } => "Move tasks".into(),
+        Op::Move { .. } | Op::MoveTo { .. } | Op::MoveBranch { .. } => "Move tasks".into(),
+        Op::AddTask { .. } => "New task".into(),
         Op::Link { .. } | Op::LinkSet { .. } => "Link tasks".into(),
         Op::Unlink { .. } => "Unlink tasks".into(),
         Op::Paste { tasks, .. } => n(tasks.len(), "Paste task", "Paste tasks"),
@@ -1222,6 +1255,15 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
         Op::Outdent { uids } => shift(p, &uids, -1),
         Op::Move { uids, up } => move_rows(p, &uids, up),
         Op::MoveTo { uids, before } => move_to(p, &uids, before)?,
+        Op::AddTask { near, child, name } => {
+            let (at, level) = if near == 0 { (p.tasks.len(), 0) } else {
+                let i = p.idx(near).ok_or("That task no longer exists.")?;
+                (p.subtree(i).end, p.tasks[i].level + child as u8)
+            };
+            let t = p.new_task(name.trim(), level, p.day_min);
+            p.tasks.insert(at, t);
+        }
+        Op::MoveBranch { uids, to, place } => move_branch(p, &uids, to, &place)?,
         Op::Link { uids } => {
             let v = idxs(p, &uids);
             if v.len() < 2 {

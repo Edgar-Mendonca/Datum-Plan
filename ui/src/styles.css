@@ -2245,3 +2245,33 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 .infopage .inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .teamlog { margin-top: 8px; }
 .teamlog tr.link { cursor: pointer; }
+
+/* 0.14.3 WBS map: boxes on a grid-paper background, the selected box outlined in blue, folded branches with a count. */
+.wbswrap { position: relative; overflow: auto; flex: 1; background: var(--bg2); border: 1px solid var(--line); outline: none; }
+.wbswrap:focus-visible { box-shadow: inset 0 0 0 2px var(--blue); }
+.wbsmap { display: block; user-select: none; }
+.wedge { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+.wbox { cursor: default; } .wbox > text, .wbox .wbar, .wbox .wdone { pointer-events: none; }
+.wbox .wshape { fill: var(--panel); stroke: var(--line); stroke-width: 1.2; }
+.wbox.sum .wshape { stroke: var(--muted); }
+.wbox.top .wshape { stroke: var(--blue); stroke-width: 1.6; }
+.wbox.sel .wshape { stroke: var(--blue); stroke-width: 2.4; }
+.wbox.found .wshape { fill: var(--hl); }
+.wbox.dim { opacity: .38; }
+.wbox .wname { font-size: 12px; font-weight: 600; fill: var(--text); }
+.wbox .wline { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.wbox .wcount { font-size: 10.5px; fill: var(--muted); }
+.wbox .wbar { fill: var(--line); } .wbox .wdone { fill: var(--cs-green, #2E9D57); }
+.wbox .wflag { fill: var(--amber); }
+.wbox .wfold { cursor: pointer; } .wbox .wfold circle { fill: var(--panel); stroke: var(--muted); } .wbox .wfold text { font-size: 12px; fill: var(--text); }
+.wbox.drop-child .wshape { fill: var(--sel); stroke: var(--blue); stroke-dasharray: 4 3; }
+.wbox.drop-before .wshape, .wbox.drop-after .wshape { stroke: var(--blue); }
+.wbox.drop-before .wtone, .wbox.drop-after .wtone { fill: var(--blue) !important; }
+.wbsedit { position: absolute; z-index: 2; font: 600 12px var(--sans); padding: 1px 3px; border: 1px solid var(--blue); }
+.wbsleg .wkeys { display: flex; gap: 10px; flex-wrap: wrap; } .wbsleg .wkeys i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; }
+.wlevels button { min-width: 26px; } .wfind { width: 140px; }
+.wcov { border: 1px solid var(--line); background: var(--panel); padding: 6px 10px; margin-bottom: 8px; font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.wcov ul { flex-basis: 100%; margin: 0; padding: 0 0 0 4px; list-style: none; max-height: 140px; overflow: auto; } .wcov li { padding: 1px 0; }
+.wcov .link { background: none; border: 0; padding: 0; color: var(--blue); cursor: pointer; font: inherit; }
+.pflowbody .wbswrap { overflow: visible; border: 0; background: none; } .pflowbody .wbsmap { width: 100% !important; height: auto !important; max-height: calc(var(--proom, 900px) - 110px); }
+.pflowbody .wbsedit, .pflowbody .wcov, .pflowbody .whint, .pflowbody .wfold { display: none; }

@@ -32,9 +32,22 @@ fn main() {
     println!("plan as JSON: {size} KB; to_value {:?}", tv.elapsed());
     drop(v);
     println!("{n} tasks, {} edges: schedule {:?}, calc {:?}, grid {:?}, json {:?} ({} KB), checks {:?} ({})", s.edges.len(), t1 - t0, t2 - t1, t3 - t2, t4 - t3, json.len() / 1024, t5 - t4, checks.len());
+    wbs_case(&c);
     carry_case(&p);
     edit_cycle(p);
     sheets_case();
+}
+
+/// The WBS map at size: the map as it opens (folded), unfolded as far as it lays out, and left to right.
+fn wbs_case(c: &Calc) {
+    use datum_core::wbsmap::{map, MapOpts};
+    for (k, o) in [("opens", MapOpts::default()), ("all levels", MapOpts { depth: Some(0), ..Default::default() }), ("left to right", MapOpts { dir: "lr".into(), ..Default::default() })] {
+        let t = Instant::now();
+        let m = map(c, &o);
+        let tm = t.elapsed();
+        let json = serde_json::to_string(&m).unwrap();
+        println!("wbs map {k}: {} boxes (depth {}, capped {}), {:?} + json {:?} ({} KB)", m.nodes.len(), m.depth, m.capped, tm, t.elapsed() - tm, json.len() / 1024);
+    }
 }
 
 /// Save back at size: the plan written as XER and Project XML with a field / an element per task and

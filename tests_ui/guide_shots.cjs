@@ -99,6 +99,7 @@ const srv = http.createServer((q, r) => {
   await p.click(".setup .steps li:nth-child(1)"); await wait(150);
   await side("Tracking"); await shot("tracking", [[".chart", 1]]);
   await side("Network"); await shot("network");
+  await side("WBS Map"); await shot("wbsmap", [[".wlevels", 1], [".wbsmap .wbox.top", 2, 0, "right"], [".wfold", 3, 0, "right"]]);
   await side("Update"); await shot("update");
   await side("Resources"); await shot("resources", [["text:Group", 1], ["text:Std. Rate", 2]], { x: 66, y: 160, width: 1374, height: 320 });
   // Sheets: a weekly report that reads the plan, then a formula being typed.

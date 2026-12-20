@@ -15,6 +15,13 @@ fix.query = { ...fix.query, rows, shown: N, total: N };
 // The change record against another file: every task moved a day later, with its mark and ghost bar (Show changes).
 fix.compare = ["Older.dplan", { finish: ["2027-01-28", "2027-01-29"], finish_var: "1 day", days: 1, tasks: N, moved: N, added: 0, deleted: 0, entered: 0, left: 0, counts: [["Finish", N]],
   items: rows.map(r => ({ uid: r.uid, id: String(r.id), name: r.name, kind: "Finish", was: "", now: "", days: 1, why: "pred", by: "", cp: 0, crit: false })), ghost: rows.map(r => [r.uid, r.bar.s - 1, r.bar.f - 1]), marks: rows.map(r => [r.uid, 2]) }];
+// The WBS map of such a plan as it opens folded: the engine lays out at most 3,000 boxes (wbsmap.rs LIMIT); the
+// fixture's map copied side by side up to that many.
+if (fix.wbs_map) {
+  const w0 = fix.wbs_map, kids = w0.nodes.slice(1), nodes = [w0.nodes[0]];
+  for (let r = 0; nodes.length + kids.length <= 3000; r++) { const off = nodes.length - 1; for (const n of kids) nodes.push({ ...n, uid: n.uid + r * 100000, x: n.x + r * (w0.w + 22), parent: n.parent === 0 ? 0 : n.parent + off }); }
+  fix.wbs_map = { ...w0, nodes, w: (Math.floor((nodes.length - 1) / kids.length)) * (w0.w + 22), capped: true };
+}
 const types = { ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".html": "text/html" };
 const srv = http.createServer((q, r) => {
   const f = path.join(root, q.url === "/" ? "index.html" : decodeURIComponent(q.url.split("?")[0]));
@@ -62,9 +69,20 @@ const srv = http.createServer((q, r) => {
     });
     console.log(`with the change record and its marks: scroll frame median ${marks.median.toFixed(1)} ms, worst ${marks.worst.toFixed(1)} ms`);
   }
+  // The WBS map: opening it with its boxes drawn, and Fit.
+  let wbs = 0, fit = 0;
+  if (!WRAP && fix.wbs_map) {
+    const t1 = Date.now();
+    await p.click('.side button[title="WBS Map"]');
+    await p.waitForFunction(n => document.querySelectorAll(".wbsmap .wbox").length === n, fix.wbs_map.nodes.length, { timeout: 60000 });
+    wbs = Date.now() - t1;
+    fit = await p.evaluate(async () => { const t = performance.now(); [...document.querySelectorAll(".ptools button")].find(b => b.textContent === "Fit").click(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); return performance.now() - t; });
+    console.log(`WBS map: ${fix.wbs_map.nodes.length} boxes drawn in ${wbs} ms; Fit ${fit.toFixed(1)} ms`);
+    await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(300);
+  }
   const tall = await p.$$eval(".gbody .row", rs => rs.filter(r => r.offsetHeight > 21).length);
   if (WRAP) console.log(`wrapped rows on screen: ${tall}`);
-  const ok = first < 15000 && scroll.median < 120 && marks.median < 120 && (!WRAP || tall > 0);
+  const ok = first < 15000 && wbs < 5000 && fit < 1000 && scroll.median < 120 && marks.median < 120 && (!WRAP || tall > 0);
   console.log(ok ? "Within budget" : "TOO SLOW");
   await b.close(); srv.close();
   process.exit(ok ? 0 : 1);

@@ -3322,6 +3322,63 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     await p.keyboard.press("Escape"); await p.waitForTimeout(100);
     await p.evaluate(() => { window.__disk = { state: "same", file: "", by: [], shared: false, dirty: false, here: [], copies: [], detail: "" }; window.__TAURI__.core.invoke = window.__inv141; }); }
 
+  // 0.14.3: the WBS map. A view of its own in the sidebar's Plan section (not the network): the plan's box on top
+  // and a box per task with its second line; Tab, Enter, F2 and Delete edit (each one engine op), drag moves a
+  // branch, the level buttons and + / − fold, right-click shows the task in the Gantt or the Network, Coverage
+  // lists the findings, the Gantt's filter is sent with the request, and Tell Me finds it.
+  { const plan = await p.$$eval(".side .sec", ss => { const s = ss.find(x => x.querySelector('button[title="WBS Map"]')); return s ? [...s.querySelectorAll("button.sv")].map(b => b.title) : []; });
+    check("The WBS map is its own view in the sidebar's Plan section, after Logic", plan.includes("WBS Map") && plan.indexOf("WBS Map") === plan.indexOf("Logic") + 1, JSON.stringify(plan));
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click('.side button[title="WBS Map"]'); await p.waitForTimeout(500);
+    const wm = fix.wbs_map, boxes = await p.$$eval(".wbsmap .wbox", bs => bs.map(b => b.textContent));
+    const req = await p.evaluate(() => window.__calls.filter(c => c[0] === "wbs_map").map(c => c[1].o).pop());
+    check("…it draws the engine's boxes: the plan on top, each task with its name and chosen line", boxes.length === wm.nodes.length && boxes[0].includes(wm.nodes[0].name) && boxes.some(t => t.includes(wm.nodes[2].name) && t.includes(wm.nodes[2].line.slice(0, 6))) && (await p.$$(".wbsmap .wedge")).length === wm.nodes.length - 1, JSON.stringify([boxes.length, wm.nodes.length, boxes[2]]));
+    check("…and asks with the Gantt's filter, the direction, the line and the colouring", !!req && "filter" in req && req.dir === "td" && req.line === "dates" && req.color === "status", JSON.stringify(req));
+    const ops = async () => p.evaluate(() => window.__calls.filter(c => c[0] === "apply").map(c => c[1].op));
+    const sum = wm.nodes.findIndex((n, k) => k > 0 && n.sum), leaf = wm.nodes.findIndex((n, k) => k > 0 && !n.sum);
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(`.wbsmap .wbox[data-k="${leaf}"] .wshape`); await p.keyboard.press("Tab"); await p.waitForTimeout(300);
+    await p.keyboard.press("Escape"); await p.click(`.wbsmap .wbox[data-k="${leaf}"] .wshape`); await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+    await p.keyboard.press("Escape"); await p.click(`.wbsmap .wbox[data-k="${leaf}"] .wshape`); await p.keyboard.press("F2"); await p.waitForTimeout(150);
+    const ed = await p.$(".wbsedit"); if (ed) { await ed.fill("Compressor skid"); await ed.press("Enter"); } await p.waitForTimeout(300);
+    const o1 = await ops(), u = wm.nodes[leaf].uid;
+    check("…Tab adds a child task, Enter the next task, F2 renames: one op each", o1.some(o => o.AddTask && o.AddTask.near === u && o.AddTask.child === true) && o1.some(o => o.AddTask && o.AddTask.near === u && o.AddTask.child === false) && o1.some(o => o.Set && o.Set.uid === u && o.Set.field === "name" && o.Set.value === "Compressor skid"), JSON.stringify(o1));
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(`.wbsmap .wbox[data-k="${sum}"] .wshape`); await p.keyboard.press("Delete"); await p.waitForTimeout(250);
+    const askDel = await p.textContent(".dlg").catch(() => ""); await p.click(".dlg footer button.pri").catch(() => {}); await p.waitForTimeout(300);
+    check("…Delete on a summary asks first, then deletes the branch", /tasks under it/.test(askDel ?? "") && (await ops()).some(o => o.Delete && o.Delete.uids[0] === wm.nodes[sum].uid), askDel);
+    // Drag a box onto the middle of another: its branch moves under it.
+    await p.evaluate(() => { window.__calls = []; });
+    const r1 = await p.$eval(`.wbsmap .wbox[data-k="${leaf}"] .wshape`, e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    const r2 = await p.$eval(`.wbsmap .wbox[data-k="${sum}"] .wshape`, e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    await p.mouse.move(r1[0], r1[1]); await p.mouse.down(); await p.mouse.move(r1[0] + 20, r1[1] + 10, { steps: 3 }); await p.mouse.move(r2[0], r2[1], { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(300);
+    const mv = (await ops()).find(o => o.MoveBranch);
+    check("…dragging a box onto another moves its branch under it", !!mv && mv.MoveBranch.uids[0] === u && mv.MoveBranch.to === wm.nodes[sum].uid && mv.MoveBranch.place === "child", JSON.stringify(mv));
+    // Levels and folding.
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(".wlevels button:text-is('1')"); await p.waitForTimeout(300);
+    await p.click(`.wbsmap .wbox[data-k="${sum}"] .wfold`).catch(() => {}); await p.waitForTimeout(300);
+    const reqs = await p.evaluate(() => window.__calls.filter(c => c[0] === "wbs_map").map(c => c[1].o));
+    check("…the level buttons and + / − on a box fold the map", reqs.some(o => o.depth === 1) && reqs.some(o => o.flip.includes(wm.nodes[sum].uid)), JSON.stringify(reqs.map(o => [o.depth, o.flip])));
+    // Right-click: Show in Gantt / Show in Network.
+    await p.click(`.wbsmap .wbox[data-k="${leaf}"] .wshape`, { button: "right" }); await p.waitForTimeout(200);
+    const items = await p.$$eval(".menu button, .ctx button, [role=menu] button", bs => bs.map(b => b.textContent));
+    check("…right-click offers Show in Gantt, Show in Network and Focus", items.some(x => /Show in Gantt/.test(x)) && items.some(x => /Show in Network/.test(x)), JSON.stringify(items));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+    // Coverage and colouring.
+    await p.click(".ptools button:has-text('Coverage')"); await p.waitForTimeout(200);
+    const covTxt = await p.textContent(".wcov").catch(() => "");
+    await p.evaluate(() => { window.__calls = []; });
+    await p.selectOption(".ptools select[title='Colour the boxes by']", "critical"); await p.waitForTimeout(300);
+    const cr = await p.evaluate(() => window.__calls.filter(c => c[0] === "wbs_map").map(c => c[1].o.color).pop());
+    check("…Coverage shows the check with the package level, and the colour choice is sent", /Packages at level/.test(covTxt ?? "") && /summaries with no work/.test(covTxt ?? "") && cr === "critical", JSON.stringify([covTxt?.slice(0, 120), cr]));
+    await p.selectOption(".ptools select[title='Colour the boxes by']", "status"); await p.click(".ptools button:has-text('Coverage')"); await p.waitForTimeout(150);
+    await p.keyboard.press("Control+k"); await p.waitForTimeout(150); await p.fill(".pal input", "work breakdown"); await p.waitForTimeout(150);
+    const tw = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    check("Tell Me finds the WBS map", tw.some(x => /WBS Map/.test(x)), JSON.stringify(tw.slice(0, 3)));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+    await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
+
   // 6. Every view opens without script errors.
   for (const v of await p.$$eval(".side button.sv", bs => bs.map(x => x.title))) {
     await p.click(`.side button[title="${v}"]`);

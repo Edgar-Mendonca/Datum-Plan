@@ -54,6 +54,7 @@ pub mod sheetx;
 pub mod spell;
 pub mod templates;
 pub mod tsld;
+pub mod wbsmap;
 pub mod tutorial;
 pub mod workload;
 
@@ -75,6 +76,8 @@ mod cases;
 mod exchange_cases;
 #[cfg(test)]
 mod carry_cases;
+#[cfg(test)]
+mod wbsmap_cases;
 #[cfg(test)]
 mod quality_cases;
 #[cfg(test)]
