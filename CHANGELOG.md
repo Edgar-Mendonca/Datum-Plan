@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.14 — 2026-12-20
+
+- **Named layouts.** **View › Layouts ▾** keeps a way of looking at the tasks under a name, in the plan file: the view (Gantt or Tracking Gantt), the table and its column widths, the filter, group, sort, outline level and Gantt zoom. **Save Layout…** names what the window shows; click a layout in the list to show it again. A layout's commands update it with what the window shows, rename, duplicate or delete it, make it the **plan's default** (the plan opens with it) or copy it to another open plan. Each change is one Undo step, and a plan from an earlier version simply has none.
+- **Five built-in layouts.** **3-Week Look-ahead** (unfinished work starting within three weeks of the status date), **Critical**, **Late Against Baseline** (the Tracking Gantt with the Variance table), **Milestones** and **This Period** (work in the reporting week up to the status date). Their dates follow the status date, or today's date when none is set, so they stay right as the project moves.
+- **Filters relative to the status date.** A date in a filter can read `[Status]`, `[Status]+3w`, `[Status]-7`, `[Period]` (the first day of the reporting week holding the status date) or `[Today]`, so a saved filter keeps working week after week.
+- **A project tree.** **Tree** at the top of the sidebar, or **View › Split View › Project Tree**, opens a panel beside the view listing the plan, its master and subplans, its sheets, dashboards, reports, registers and layouts. Click an item to open it; double-click it or press F2 to rename it (the plan, sheets, dashboards, reports and your layouts); right-click it for duplicate and delete where those exist. Arrow keys move through it, sections fold away, and it stays open or closed as you leave it. A long list shows its first 200 items and a Show all button, so the panel stays quick.
+
 ## 0.13.13 — 2026-12-20
 
 - **The change record.** **Report › Compare Projects** now asks what to compare the plan with: **the last saved version of this file**, **the plan as it was opened** (changes since opened), **a baseline**, **a closed period** or **another plan file** (.dplan, XML or XER). The record opens under the Gantt, with one line on top such as "Finish 07-Jun-27 → 26-Jul-27 (+49 d, 35 days) · 14 tasks moved · 3 added · 1 deleted · 2 joined the critical path".
