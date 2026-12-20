@@ -132,6 +132,8 @@ pub struct Calc<'a> {
     /// Formula field results per (field, task), so fields reading fields are worked out once;
     /// `None` while one is being worked out, which catches circular formulas.
     memo: RefCell<HashMap<(String, usize), Option<F>>>,
+    /// The day progress is measured at, worked out once (filters with [Status] read it per row).
+    as_of: std::cell::OnceCell<NaiveDate>,
 }
 
 /// The share of a task earned (0–1): its physical % (exact from installed quantities) or its % complete.
@@ -218,7 +220,7 @@ impl<'a> Calc<'a> {
         for (k, t) in &p.titles {
             names.insert(t.to_lowercase(), k.clone());
         }
-        let mut c = Calc { p, s, l, ev: Ev::default(), error, fmt: fmt.into(), today, pct, pctf, wbs, id_of, succs, defs, names, xl: HashMap::new(), memo: RefCell::default() };
+        let mut c = Calc { p, s, l, ev: Ev::default(), error, fmt: fmt.into(), today, pct, pctf, wbs, id_of, succs, defs, names, xl: HashMap::new(), memo: RefCell::default(), as_of: Default::default() };
         c.ev = c.earned_value();
         let excel: Vec<(String, String)> = p.fields.iter().filter(|d| crate::sheet::is_excel(&d.formula) && !d.key.starts_with('r')).map(|d| (d.key.clone(), d.formula.clone())).collect();
         // Again when classic formulas exist, so a formula column can read one that reads another formula column.
@@ -317,6 +319,9 @@ impl<'a> Calc<'a> {
 
     /// The day progress is measured at: the status date, or without one the later of today and the
     /// latest progress recorded (so a plan updated ahead of time does not show 0 % done).
+    /// `progress_date`, worked out once.
+    pub fn as_of(&self) -> NaiveDate { *self.as_of.get_or_init(|| self.progress_date()) }
+
     pub fn progress_date(&self) -> NaiveDate {
         let (p, s) = (self.p, &self.s);
         p.status.unwrap_or_else(|| {
@@ -706,6 +711,7 @@ pub fn parse_value(text: &str, kind: Kind, c: &Calc) -> F {
         return F::Null;
     }
     match kind {
+        Kind::Date | Kind::Fin if t.starts_with('[') => crate::layouts::rel_date(t, c.as_of(), c.today, c.p.periods.week_end).map_or(F::Str(t.into()), |d| F::Date(at(d))),
         Kind::Date | Kind::Fin => parse::date_in(t, &c.fmt).map_or(F::Str(t.into()), |d| F::Date(at(d))),
         Kind::Dur => parse::dur(t, c.p.day_min).map_or(F::Str(t.into()), |x| F::Num(x.0 as f64)),
         Kind::Flag => F::Bool(matches!(t.to_lowercase().as_str(), "yes" | "true" | "1")),

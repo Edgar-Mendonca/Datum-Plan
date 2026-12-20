@@ -53,6 +53,8 @@ pub fn catalog() -> Vec<OpInfo> {
         o("SheetNotes", "Put notes on cells of tab k (empty text deletes the note).", json!({"SheetNotes": {"k": 0, "cells": [["B2", "Price confirmed by the vendor"]]}})),
         o("Names", "Set the plan's defined names (the whole list): each a name and what it refers to, for any sheet formula.", json!({"Names": {"names": [{"name": "VAT", "formula": "=0.05"}, {"name": "Rates", "formula": "=S!$B$2:$B$20", "comment": "Day rates"}]}})),
         o("ApplyCredit", "Give tasks the weighted steps of a rule of credit (Concrete, Cable, Piping…).", json!({"ApplyCredit": {"uids": [3], "rule": "Cable"}})),
+        o("Layout", "Save a named layout (view, table, columns, filter, group, sort, outline level, zoom), replacing one of the same name; with old, change or rename that one; with layout null, delete old.", json!({"Layout": {"old": null, "layout": {"name": "Site meeting", "view": "gantt", "table": "Entry", "filter": {"name": "Critical", "rules": [{"field": "critical", "test": "equals", "value": "Yes"}], "summaries": true}, "group": [], "sort": [["start", false]], "level": 2, "zoom": 40}}})),
+        o("LayoutDefault", "The layout the plan opens with: a saved or built-in one (3-Week Look-ahead, Critical, Late Against Baseline, Milestones, This Period), or empty for none.", json!({"LayoutDefault": {"name": "Critical"}})),
     ]
 }
 

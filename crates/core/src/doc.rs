@@ -90,6 +90,11 @@ pub enum Op {
     ResJson { uid: u32, field: String, value: serde_json::Value },
     /// Stores window settings (views, tables, filters, styles, reports) under a key.
     Ui { key: String, value: serde_json::Value },
+    /// Saves a named layout (replacing one of the same name), changes or renames `old`, or removes
+    /// `old` (layout None). See `layouts`.
+    Layout { old: Option<String>, layout: Option<crate::layouts::Layout> },
+    /// The layout the plan opens with (a saved or built-in name; empty for none).
+    LayoutDefault { name: String },
     /// Adds, changes or (with no kind) removes the link from `pred` to `succ`.
     LinkSet { pred: u32, succ: u32, kind: Option<LinkType>, lag: String },
     Unlink { uids: Vec<u32> },
@@ -537,6 +542,8 @@ pub fn op_name(op: &Op, p: &Project) -> String {
             "reports" => "Reports", "page" => "Page setup", "scurve" => "S-curve settings", "risk" => "Risk settings", "freeze" => "Freeze panes", "projectColor" | "projectRow" => "Project row",
             "chartLooks" => "Chart look", "tabName" => "Rename tab", _ => "View settings",
         }.into(),
+        Op::Layout { old, layout } => match (old, layout) { (_, None) => "Delete layout", (Some(o), Some(l)) if o != &l.name => "Rename layout", _ => "Save layout" }.into(),
+        Op::LayoutDefault { .. } => "Default layout".into(),
         Op::Level { .. } => "Level resources".into(),
         Op::Split { .. } => "Split task".into(),
         Op::Snapshot { .. } => "Close period".into(),
@@ -1435,6 +1442,8 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
                 f => return Err(format!("{f} cannot be set here.")),
             }
         }
+        Op::Layout { old, layout } => crate::layouts::put(p, old, layout)?,
+        Op::LayoutDefault { name } => crate::layouts::set_default(p, &name)?,
         Op::Ui { key, value } => {
             if !p.ui.is_object() {
                 p.ui = serde_json::json!({});

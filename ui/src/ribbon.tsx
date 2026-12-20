@@ -31,6 +31,7 @@ import { elementMenu, quickLayout, changeColours, moreStyles, changeType, switch
 import { savePicture, plainLook } from "./sheetcharts";
 import { KeyTips, TAB_KEYS } from "./keytips";
 import { side } from "./sidebar";
+import { treeOn, setTreeOn } from "./tree";
 
 const GH = "https://github.com/Edgar-Mendonca/Datum-Plan";
 export const FONTS = ["Aptos", "Calibri", "Arial", "Segoe UI", "Tahoma", "Verdana", "Times New Roman", "Cambria", "Georgia", "Garamond", "Consolas", "IBM Plex Sans"];
@@ -501,8 +502,9 @@ export const Ribbon = () => (
         <S><B i="sort" l={`Sort${sort().length ? ": on" : ""}`} dd={e => openMenu(e, sortMenu())} /><B i="table" l={`Tables: ${table()}`} dd={e => openMenu(e, tableMenu())} /><B i="info" l="Indicators" title="Indicators: what each symbol in the Indicators column means, which ones it shows, and a filter for each" run={() => import("./indicators").then(m => m.indicatorLegend())} /></S>
         <S><B i="filter" l={`Filter: ${filter().name || "Custom"}`} dd={e => openMenu(e, filterMenu())} on={filter().rules.length > 0} /><B i="filter" l="Highlight" dd={e => openMenu(e, filterMenu().map(x => x === "-" ? x : { ...x, run: () => { x.run?.(); setFilter({ ...filter(), highlight: true }); } }))} /><B i="group" l={`Group by: ${group().length ? group().join(", ") : "None"}`} dd={e => openMenu(e, groupMenu())} on={group().length > 0} /></S>
       </G>
+      <G l="Layouts" h="layouts"><B big i="layouts" l="Layouts" title="Named layouts: the table, filter, group, sort, outline level and zoom saved in the plan, and built-in ones (3-Week Look-ahead, Critical, Late Against Baseline, Milestones, This Period)" dd={e => import("./layouts").then(m => m.layoutsMenu(e))} /></G>
       <G l="Zoom" h="zoom"><B big i="zin" l="Timescale" dd={e => openMenu(e, zoomMenu())} /><S><B i="zin" l="Zoom In" run={C.zoomIn} /><B i="zout" l="Zoom Out" run={C.zoomOut} /><B i="fit" l="Entire Project" run={C.fit} /></S><S><B i="cal" l="Today" title="Go to Today: scroll the chart to today" run={C.today} /><B i="scroll" l="Scroll to Task" run={() => onGantt(C.scrollTo)} /></S></G>
-      <G l="Split View" h="split"><S><B i="detail" l="Details" run={C.details} on={details()} /><B i="tl" l="Timeline" run={C.timelineBar} on={timeline()} /></S></G>
+      <G l="Split View" h="split"><S><B i="detail" l="Details" run={C.details} on={details()} /><B i="tl" l="Timeline" run={C.timelineBar} on={timeline()} /><B i="tree" l="Project Tree" title="The project tree: the plan, its subplans, sheets, dashboards, reports, registers and layouts in a panel beside the view" run={() => setTreeOn(!treeOn())} on={treeOn()} /></S></G>
       <G l="Language" h="language"><S><LangPick value={opts().lang || "en"} title="The language of the menus, dialogs and messages (also in File › Options)" set={v => setLanguage({ lang: v })} />
         <label class="chk" title="Column names and scheduling terms (Total Float, SNET, SPI…) in this language too"><input type="checkbox" checked={!!opts().langTerms} onChange={e => setLanguage({ langTerms: e.currentTarget.checked })} />Terms too</label>
         <label class="chk" title="Month and day names in this language (Dec or 12月); the date format stays"><input type="checkbox" checked={!!opts().langDates} onChange={e => setLanguage({ langDates: e.currentTarget.checked })} />Month names</label></S></G>
