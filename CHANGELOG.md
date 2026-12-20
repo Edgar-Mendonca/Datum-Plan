@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.13.15 — 2026-12-20
+
+The last release of the 0.13 series: no new features, the rough edges left by the earlier ones.
+
+**Sheets**
+- **In-cell visuals print.** Sparklines, icon sets and date bars print as they show on screen, and the print area takes in the empty cells they draw in.
+- **Date bars across several columns.** Over a range of several columns the time scale runs across them all, so each row gets one bar, a small Gantt chart over the columns.
+- **Date bars in workbooks.** Save as Workbook writes date bars as a fill rule on each column of their range (each column a slice of the dates), so they show in the workbook too; a workbook cannot fill part of a cell. Waterfall, Pareto, histogram, box plot, funnel and treemap charts still go as column (funnel: bar) charts of the same cells, as the workbook writer has no such chart types yet.
+- **Filter by colour sees conditional formatting.** The colours offered include the fills that conditional formatting rules give, and filtering by one keeps the rows the rule fills.
+- **Plan Data lists have filter buttons.** A live list from Plan Data comes out as a table with filter buttons, and the filter reaches as far as the list spills (on a sheet that already has a filter, the list keeps none).
+- **Trace through names.** Trace Precedents and Trace Dependents follow a defined name to the cells it stands for (a name kept for the sheet first, then the plan's).
+- **Size while selecting.** While you drag out a selection the Name Box shows its size, for example 3R × 2C.
+- **Modern dialog buttons.** Buttons in every dialog are sentence case with a soft corner; the main one is filled blue, the others are outlined, in the light and the dark theme.
+
+**Progress**
+- **An actual date after the status date asks.** Typing an Actual Start or Actual Finish after the status date in the task sheet (or picking it) asks first, as Update Period does: **Use the status date**, **Keep it**, or Cancel.
+- **One name for closing a period.** Report titles, chart titles, tooltips and help say "closed periods" where they said "snapshots": Trend (Closed Periods), Complete at each closed period, the Delay Analysis windows.
+
+**Dashboard**
+- **Your own status limits.** Project › Project Information › **Dashboard status** sets when SPI and CPI, progress and the finish are On track, Watch or Behind, and the total float up to which work is near-critical. They are saved with the plan; plans saved before keep the usual limits (0.95 / 0.85, 2 / 5 points, 0 / 10 days, 10 days).
+
+**Project tree**
+- **Subplans and registers.** In a master, a subplan can be renamed in the tree (the plan itself too when it is open) or taken out of the project (its file is kept). A register can be renamed, and **Remove Register…** switches it off with its data kept; Project › Modules brings it back.
+
+**Ribbon**
+- **Fewer folded groups.** The ribbon tightens its buttons a second time before it folds a group, so at 1280 px wide no group folds on the main tabs or the Sheets' Home in English.
+
 ## 0.13.14 — 2026-12-20
 
 - **Named layouts.** **View › Layouts ▾** keeps a way of looking at the tasks under a name, in the plan file: the view (Gantt or Tracking Gantt), the table and its column widths, the filter, group, sort, outline level and Gantt zoom. **Save Layout…** names what the window shows; click a layout in the list to show it again. A layout's commands update it with what the window shows, rename, duplicate or delete it, make it the **plan's default** (the plan opens with it) or copy it to another open plan. Each change is one Undo step, and a plan from an earlier version simply has none.
