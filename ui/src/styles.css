@@ -2154,3 +2154,16 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 .ribbon[data-fit="1"] .grp .items { gap: 0; }
 .ribbon .pctdec .rb.numfmt { min-width: 0; }
 .ribbon .pctdec { margin-left: 4px; }
+/* 0.13.12 Update Period: the steps, the task list, the checks and the result. */
+.psteps { display: flex; gap: 4px; list-style: none; margin: 0 0 10px; padding: 0; border-bottom: 1px solid var(--line); }
+.psteps li button { border: 0; background: none; padding: 5px 10px; color: var(--muted); font: inherit; border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: default; }
+.psteps li.done button { color: var(--text); cursor: pointer; }
+.psteps li.on button { color: var(--blue); border-bottom-color: var(--blue); font-weight: 600; }
+.pbulk { gap: 6px; margin: 4px 0; }
+.dlg .pupd input[type=date] { width: 128px; }
+.dlg .pupd input[type=number] { width: 56px; text-align: right; }
+.dlg .pupd tr.chg td { background: rgba(76, 155, 234, .10); }
+.pchecks .warnbox .inline { margin-top: 6px; gap: 8px; }
+.okbox { background: var(--ok-bg); color: var(--ok-fg); border-radius: 4px; padding: 6px 10px; margin: 8px 0; }
+.pres { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); margin-bottom: 8px; }
+.pres .kpi .v { font-size: 15px; }

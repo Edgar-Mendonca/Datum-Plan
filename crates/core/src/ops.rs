@@ -33,6 +33,7 @@ pub fn catalog() -> Vec<OpInfo> {
         o("BufferStatus", "Critical chain buffer status on a date (empty: the status date): each buffer gives up what its chain has used and the reading is kept for the fever chart.", json!({"BufferStatus": {"date": "2026-12-04"}})),
         o("Baseline", "Save baseline n (0–10) for all tasks (uids []) or some; clear: true removes it.", json!({"Baseline": {"uids": [], "clear": false, "n": 0}})),
         o("UpdateProject", "Mark work complete through a date.", json!({"UpdateProject": {"through": "2026-11-13", "reschedule": false}})),
+        o("UpdatePeriod", "Update a period in one step: the status date, each task's progress (none, started, done), unstarted work that should have started moved after the date or left, and the period closed.", json!({"UpdatePeriod": {"date": "2026-11-13", "rows": [], "future": "cap", "late": "leave", "close": "Week 46"}})),
         o("Snapshot", "Close a period: store every task's progress for trends and S-curves.", json!({"Snapshot": {"label": "Week 46", "comment": ""}})),
         o("ProjectSet", "Set a plan setting from JSON: name, status, company, client, currency, periods, opts…", json!({"ProjectSet": {"field": "status", "value": "2026-11-13"}})),
         o("ResInsert", "Add a resource (a person, crew, material or cost).", json!({"ResInsert": {"name": "Electrician"}})),

@@ -23,7 +23,7 @@ pub fn available(c: &Calc) -> Available {
     let mut methods = vec![
         Method { key: "apab", name: "As-planned against as-built", needs: "A baseline (the plan as agreed), and actual dates or the current forecast.", ok: baseline > 0,
             why: if baseline > 0 { format!("{baseline} tasks have a baseline; {actuals} have started.") } else { "No baseline: save one first (Progress › Set Baseline), on the plan as agreed.".into() } },
-        Method { key: "windows", name: "Windows", needs: "Two or more snapshots, one at each update (Progress › Snapshot).", ok: snapshots >= 2,
+        Method { key: "windows", name: "Windows", needs: "Two or more snapshots, one at each update (Progress › Close Period).", ok: snapshots >= 2,
             why: if snapshots >= 2 { format!("{snapshots} snapshots make {} windows.", snapshots - 1) } else { format!("{snapshots} snapshot{}: take one at each update.", if snapshots == 1 { "" } else { "s" }) } },
     ];
     let events = p.delays.iter().filter(|e| e.on).count();

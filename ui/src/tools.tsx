@@ -46,7 +46,7 @@ export const UpdateProgress = () => {
       <div class="panel">
         <div class="ptools"><b>Tasks due by {fmtDay(dateDay(new Date(next() + "T00:00")), "long")}</b><span class="grow" />
           <button class="btn sm" onClick={() => g() && asPlanned(g()!.rows)}>Set all to planned %</button>
-          <button class="btn sm" onClick={() => C.update()}>Update Project…</button>
+          <button class="btn sm" onClick={() => C.period()}>Update Period…</button>
           <button class="btn sm pri" title="Store a snapshot of this status for trend reports (also Progress › Close Period)" onClick={close}>Close Period</button></div>
         <Show when={g()} fallback={<p class="empty">Loading…</p>}>{x => <div class="wlwrap"><table class="tbl updt">
           <thead><tr><For each={x().cols}>{c => <th>{c.name}</th>}</For></tr></thead>

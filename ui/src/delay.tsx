@@ -114,7 +114,7 @@ export const DelayView = () => {
           }}</Show>
         </Show>
         <Show when={tab() === "windows"}>
-          <Show when={d().windows.length} fallback={<p class="empty">Windows analysis needs two snapshots or more: take one at each update (Progress › Snapshot), with a note of what happened.</p>}>
+          <Show when={d().windows.length} fallback={<p class="empty">Windows analysis needs two snapshots or more: take one at each update (Progress › Close Period), with a note of what happened.</p>}>
             <ChartBox title="Project finish movement in each window (working days)" type="bar" size="short" fmt="num" labels={d().windows.map(w => w.label || iso(w.to))}
               datasets={[bar("Moved", d().windows.map(w => w.moved), "#C0392B"), line("Total", d().windows.map(w => w.total), "#0B5CAD")]} />
             <div class="panel"><table class="tbl"><thead><tr><th>Window</th><th class="r">Finish before</th><th class="r">Finish after</th><th class="r">Moved</th><th class="r">Total</th><th class="r">% complete</th><th>Tasks that slipped most</th><th>Notes</th></tr></thead>

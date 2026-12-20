@@ -766,7 +766,7 @@ export const milestoneTrend = async () => {
     const flip = (u: number) => setPick(pick().includes(u) ? pick().filter(x => x !== u) : pick().length >= 8 ? pick() : [...pick(), u]);
     return <Dialog title="Milestone Trend" wide cancel="Close">
       <Show when={tr.length} fallback={<p class="empty">This plan has no milestones. A milestone is a task of zero duration.</p>}>
-        <p class="muted">Each line is a milestone's forecast finish at each snapshot (Progress › Snapshot) and now. A flat line keeps its date; a rising line is slipping. Take a snapshot at each update to build the trend.</p>
+        <p class="muted">Each line is a milestone's forecast finish at each snapshot (Progress › Close Period) and now. A flat line keeps its date; a rising line is slipping. Take a snapshot at each update to build the trend.</p>
         <Show when={pick().length}><ChartBox title="Milestone trend" type="line" fmt="date" y="Forecast finish" x="Reported" labels={days().map(d => fmtDay(d))} datasets={sets()} /></Show>
         <div class="fieldlist"><table class="tbl"><thead><tr><th /><th>Milestone</th><th class="r">First forecast</th><th class="r">Forecast now</th><th class="r">Moved (days)</th><th class="r">Baseline</th></tr></thead>
           <tbody><For each={tr}>{t => <tr><td><input type="checkbox" checked={pick().includes(t.uid)} onChange={() => flip(t.uid)} /></td><td>{t.name}</td>
@@ -877,7 +877,7 @@ const SHORTCUTS: [string, [string, string][]][] = [
   ["Gantt chart", [["Ctrl+wheel", "Zoom the timescale"], ["Ctrl++ / Ctrl+− / Ctrl+0", "Zoom in, out, entire project (click the chart first)"], ["Drag a bar", "Move it; drag its end to resize, its progress line to update"],
     ["Drag down to a task", "Link finish-to-start (Shift: start-to-start, Ctrl: finish-to-finish)"], ["Esc", "Cancel the drag"]]],
   ["Everywhere", [["Ctrl+C / X / V", "Copy, cut, paste"], ["Ctrl+Z / Y", "Undo, redo"], ["Ctrl+S", "Save"], ["Ctrl+O", "Open"], ["Ctrl+N", "New"], ["Ctrl+P", "Print"], ["Ctrl+Tab / Ctrl+W", "Next plan tab, close plan"],
-    ["Ctrl+K or Alt+Q", "Tell me what you want to do"], ["Ctrl+Alt+D", "Status date"], ["Ctrl+Alt+B", "Set baseline"], ["Ctrl+Alt+U", "Update project"], ["Ctrl+F1", "Collapse or pin the ribbon"], ["Alt, then letters", "KeyTips: open a tab and run its commands from the keyboard (Esc steps back)"], ["F1", "This list"], ["F7", "Spelling"]]],
+    ["Ctrl+K or Alt+Q", "Tell me what you want to do"], ["Ctrl+Alt+D", "Status date"], ["Ctrl+Alt+B", "Set baseline"], ["Ctrl+Alt+U", "Update period"], ["Ctrl+F1", "Collapse or pin the ribbon"], ["Alt, then letters", "KeyTips: open a tab and run its commands from the keyboard (Esc steps back)"], ["F1", "This list"], ["F7", "Spelling"]]],
 ];
 /** Confirms closing with unsaved changes. */
 export const confirmClose = (then: () => void) => openDialog(() => {

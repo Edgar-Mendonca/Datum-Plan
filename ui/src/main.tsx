@@ -164,8 +164,8 @@ const App = () => {
     if (dialogs().length) return;
     if ((ctrl && k === "k") || (e.altKey && k === "q")) { e.preventDefault(); palette(); }
     else if (ctrl && e.altKey && k === "s") { e.preventDefault(); C.saveAll(); }
-    // Progress: Status Date, Set Baseline, Update Project (not while typing, where Ctrl+Alt can be AltGr).
-    else if (ctrl && e.altKey && "dbu".includes(k) && k.length === 1 && out() && !(e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]")) { e.preventDefault(); (k === "d" ? D.statusDate : k === "b" ? C.baseline : C.update)(); }
+    // Progress: Status Date, Set Baseline, Update Period (not while typing, where Ctrl+Alt can be AltGr).
+    else if (ctrl && e.altKey && "dbu".includes(k) && k.length === 1 && out() && !(e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]")) { e.preventDefault(); (k === "d" ? D.statusDate : k === "b" ? C.baseline : C.period)(); }
     else if (ctrl && k === "s") { e.preventDefault(); C.save(e.shiftKey); }
     else if (ctrl && e.key === "Tab") { e.preventDefault(); import("./plans").then(m => m.nextTab(e.shiftKey ? -1 : 1)); }
     else if (ctrl && k === "w") { e.preventDefault(); import("./plans").then(m => m.closeTab(out()!.tab)); }

@@ -194,6 +194,13 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
         // A project: this plan is the master of two subplans, Engineering (open) and Procurement.
         proj["subplans"] = serde_json::json!([{ "file": "C:/Plans/Engineering.dplan", "name": "Engineering" }, { "file": "C:/Plans/Procurement.dplan", "name": "Procurement", "level": 1 }]);
     }
+    // Update Period: the week to 13 Nov, and the preview of the first task listed reported finished on the 20th (after the date).
+    let pd = NaiveDate::from_ymd_opt(2026, 11, 13).unwrap();
+    let pstart = period::start(&p, today, Some("week"), Some(pd)).ok();
+    let ppv = pstart.as_ref().and_then(|s| {
+        let rows = s.tasks.first().map(|r| period::Entry { uid: r.uid, state: "done".into(), start: Some(r.start), finish: NaiveDate::from_ymd_opt(2026, 11, 20), pct: None });
+        period::preview(&p, &period::PeriodUpdate { date: pd, rows: rows.into_iter().collect(), future: "cap".into(), late: "move".into(), close: Some("Week ending 13-Nov-26".into()) }, "%d-%b-%y").ok()
+    });
     // A master's combined view: a subplan's row and one of its tasks after the plan's rows.
     let query_subs = if p.tasks.is_empty() { serde_json::Value::Null } else {
             let mut v = serde_json::to_value(&g).unwrap();
@@ -228,6 +235,7 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
         "resources": c.res_grid(&["name", "kind", "label", "initials", "group", "max", "rate", "ovt", "per_use", "cal", "code", "country", "email", "work", "cost"].map(String::from)), "network": network::layout(&c, &rows), "empty": if guide { serde_json::Value::Null } else { empty_plan() }, "field_list": { "task": fields::task_fields(), "resource": fields::resource_fields(), "filters": query::builtin_filters() },
     });
     v["manhours"] = serde_json::to_value(manhours(&p, today)).unwrap();
+    (v["period_start"], v["period_preview"]) = (serde_json::to_value(pstart).unwrap(), serde_json::to_value(ppv).unwrap());
     for (k, x) in [("perf_trend", serde_json::to_value(controls::perf_trend(&c))), ("dash_figures", serde_json::to_value(controls::dash_figures(&c, "week"))), ("period_delta", serde_json::to_value(controls::period_delta(&c))), ("wbs_variance", serde_json::to_value(controls::wbs_variance(&c, 1))), ("progress_heat", serde_json::to_value(controls::progress_heat(&c, "week", 1, 8)))] { v[k] = x.unwrap() }
     if guide { (v["templates"], v["recent"]) = home_cards(today) }
     // HSE (guide only): a sample log over the plan's months, on a copy with the module on.

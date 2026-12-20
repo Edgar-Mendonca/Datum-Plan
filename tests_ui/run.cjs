@@ -1214,9 +1214,9 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(150);
     const prog = await p.textContent(".ribbon");
     check("Progress says Close Period (not Store Snapshot), and its tooltips explain instead of repeating the label", prog.includes("Close Period") && !prog.includes("Store Snapshot") && tip.length > "Mark on Track".length + 10, tip);
-    // Keyboard: Status Date, Set Baseline and Update Project, listed in F1.
-    for (const [k, t] of [["Control+Alt+d", "Status Date"], ["Control+Alt+b", "Set Baseline"], ["Control+Alt+u", "Update Project"]]) {
-      await p.click(".gbody .row .c.nm >> nth=1"); await p.keyboard.press("Escape"); await p.keyboard.press(k); await p.waitForTimeout(250);
+    // Keyboard: Status Date, Set Baseline and Update Period, listed in F1.
+    for (const [k, t] of [["Control+Alt+d", "Status Date"], ["Control+Alt+b", "Set Baseline"], ["Control+Alt+u", "Update Period"]]) {
+      await p.click(".gbody .row .c.nm >> nth=1"); await p.keyboard.press("Escape"); await p.keyboard.press(k); await p.waitForTimeout(500);
       check(`${k.replace("Control", "Ctrl")} opens ${t}`, ((await p.textContent(".dlg header").catch(() => "")) ?? "").includes(t)); await p.keyboard.press("Escape"); await p.waitForTimeout(150); }
     await p.keyboard.press("F1"); await p.waitForTimeout(200);
     check("…and F1 lists the three shortcuts", await p.evaluate(() => ["Ctrl+Alt+D", "Ctrl+Alt+B", "Ctrl+Alt+U"].every(k => document.querySelector(".dlg")?.textContent?.includes(k))));
@@ -2733,7 +2733,7 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     check("Progress › Status Date sets only the status date", !!o3?.StatusDate, JSON.stringify(o3)); }
 
   // 0.13.1: Update Project says what moves; Reschedule names the constraint it adds and the tasks that keep
-  // their own; Mark on Track without a status date points to Progress › Status Date; 0 % asks before it
+  // their own; Mark on Track without a status date points to Progress › Update Period; 0 % asks before it
   // clears actual dates; summaries are read-only in the Update view.
   { await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200);
     await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(150);
@@ -2750,9 +2750,9 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     await p.click(".tabs > button:text-is('Home')"); await p.waitForTimeout(150);
     await p.click(".ribbon .rb:has(span:text-is('Mark on Track'))"); await p.waitForTimeout(250);
     const t2 = await p.textContent(".dlg");
-    await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(600);
     const sd = await p.textContent(".dlg header").catch(() => "");
-    check("Mark on Track with no status date points to Progress › Status Date and opens it", /Progress › Status Date/.test(t2) && /Status Date/.test(sd) && !(await p.evaluate(() => window.__calls.some(c => c[0] === "apply" && c[1].op.MarkOnTrack))), JSON.stringify([t2.slice(0, 160), sd]));
+    check("Mark on Track with no status date points to the status date step of Progress › Update Period and opens it", /Progress › Update Period/.test(t2) && /Update Period/.test(sd) && !(await p.evaluate(() => window.__calls.some(c => c[0] === "apply" && c[1].op.MarkOnTrack))), JSON.stringify([t2.slice(0, 160), sd]));
     await p.keyboard.press("Escape"); await p.waitForTimeout(150);
     // a task with progress: 0 % asks first, and Cancel sends nothing
     await p.evaluate(() => { const inv = window.__TAURI__.core.invoke; window.__inv131 = inv; window.__TAURI__.core.invoke = async (c, a) => { const r = await inv(c, a); if (c !== "query" || !r?.rows?.length) return r; return { ...r, rows: r.rows.map(x => (x.kind === "task" ? { ...x, bar: { ...x.bar, pct: 40 } } : x)) }; }; });
@@ -2859,6 +2859,43 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     const so = ((await p.textContent(".dlg")) ?? "").includes("Unfinished work, started");
     await p.keyboard.press("Escape"); await p.waitForTimeout(150);
     check("Keep Dates: the status bar shows and switches it (both kinds of work), the Progress tab has it, Schedule Options has a box for started work", /Unfinished work:\s*moves/.test(sb) && k?.keep === true && rb && so, JSON.stringify({ sb, k, rb, so })); }
+
+  // 0.13.12: Update Period: the status date proposed with what it moves, the tasks of the period with several set
+  // at once, the engine's checks (a finish after the status date; clearing progress asks first), the result, and one apply.
+  { await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200);
+    await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(150);
+    const big = await p.evaluate(() => [...document.querySelectorAll(".ribbon .rb.big, .ribbon .big")].map(b => b.textContent.trim()));
+    await p.evaluate(() => { window.__calls.length = 0; });
+    await p.click(".ribbon .rb:has(span:text-is('Update Period'))"); await p.waitForTimeout(600);
+    const s1 = (await p.textContent(".dlg").catch(() => "")) ?? "", d1 = await p.inputValue(".dlg .form input[type=date]").catch(() => "");
+    const imp = await p.evaluate(() => window.__calls.filter(c => c[0] === "impact").pop()?.[1].op);
+    check("Progress › Update Period (large) opens at the status date: the next period end proposed, what it moves and Keep Dates in words", big.some(t => /Update Period/.test(t)) && /Update Period/.test(s1) && d1 === "2026-11-13" && imp?.StatusDate?.date === "2026-11-13" && /Unfinished work/.test(s1) && /Moves after the status date|Stays on its planned dates/.test(s1) && /Proposed/.test(s1), JSON.stringify({ big, d1, imp, s1: s1.slice(0, 300) }));
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(300);
+    const n2 = (await p.$$(".dlg .pupd tbody tr")).length, s2 = (await p.textContent(".dlg").catch(() => "")) ?? "";
+    for (const k of [0, 1]) await p.click(`.dlg .pupd tbody tr >> nth=${k} >> input[type=checkbox]`);
+    await p.click(".dlg .pbulk button:text-is('Finished')"); await p.waitForTimeout(200);
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-period2.png") });
+    const st2 = await p.$$eval(".dlg .pupd tbody tr", rs => rs.slice(0, 3).map(r => [r.querySelector("select").value, r.querySelectorAll("input[type=date]")[1].value]));
+    check("…What happened lists the period's tasks; ticking two and Finished sets both, with the planned finish (never after the status date)", n2 === 6 && /6 tasks due or under way/.test(s2) && st2[0][0] === "done" && st2[1][0] === "done" && st2[2][0] === "none" && st2[1][1] && st2[1][1] <= "2026-11-13", JSON.stringify({ n2, st2 }));
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(400);
+    const s3 = (await p.textContent(".dlg").catch(() => "")) ?? "", u3 = await p.evaluate(() => window.__calls.filter(c => c[0] === "period_preview").pop()?.[1].u);
+    check("…the checks come from the engine: a finish after the status date, with Use the status date or Keep them", /1 actual dates are after the status date/.test(s3) && /Kickoff/.test(s3) && /Use the status date/.test(s3) && u3?.date === "2026-11-13" && u3.rows.length === 2 && u3.rows.every(r => r.state === "done") && u3.future === "cap", JSON.stringify({ u3, s3: s3.slice(0, 200) }));
+    // clearing progress asks first: Next waits for the tick
+    await p.evaluate(fx => { const inv = window.__TAURI__.core.invoke; window.__inv1312 = inv; window.__TAURI__.core.invoke = async (c, a) => c === "period_preview" ? { ...fx, checks: { ...fx.checks, wipes: [{ uid: 9, name: "Started early", date: "2026-11-02" }] } } : inv(c, a); }, fix.period_preview);
+    await p.click(".dlg footer button:text-is('Back')"); await p.waitForTimeout(150); await p.click(".dlg footer button.pri"); await p.waitForTimeout(300);
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
+    const still = /lose their actual dates/.test((await p.textContent(".dlg").catch(() => "")) ?? "") && !(await p.$(".dlg .pres"));
+    await p.click(".dlg .pchecks label.chk:has-text('Clear their progress') input"); await p.click(".dlg footer button.pri"); await p.waitForTimeout(300);
+    check("…clearing a task's progress waits for “Clear their progress”", still && !!(await p.$(".dlg .pres")), String(still));
+    await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv1312; });
+    if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-period4.png") });
+    const s4 = (await p.textContent(".dlg").catch(() => "")) ?? "", why = await p.$$eval(".dlg .movedtbl tbody tr", rs => rs.map(r => r.lastElementChild.textContent));
+    const cl = await p.evaluate(() => ({ on: document.querySelector(".dlg .form label.chk input")?.checked, name: document.querySelector(".dlg .form input:not([type=checkbox])")?.value }));
+    check("…the result: the new finish and its change, SPI and CPI, the tasks that moved and why, Close Period ticked with a name", /\+20d/.test(s4) && /SPI/.test(s4) && /CPI/.test(s4) && why[0] === "Its actual dates" && why[1] === "After Kickoff" && cl.on === true && cl.name === "Week ending 13-Nov-26" && /Update/.test(await p.textContent(".dlg footer button.pri")), JSON.stringify({ why: why.slice(0, 3), cl, s4: s4.slice(0, 200) }));
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(400);
+    const ops = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").map(c => c[1].op));
+    const op = ops.find(o => o.UpdatePeriod)?.UpdatePeriod;
+    check("…Update is one operation (one Undo step) with the date, the entries, the answers and the period's close", ops.length === 1 && op?.date === "2026-11-13" && op.rows.length === 2 && op.close === "Week ending 13-Nov-26" && op.future === "cap" && !(await p.$(".dlg")) && /Period updated/.test((await p.textContent("#toast")) ?? ""), JSON.stringify(ops)); }
 
   // 0.13.2: nothing moves without telling: Status Date and Keep Dates say what would move first; after a
   // change the status bar says what moved and lights the Start and Finish cells; the import report keeps Keep Dates on a row.

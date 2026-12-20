@@ -38,6 +38,8 @@ pub enum Op {
     UpdateProject { through: String, reschedule: bool },
     /// Moves the status date only (no progress, no actual dates); empty clears it.
     StatusDate { date: String },
+    /// Update Period: the status date, what happened to each task, the checks' answers and the period close, as one step.
+    UpdatePeriod(crate::period::PeriodUpdate),
     /// When the status date passes unfinished work: keep it on its planned dates (true) or move it after the date.
     KeepDates { keep: bool },
     /// Freezes the plan at the status date (period performance).
@@ -512,6 +514,7 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::Ccpm { on, .. } => if *on { "Critical chain".into() } else { "Critical chain off".into() },
         Op::BufferStatus { .. } => "Buffer status".into(),
         Op::StatusDate { .. } => "Status date".into(),
+        Op::UpdatePeriod(_) => "Update period".into(),
         Op::KeepDates { keep } => if *keep { "Keep work on its planned dates".into() } else { "Move unfinished work after the status date".into() },
         Op::UpdateProject { reschedule, .. } => if *reschedule { "Reschedule uncompleted work".into() } else { "Update work as complete".into() },
         Op::Baseline { clear, .. } => if *clear { "Clear baseline".into() } else { "Set baseline".into() },
@@ -608,19 +611,20 @@ pub fn update_preview(p: &Project, through: &str, reschedule: bool, fmt: &str) -
     Ok(r)
 }
 
-/// Unstarted tasks planned to start before the day after `d` (as planned, without the status date).
-fn reschedule_due(p: &Project, d: NaiveDate) -> Result<Vec<usize>, String> {
+/// Unstarted tasks planned to start before the day after `d` (as planned, without the status date; a start
+/// at the end of a day's work counts as the next working morning).
+pub(crate) fn reschedule_due(p: &Project, d: NaiveDate) -> Result<Vec<usize>, String> {
     let s = sched::schedule(&Project { status: None, ..p.clone() })?;
     let dd = at(d) + DAY;
     Ok((0..p.tasks.len()).filter(|&i| !s.summary[i] && !s.off[i] && sched::mirrored(&p.tasks[i]).is_none()
-        && p.tasks[i].act_start.is_none() && p.tasks[i].pct == 0.0 && s.es[i] < dd).collect())
+        && p.tasks[i].act_start.is_none() && p.tasks[i].pct == 0.0 && (if p.tasks[i].dur > 0 { s.cals[s.ci[i]].next_start(s.es[i]) } else { s.es[i] }) < dd).collect())
 }
 
 /// Can rescheduling hold the task back with a Start No Earlier Than without losing a constraint of its own?
-fn can_hold(t: &Task) -> bool { matches!(t.constraint, Constraint::ASAP | Constraint::SNET) }
+pub(crate) fn can_hold(t: &Task) -> bool { matches!(t.constraint, Constraint::ASAP | Constraint::SNET) }
 
 /// 100 % until it is finished.
-fn planned_pct(p: &Project, s: &sched::Sched, i: usize, dd: i64) -> f64 {
+pub(crate) fn planned_pct(p: &Project, s: &sched::Sched, i: usize, dd: i64) -> f64 {
     let c = &s.cals[s.ci[i]];
     let gaps = load::pauses(c, s.es[i], &p.tasks[i].splits, p.tasks[i].dur, 0);
     if dd <= s.es[i] { 0.0 } else if dd >= s.ef[i] { 100.0 } else { round_pct(load::worked(c, s.es[i], dd, &gaps) as f64 * 100.0 / load::worked(c, s.es[i], s.ef[i], &gaps).max(1) as f64).min(99.99) }
@@ -1223,6 +1227,7 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             }
         }
         Op::StatusDate { date } => p.status = if date.trim().is_empty() { None } else { Some(parse::date_in(&date, fmt)?) },
+        Op::UpdatePeriod(u) => crate::period::apply(p, u, fmt)?,
         Op::KeepDates { keep } => (p.opts.keep_unstarted, p.opts.keep_started) = (keep, keep),
         Op::UpdateProject { through, reschedule } => {
             let d = parse::date_in(&through, fmt)?;
@@ -1438,7 +1443,7 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             }
         }
         Op::MarkOnTrack { uids } => {
-            let dd = at(p.status.ok_or("Set a status date first: Progress › Status Date.")?) + DAY;
+            let dd = at(p.status.ok_or("Set a status date first: Progress › Update Period (its first step), or Progress › Status Date.")?) + DAY;
             // On track means as planned: the dates before the status date holds unstarted work back.
             let s = sched::schedule(&Project { status: None, ..p.clone() })?;
             // (a task that mirrors one in another plan takes its progress from there)

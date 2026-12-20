@@ -38,7 +38,7 @@ export const C = {
   move: (up: boolean) => act({ Move: { uids: uids(), up } }),
   // Progress as planned up to the status date: without one it offers to set it first.
   onTrack: async () => {
-    if (!out()?.project.status) { if (await askYes("Mark on Track", "Mark on Track records progress as planned up to the status date, and this plan has none yet. Set it first in Progress › Status Date.", "Set Status Date…")) setTimeout(D.statusDate); return; }
+    if (!out()?.project.status) { if (await askYes("Mark on Track", "Mark on Track records progress as planned up to the status date, and this plan has none yet. Set it first: the status date is the first step of Progress › Update Period.", "Update Period…")) setTimeout(C.period); return; }
     act({ MarkOnTrack: { uids: uids() } });
   },
   // As cells: a summary in the selection is skipped (its progress comes from its tasks), not an error that stops the rest.
@@ -88,6 +88,8 @@ export const C = {
   baseline: () => D.setBaseline(uids()),
   clearBaseline: () => D.setBaseline(uids(), true),
   update: () => D.updateProject(),
+  // The guided update of a reporting period (Progress › Update Period).
+  period: () => import("./period").then(m => m.updatePeriod()),
   print: () => setBackstage("print"),
   pageSetup: () => setBackstage("print"),
   exportAs: (kind: string) => D.exportAs(kind),
@@ -112,7 +114,7 @@ export const ALL_CMDS: [string, () => void, string?][] = [
   ["Team Planner", () => C.view("team")], ["Dashboard", () => C.view("dashboard")], ["Reports", () => C.view("reports")], ["Portfolio", () => C.view("portfolio")],
   ["Risks", () => C.view("risks")], ["Check schedule", () => C.view("checks")], ["Zoom in", C.zoomIn], ["Zoom out", C.zoomOut], ["Entire project", C.fit], ["Go to today", C.today],
   ["Expand all", C.expandAll], ["Collapse all", C.collapseAll], ["Show details pane", C.details], ["Show timeline", C.timelineBar], ["Project setup", C.setup],
-  ["Open the guide (PDF, English or 中文)", () => D.guide()], ["Level resources", () => C.level()], ["Clear leveling", C.clearLevel], ["Status date", () => D.statusDate(), "Ctrl+Alt+D"], ["Set baseline", C.baseline, "Ctrl+Alt+B"], ["Update project", C.update, "Ctrl+Alt+U"],
+  ["Open the guide (PDF, English or 中文)", () => D.guide()], ["Level resources", () => C.level()], ["Clear leveling", C.clearLevel], ["Status date", () => D.statusDate(), "Ctrl+Alt+D"], ["Set baseline", C.baseline, "Ctrl+Alt+B"], ["Update period", () => C.period(), "Ctrl+Alt+U"], ["Update project", C.update],
   ["Project information", () => D.projectInfo()], ["Change working time", () => D.calendars()], ["Schedule options", () => D.scheduleOptions()],
   ["Custom fields", () => D.customFields()], ["Activity codes", () => D.activityCodes()], ["Filter", () => D.filterEditor()], ["Group by", () => D.groupEditor()],
   ["Sort", () => D.sortEditor()], ["Insert column", () => D.insertColumn()], ["Tables", () => D.tablesDialog()], ["Compare projects", () => D.compare()], ["Milestone trend", () => D.milestoneTrend()], ["Delay analysis", () => C.view("delay")], ["What-if scenarios", () => D.scenarios()], ["Hide ghost bars", () => import("./store").then(s => s.setGhost(null))],
