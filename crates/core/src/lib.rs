@@ -2,6 +2,7 @@
 pub mod assist;
 pub mod board;
 pub mod cal;
+pub mod carry;
 pub mod chartx;
 pub mod ccpm;
 pub mod check;
@@ -72,6 +73,8 @@ mod sheet_live_cases;
 mod cases;
 #[cfg(test)]
 mod exchange_cases;
+#[cfg(test)]
+mod carry_cases;
 #[cfg(test)]
 mod quality_cases;
 #[cfg(test)]

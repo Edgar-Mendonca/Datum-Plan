@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 #[serde(default)]
 pub struct Revisions {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub base: Option<Box<Project>>,
+    pub base: Option<crate::carry::Shared<Project>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub map: Vec<(u32, u32)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -340,7 +340,15 @@ pub fn take_in(p: &mut Project, t: Take, fmt: &str) -> Result<(), String> {
     *p = q;
     if t.keep {
         let taken = items.iter().filter(|i| i.took).count();
-        p.revisions.base = Some(Box::new(strip(&t.theirs)));
+        p.revisions.base = Some(crate::carry::Shared::new(strip(&t.theirs)));
+        // The parts of their file the plan does not use come with it (to be written back), on our tasks,
+        // unless the plan came from a file of another format (its parts stay).
+        if !t.theirs.carry.is_empty() && (p.carry.fmt.is_empty() || p.carry.fmt == t.theirs.carry.fmt) {
+            let tasks: HashMap<u32, u32> = map.iter().copied().collect();
+            let key = |n: &str| n.trim().to_lowercase();
+            let res: HashMap<u32, u32> = t.theirs.resources.iter().filter_map(|r| Some((r.uid, p.resources.iter().find(|x| key(&x.name) == key(&r.name))?.uid))).collect();
+            p.carry = crate::carry::Shared::new(t.theirs.carry.remap(&tasks, &res));
+        }
         p.revisions.map = map;
         let left = items.len() - taken;
         p.revisions.log.push(Accepted { date: t.date, source: t.source, taken, left, items: items.into_iter().take(KEEP_ITEMS).collect() });

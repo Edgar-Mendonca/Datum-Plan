@@ -601,9 +601,10 @@ export const importReport = (fresh?: string[]) => {
   ));
 };
 export const importFile = async () => {
-  type Imp = { plan: Out | null; notes: string[]; table: { headers: string[]; rows: string[][]; guess: string[] } | null; fields: [string, string][]; projects?: XerProject[]; path?: string };
+  type Imp = { plan: Out | null; notes: string[]; table: { headers: string[]; rows: string[][]; guess: string[] } | null; fields: [string, string][]; projects?: XerProject[]; path?: string; same?: string | null };
   let r = await call<Imp | null>("import");
   if (!r) return;
+  let project: string | null = null;
   // An XER file with several projects: choose the one to import (the others are named in the report).
   if (r.projects?.length) {
     const ps = r.projects, path = r.path;
@@ -611,7 +612,7 @@ export const importFile = async () => {
       const [pick, setPick] = createSignal(ps[0].id);
       onCleanup(() => done(null));
       return (
-        <Dialog title="Choose the Project" wide okText="Import" ok={async () => { const x = (await call<Imp>("import_xer", { path, project: pick() })) ?? null; if (!x) return false; done(x); closeDialog(); return false; }}>
+        <Dialog title="Choose the Project" wide okText="Import" ok={async () => { project = pick(); const x = (await call<Imp>("import_xer", { path, project: pick() })) ?? null; if (!x) return false; done(x); closeDialog(); return false; }}>
           <p>This XER file holds {ps.length} projects. Datum Plan imports one at a time; the report names the others and any links between them.</p>
           <table class="tbl xerpick"><thead><tr><th /><th>Project</th><th>ID</th><th>Activities</th><th>WBS nodes</th></tr></thead><tbody>
             <For each={ps}>{x => <tr classList={{ on: pick() === x.id }} onClick={() => setPick(x.id)}><td><input type="radio" name="xerp" checked={pick() === x.id} onChange={() => setPick(x.id)} /></td><td>{x.name}</td><td>{x.code}</td><td>{x.activities}</td><td>{x.wbs}</td></tr>}</For>
@@ -621,27 +622,44 @@ export const importFile = async () => {
     }));
     if (!r) return;
   }
+  // A newer file from the source the plan shown came from: compare it with the plan (the vendor's changes,
+  // yours and the conflicts, from the file as imported), or open it as a new plan.
+  if (r.same) {
+    const path = r.path!, from = r.same;
+    const how = await new Promise<"compare" | "new" | null>(done => openDialog(() => {
+      onCleanup(() => done(null));
+      return <Dialog title="A Newer File from the Same Source" help="saveback" okText="Compare" ok={() => done("compare")}
+        extra={<button class="btn" onClick={() => { done("new"); closeDialog(); }}>Open as a New Plan</button>}>
+        <p>{t("The plan shown came from {0}; this file is a newer version of it.", from)}</p>
+        <p class="muted">Compare shows the changes since the file as imported: theirs are ticked, yours stay, and where both changed the same thing you choose mine or theirs. Protected dates stay unless you confirm.</p>
+      </Dialog>;
+    }));
+    if (how === "compare") { import("./revision").then(m => m.bringIn(path, project)); return; }
+    if (how !== "new") return;
+    r = await call<Imp>("import_new", { path, project });
+    if (!r) return;
+  }
   if (r.plan) {
     setOut(r.plan); setBackstage(null);
     if (!r.notes.length) { toast("Imported. Save it as a .dplan file to keep it.", true); return; }
     importReport(r.notes);
     return;
   }
-  const t = r.table!;
+  const tb = r.table!;
   openDialog(() => {
     // A column heading mapped before (in any file) is mapped the same way again.
     const [known, setKnown] = kept<Record<string, string>>("import-map", {});
-    const [map, setMap] = createSignal(t.headers.map((h, k) => known()[h.trim().toLowerCase()] ?? t.guess[k]));
+    const [map, setMap] = createSignal(tb.headers.map((h, k) => known()[h.trim().toLowerCase()] ?? tb.guess[k]));
     return (
       <Dialog title="Import Wizard: map columns" wide okText="Import" ok={async () => {
-        setKnown({ ...known(), ...Object.fromEntries(t.headers.map((h, k) => [h.trim().toLowerCase(), map()[k]])) });
+        setKnown({ ...known(), ...Object.fromEntries(tb.headers.map((h, k) => [h.trim().toLowerCase(), map()[k]])) });
         const res = await call<{ plan: Out; skipped: number }>("import_table", { map: map() });
         if (!res) return false;
         setOut(res.plan); setBackstage(null); toast(res.skipped ? `Imported. ${res.skipped} values could not be read and were skipped.` : "Imported.", !res.skipped);
       }}>
         <p class="muted">Choose the Datum Plan field for each column. Columns set to (skip) are left out.</p>
-        <div class="mapwrap"><table class="tbl map"><thead><tr><For each={t.headers}>{(h, k) => <th>{h}<br /><select value={map()[k()]} onChange={e => setMap(map().map((x, j) => (j === k() ? e.currentTarget.value : x)))}><option value="">(skip)</option><For each={r.fields}>{f => <option value={f[0]}>{f[1]}</option>}</For></select></th>}</For></tr></thead>
-          <tbody><For each={t.rows}>{row => <tr><For each={row}>{c => <td>{c}</td>}</For></tr>}</For></tbody></table></div>
+        <div class="mapwrap"><table class="tbl map"><thead><tr><For each={tb.headers}>{(h, k) => <th>{h}<br /><select value={map()[k()]} onChange={e => setMap(map().map((x, j) => (j === k() ? e.currentTarget.value : x)))}><option value="">(skip)</option><For each={r.fields}>{f => <option value={f[0]}>{f[1]}</option>}</For></select></th>}</For></tr></thead>
+          <tbody><For each={tb.rows}>{row => <tr><For each={row}>{c => <td>{c}</td>}</For></tr>}</For></tbody></table></div>
       </Dialog>
     );
   });

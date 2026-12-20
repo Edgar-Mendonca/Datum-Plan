@@ -291,6 +291,16 @@ pub fn to_project(t: &Table, map: &[String], name: &str, today: NaiveDate, fmt: 
         p.tasks.iter_mut().for_each(|t| t.preds.clear());
         bad += 1;
     }
+    // Columns not mapped are kept by task, to be written back by a table export (see `carry`).
+    let skip: Vec<usize> = (0..t.headers.len()).filter(|&c| map.get(c).is_none_or(|m| m.is_empty()) && !t.headers[c].trim().is_empty()).collect();
+    let mut cy = crate::carry::Carry { fmt: "table".into(), ..Default::default() };
+    for (i, r) in rows.iter().enumerate() {
+        let v: Vec<String> = skip.iter().map(|&c| r.get(c).cloned().unwrap_or_default()).collect();
+        if v.iter().any(|x| !x.trim().is_empty()) { cy.put(format!("t:{}", p.tasks[i].uid), v) }
+    }
+    if !cy.objs.is_empty() { cy.head.insert("cols".into(), skip.iter().map(|&c| t.headers[c].clone()).collect()); }
+    p.carry = crate::carry::Shared::new(cy);
+    crate::carry::start(&mut p, "table", name, name);
     Ok((p, bad))
 }
 
@@ -299,9 +309,22 @@ pub const OUT: [&str; 13] = ["id", "wbs", "level", "code", "name", "dur", "start
 
 fn cells(c: &Calc, cols: &[String]) -> (Vec<String>, Vec<(usize, Vec<String>)>) {
     let cols: Vec<String> = cols.iter().filter_map(|k| c.key_of(k)).collect();
-    let head = cols.iter().map(|k| c.name(k)).collect();
-    (head, (0..c.p.tasks.len()).map(|i| (i, cols.iter().map(|k| c.text(i, k)).collect())).collect())
+    let mut head: Vec<String> = cols.iter().map(|k| c.name(k)).collect();
+    let more = kept_cols(c, &head);
+    head.extend(more.iter().map(|&j| c.p.carry.top("cols")[j].clone()));
+    (head, (0..c.p.tasks.len()).map(|i| (i, cols.iter().map(|k| c.text(i, k)).chain(more.iter().map(|&j| kept(c, i, j).to_string())).collect())).collect())
 }
+
+/// The columns of the spreadsheet the plan came from that it did not use (by their place in the kept
+/// list), unless a column written has the same heading: the plan's own data wins.
+fn kept_cols(c: &Calc, ours: &[String]) -> Vec<usize> {
+    if c.p.carry.fmt != "table" { return vec![] }
+    c.p.carry.top("cols").iter().enumerate().filter(|(_, h)| !ours.iter().any(|o| o.trim().eq_ignore_ascii_case(h.trim()))).map(|(j, _)| j).collect()
+}
+/// A task's value of kept column `j` ("" for a task the file did not have).
+fn kept<'a>(c: &Calc<'a>, i: usize, j: usize) -> &'a str { c.p.carry.of(&format!("t:{}", c.p.tasks[i].uid)).get(j).map_or("", String::as_str) }
+/// A kept value as a number when it is one (not "007" or "1e3"), for the workbook.
+fn kept_num(v: &str) -> Option<f64> { (!v.starts_with('0') || v.starts_with("0.") || v == "0").then(|| v.parse::<f64>().ok()).flatten().filter(|_| v.chars().all(|ch| ch.is_ascii_digit() || ".-".contains(ch))) }
 
 pub fn write_csv(c: &Calc, cols: &[String], path: &Path) -> Result<(), String> {
     // Text that a spreadsheet would run as a formula (starting with = + - @, unless it is a plain
@@ -391,7 +414,11 @@ pub fn write_ods(c: &Calc, cols: &[String], path: &Path) -> Result<(), String> {
             _ => Cell::from(c.text(i, key)),
         }).collect());
     }
-    let widths = keys.iter().map(|k| if k == "name" { 44.0 } else if k == "res" { 28.0 } else { 13.0 }).collect();
+    let more = kept_cols(c, &keys.iter().map(|k| c.name(k)).collect::<Vec<_>>());
+    for (r, row) in rows.iter_mut().enumerate() {
+        row.extend(more.iter().map(|&j| if r == 0 { Cell::from(c.p.carry.top("cols")[j].clone()) } else { let v = kept(c, r - 1, j); kept_num(v).map_or_else(|| Cell::from(v.to_string()), Cell::Num) }));
+    }
+    let widths = keys.iter().map(|k| if k == "name" { 44.0 } else if k == "res" { 28.0 } else { 13.0 }).chain(more.iter().map(|_| 13.0)).collect();
     super::book::write(path, &[Sheet { name: "Tasks".into(), widths, rows }])
 }
 /// The plan's sheets only, as a workbook to share: the sheet tabs, with the plan data their formulas
@@ -460,6 +487,16 @@ fn write_book(c: &Calc, cols: &[String], path: &Path, sheets_only: bool) -> Resu
                 None if key == "name" => { ws.write_string_with_format(r, k as u16, c.text(i, key), &styled({ let f = Format::new().set_indent(c.p.tasks[i].level); if c.s.summary[i] { f.set_bold() } else { f } }, &st)).map_err(e)?; }
                 None => put(ws, r, k as u16, i, key, c.s.summary[i], &st)?,
             }
+        }
+    }
+    // The columns of the spreadsheet the plan came from that it did not use, after the plan's.
+    let more = kept_cols(c, &keys.iter().map(|k| c.name(k)).collect::<Vec<_>>());
+    for (n, &j) in more.iter().enumerate() {
+        let k = (keys.len() + n) as u16;
+        ws.write_string_with_format(0, k, &c.p.carry.top("cols")[j], &head_fmt).map_err(e)?;
+        for i in 0..c.p.tasks.len() {
+            let v = kept(c, i, j);
+            match kept_num(v) { Some(x) => { ws.write_number(i as u32 + 1, k, x).map_err(e)?; } None if !v.is_empty() => { ws.write_string(i as u32 + 1, k, v).map_err(e)?; } None => {} }
         }
     }
     ws.set_freeze_panes(1, 0).map_err(e)?;

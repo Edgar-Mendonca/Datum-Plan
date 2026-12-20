@@ -5,6 +5,8 @@ pub struct Node {
     pub name: String,
     pub text: String,
     pub kids: Vec<Node>,
+    /// Where the element starts and ends in the text (its raw XML is `&text[at.0..at.1]`).
+    pub at: (usize, usize),
 }
 
 impl Node {
@@ -17,6 +19,12 @@ impl Node {
     /// Trimmed text of a child element, or "".
     pub fn val(&self, name: &str) -> &str {
         self.get(name).map_or("", |k| k.text.trim())
+    }
+    /// The element as written in `text` (the text it was parsed from).
+    pub fn raw<'a>(&self, text: &'a str) -> &'a str { text.get(self.at.0..self.at.1).unwrap_or("") }
+    /// The raw XML of the children `keep` says are not read (by name), for saving back.
+    pub fn rest(&self, text: &str, keep: impl Fn(&Node) -> bool) -> Vec<String> {
+        self.kids.iter().filter(|k| keep(k)).map(|k| k.raw(text).to_string()).collect()
     }
 }
 
@@ -50,6 +58,7 @@ pub fn parse(s: &str) -> Result<Node, String> {
     let mut rest = s;
     let bad = || "The XML file is damaged.".to_string();
     while !rest.is_empty() {
+        let pos = s.len() - rest.len();
         if let Some(r) = rest.strip_prefix('<') {
             let skip = |r: &str, end: &str| r.find(end).map(|k| k + end.len()).ok_or_else(bad);
             if r.starts_with('?') {
@@ -64,7 +73,8 @@ pub fn parse(s: &str) -> Result<Node, String> {
                 rest = &r[skip(r, ">")?..];
             } else if let Some(c) = r.strip_prefix('/') {
                 rest = &c[skip(c, ">")?..];
-                let node = stack.pop().filter(|_| !stack.is_empty()).ok_or_else(bad)?;
+                let mut node = stack.pop().filter(|_| !stack.is_empty()).ok_or_else(bad)?;
+                node.at.1 = s.len() - rest.len();
                 stack.last_mut().ok_or_else(bad)?.kids.push(node);
             } else {
                 let mut q = None;
@@ -74,9 +84,9 @@ pub fn parse(s: &str) -> Result<Node, String> {
                 let name = name.rsplit(':').next().unwrap_or(name).to_string();
                 // Exchange files nest a few levels; a deep tree would overflow the stack when dropped.
                 if stack.len() > 64 { return Err(bad()) }
-                let node = Node { name, ..Default::default() };
-                if tag.ends_with('/') { stack.last_mut().unwrap().kids.push(node) } else { stack.push(node) }
                 rest = &r[end + 1..];
+                let node = Node { name, at: (pos, s.len() - rest.len()), ..Default::default() };
+                if tag.ends_with('/') { stack.last_mut().unwrap().kids.push(node) } else { stack.push(node) }
             }
         } else {
             let k = rest.find('<').unwrap_or(rest.len());
