@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.12 — 2026-12-20
+
+- **Update Period, step by step.** **Progress › Update Period** (a large button, also Ctrl+Alt+U) takes you through the week's or month's update on one page, and changes nothing until you click **Update**:
+  1. **Status date.** Datum Plan proposes the next period end after the last one, following Reporting Periods (Weekly or Monthly), and says what the new date moves ("14 tasks move · finish 07-Jun-27 → 26-Jul-27") and what happens to unfinished work when the status date passes it (Keep Dates), in the same words as the status bar.
+  2. **What happened.** The tasks due or under way by the new date: planned to start by then, or started and not finished. Mark each Not started, Started (with its start and % complete) or Finished (with its start and finish); tick several and set them all at once. The dates proposed are the planned ones, never after the status date.
+  3. **Checks.** Before anything changes, Datum Plan names an actual date after the status date (use the status date, keep it, or change it); a task set back to Not started, which would lose its actual dates and progress (you tick to confirm); and work that should have started and has not. With Keep Dates on you choose to move that work to the status date (it says how many tasks take a Start No Earlier Than and how many keep a constraint of their own, which is never replaced) or leave it on its planned dates, shown late; with Keep Dates off it moves by itself and no constraint is added.
+  4. **Result.** The new finish and its change, % complete, SPI and CPI beside the last closed period's, and the tasks that move with the reason: after which task, their actual dates, their constraint or the status date. **Close Period** is ticked with a name such as "Week ending 13-Nov-26".
+  The whole update is one step: one Undo takes it all back.
+- **Mark on Track** without a status date now leads to the first step of Update Period; its tooltip says so.
+- **One name for closing a period.** The help, the Delay Analysis and the Milestone Trend no longer mention "Progress › Snapshot": it is Close Period everywhere.
+- The Update view's button opens Update Period; Update Project stays on Progress › Update for recording progress as planned or rescheduling.
+
 ## 0.13.11 — 2026-12-19
 
 - **Each command on one tab.** The 21 commands that sat on two or three tabs now live in one place each, where planners look for them: Check Schedule on **Schedule**; Set Baseline, Update Project and Reporting Periods on **Progress**; Schedule Options on **Schedule**; Dashboard, Progress Report, S-Curves and Manpower on **Report › View Reports**; Compare Projects on **Report › Portfolio**; Resource Sheet, Resource Usage and Team Planner on **Resource**; Tracking Gantt, the Relationship Diagram, Details and Timeline on **View**; Columns… on **Gantt Format**; Custom Fields on **Project**. Tell Me (Ctrl+K) still finds every one and opens its tab.
