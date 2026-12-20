@@ -160,6 +160,21 @@ kbd { font: 10.5px "Segoe UI", sans-serif; color: var(--muted); border: 1px soli
 #tip { position: fixed; z-index: 40; background: var(--bg2); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(20,50,94,.16); border-radius: 4px; padding: 6px 10px; font-size: 11.5px; pointer-events: none; max-width: 340px; }
 #tip b { color: var(--navy); }
 
+/* Change record pane (Report › Compare Projects) */
+.chgpane { flex: none; height: min(260px, 34vh); display: flex; flex-direction: column; border-top: 5px solid var(--line); background: var(--panel); min-height: 0; }
+.chghead { display: flex; align-items: center; gap: 8px; padding: 4px 10px; background: var(--bg2); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.chghead > span.muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+.chgbar { display: flex; align-items: center; gap: 10px; padding: 0 10px; }
+.chgbar .chips { margin: 4px 0; flex: 1; }
+.chgq { width: 200px; }
+.chgbody { flex: 1; overflow: auto; padding: 0 10px 6px; user-select: text; }
+.chgtbl tbody tr { cursor: pointer; }
+.chgtbl tbody tr:hover { background: var(--sel); }
+.chgtbl tr.crit td:nth-child(3) { color: var(--crit); }
+.cmpw { display: grid; gap: 8px; margin: 10px 0; }
+.cmpw label.off { opacity: .5; }
+.cmpw select { margin-left: 8px; }
+
 /* Details pane */
 .dsplit { height: 5px; background: var(--line); cursor: row-resize; flex: none; }
 .details { flex: 1; display: flex; flex-direction: column; background: var(--panel); overflow: hidden; min-height: 0; }
@@ -397,7 +412,7 @@ tr.link:hover td { background: var(--pale); }
 .setup footer { display: flex; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); }
 
 @media print {
-  .top, .ribbon, .side, .status, .noprint, #toast, .details, .dsplit, .split, #tip, .setup, .menu { display: none !important; }
+  .top, .ribbon, .side, .status, .noprint, #toast, .details, .chgpane, .dsplit, .split, #tip, .setup, .menu { display: none !important; }
   html, body, #app, .app, .work, .content, .page { height: auto !important; overflow: visible !important; background: var(--bg2); }
   .app { display: block; }
   .page { padding: 0; }

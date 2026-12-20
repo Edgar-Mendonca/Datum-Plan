@@ -209,6 +209,15 @@ pub struct PeriodResult {
     pub closed: bool,
 }
 
+/// Why task `i` of `p` (scheduled as `s`) is where it is: its actual dates, its driving predecessor
+/// (by name), its constraint, or held after the status date (`hold`: the day after it); else "".
+pub fn why(p: &Project, s: &sched::Sched, i: usize, hold: i64) -> (&'static str, String) {
+    let t = &p.tasks[i];
+    let drv = s.edges.iter().zip(&s.drive).find(|(e, d)| **d && e.s == i).map(|(e, _)| p.tasks[e.p].name.clone());
+    if t.act_start.is_some() { ("actual", String::new()) } else if let Some(n) = drv { ("pred", n) }
+    else if t.constraint != Constraint::ASAP && t.cdate.is_some() { ("constraint", String::new()) } else if s.es[i] >= hold { ("status", String::new()) } else { ("", String::new()) }
+}
+
 /// What `after` is compared with `before` (the plan before the update).
 pub fn result(before: &Project, after: &Project, fmt: &str) -> Result<PeriodResult, String> {
     let (sb, sa) = (sched::schedule(before)?, sched::schedule(after)?);
@@ -228,11 +237,7 @@ pub fn result(before: &Project, after: &Project, fmt: &str) -> Result<PeriodResu
     }
     let hold = date.map_or(i64::MAX, |d| at(d) + DAY);
     let why = moved.tasks.iter().filter_map(|m| {
-        let i = after.idx(m.uid)?;
-        let t = &after.tasks[i];
-        let drv = sa.edges.iter().zip(&sa.drive).find(|(e, d)| **d && e.s == i).map(|(e, _)| after.tasks[e.p].name.clone());
-        let (kind, by) = if t.act_start.is_some() { ("actual", String::new()) } else if let Some(n) = drv { ("pred", n) }
-            else if t.constraint != Constraint::ASAP && t.cdate.is_some() { ("constraint", String::new()) } else if sa.es[i] >= hold { ("status", String::new()) } else { ("", String::new()) };
+        let (kind, by) = why(after, &sa, after.idx(m.uid)?, hold);
         Some(Why { uid: m.uid, kind: kind.into(), by })
     }).collect();
     Ok(PeriodResult { date, prev: before.status, finish: sb.finish, new_finish: sa.finish, days: day(sa.finish) - day(sb.finish), pct: sm.pct, spi: sm.spi, cpi: sm.cpi, last,

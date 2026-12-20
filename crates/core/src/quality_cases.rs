@@ -84,20 +84,20 @@ fn change_log_lists_logic_changes() {
     new.tasks[1].preds.push(Link { pred: gone, kind: LinkType::FS, lag: 0, pct: false, elapsed: false });
     new.tasks[1].preds.retain(|l| l.pred != gone);
     let (a, b) = (calc(&old), calc(&new));
-    let ch = report::changes(&a, &b);
+    let ch = crate::record::record(crate::record::Was::Plan(&a), &b);
     let kinds: Vec<(&str, u32)> = ch.items.iter().map(|c| (c.kind.as_str(), c.uid)).collect();
     let has = |k: &str, u: u32| kinds.contains(&(k, u));
     assert!(has("Added", added_uid) && has("Deleted", gone), "{kinds:?}");
     assert!(has("Duration", new.tasks[1].uid) && has("Link changed", new.tasks[2].uid) && has("Constraint", new.tasks[2].uid) && has("% complete", new.tasks[0].uid), "{kinds:?}");
     let lc = ch.items.iter().find(|c| c.kind == "Link changed").unwrap();
     assert!(lc.was.ends_with(": FS") && lc.now.ends_with(": FS +2 days"), "{lc:?}");
-    assert_eq!(ch.items.first().unwrap().kind, "Added", "listed in the order of CHANGE_KINDS");
+    assert_eq!(ch.items.last().unwrap().kind, "Deleted", "deleted tasks after the plan's own");
     assert!(ch.counts.iter().any(|(k, n)| k == "Finish" && *n > 0));
     assert_ne!(ch.finish[0], ch.finish[1]);
     assert!(ch.finish_var.starts_with('7') || ch.finish_var.starts_with("1"), "{}", ch.finish_var);
-    assert_eq!(ch.ghost.len(), 4);
+    assert_eq!(ch.ghost.len(), ch.moved);
     // The same plan: nothing changed.
-    assert!(report::changes(&a, &calc(&old)).items.is_empty());
+    assert!(crate::record::record(crate::record::Was::Plan(&a), &calc(&old)).items.is_empty());
 }
 
 // Milestone trend: each milestone's forecast at each snapshot, then now.

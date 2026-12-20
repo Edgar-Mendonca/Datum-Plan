@@ -199,6 +199,8 @@ pub struct Doc {
     pub moved: Option<Moved>,
     /// The sheets' workbook kept between views (see `sheetlive`).
     pub live: std::sync::Mutex<crate::sheetlive::Live>,
+    /// The plan as it was opened, kept at the first change (Changes since opened).
+    opened: Option<std::sync::Arc<Project>>,
 }
 
 /// Tells one change's `Moved` from the next, across every open plan.
@@ -226,7 +228,7 @@ fn sheet_name_ok(n: &str) -> Result<(), String> {
 
 impl Doc {
     pub fn new(p: Project) -> Self {
-        Self { p, path: None, dirty: false, undo: vec![], redo: vec![], undo_names: vec![], redo_names: vec![], dates: None, moved: None, live: Default::default() }
+        Self { p, path: None, dirty: false, undo: vec![], redo: vec![], undo_names: vec![], redo_names: vec![], dates: None, moved: None, live: Default::default(), opened: None }
     }
 
     /// The sheets' live workbook (a command that panicked must not lock it out).
@@ -250,6 +252,7 @@ impl Doc {
             return Ok(());
         }
         let now = Dates::of(&q, &s);
+        if self.opened.is_none() { self.opened = Some(std::sync::Arc::new(self.p.clone())) }
         if self.dates.is_none() { self.dates = Dates::schedule(&self.p).ok() }
         let before = self.dates.take();
         self.moved = noted(before.as_ref(), &now, &q);
@@ -268,6 +271,9 @@ impl Doc {
     }
 
     pub fn undo(&mut self) { self.history(false, 1) }
+
+    /// The plan as it was opened (or made), before the first change since.
+    pub fn opened(&self) -> &Project { self.opened.as_deref().unwrap_or(&self.p) }
 
     /// Takes `steps` steps back (or forward with `redo`); `moved` says what they moved in all.
     pub fn history(&mut self, redo: bool, steps: usize) {

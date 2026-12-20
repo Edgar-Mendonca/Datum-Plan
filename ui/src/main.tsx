@@ -15,7 +15,7 @@ import { initAi, aiOn, aiLink } from "./ai";
 import { pathOn, setPathOn, PATH } from "./path";
 import { MovedNote } from "./moved";
 import { invoke, listen, Out, FieldList, Options } from "./api";
-import { applyLang, out, setOut, view, backstage, setBackstage, setFields, setOpts, opts, details, timeline, setSetupOpen, gridW, setGridW, dialogs, call, grid, filter, setFilter, ALL, sort, setSort, zoom, setZoom, useTable, table, openDialog, closeDialog, P, View, toast, sel, act, loadOut, setThemeRaw, applyTheme, openMenu } from "./store";
+import { applyLang, out, setOut, view, backstage, setBackstage, setFields, setOpts, opts, details, timeline, setSetupOpen, gridW, setGridW, dialogs, call, grid, filter, setFilter, ALL, sort, setSort, zoom, setZoom, useTable, table, openDialog, closeDialog, P, View, toast, sel, act, loadOut, rec, setThemeRaw, applyTheme, openMenu } from "./store";
 import { ChartFormat } from "./charts";
 import { C } from "./cmds";
 import { sheetZoom, setSheetZoom } from "./sheetlayout";
@@ -48,6 +48,7 @@ import { DocumentsView } from "./docreg";
 import { ProcurementView } from "./procure";
 import { HseView } from "./hse";
 import { BuffersView } from "./ccpm";
+import { ChangesPane } from "./changes";
 
 const GanttView = () => {
   const [detH, setDetH] = createSignal(240);
@@ -72,6 +73,7 @@ const GanttView = () => {
         <div class="split" onMouseDown={e => drag(e, setGridW, gridW(), "x")} onDblClick={() => setGridW(gridW() > 300 ? 120 : 620)} />
         <Gantt />
       </div>
+      <Show when={rec() && rec()!.tab === out()?.tab}><ChangesPane /></Show>
       <Show when={details()}><div class="dsplit" onMouseDown={e => drag(e, setDetH, detH(), "y", -1)} /><div style={{ height: `min(${detH()}px, 34vh)`, display: "flex", "flex-direction": "column" }}><Details /></div></Show>
     </div>
   );

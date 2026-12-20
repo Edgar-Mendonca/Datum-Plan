@@ -12,6 +12,9 @@ const WRAP = process.argv[3] === "wrap";
 for (let i = 0; i < N; i++) { const r = base[i % base.length], nm = `${r.name} ${i + 1}${WRAP && i % 3 === 0 ? " – supply, fabrication, inspection and delivery to site of the item" : ""}`; rows.push({ ...r, uid: i + 1, id: i + 1, name: nm, cells: r.cells.map((c, k) => (c === r.name ? nm : c)), bar: { ...r.bar, links: i % 50 ? [[i, "FS"]] : [] } }); }
 if (WRAP) fix.state = { ...fix.state, project: { ...fix.state.project, ui: { ...(fix.state.project.ui ?? {}), wrap: { Entry: ["name"] } } } };
 fix.query = { ...fix.query, rows, shown: N, total: N };
+// The change record against another file: every task moved a day later, with its mark and ghost bar (Show changes).
+fix.compare = ["Older.dplan", { finish: ["2027-01-28", "2027-01-29"], finish_var: "1 day", days: 1, tasks: N, moved: N, added: 0, deleted: 0, entered: 0, left: 0, counts: [["Finish", N]],
+  items: rows.map(r => ({ uid: r.uid, id: String(r.id), name: r.name, kind: "Finish", was: "", now: "", days: 1, why: "pred", by: "", cp: 0, crit: false })), ghost: rows.map(r => [r.uid, r.bar.s - 1, r.bar.f - 1]), marks: rows.map(r => [r.uid, 2]) }];
 const types = { ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".html": "text/html" };
 const srv = http.createServer((q, r) => {
   const f = path.join(root, q.url === "/" ? "index.html" : decodeURIComponent(q.url.split("?")[0]));
@@ -45,9 +48,23 @@ const srv = http.createServer((q, r) => {
     return { median: times[15], worst: times[29], last: document.querySelector(".gbody .row:last-child")?.textContent?.slice(0, 40) };
   });
   console.log(`${N} rows${WRAP ? " (Task Name wrapped)" : ""}: first paint ${first} ms; scroll frame median ${scroll.median.toFixed(1)} ms, worst ${scroll.worst.toFixed(1)} ms`);
+  // With the change record open under the Gantt and its marks and ghost bars on every row.
+  let marks = { median: 0, worst: 0 };
+  if (!WRAP) {
+    await p.click(".tabs > button:text-is('Report')"); await p.click(".ribbon button:has-text('Compare Projects')"); await p.waitForTimeout(300);
+    await p.click(".dlg .cmpw label:has-text('Another plan file')"); await p.click(".dlg footer button.pri"); await p.waitForSelector(".chgpane tbody tr");
+    await p.click(".chgpane .chghead label:has-text('Show changes on the Gantt')"); await p.waitForTimeout(300);
+    marks = await p.evaluate(async () => {
+      const g = document.querySelector(".gscroll"), times = [];
+      for (let k = 1; k <= 30; k++) { const t = performance.now(); g.scrollTop = (g.scrollHeight - g.clientHeight) * (30 - k) / 30; g.dispatchEvent(new Event("scroll")); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); times.push(performance.now() - t); }
+      times.sort((a, b) => a - b);
+      return { median: times[15], worst: times[29] };
+    });
+    console.log(`with the change record and its marks: scroll frame median ${marks.median.toFixed(1)} ms, worst ${marks.worst.toFixed(1)} ms`);
+  }
   const tall = await p.$$eval(".gbody .row", rs => rs.filter(r => r.offsetHeight > 21).length);
   if (WRAP) console.log(`wrapped rows on screen: ${tall}`);
-  const ok = first < 15000 && scroll.median < 120 && (!WRAP || tall > 0);
+  const ok = first < 15000 && scroll.median < 120 && marks.median < 120 && (!WRAP || tall > 0);
   console.log(ok ? "Within budget" : "TOO SLOW");
   await b.close(); srv.close();
   process.exit(ok ? 0 : 1);
