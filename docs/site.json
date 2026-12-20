@@ -97,6 +97,17 @@
       ]
     },
     {
+      "v": "0.14",
+      "title": "Working with packages and people",
+      "when": "Now",
+      "items": [
+        "Protected dates: contract dates that only you can change, a clear warning when the forecast passes one, and revisions from others accepted change by change (0.14.0).",
+        "Shared plans: a team on a shared folder saves without overwriting each other, with a change history in the plan (0.14.1).",
+        "Exchange files sent back whole: what Datum Plan does not use in a file is kept and written back (0.14.2).",
+        "A WBS map: the plan's breakdown as an editable picture, with roll-ups and a coverage check (0.14.3)."
+      ]
+    },
+    {
       "v": "1.0",
       "title": "Stable",
       "when": "Goal",

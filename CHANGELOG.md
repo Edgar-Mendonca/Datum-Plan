@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.0 — 2026-12-20
+
+**Protected dates.** A milestone's contract date can be marked Protected: tick Protected Date in Task Information (beside the deadline) or Protected beside the date in the Contract Register. The protected date is the task's deadline and the contract dates that name it; it is a target, never a pin on the forecast. Nothing changes it without you: imports, revisions brought in, bulk edits (paste, fill, several cells), scenario merges, the AI tools and the command line are refused. Changing it directly asks you to confirm, and Ctrl+Z takes it back. A lock marks it on the Gantt bar and in the Milestones list.
+
+**A loud warning when the forecast passes a protected date.** The lock turns red and the overrun is shaded on the Gantt, and the Project Dashboard, Update Period and the change record (Compare Projects) say it in one line: "Contract milestone M3: forecast 12 days after the protected date 31-Mar-27, driven by Package A fabrication", naming the nearest task with work on the milestone's driving path.
+
+**Bring in a Revision.** Report › Bring in a Revision (also Compare Projects › A revision of this plan from someone else) opens a vendor's new revision of a package plan in any format Datum Plan reads and compares it three ways: the starting point (the revision last accepted, or the plan as opened the first time), your plan and theirs. Each change shows its three values: theirs (ticked), yours (kept), and conflicts where both changed the same thing differently, which always ask Mine or Theirs. Changes that would touch a protected date are flagged and unticked; taking one asks you to confirm. Accepting is one Undo step. The next revision starts from the one accepted, so what you rejected is not offered again. Tasks are matched by unique ID, Activity ID, outline and name, so a file from another program with its own numbering compares too. In a subplan the master's Update Links preview then shows what the links move, and the Progress report lists each revision taken in with the changes accepted.
+
+**Project XML keeps the flag.** A protected date travels in Project XML files (as a named flag field) and comes back protected.
+
+**Easy to find.** A one-time tip the first time a plan with milestones is opened; Tell Me finds "protect date", "vendor revision" and "accept changes"; a new guide section, Protected dates and revisions from others.
+
 ## 0.13.15 — 2026-12-20
 
 The last release of the 0.13 series: no new features, the rough edges left by the earlier ones.
