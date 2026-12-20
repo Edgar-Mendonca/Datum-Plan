@@ -99,7 +99,7 @@
     {
       "v": "0.14",
       "title": "Working with packages and people",
-      "when": "Now",
+      "when": "Done",
       "items": [
         "Protected dates: contract dates that only you can change, a clear warning when the forecast passes one, and revisions from others accepted change by change (0.14.0).",
         "Shared plans: a team on a shared folder saves without overwriting each other, with a change history in the plan (0.14.1).",

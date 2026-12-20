@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.14.3 — 2026-12-20
+
+**The WBS map.** A new view in the sidebar's Plan section (also **View › Gantt Chart ▾ › WBS Map**) draws the plan's outline as a tree of boxes: the plan at the top, its phases and work packages under it. Every box is a real task, so a change on the map is a change to the plan. It is a view of its own, apart from the network and logic diagrams: it shows what the work is, not the order it is done in. **Top-down** spreads the top levels across and lists the deeper ones under their summary; **Left to right** puts each level in a column. Each box shows the task's name and one line you choose: dates, % complete, cost, duration or man-hours.
+
+**Roll-ups on the summaries.** Summary boxes add up what is under them: duration, % complete, cost and man-hours (point at a box for all of them), with a progress bar along the bottom. Colour the boxes by status (not started, in progress, complete, late: a summary is late when work under it is), by critical, by package or by an activity code (in its values' own colours).
+
+**Edit on the map.** Click a box, then Tab adds a child task, Enter the next task, F2 renames, Delete removes the branch (it asks first when there are tasks under it), and the arrow keys move from box to box. Drag a box onto another: dropped on its middle, the branch goes under it; on its edges, before or after it. Each edit is one Undo step, and protected dates stay protected. Right-click a box for Show in Gantt, Show in Network, Focus on This Branch, Fold and Unfold.
+
+**Coverage check.** **Coverage** lists summaries with no work under them (only milestones, or only inactive tasks) and work that is not under a package at the level you choose; flagged boxes have an amber corner, and a click on a finding shows it on the map.
+
+**Big plans.** A plan of more than 300 tasks opens at two levels; 1, 2, 3 and All set the levels open, and + and − on a box fold or unfold its branch, showing how many tasks are folded under it. At most 3,000 boxes are drawn at once (unfold a branch or focus on one to go deeper), so a 100,000-task plan opens in a moment. Fit, − and + (or Ctrl + mouse wheel) zoom, dragging the background moves the view, Find a task unfolds the branches with a match and marks it, and the Gantt's filter applies here too.
+
+**A one-page scope picture.** File › Print prints the map on one page, without the toolbar hints and fold buttons.
+
+**Easy to find.** Tell Me finds "WBS map", "work breakdown", "scope tree" and "coverage"; the guide has a WBS map section.
+
 ## 0.14.2 — 2026-12-20
 
 **Save back to the format a plan came from.** A plan imported from Project XML, XER, PMXML, MPX or a spreadsheet now keeps everything in the file that Datum Plan does not use: other fields, columns and tables, activity codes and custom values, notes, settings, records and the file's own IDs. Exporting it to the same format writes all of it back, unchanged, with your current data, so the vendor's own tools get their file back whole. The import report says how much was kept, and the export report says what was written back. Your own data always wins: a field Datum Plan holds is always written from the plan. A task you deleted drops what was kept of it, and new tasks have none. Workbooks and CSV count as one format; exporting to another format leaves the kept parts out. Values other programs compute from the dates (work, costs, float, early and late dates) are not kept, because the program that reads the file works them out again.
