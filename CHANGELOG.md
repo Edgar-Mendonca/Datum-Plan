@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.13 — 2026-12-20
+
+- **The change record.** **Report › Compare Projects** now asks what to compare the plan with: **the last saved version of this file**, **the plan as it was opened** (changes since opened), **a baseline**, **a closed period** or **another plan file** (.dplan, XML or XER). The record opens under the Gantt, with one line on top such as "Finish 07-Jun-27 → 26-Jul-27 (+49 d, 35 days) · 14 tasks moved · 3 added · 1 deleted · 2 joined the critical path".
+- **Every change, with why.** Tasks added and deleted, and every change of start, finish, duration, links, constraints, calendars, deadlines, actual dates, % complete, resources and cost, each with its old and new value and how far the task's finish moved. Date moves say why: the task's own duration, constraint or links, its actual dates, the predecessor it now follows, or the status date. Tasks that joined or left the critical path are marked, and the list is sorted by effect on the finish: critical tasks first, then the tasks whose finish moved most.
+- **Plans from other programs compare too.** Tasks are matched by unique ID, then by WBS and name, then by name alone, so a file whose tasks were renumbered still lines up.
+- **Find your way through it.** Filter by kind of change, search IDs, tasks and values, and click a change to select its task in the task sheet and the Gantt. **Show changes on the Gantt** marks each changed task at the left edge (green added, red later, blue earlier, amber changed in place) and draws its old dates as ghost bars. **Refresh** works the record out again after more edits.
+- **Take it with you.** **To a sheet** puts the changes shown in a new sheet as a table with filter buttons (one Undo step); **Export…** saves them as a workbook with the finish move, why and whether the task is critical now. The Weekly / Monthly Progress report prints the record as a section (with none open, the changes since the last closed period), so it goes into the PDF.
+- **Changes since opened** is also in the command search.
+- What-if scenarios compare with the same engine, so their change list now includes resources, cost and the critical path too.
+
 ## 0.13.12 — 2026-12-20
 
 - **Update Period, step by step.** **Progress › Update Period** (a large button, also Ctrl+Alt+U) takes you through the week's or month's update on one page, and changes nothing until you click **Update**:
