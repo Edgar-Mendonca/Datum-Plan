@@ -121,6 +121,7 @@ export const ALL_CMDS: [string, () => void, string?][] = [
   ["Export to PMXML", () => C.exportAs("pmxml")], ["Export to CSV", () => C.exportAs("csv")], ["Export to HTML", () => C.exportAs("html")], ["Export to iCalendar", () => C.exportAs("ics")],
   ["Export to MPX", () => C.exportAs("mpx")], ["Recurring task", () => C.recurring()], ["Global change", () => C.globalChange()],
   ["Update progress", () => C.view("update")], ["Report builder", () => C.view("builder")], ["Relationship diagram", () => C.view("relations")],
+  ["Save layout", () => import("./layouts").then(m => m.saveLayout())], ["Project tree", () => import("./tree").then(m => m.setTreeOn(!m.treeOn()))],
   ["Conditional formatting", () => D.condFormat()], ["Bar styles", () => D.barStyles()], ["Reporting periods", () => D.periodSettings()], ["Formula column", () => D.formulaColumn()], ["Export to JSON", () => C.exportAs("json")],
 ];
 /** Other words for a command: [what people type, what the command is called] (Tell Me). */

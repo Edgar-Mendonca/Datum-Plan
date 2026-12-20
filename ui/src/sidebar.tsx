@@ -5,6 +5,7 @@ import { hasModule } from "./contract";
 import { C } from "./cmds";
 import { Icon } from "./ui";
 import { tx, tl } from "./i18n";
+import { treeOn, setTreeOn } from "./tree";
 
 type SideView = [View, string, string];
 /** The sidebar's views in sections; each section folds away with a click on its name (kept on this computer). */
@@ -24,7 +25,7 @@ const sections = (): [string, SideView[]][] => {
 export const side = () => sections().flatMap(s => s[1]);
 /** A folded section still shows the view in use, so the sidebar always says where you are. */
 export const Side = () => (
-  <nav class="side"><For each={sections()}>{([h, vs]) => {
+  <nav class="side"><button class="stree" classList={{ on: treeOn() }} aria-pressed={treeOn()} title={tx("Project tree: the plan, its subplans, sheets, dashboards, reports, registers and layouts")} onClick={() => setTreeOn(!treeOn())}><Icon n="tree" /><span>{tx("Tree")}</span></button><For each={sections()}>{([h, vs]) => {
     const shut = () => sideShut().includes(h);
     return <div class="sec" classList={{ shut: shut() }}>
       <button class="sech" aria-expanded={!shut()} title={shut() ? tx("Show these views") : tx("Fold these views away")} onClick={() => setSideShut(shut() ? sideShut().filter(x => x !== h) : [...sideShut(), h])}><span>{tx(h)}</span><b>{shut() ? "▸" : "▾"}</b></button>

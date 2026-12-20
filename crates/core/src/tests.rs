@@ -1922,3 +1922,79 @@ fn undo_names_are_readable() {
     assert_eq!(u, ["Add resource", "Close period", "Percent decimals", "Gantt style"]);
     assert!(u.iter().all(|n| !n.contains(" set") && n != "Ui"));
 }
+
+#[test]
+fn layouts_save_rename_default_delete_and_undo() {
+    use crate::layouts::{self, Layout};
+    let mut doc = Doc::new(plan(&[(2, "")]));
+    let l = |n: &str| Layout { name: n.into(), view: "gantt".into(), table: "Entry".into(), level: 2, zoom: 40.0, group: vec!["res".into()], ..Layout::default() };
+    op(&mut doc, Op::Layout { old: None, layout: Some(l(" Site meeting ")) }).unwrap();
+    assert_eq!(doc.p.layouts.list[0].name, "Site meeting");
+    // Saving under the same name replaces it (Update with current); a built-in name is refused.
+    op(&mut doc, Op::Layout { old: None, layout: Some(Layout { level: 3, ..l("site MEETING") }) }).unwrap();
+    assert_eq!((doc.p.layouts.list.len(), doc.p.layouts.list[0].level), (1, 3));
+    assert!(op(&mut doc, Op::Layout { old: None, layout: Some(l("Critical")) }).unwrap_err().contains("built-in"));
+    assert!(op(&mut doc, Op::Layout { old: None, layout: Some(l("")) }).is_err());
+    op(&mut doc, Op::Layout { old: None, layout: Some(l("Night shift")) }).unwrap();
+    // The default follows a rename; a rename onto another layout's name is refused.
+    op(&mut doc, Op::LayoutDefault { name: "site meeting".into() }).unwrap();
+    assert_eq!(doc.p.layouts.default, "site MEETING");
+    assert!(op(&mut doc, Op::Layout { old: Some("Site meeting".into()), layout: Some(l("Night shift")) }).unwrap_err().contains("exists already"));
+    op(&mut doc, Op::Layout { old: Some("Site meeting".into()), layout: Some(l("Weekly")) }).unwrap();
+    assert_eq!(doc.p.layouts.default, "Weekly");
+    assert_eq!(doc.history_names(1).0, ["Rename layout"]);
+    // A built-in layout can be the default; an unknown one cannot.
+    op(&mut doc, Op::LayoutDefault { name: "3-week look-ahead".into() }).unwrap();
+    assert_eq!(doc.p.layouts.default, "3-Week Look-ahead");
+    assert!(op(&mut doc, Op::LayoutDefault { name: "Nope".into() }).is_err());
+    op(&mut doc, Op::LayoutDefault { name: "Weekly".into() }).unwrap();
+    // Deleting the default layout clears the default; Undo brings both back.
+    op(&mut doc, Op::Layout { old: Some("weekly".into()), layout: None }).unwrap();
+    assert_eq!((doc.p.layouts.list.len(), doc.p.layouts.default.as_str()), (1, ""));
+    assert_eq!(doc.history_names(1).0, ["Delete layout"]);
+    doc.undo();
+    assert_eq!((doc.p.layouts.list.len(), doc.p.layouts.default.as_str()), (2, "Weekly"));
+    // Kept in the file; a file without layouts (older versions) opens with none, and writes none.
+    let back = Project::from_json(&doc.json()).unwrap();
+    assert_eq!(back.layouts, doc.p.layouts);
+    assert_eq!(layouts::find(&back, "WEEKLY").map(|l| l.level), Some(2));
+    let old = Project::from_json(&Doc::new(plan(&[(2, "")])).json()).unwrap();
+    assert!(old.layouts.is_empty() && !Doc::new(old).json().contains("\"layouts\""));
+    // At most MAX_LAYOUTS.
+    let mut p = plan(&[(1, "")]);
+    for k in 0..layouts::MAX_LAYOUTS { layouts::put(&mut p, None, Some(l(&format!("L{k}")))).unwrap() }
+    assert!(layouts::put(&mut p, None, Some(l("One more"))).is_err());
+    assert!(layouts::put(&mut p, None, Some(l("L5"))).is_ok());
+}
+
+#[test]
+fn layout_filters_read_dates_from_the_status_date() {
+    use crate::layouts::{builtins, rel_date};
+    // Week ends on Friday (4): the period holding Wednesday 4 Nov starts on Saturday 31 Oct.
+    let (st, today) = (d(2026, 11, 4), d(2026, 12, 1));
+    assert_eq!(rel_date("[Period]", st, today, 4), Some(d(2026, 10, 31)));
+    assert_eq!(rel_date("[period]", d(2026, 11, 6), today, 4), Some(d(2026, 10, 31)));
+    assert_eq!(rel_date("[Status]+3w", st, today, 4), Some(d(2026, 11, 25)));
+    assert_eq!(rel_date("[STATUS] - 2", st, today, 4), Some(d(2026, 11, 2)));
+    assert_eq!(rel_date("[Today]", st, today, 4), Some(today));
+    assert_eq!(rel_date("[Status]+x", st, today, 4), None);
+    assert_eq!(rel_date("04-Nov-26", st, today, 4), None);
+    // Five 5-day tasks in a chain from Monday 2 Nov; the first is done; status date Friday 6 Nov.
+    let mut p = plan(&[(5, ""), (5, "1"), (5, "2"), (5, "3"), (5, "4")]);
+    p.status = Some(d(2026, 11, 6));
+    let mut doc = Doc::new(p);
+    let u1 = doc.p.tasks[0].uid;
+    op(&mut doc, Op::Set { uid: u1, field: "pct".into(), value: "100".into() }).unwrap();
+    let c = Calc::new(&doc.p, "%d-%b-%y", d(2026, 12, 1));
+    let hits = |name: &str| { let l = builtins().into_iter().find(|l| l.name == name).unwrap(); (0..5).filter(|&i| c.matches(i, &l.filter)).map(|i| i + 1).collect::<Vec<_>>() };
+    // Unfinished work starting by 27 Nov (three weeks on) that has not finished before the status date.
+    assert_eq!(hits("3-Week Look-ahead"), [2, 3, 4]);
+    // Work in the reporting week up to the status date (31 Oct – 6 Nov).
+    assert_eq!(hits("This Period"), [1]);
+    assert_eq!(hits("Milestones"), Vec::<usize>::new());
+    // Without a status date [Status] is the day progress is measured at (today here).
+    doc.p.status = None;
+    let c = Calc::new(&doc.p, "%d-%b-%y", d(2026, 11, 16));
+    let l = builtins().into_iter().find(|l| l.name == "This Period").unwrap();
+    assert_eq!((0..5).filter(|&i| c.matches(i, &l.filter)).map(|i| i + 1).collect::<Vec<_>>(), [3]);
+}

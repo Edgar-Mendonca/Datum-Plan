@@ -85,6 +85,8 @@ export interface Project {
   resources: Resource[]; next_uid: number; columns: [string, number][]; code: string; description: string; client: string; manager: string; location: string;
   company: string; logo: string; currency: Currency; setup_done: boolean; id_prefix: string; id_start: number; id_step: number; opts: SchedOpts;
   health?: Health; delays?: any[]; fields: CustomDef[]; codes: CodeDef[]; risks: Risk[]; log: LogItem[]; credit: CreditRule[]; snapshots: { date: string | null; label: string; comment: string; finish: number; pct: number; cost: number }[]; ui: any;
+  /** Named layouts and the one the plan opens with. */
+  layouts?: { list: Layout[]; default: string };
   subplans?: SubPlan[]; master?: string; scenario_of?: string; modules?: string[]; board?: Board; contract?: Contract; documents?: DocRegister; procurement?: ProcRegister; hse?: Hse;
   titles: Record<string, string>; sheets: SheetData[]; names?: DefName[]; pictures?: Picture[]; periods: { week_end: number; month_end: number; weight: string }; notes: PeriodNote[];
 }
@@ -116,7 +118,9 @@ export interface Query {
   hide_summaries: boolean; project_summary: boolean; baseline: number; bls: number[];
 }
 export interface FieldDef { key: string; name: string; kind: Kind; group: string; edit: boolean }
-export interface FieldList { task: FieldDef[]; resource: FieldDef[]; filters: Filter[] }
+export interface FieldList { task: FieldDef[]; resource: FieldDef[]; filters: Filter[]; layouts?: Layout[] }
+/** A named layout: the view, table and columns, filter, group, sort, outline level and zoom (pixels per day; 0 keeps it). */
+export interface Layout { name: string; view: string; table: string; cols: [string, number][]; filter: Filter; group: string[]; sort: [string, boolean][]; level: number; zoom: number }
 
 export interface Rel { uid: number; id: number; code: string; name: string; kind: LinkType; lag: string; driving: boolean; tf: string }
 export interface TaskInfo {

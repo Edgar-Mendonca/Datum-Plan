@@ -48,6 +48,7 @@ import { DocumentsView } from "./docreg";
 import { ProcurementView } from "./procure";
 import { HseView } from "./hse";
 import { BuffersView } from "./ccpm";
+import { ProjectTree, treeOn } from "./tree";
 
 const GanttView = () => {
   const [detH, setDetH] = createSignal(240);
@@ -186,6 +187,7 @@ const App = () => {
       <Show when={out()}><PlanTabs /></Show>
       <main class="work">
         <Side />
+        <Show when={out() && treeOn()}><ProjectTree /></Show>
         <div class="content">
           <Show when={out()}>
             <Switch fallback={<GanttView />}>

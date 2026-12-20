@@ -10,6 +10,7 @@ pub mod doc;
 pub mod fields;
 pub mod formula;
 pub mod io;
+pub mod layouts;
 pub mod level;
 pub mod linear;
 pub mod links;
