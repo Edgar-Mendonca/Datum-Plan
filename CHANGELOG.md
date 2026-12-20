@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.2 — 2026-12-20
+
+**Save back to the format a plan came from.** A plan imported from Project XML, XER, PMXML, MPX or a spreadsheet now keeps everything in the file that Datum Plan does not use: other fields, columns and tables, activity codes and custom values, notes, settings, records and the file's own IDs. Exporting it to the same format writes all of it back, unchanged, with your current data, so the vendor's own tools get their file back whole. The import report says how much was kept, and the export report says what was written back. Your own data always wins: a field Datum Plan holds is always written from the plan. A task you deleted drops what was kept of it, and new tasks have none. Workbooks and CSV count as one format; exporting to another format leaves the kept parts out. Values other programs compute from the dates (work, costs, float, early and late dates) are not kept, because the program that reads the file works them out again.
+
+**PMXML and MPX open too.** File › Import now reads PMXML files, also when they are named .xml, and MPX files: calendars with their work hours and holidays, resources, the WBS, activities, relationships and assignments, constraints, deadlines and actual dates. PMXML exports now carry each calendar's work week and holidays, actual dates, constraints, deadlines and how % complete is measured. MPX exports carry each calendar's hours and exceptions and the actual start and finish of each task.
+
+**A newer file from the same source.** When File › Import gets a newer file from the source the shown plan came from (the same project, or the same file name), it asks before doing anything. **Compare** opens the Bring in a Revision screen, starting from the file as imported: the vendor's changes are ticked, yours stay, and where you both changed the same thing you choose Mine or Theirs. Protected dates are flagged and are not changed unless you confirm. **Open as a New Plan** opens the file beside the plan. Once a revision is accepted, what its file held is written back from then on.
+
+**Easy to find.** Tell Me finds "save back", "round trip" and "newer file"; the guide's Files section describes it.
+
 ## 0.14.1 — 2026-12-20
 
 **Share a plan with a team.** A plan on a shared drive (a network folder or a synced cloud folder) can be updated by a few planners, each on their own computer. Datum Plan stays local: no accounts, no server, nothing sent anywhere. It is off by default and switched on per plan in the new File › Info page: tick This plan is shared by a team and type your name. The name is kept on this computer only and shown in the plan's history; Datum Plan never takes the Windows login, e-mail or computer name. Left empty, your saves go under Planner 1, Planner 2 and so on for that plan.
