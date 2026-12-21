@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.4 — 2026-12-21
+
+**Report Packs.** A new page in the sidebar's Reports section (also **Report › Report Packs**) puts together what you report every period: key figures, the S-curve, progress by phase, earned value, the SPI and CPI trend, the period result, milestones, protected dates, the milestone trend, the Gantt chart (whole plan, critical path or a saved layout), the look-ahead, the WBS map, the network, the change record, accepted revisions, the cost report, cash flow, man-hours, workload, the finish confidence (P50, P80, P90), the tornado, the risk register, the procurement, document, contract and HSE registers when their module is on, your own dashboards, sheet ranges and Report Builder reports, and your own headings and text. Drag items into the pack, order them, and set each one's options: chart or table, weekly or monthly, the baseline, a date range, a source, one slide or as many as it needs, or two items on one slide.
+
+**Eight templates, three looks.** Monthly progress report, Weekly progress report, Executive summary, Client milestone report, Look-ahead pack, Risk review, Revision report and Procurement status, each a starting point you change as you like, in Datum blue, black and white, or neutral grey.
+
+**Saved in the plan, one click next period.** A pack is kept in the plan by name (each save, rename or delete is one Undo step). **Report › Report Packs ▾** lists the plan's packs and exports any of them in one click.
+
+**Presentations (.pptx) written by Datum Plan itself.** Nothing is sent anywhere and no other program is needed. Charts are real, editable charts with their data in the file; tables are real tables; the Gantt chart, the WBS map and the network are sharp pictures. The title page carries the project's name, the status date and the logos from the plan's pictures; every slide has a footer with its page number, and slide titles show in the outline. Slide titles and headings follow the window's language. Every figure comes from the same engine as the Dashboard and the printed reports, and the preview shows the slides before you write the file.
+
+**Also on the command line.** `datum-cli pack plan.dplan out.pptx --template monthly` (or `--pack NAME` for a pack the plan saved) writes a pack without the window.
+
 ## 0.14.3 — 2026-12-20
 
 **The WBS map.** A new view in the sidebar's Plan section (also **View › Gantt Chart ▾ › WBS Map**) draws the plan's outline as a tree of boxes: the plan at the top, its phases and work packages under it. Every box is a real task, so a change on the map is a change to the plan. It is a view of its own, apart from the network and logic diagrams: it shows what the work is, not the order it is done in. **Top-down** spreads the top levels across and lists the deeper ones under their summary; **Left to right** puts each level in a column. Each box shows the task's name and one line you choose: dates, % complete, cost, duration or man-hours.
