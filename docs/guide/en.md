@@ -412,6 +412,20 @@ Point at any chart to see the values at that place; right-click it for its menu 
 
 **Progress** in the sidebar makes the weekly or monthly report: the period's figures, what was completed and started, what is late, the look-ahead, and your notes (summary, progress, issues, actions) with photos. Pick a past period from the list to see it again.
 
+### Report Packs
+
+![Report Packs.](img/packs.png)
+
+A **report pack** is what you report every period, in order: key figures, the S-curve, milestones, the Gantt chart, changes, cost, risk, the registers, your own dashboards and sheets. It is saved in the plan by name, so next month it is one click again. Open it from **Report Packs** in the sidebar's Reports section or **Report › Report Packs**. A plan without packs shows the templates: **Monthly progress report**, **Weekly progress report**, **Executive summary**, **Client milestone report**, **Look-ahead pack**, **Risk review**, **Revision report** and **Procurement status**, or an **Empty pack**. Pick one and change anything.
+
+1. **Available:** everything a pack can hold, by group (Summary, Progress, Milestones, Schedule, Changes, Cost and resources, Risk, Registers when their module is on, Your own, Text). Drag an item into the pack, or press **+**.
+2. **In this pack:** the items in order. Drag them, or use **↑** and **↓**; **✕** takes one out.
+3. **Options** of the item you click, where they apply: a **Slide title**, **Show as** a chart or a table, the **Periods** (weekly or monthly), the **Baseline**, a date range, a **Source** (a saved layout for the Gantt chart, a dashboard, a sheet range such as Sheet1!A1:F20, or a Report Builder report), the text of a heading or text slide, **Keep to one slide** (a long table is cut and says how many rows were left out; otherwise it goes on as many slides as it needs), and **Share a slide with the next item** (two per slide).
+4. **Preview:** the slides as the file will lay them out. Every figure comes from the same engine as the Dashboard and the printed reports.
+5. **Presentation (.pptx)** writes the file. Charts are real charts you can edit, with their data in the file; tables are real tables; the Gantt chart, the WBS map and the network are sharp pictures. The title page has the project's name, the status date and the logos from **Project › Pictures** (your company's and the client's); every slide has a footer with the page number. Choose a **Look**: Datum blue, black and white, or neutral grey.
+
+**Save** keeps the pack in the plan; **Rename** and **Delete** do what they say, and each is one Undo step. Nothing is sent anywhere: the file is written on your computer.
+
 ### Report tab, Report Builder and printing
 
 ![The Report tab.](img/report-tab.png)
@@ -419,7 +433,8 @@ Point at any chart to see the values at that place; right-click it for its menu 
 1. **View Reports:** Dashboard, Progress Report, S-Curves, Manpower, **Report Builder** (your own report from ready-made sections, with templates such as weekly management, monthly client, schedule health and cost) and **Reports** (ready-made reports).
 2. **Risk & Delay:** **Risks**, **Schedule Risk**, **Delay Analysis** and **Milestone Trend**.
 3. **Portfolio:** **Portfolio**, **Compare Projects** and **Bring in a Revision**.
-4. **Export:** **Print / PDF**, **Export** (other file formats), **Page Setup** and **Copy Picture**.
+4. **Report Packs:** opens **Report Packs** (below); its **▾** lists the plan's packs, and one click exports a pack as a presentation (.pptx).
+5. **Export:** **Print / PDF**, **Export** (other file formats), **Page Setup** and **Copy Picture**.
 
 ![File › Print.](img/print.png)
 

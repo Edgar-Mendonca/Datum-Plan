@@ -107,6 +107,8 @@ pub enum Op {
     Layout { old: Option<String>, layout: Option<crate::layouts::Layout> },
     /// The layout the plan opens with (a saved or built-in name; empty for none).
     LayoutDefault { name: String },
+    /// Saves a report pack (replacing one of the same name), changes or renames `old`, or deletes `old` (pack None). See `pack`.
+    Pack { old: Option<String>, pack: Option<crate::pack::Pack> },
     /// Adds, changes or (with no kind) removes the link from `pred` to `succ`.
     LinkSet { pred: u32, succ: u32, kind: Option<LinkType>, lag: String },
     Unlink { uids: Vec<u32> },
@@ -654,6 +656,7 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         }.into(),
         Op::Layout { old, layout } => match (old, layout) { (_, None) => "Delete layout", (Some(o), Some(l)) if o != &l.name => "Rename layout", _ => "Save layout" }.into(),
         Op::LayoutDefault { .. } => "Default layout".into(),
+        Op::Pack { old, pack } => match (old, pack) { (_, None) => "Delete report pack", (Some(o), Some(k)) if o != &k.name => "Rename report pack", _ => "Save report pack" }.into(), // i18n
         Op::Level { .. } => "Level resources".into(),
         Op::Split { .. } => "Split task".into(),
         Op::Snapshot { .. } => "Close period".into(),
@@ -1571,6 +1574,7 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
         }
         Op::Layout { old, layout } => crate::layouts::put(p, old, layout)?,
         Op::LayoutDefault { name } => crate::layouts::set_default(p, &name)?,
+        Op::Pack { old, pack } => crate::pack::put(p, old, pack)?,
         Op::Ui { key, value } => {
             if !p.ui.is_object() {
                 p.ui = serde_json::json!({});

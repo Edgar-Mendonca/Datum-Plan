@@ -616,6 +616,7 @@ dependencies = [
  "calamine",
  "cfb 0.14.0",
  "chrono",
+ "flate2",
  "gridcraft-calc",
  "gridcraft-core",
  "gridcraft-formula",

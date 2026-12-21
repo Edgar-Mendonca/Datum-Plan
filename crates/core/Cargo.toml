@@ -10,6 +10,8 @@ calamine = { version = "0.39.0", default-features = false }
 # Already in calamine's tree: used to measure .xls and .ods sheets before calamine builds them.
 cfb = "0.14.0"
 quick-xml = "0.42.0"
+# Already in the tree (zip uses it): compresses the PNG pictures of report packs.
+flate2 = "1.1.10"
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 chrono.workspace = true
 spellbook = "0.4.2"

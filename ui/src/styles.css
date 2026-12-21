@@ -2275,3 +2275,73 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 .wcov .link { background: none; border: 0; padding: 0; color: var(--blue); cursor: pointer; font: inherit; }
 .pflowbody .wbswrap { overflow: visible; border: 0; background: none; } .pflowbody .wbsmap { width: 100% !important; height: auto !important; max-height: calc(var(--proom, 900px) - 110px); }
 .pflowbody .wbsedit, .pflowbody .wcov, .pflowbody .whint, .pflowbody .wfold { display: none; }
+
+/* 0.14.4 Report Packs: the picker beside the slide preview. */
+.pkpick { min-width: 180px; }
+.pkgallery { padding: 8px 2px; max-width: 1100px; }
+.pkcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.pkcard { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 12px; border: 1px solid var(--line); border-left: 3px solid var(--blue); border-radius: 4px; background: var(--bg2); cursor: pointer; font: inherit; color: inherit; }
+.pkcard:hover { border-color: var(--blue); }
+.pkcard span { color: var(--muted); font-size: 12px; }
+.pkcard small { color: var(--muted); font-size: 11px; margin-top: auto; }
+.pkcard.empty { border-left-color: var(--line3); }
+.pkwrap { display: flex; gap: 12px; align-items: flex-start; min-height: 0; }
+.pkpicker { width: 470px; flex: none; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+.pkhead { display: flex; gap: 10px; flex-wrap: wrap; }
+.pkhead label, .pkopts label { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; color: var(--muted); }
+.pkcols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pkcols h4, .pkopts h4 { margin: 0 0 4px; font-size: 12px; }
+.pkavail, .pkin { border: 1px solid var(--line2); border-radius: 4px; padding: 6px; max-height: 46vh; overflow: auto; background: var(--bg2); }
+.pkgroup h5 { margin: 6px 0 2px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.pkav, .pkit { display: flex; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 3px; font-size: 12.5px; cursor: grab; }
+.pkav span { flex: 1; }
+.pkav:hover, .pkit:hover { background: var(--panel2); }
+.pkav.off { opacity: .5; cursor: default; }
+.pkit.on { background: var(--panel2); }
+.pkit.paired { box-shadow: inset 3px 0 0 var(--blue); }
+.pkn { width: 18px; color: var(--muted); font-size: 11px; text-align: right; }
+.pkav .ib, .pkit .ib { border: 0; background: none; padding: 0 3px; cursor: pointer; color: var(--muted); font: inherit; }
+.pkav .ib:hover, .pkit .ib:hover { color: var(--blue); }
+.pkopts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; border-top: 1px solid var(--line2); padding-top: 8px; }
+.pkopts h4, .pkopts .wide, .pkopts .chk { grid-column: 1 / -1; }
+.pkopts .chk { flex-direction: row; align-items: center; gap: 6px; color: inherit; }
+.pkprev { flex: 1; min-width: 0; max-height: calc(100vh - 210px); overflow: auto; }
+.pkslides { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+.pkslide { aspect-ratio: 16 / 9; background: #fff; color: #1F2933; border: 1px solid var(--line); border-radius: 3px; padding: 10px 14px 22px; position: relative; overflow: hidden; font-size: 9px; cursor: pointer; box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
+.pkslide.on { outline: 2px solid var(--blue); }
+.pkslide h3 { margin: 0; font-size: 13px; color: var(--pk-dark); }
+.pkslide h3::after { content: ""; display: block; width: 34px; height: 2px; background: var(--pk-accent); margin-top: 3px; }
+.pksub { color: #6B7785; font-size: 8.5px; margin-top: 2px; }
+.pkbody { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.pkbody.two { flex-direction: row; }
+.pkbody.two > * { flex: 1; min-width: 0; }
+.pkfoot { position: absolute; left: 14px; right: 14px; bottom: 5px; border-top: 1px solid #C9D6E3; display: flex; justify-content: space-between; color: #6B7785; font-size: 7px; padding-top: 2px; }
+.pkfigs { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 4px; }
+.pkfig { background: var(--pk-band); border-left: 3px solid #C9D6E3; padding: 3px 5px; display: flex; flex-direction: column; }
+.pkfig b { font-size: 12px; color: var(--pk-dark); }
+.pkfig small { color: #6B7785; font-size: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pkfig.ok { border-left-color: #2E8B57; } .pkfig.watch { border-left-color: #E08A1E; } .pkfig.behind { border-left-color: #C0392B; }
+.pktbl { width: 100%; border-collapse: collapse; font-size: 7.5px; table-layout: fixed; }
+.pktbl th { background: var(--pk-accent); color: #fff; text-align: left; padding: 1px 3px; }
+.pktbl td { padding: 1px 3px; border-bottom: 1px solid #E6ECF2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pktbl .r { text-align: right; }
+.pktbl tr.crit td, .pktbl tr.late td, .pktbl tr.behind td { color: #C0392B; }
+.pktbl tr.watch td { color: #B86E10; }
+.pktbl tr.sum td { font-weight: 600; background: var(--pk-band); }
+.pkch { display: flex; flex-direction: column; }
+.pkchart { width: 100%; height: 110px; }
+.pkaxis { stroke: #C9D6E3; }
+.pkleg { display: flex; gap: 8px; color: #6B7785; font-size: 7px; justify-content: center; }
+.pkpic svg { width: 100%; height: auto; max-height: 150px; display: block; }
+.pktext p { margin: 0 0 3px; font-size: 9px; }
+.pktitle { height: 100%; border-left: 6px solid var(--pk-accent); margin: -10px 0 0 -14px; padding: 40px 0 0 22px; }
+.pktitle h2 { margin: 0; font-size: 17px; color: var(--pk-dark); }
+.pktitle p { margin: 3px 0 0; font-size: 10px; color: var(--pk-accent); }
+.pktitle p.muted { color: #6B7785; }
+.pklogos { display: flex; gap: 10px; margin-top: 16px; }
+.pklogos img { max-height: 26px; max-width: 90px; }
+@media print { .pkslides { grid-template-columns: 1fr 1fr; } .pkslide { break-inside: avoid; } }
+.pktitle h2 { font-family: inherit; letter-spacing: 0; text-transform: none; font-weight: 700; }
+.pktbl tr td { background: none; }
+.pktbl tr.sum td { background: var(--pk-band); }
+.ribbon .grp[data-g="Report Packs"] { min-width: 150px; }

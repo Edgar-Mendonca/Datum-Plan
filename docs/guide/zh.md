@@ -412,6 +412,20 @@ S 曲线 ⋯ 菜单中的 **Format Chart**（设置图表格式）设置计划�
 
 侧边栏的 **Progress**（进度报告）生成周报或月报：本期数据、已完成和已开始的工作、延误的工作、后续工作，以及您的说明（概要、进展、问题、措施）和照片。在下拉列表中选择以前的期间，可以再次查看。
 
+### 报告包
+
+![报告包。](img/packs.png)
+
+**报告包**（Report Pack）是您每个周期要汇报的内容，按顺序排列：关键数据、S 曲线、里程碑、甘特图、变更、成本、风险、登记册、您自己的仪表板和工作表。它按名称保存在计划中，所以下个月只需再点一次。可从侧边栏 Reports 部分的 **Report Packs**，或 **Report › Report Packs** 打开。没有报告包的计划会显示模板：**Monthly progress report**（月度进度报告）、**Weekly progress report**（周进度报告）、**Executive summary**（管理层摘要）、**Client milestone report**（客户里程碑报告）、**Look-ahead pack**（前瞻计划包）、**Risk review**（风险评审）、**Revision report**（修订报告）和 **Procurement status**（采购状态），或 **Empty pack**（空白报告包）。选择一个，然后随意修改。
+
+1. **Available（可用内容）：** 报告包可以包含的所有内容，按组列出（Summary 摘要、Progress 进度、Milestones 里程碑、Schedule 进度计划、Changes 变更、Cost and resources 成本与资源、Risk 风险、Registers 登记册（启用其模块时）、Your own 您自己的、Text 文字）。将一项拖入报告包，或按 **+**。
+2. **In this pack（此报告包中）：** 按顺序排列的各项。拖动它们，或使用 **↑** 和 **↓**；**✕** 移除一项。
+3. 所单击项的**选项**（适用时）：**Slide title**（幻灯片标题）、**Show as**（显示为图表或表格）、**Periods**（周期：每周或每月）、**Baseline**（基准）、日期范围、**Source**（来源：甘特图的已保存布局、仪表板、工作表区域如 Sheet1!A1:F20，或报告生成器的报告）、标题或文字幻灯片的文字、**Keep to one slide**（限于一张幻灯片：长表格会被截断并注明省略了多少行；否则按需要分成多张幻灯片），以及 **Share a slide with the next item**（与下一项共用一张幻灯片，即每张两项）。
+4. **预览：** 按文件中的版式显示幻灯片。每个数字都来自与仪表板和打印报告相同的引擎。
+5. **Presentation (.pptx)**（演示文稿）写出文件。图表是可编辑的真实图表，其数据保存在文件中；表格是真实表格；甘特图、WBS 图和网络图是清晰的图片。标题页包含项目名称、状态日期以及 **Project › Pictures**（图片）中的徽标（贵公司和客户的）；每张幻灯片都有带页码的页脚。可选择 **Look**（外观）：Datum blue（Datum 蓝）、black and white（黑白）或 neutral grey（中性灰）。
+
+**Save**（保存）将报告包保存在计划中；**Rename**（重命名）和 **Delete**（删除）各为一个撤销步骤。不会发送任何内容：文件写在您的计算机上。
+
 ### 报告选项卡、报告生成器与打印
 
 ![Report（报告）选项卡。](img/report-tab.png)
@@ -419,7 +433,8 @@ S 曲线 ⋯ 菜单中的 **Format Chart**（设置图表格式）设置计划�
 1. **View Reports（查看报告）：** Dashboard（仪表板）、Progress Report（进度报告）、S-Curves（S 曲线）、Manpower（人力）、**Report Builder**（报告生成器：用现成的模块组合自己的报告，带有管理周报、客户月报、进度健康度、费用等模板）和 **Reports**（现成报告）。
 2. **Risk & Delay（风险与延误）：** **Risks**（风险）、**Schedule Risk**（进度风险分析）、**Delay Analysis**（延误分析）和 **Milestone Trend**（里程碑趋势）。
 3. **Portfolio（项目组合）：** **Portfolio**（项目组合）、**Compare Projects**（比较项目）和 **Bring in a Revision**（带入修订版）。
-4. **Export（导出）：** **Print / PDF**（打印/PDF）、**Export**（导出为其他格式）、**Page Setup**（页面设置）和 **Copy Picture**（复制图片）。
+4. **Report Packs（报告包）：** 打开 **Report Packs**（见上文）；其 **▾** 列出计划的报告包，单击一次即可将报告包导出为演示文稿 (.pptx)。
+5. **Export（导出）：** **Print / PDF**（打印/PDF）、**Export**（导出为其他格式）、**Page Setup**（页面设置）和 **Copy Picture**（复制图片）。
 
 ![File › Print（打印）。](img/print.png)
 

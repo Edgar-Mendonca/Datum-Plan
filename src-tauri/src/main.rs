@@ -2361,6 +2361,22 @@ async fn linked_example(app: AppHandle, st: State<'_, St>) -> R<Option<Out>> {
     Ok(Some(out(&a)))
 }
 
+/// Report packs (datum_core::pack): the catalogue, looks and templates; a pack built for the preview; and a pack written as a presentation.
+#[tauri::command]
+fn pack_catalogue() -> datum_core::pack::Catalogue { datum_core::pack::catalogue() }
+#[tauri::command]
+fn pack_build(st: State<St>, pack: datum_core::pack::Pack) -> datum_core::pack::Deck { datum_core::pack::build(&calc(&st.lock()), &pack) }
+/// Writes the pack as a presentation (.pptx); `words` are the window's words for the slide titles and labels.
+#[tauri::command]
+async fn pack_export(app: AppHandle, st: State<'_, St>, pack: datum_core::pack::Pack, words: std::collections::HashMap<String, String>) -> R<Option<String>> {
+    let mut deck = datum_core::pack::build(&calc(&st.lock()), &pack);
+    deck.translate(&words);
+    let name = format!("{} - {}", deck.project, pack.name).replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "-");
+    let Some(path) = app.dialog().file().add_filter("Presentation", &["pptx"]).set_file_name(format!("{name}.pptx")).blocking_save_file().and_then(|f| f.into_path().ok()) else { return Ok(None) };
+    io::pptx::save(&path, &deck)?;
+    Ok(Some(path.display().to_string()))
+}
+
 #[tauri::command]
 fn scurve(st: State<St>, unit: String, how: String, scope: Option<u32>) -> report::SCurve {
     report::scurve(&calc(&st.lock()), &unit, &how, scope)
@@ -2773,7 +2789,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, revision_open, revision_apply, disk_check, disk_compare, disk_merge, disk_reload, disk_keep, team_set, team_who, team_entry, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
-            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, wbs_map, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, import_new, linked_example, tutorial_example, open_in_plot, scurve, periods, period_report,
+            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, wbs_map, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, import_new, linked_example, tutorial_example, open_in_plot, pack_catalogue, pack_build, pack_export, scurve, periods, period_report,
             options, set_options, step_cell, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
         .run(tauri::generate_context!())

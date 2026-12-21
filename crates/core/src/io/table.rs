@@ -948,7 +948,7 @@ fn a1_index(a1: &str) -> Option<(u32, u16)> {
 }
 
 /// Standard base64 (a picture's data URL) to bytes; None when it is not valid.
-fn unbase64(s: &str) -> Option<Vec<u8>> {
+pub(crate) fn unbase64(s: &str) -> Option<Vec<u8>> {
     let val = |c: u8| match c { b'A'..=b'Z' => Some(c - b'A'), b'a'..=b'z' => Some(c - b'a' + 26), b'0'..=b'9' => Some(c - b'0' + 52), b'+' => Some(62), b'/' => Some(63), _ => None };
     let v: Vec<u8> = s.bytes().filter(|c| !c.is_ascii_whitespace() && *c != b'=').map(val).collect::<Option<_>>()?;
     Some(v.chunks(4).flat_map(|c| { let n = c.iter().enumerate().fold(0u32, |n, (k, &x)| n | (x as u32) << (18 - 6 * k)); (0..c.len().saturating_sub(1)).map(move |k| (n >> (16 - 8 * k)) as u8) }).collect())

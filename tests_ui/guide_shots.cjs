@@ -101,6 +101,8 @@ const srv = http.createServer((q, r) => {
   await side("Network"); await shot("network");
   await side("WBS Map"); await shot("wbsmap", [[".wlevels", 1], [".wbsmap .wbox.top", 2, 0, "right"], [".wfold", 3, 0, "right"]]);
   await side("Update"); await shot("update");
+  await side("Report Packs"); await p.click(".pkcards .pkcard"); await wait(700); await p.click(".pkin .pkit:nth-of-type(3)"); await wait(500);
+  await shot("packs", [[".pkavail", 1, 0, "in"], [".pkin", 2, 0, "in"], [".pkopts", 3, 0, "in"], [".pkslides", 4, 0, "in"], [".ptools .pkexport", 5]]);
   await side("Resources"); await shot("resources", [["text:Group", 1], ["text:Std. Rate", 2]], { x: 66, y: 160, width: 1374, height: 320 });
   // Sheets: a weekly report that reads the plan, then a formula being typed.
   await side("Sheets");
@@ -136,7 +138,7 @@ const srv = http.createServer((q, r) => {
   await p.click(".ribbon button:has-text('Guide')"); await wait(400);
   await shot("guide-dialog", [[".guidecards", 1]], ".dlg");
   await p.keyboard.press("Escape"); await wait(200);
-  await tab("Report"); await shot("report-tab", [["grp:View Reports", 1], ["grp:Risk & Delay", 2], ["grp:Portfolio", 3], ["grp:Export", 4]], TOP);
+  await tab("Report"); await shot("report-tab", [["grp:View Reports", 1], ["grp:Risk & Delay", 2], ["grp:Portfolio", 3], ["grp:Report Packs", 4], ["grp:Export", 5]], TOP);
   await tab("Home");
   // 7. Print.
   await p.click(".tabs .file"); await wait(400);

@@ -3379,6 +3379,63 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     await p.keyboard.press("Escape"); await p.waitForTimeout(100);
     await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
 
+  // 0.14.4: Report Packs. A view in the sidebar's Reports section (after Builder) and one group on the Report tab
+  // whose ▾ exports each saved pack; the gallery shows the engine's templates; a template fills the pack, items
+  // are added, moved and removed, an item's options show what its kind takes, Save sends one Pack op, the
+  // preview draws the engine's slides, Presentation (.pptx) builds and writes with the window's words, Tell Me finds it.
+  { const rep = await p.$$eval(".side .sec", ss => { const s = ss.find(x => x.querySelector('button[title="Report Packs"]')); return s ? [...s.querySelectorAll("button.sv")].map(b => b.title) : []; });
+    check("Report Packs is a view in the sidebar's Reports section, after Builder", rep.indexOf("Report Packs") === rep.indexOf("Builder") + 1 && rep.includes("Dashboard"), JSON.stringify(rep));
+    await p.evaluate(() => { window.__calls = []; window.__packs = []; const h = window.__apply; window.__apply = (c, a, f) => { if (c === "apply" && a.op && a.op.Pack) { const o = a.op.Pack, l = window.__packs.filter(k => k.name !== (o.old ?? o.pack?.name)); if (o.pack) l.push(o.pack); window.__packs = l; f.state = { ...f.state, rev: f.state.rev + 1, project: { ...f.state.project, packs: l } }; return f.state; } return h ? h(c, a, f) : undefined; }; });
+    await p.click('.side button[title="Report Packs"]'); await p.waitForTimeout(500);
+    const cards = await p.$$eval(".pkcards .pkcard", cs => cs.map(c => c.querySelector("b").textContent));
+    check("…a plan without packs shows the eight built-in templates and an empty pack", cards.length === fix.pack_catalogue.templates.length + 1 && fix.pack_catalogue.templates.length === 8 && cards[0] === fix.pack_catalogue.templates[0].name, JSON.stringify(cards));
+    await p.click(".pkcards .pkcard"); await p.waitForTimeout(500);
+    const tpl = fix.pack_catalogue.templates[0], its = async () => p.$$eval(".pkin .pkit .grow", xs => xs.map(x => x.textContent));
+    const slides = await p.$$eval(".pkslides .pkslide", xs => xs.map(x => x.querySelector("h3")?.textContent ?? "title"));
+    const req = await p.evaluate(() => window.__calls.filter(c => c[0] === "pack_build").map(c => c[1].pack).pop());
+    check("…a template fills the pack with its items and the preview shows the engine's slides", (await its()).length === tpl.items.length && slides.length === fix.pack_build.slides.length && slides[1] === fix.pack_build.slides[1].title && !!req && req.items.length === tpl.items.length && req.look === tpl.look, JSON.stringify([await its(), slides.slice(0, 3), req && req.items.length]));
+    check("…figures, native-looking tables and the Gantt picture are drawn", !!(await p.$(".pkslide .pkfigs .pkfig b")) && !!(await p.$(".pkslide .pktbl th")) && !!(await p.$(".pkslide .pkpic svg")) && !!(await p.$(".pkslide .pkchart polyline")));
+    // Add (the + of an Available item), move up, remove; the options show what the kind takes.
+    const n0 = (await its()).length;
+    await p.click('.pkavail .pkav[title^="The logic between tasks"] .ib'); await p.waitForTimeout(200);
+    const after = await its();
+    check("…+ adds an item at the end and selects it; its options offer the network's sources", after.length === n0 + 1 && after[n0] === "Network" && (await p.$$eval(".pkopts select option", os => os.map(o => o.textContent))).some(x => /critical path/i.test(x)), JSON.stringify(after.slice(-2)));
+    await p.click(`.pkin .pkit:nth-of-type(${n0 + 1}) button[title="Move up"]`); await p.waitForTimeout(150);
+    const moved = await its();
+    await p.click(`.pkin .pkit:nth-of-type(${n0}) button[title="Remove from the pack"]`); await p.waitForTimeout(150);
+    check("…↑ moves it and ✕ removes it", moved[n0 - 1] === "Network" && (await its()).length === n0 && !(await its()).includes("Network"), JSON.stringify(moved.slice(-3)));
+    await p.click(".pkin .pkit:nth-of-type(3)"); await p.waitForTimeout(150);
+    const optLabels = await p.$$eval(".pkopts label", ls => ls.map(l => l.childNodes[0].textContent.trim()));
+    check("…an S-curve item takes chart or table, periods and a date range", ["Show as", "Periods", "From", "To"].every(x => optLabels.includes(x)) && !optLabels.includes("Source"), JSON.stringify(optLabels));
+    const ops0 = await p.evaluate(() => window.__calls.length);
+    await p.selectOption(".pkopts label:has-text('Show as') select", "table"); await p.waitForTimeout(400);
+    const req2 = await p.evaluate(() => window.__calls.filter(c => c[0] === "pack_build").map(c => c[1].pack).pop());
+    check("…changing an option asks the engine for the slides again", req2.items[2].show === "table" && (await p.evaluate(() => window.__calls.length)) > ops0);
+    // Save, export, the ribbon's menu.
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(".ptools button:text-is('Save')"); await p.waitForTimeout(300);
+    const sv = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").map(c => c[1].op).find(o => o.Pack));
+    check("…Save sends one Pack op with the whole pack", !!sv && sv.Pack.old === null && sv.Pack.pack.name === tpl.name && sv.Pack.pack.items.length === tpl.items.length && sv.Pack.pack.out[0] === "pptx", JSON.stringify(sv && sv.Pack.old));
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(".ptools .pkexport"); await p.waitForTimeout(400);
+    const ex = await p.evaluate(() => window.__calls.filter(c => c[0] === "pack_export").map(c => c[1]).pop());
+    check("…Presentation (.pptx) asks the engine to write the pack, with the window's words", !!ex && ex.pack.name === tpl.name && typeof ex.words === "object" && ((await p.textContent("#toast")) ?? "").includes(".pptx"), JSON.stringify(ex && Object.keys(ex)));
+    await p.click(".tabs button:text-is('Report')"); await p.waitForTimeout(150);
+    const groups = await p.$$eval(".ribbon .grp[data-g]", gs => gs.map(g => g.getAttribute("data-g")));
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click('.ribbon .grp[data-g="Report Packs"] .rb.bot'); await p.waitForTimeout(300);
+    const mi = await p.$$eval(".menu button", bs => bs.map(b => b.textContent));
+    check("…the Report tab has a Report Packs group whose ▾ exports each saved pack", groups.includes("Report Packs") && mi.some(x => x.includes(`Export ${tpl.name}`)), JSON.stringify([groups, mi]));
+    const ex1 = mi.findIndex(x => x.includes(`Export ${tpl.name}`)); if (ex1 >= 0) { await p.click(`.menu button:nth-of-type(${ex1 + 1})`).catch(() => {}); await p.waitForTimeout(400); }
+    check("…and one click there writes it", (await p.evaluate(() => window.__calls.filter(c => c[0] === "pack_export").length)) === 1);
+    await p.keyboard.press("Escape");
+    await p.keyboard.press("Control+k"); await p.waitForTimeout(150); await p.fill(".pal input", "powerpoint"); await p.waitForTimeout(150);
+    const tw = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    check("Tell Me finds Report Packs (slides, presentation)", tw.some(x => /Report Packs|Report packs/.test(x)), JSON.stringify(tw.slice(0, 3)));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+    await p.evaluate(() => { window.__apply = null; });
+    await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
+
   // 6. Every view opens without script errors.
   for (const v of await p.$$eval(".side button.sv", bs => bs.map(x => x.title))) {
     await p.click(`.side button[title="${v}"]`);

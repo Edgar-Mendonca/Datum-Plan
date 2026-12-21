@@ -14,7 +14,7 @@ const SECTIONS: [string, SideView[]][] = [
   [tl("Plan"), [["setup", "v-setup", "Setup"], ["gantt", "v-gantt", "Gantt"], ["network", "v-net", "Network"], ["logic", "v-logic", "Logic"], ["wbs", "v-wbs", "WBS Map"], ["linear", "v-linear", "Location"], ["calendar", "v-cal", "Calendar"], ["taskusage", "v-tusage", "Task Usage"], ["sheets", "v-sheets", "Sheets"]]],
   [tl("Progress"), [["update", "v-update", "Update"], ["tracking", "v-track", "Tracking"], ["board", "v-board", "Board"], ["milestones", "v-ms", "Milestones"], ["lookahead", "v-look", "Look-ahead"]]],
   [tl("Resources"), [["ressheet", "v-res", "Resources"], ["resusage", "v-rusage", "Res. Usage"], ["workload", "v-wload", "Workload"], ["manpower", "v-mpower", "Manpower"], ["team", "v-team", "Team"]]],
-  [tl("Reports"), [["dashboard", "v-dash", "Dashboard"], ["progress", "v-prog", "Progress"], ["scurve", "v-scurve", "S-Curves"], ["reports", "v-reports", "Reports"], ["builder", "v-builder", "Builder"], ["portfolio", "v-portfolio", "Portfolio"]]],
+  [tl("Reports"), [["dashboard", "v-dash", "Dashboard"], ["progress", "v-prog", "Progress"], ["scurve", "v-scurve", "S-Curves"], ["reports", "v-reports", "Reports"], ["builder", "v-builder", "Builder"], ["packs", "v-packs", "Report Packs"], ["portfolio", "v-portfolio", "Portfolio"]]],
   [tl("Risk & quality"), [["checks", "v-checks", "Checks"], ["delay", "v-delay", "Delay"], ["risks", "v-risks", "Risks"], ["simrisk", "v-simrisk", "Sched. Risk"], ["ccpm", "v-buffers", "Buffers"]]],
 ];
 const [sideShut, setSideShut] = kept<string[]>("side-closed", []);

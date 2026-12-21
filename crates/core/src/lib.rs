@@ -21,6 +21,8 @@ pub mod mcpfile;
 pub mod merge;
 pub mod model;
 pub mod network;
+pub mod pack;
+pub mod packsvg;
 pub mod ops;
 pub mod parse;
 pub mod period;

@@ -94,6 +94,8 @@ export interface Project {
   health?: Health; limits?: DashLimits; delays?: any[]; fields: CustomDef[]; codes: CodeDef[]; risks: Risk[]; log: LogItem[]; credit: CreditRule[]; snapshots: { date: string | null; label: string; comment: string; finish: number; pct: number; cost: number }[]; ui: any;
   /** Named layouts and the one the plan opens with. */
   layouts?: { list: Layout[]; default: string };
+  /** Report packs saved in the plan (pack.rs; ui/src/packs.tsx). */
+  packs?: import("./packs").Pack[];
   subplans?: SubPlan[]; master?: string; scenario_of?: string; modules?: string[]; board?: Board; contract?: Contract; documents?: DocRegister; procurement?: ProcRegister; hse?: Hse;
   titles: Record<string, string>; sheets: SheetData[]; names?: DefName[]; pictures?: Picture[]; periods: { week_end: number; month_end: number; weight: string }; notes: PeriodNote[];
 }

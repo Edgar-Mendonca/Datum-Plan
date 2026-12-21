@@ -172,7 +172,7 @@ function transform(file, src) {
 /** Engine messages that reach the window: error texts and Check Schedule names, as keys with {0} for the values. */
 function engine() {
   const keys = new Map();
-  const dirs = [path.join(ROOT, "crates/core/src"), path.join(ROOT, "crates/core/src/io"), path.join(ROOT, "src-tauri/src")];
+  const dirs = [path.join(ROOT, "crates/core/src"), path.join(ROOT, "crates/core/src/io"), path.join(ROOT, "crates/core/src/pack"), path.join(ROOT, "src-tauri/src")];
   const skipFile = /(_cases|tests|hardening|parity|assist|mcpfile|tutorial|templates|ops)\.rs$/;
   const fmt = s => { let i = 0; return s.replace(/\\\n\s*/g, "").replace(/\{\{/g, "\u0001").replace(/\}\}/g, "\u0002").replace(/\{[^}]*\}/g, () => `{${i++}}`).replace(/\u0001/g, "{").replace(/\u0002/g, "}").replace(/\\n/g, "\n").replace(/\\"/g, "\"").replace(/\\\\/g, "\\"); };
   for (const d of dirs) for (const f of fs.readdirSync(d).filter(f => f.endsWith(".rs") && !skipFile.test(f))) {

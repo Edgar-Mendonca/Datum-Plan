@@ -18,6 +18,10 @@ const HELP: &str = "datum-cli: Datum Plan on the command line
   datum-cli export FILE OUT               save as .dplan .xml .xer .csv .xlsx .json .html .ics .mpx .pmxml
   datum-cli risk FILE [--runs N]          schedule risk: P50, P80, P90 finish
   datum-cli lookahead FILE [--weeks N]    the next weeks' work and open constraints
+  datum-cli pack FILE OUT.pptx [--pack NAME | --template KEY] [--look blue|mono|grey]
+                                          write a report pack as a presentation: one the plan saved, or a
+                                          built-in template (monthly, weekly, executive, milestones, lookahead,
+                                          risk, revision, procurement)
   datum-cli new NAME START [TEMPLATE]     start a plan (START like 2026-11-02; templates: see `datum-cli templates`)
   datum-cli templates                     the plan templates
   datum-cli mcp [FILE]                    serve every plan tool to an AI assistant (Model Context Protocol, stdio),
@@ -95,6 +99,22 @@ fn run(args: &[String]) -> Result<String, String> {
             let p = load(file()?, args)?;
             let weeks = flag(args, "--weeks").and_then(|n| n.parse().ok()).unwrap_or(3);
             Ok(serde_json::to_string_pretty(&progress::lookahead(&Calc::new(&p, FMT, today()), weeks)).unwrap_or_default())
+        }
+        Some("pack") => {
+            let p = load(file()?, args)?;
+            let out = args.get(2).filter(|a| !a.starts_with("--")).ok_or("Give the presentation file to write (.pptx).")?;
+            let mut k = match (flag(args, "--pack"), flag(args, "--template")) {
+                (Some(n), _) => p.packs.iter().find(|k| k.name.eq_ignore_ascii_case(n)).cloned().ok_or_else(|| format!("The plan has no report pack called {n}."))?,
+                (None, t) => {
+                    let t = t.unwrap_or("monthly");
+                    if !datum_core::pack::templates().iter().any(|x| x.key == t) { return Err(format!("{t} is not a template: monthly, weekly, executive, milestones, lookahead, risk, revision or procurement.")) }
+                    datum_core::pack::from_template(t, datum_core::pack::templates().iter().find(|x| x.key == t).map_or("", |x| x.name))
+                }
+            };
+            if let Some(l) = flag(args, "--look") { k.look = l.into() }
+            let deck = datum_core::pack::build(&Calc::new(&p, FMT, today()), &k);
+            io::pptx::save(Path::new(out), &deck)?;
+            Ok(format!("Saved {out}: {} slides{}", deck.slides.len(), deck.notes.iter().map(|n| format!("\n{n}")).collect::<String>()))
         }
         Some("new") => {
             let mut d = Doc::new(new_plan(args.get(1).ok_or("Give a name.")?, args.get(2).ok_or("Give a start date.")?, args.get(3).map(String::as_str))?);

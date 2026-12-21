@@ -54,7 +54,7 @@ fn label(k: &str) -> String {
     match k {
         "resources" => "Resources", "calendars" | "calendar" => "Calendars", "sheets" => "Sheets", "codes" => "Activity codes", "fields" => "Custom fields", "risks" => "Risks", // i18n
         "contract" => "Contract Register", "documents" => "Document Register", "procurement" => "Procurement Register", "status" => "Status date", "snapshots" => "Closed periods", // i18n
-        "opts" => "Schedule options", "name" => "Project name", "start" => "Project start", "revisions" => "Revisions brought in", "hse" => "HSE log", "board" => "Task Board", // i18n
+        "opts" => "Schedule options", "name" => "Project name", "start" => "Project start", "revisions" => "Revisions brought in", "hse" => "HSE log", "board" => "Task Board", "packs" => "Report packs", // i18n
         k => return k.to_string(),
     }.to_string()
 }

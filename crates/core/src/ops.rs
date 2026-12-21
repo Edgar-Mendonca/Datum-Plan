@@ -55,6 +55,7 @@ pub fn catalog() -> Vec<OpInfo> {
         o("ApplyCredit", "Give tasks the weighted steps of a rule of credit (Concrete, Cable, Piping…).", json!({"ApplyCredit": {"uids": [3], "rule": "Cable"}})),
         o("Layout", "Save a named layout (view, table, columns, filter, group, sort, outline level, zoom), replacing one of the same name; with old, change or rename that one; with layout null, delete old.", json!({"Layout": {"old": null, "layout": {"name": "Site meeting", "view": "gantt", "table": "Entry", "filter": {"name": "Critical", "rules": [{"field": "critical", "test": "equals", "value": "Yes"}], "summaries": true}, "group": [], "sort": [["start", false]], "level": 2, "zoom": 40}}})),
         o("LayoutDefault", "The layout the plan opens with: a saved or built-in one (3-Week Look-ahead, Critical, Late Against Baseline, Milestones, This Period), or empty for none.", json!({"LayoutDefault": {"name": "Critical"}})),
+        o("Pack", "Save a report pack (content items in order, a look and the outputs), replacing one of the same name; with old, change or rename that one; with pack null, delete old. Item kinds are listed by the report pack catalogue (title, figures, scurve, milestones, gantt, …).", json!({"Pack": {"old": null, "pack": {"name": "Monthly report", "look": "blue", "out": ["pptx"], "items": [{"kind": "title"}, {"kind": "figures"}, {"kind": "scurve", "unit": "month"}, {"kind": "gantt", "src": "Critical"}]}}})),
     ]
 }
 

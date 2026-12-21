@@ -29,6 +29,7 @@ import { BoardView } from "./board";
 import { MilestonesView } from "./milestones";
 import { LogicView } from "./logic";
 import { WbsMapView } from "./wbsmap";
+import { PacksView } from "./packs";
 import { LinearView } from "./linear";
 import { WorkloadView } from "./workload";
 import { Sheets, SheetStats } from "./sheets";
@@ -227,6 +228,7 @@ const App = () => {
               <Match when={view() === "milestones"}><MilestonesView /></Match>
               <Match when={view() === "logic"}><LogicView /></Match>
               <Match when={view() === "wbs"}><WbsMapView /></Match>
+              <Match when={view() === "packs"}><PacksView /></Match>
               <Match when={view() === "linear"}><LinearView /></Match>
               <Match when={view() === "workload"}><WorkloadView /></Match>
               <Match when={view() === "contract"}><ContractView /></Match>
