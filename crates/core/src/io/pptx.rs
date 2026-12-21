@@ -32,8 +32,8 @@ pub fn esc(s: &str) -> String {
 }
 
 const NS: &str = r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main""#;
-const XML: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
-const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+pub(crate) const XML: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
+pub(crate) const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 /// The package being written: its parts, and content types for the parts that need one.
 #[derive(Default)]
@@ -75,7 +75,7 @@ fn title(s: &mut Sl, kind: &str, t: &str, x: i64, y: i64, w: i64, h: i64, sz: f6
 }
 
 /// Pixel size of a PNG, JPEG or GIF.
-fn img_size(b: &[u8]) -> Option<(f64, f64)> {
+pub(crate) fn img_size(b: &[u8]) -> Option<(f64, f64)> {
     if b.starts_with(b"\x89PNG") && b.len() > 24 { return Some((u32::from_be_bytes(b[16..20].try_into().ok()?) as f64, u32::from_be_bytes(b[20..24].try_into().ok()?) as f64)) }
     if b.starts_with(b"GIF") && b.len() > 10 { return Some((u16::from_le_bytes([b[6], b[7]]) as f64, u16::from_le_bytes([b[8], b[9]]) as f64)) }
     if b.starts_with(&[0xFF, 0xD8]) {
@@ -92,7 +92,7 @@ fn img_size(b: &[u8]) -> Option<(f64, f64)> {
 }
 
 /// Width and height an SVG declares (its viewBox, else width and height).
-fn svg_size(s: &str) -> Option<(f64, f64)> {
+pub(crate) fn svg_size(s: &str) -> Option<(f64, f64)> {
     let attr = |k: &str| { let i = s.find(&format!("{k}=\""))? + k.len() + 2; Some(&s[i..i + s[i..].find('"')?]) };
     if let Some(v) = attr("viewBox") { let n: Vec<f64> = v.split([' ', ',']).filter_map(|x| x.parse().ok()).collect(); if n.len() == 4 && n[2] > 0.0 && n[3] > 0.0 { return Some((n[2], n[3])) } }
     let num = |k: &str| attr(k)?.trim_end_matches("px").parse::<f64>().ok();
@@ -147,7 +147,7 @@ impl Pkg {
 }
 
 /// The chart's data as a workbook: categories in column A, a series per column after it.
-fn workbook(ch: &Chart) -> Result<Vec<u8>, String> {
+pub(crate) fn workbook(ch: &Chart) -> Result<Vec<u8>, String> {
     let er = |x: rust_xlsxwriter::XlsxError| x.to_string();
     let mut wb = rust_xlsxwriter::Workbook::new();
     let ws = wb.add_worksheet();
@@ -169,7 +169,7 @@ fn colour(l: &Look, role: &str, k: usize) -> (&'static str, bool) {
     match role { "plan" => (l.series[0], false), "actual" | "earned" => (l.series[2], false), "forecast" => (l.series[1], true), "cost" => (l.series[4], false), _ => (l.series[k % 6], false) }
 }
 
-fn chart_xml(ch: &Chart, l: &Look) -> String {
+pub(crate) fn chart_xml(ch: &Chart, l: &Look) -> String {
     let n = ch.cats.len();
     let font = l.font;
     let cats = {

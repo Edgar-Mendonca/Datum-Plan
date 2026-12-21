@@ -422,9 +422,20 @@ S 曲线 ⋯ 菜单中的 **Format Chart**（设置图表格式）设置计划�
 2. **In this pack（此报告包中）：** 按顺序排列的各项。拖动它们，或使用 **↑** 和 **↓**；**✕** 移除一项。
 3. 所单击项的**选项**（适用时）：**Slide title**（幻灯片标题）、**Show as**（显示为图表或表格）、**Periods**（周期：每周或每月）、**Baseline**（基准）、日期范围、**Source**（来源：甘特图的已保存布局、仪表板、工作表区域如 Sheet1!A1:F20，或报告生成器的报告）、标题或文字幻灯片的文字、**Keep to one slide**（限于一张幻灯片：长表格会被截断并注明省略了多少行；否则按需要分成多张幻灯片），以及 **Share a slide with the next item**（与下一项共用一张幻灯片，即每张两项）。
 4. **预览：** 按文件中的版式显示幻灯片。每个数字都来自与仪表板和打印报告相同的引擎。
-5. **Presentation (.pptx)**（演示文稿）写出文件。图表是可编辑的真实图表，其数据保存在文件中；表格是真实表格；甘特图、WBS 图和网络图是清晰的图片。标题页包含项目名称、状态日期以及 **Project › Pictures**（图片）中的徽标（贵公司和客户的）；每张幻灯片都有带页码的页脚。可选择 **Look**（外观）：Datum blue（Datum 蓝）、black and white（黑白）或 neutral grey（中性灰）。
+5. **Presentation (.pptx)**（演示文稿）写出文件（按钮随 **Output**（输出）变化：**Presentation (.pptx)** 演示文稿、**Document (.docx)** 文档或 **Both** 两者）。图表是可编辑的真实图表，其数据保存在文件中；表格是真实表格；甘特图、WBS 图和网络图是清晰的图片。标题页包含项目名称、状态日期以及 **Project › Pictures**（图片）中的徽标（贵公司和客户的）；每张幻灯片都有带页码的页脚。可选择 **Look**（外观）：Datum blue（Datum 蓝）、black and white（黑白）或 neutral grey（中性灰）。
 
 **Save**（保存）将报告包保存在计划中；**Rename**（重命名）和 **Delete**（删除）各为一个撤销步骤。不会发送任何内容：文件写在您的计算机上。
+
+#### 叙述框与文档 (.docx)
+
+![叙述框及通过 AI 链接起草的草稿。](img/packs-narrative.png)
+
+1. **Narrative box**（叙述框，位于 Text 组）：您自己的文字，可放在报告包的任何位置。模板已在报告需要文字的地方放好叙述框：管理层摘要、进度说明、前瞻说明、风险与问题、下一步行动。选择其 **Topic**（主题），并在 **What to write here**（此处应写的内容）中写一句说明（给您和助手看，不会打印）。
+2. **Text for the period ending …**（截至 … 的周期文字）：输入文字（普通段落；以 "- " 开头的行为项目符号）。文字随其报告周期保存（包含状态日期的那一周或那个月），每次修改为一个撤销步骤。进入下一周期时叙述框重新为空，上一周期的文字留在上一周期；如需以它为起点，可按 **Copy from …**（从 … 复制）。请先保存报告包，叙述框才会存在于计划中。
+3. **✎ Draft with AI**（AI 起草）：Datum Plan 本身从不调用 AI 服务。开启 **AI Link**（AI 链接，开始 › AI Link）后，用显示的请求询问您的助手：它会读取本周期的数据、周期结果、里程碑和受保护日期警告、变更记录和已接受的修订，并把草稿写入叙述框（一个撤销步骤）。在您阅读并按 **Mark as reviewed**（标记为已审阅）之前，叙述框和幻灯片都显示 **Draft**（草稿）。未开启 AI 链接时，**Copy request**（复制请求）会给出一个包含数据文字的现成请求，可粘贴到任意助手中，再把它的回答粘贴到叙述框。除非您要求，否则不会写入任何内容，助手也从不导出。
+4. **Output › Document (.docx)**（输出 › 文档）将同一报告包写成文档：带项目、状态日期和徽标的标题页，目录（文字处理程序更新该域时填入页码），真正的 Heading 1 和 Heading 2 标题段落，原生表格（长表格保持为一个整体，每页重复标题行），可编辑且数据保存在文件中的原生图表，以横向页面放置的甘特图、WBS 图和网络图图片，以及页脚中的页码，并采用报告包的外观。**Both**（两者）会并排写出演示文稿和文档。
+
+在命令行中，`datum-cli pack plan.dplan out.docx --template monthly` 写出文档；由扩展名决定格式。
 
 ### 报告选项卡、报告生成器与打印
 
@@ -433,7 +444,7 @@ S 曲线 ⋯ 菜单中的 **Format Chart**（设置图表格式）设置计划�
 1. **View Reports（查看报告）：** Dashboard（仪表板）、Progress Report（进度报告）、S-Curves（S 曲线）、Manpower（人力）、**Report Builder**（报告生成器：用现成的模块组合自己的报告，带有管理周报、客户月报、进度健康度、费用等模板）和 **Reports**（现成报告）。
 2. **Risk & Delay（风险与延误）：** **Risks**（风险）、**Schedule Risk**（进度风险分析）、**Delay Analysis**（延误分析）和 **Milestone Trend**（里程碑趋势）。
 3. **Portfolio（项目组合）：** **Portfolio**（项目组合）、**Compare Projects**（比较项目）和 **Bring in a Revision**（带入修订版）。
-4. **Report Packs（报告包）：** 打开 **Report Packs**（见上文）；其 **▾** 列出计划的报告包，单击一次即可将报告包导出为演示文稿 (.pptx)。
+4. **Report Packs（报告包）：** 打开 **Report Packs**（见上文）；其 **▾** 列出计划的报告包，单击一次即可按其输出导出报告包：演示文稿 (.pptx)、文档 (.docx) 或两者。
 5. **Export（导出）：** **Print / PDF**（打印/PDF）、**Export**（导出为其他格式）、**Page Setup**（页面设置）和 **Copy Picture**（复制图片）。
 
 ![File › Print（打印）。](img/print.png)

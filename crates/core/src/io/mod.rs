@@ -9,6 +9,7 @@ pub mod mspdi;
 pub mod mpx;
 pub mod pmxml;
 pub mod pptx;
+pub mod docx;
 pub mod dplot;
 pub mod table;
 pub mod xer;

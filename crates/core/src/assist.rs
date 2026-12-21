@@ -264,6 +264,8 @@ pub fn tools() -> Value {
         { "name": "set_report", "description": "Add or replace a Report Builder report: name and sections [{\"kind\":\"kpis\"},{\"kind\":\"scurve\",\"unit\":\"month\"},{\"kind\":\"table\",\"title\":\"Critical tasks\",\"cols\":[\"code\",\"name\",\"finish\",\"tf\"],\"filter\":\"Critical\"},{\"kind\":\"text\",\"title\":\"Summary\",\"text\":\"…\"}]. Kinds: kpis, scurve, periodbars, phases, costev, manpower, table, completed, lookahead, milestones, behind, notes, text, break. rename_from renames.", "inputSchema": obj(json!({ "name": { "type": "string" }, "sections": { "type": "array", "items": { "type": "object" } }, "rename_from": { "type": "string" } }), &["name", "sections"]) },
         { "name": "delete_report", "description": "Delete a Report Builder report by name. Ask the user first.", "inputSchema": obj(json!({ "name": { "type": "string" } }), &["name"]) },
         { "name": "get_period_notes", "description": "The progress report notes written for each week or month: summary, progress, issues, actions, look-ahead (set_period_notes writes them).", "inputSchema": obj(json!({ "period": { "type": "string", "enum": ["week", "month"] } }), &[]) },
+        { "name": "narrative_context", "description": "Report pack narrative boxes (the user's commentary in a report pack, kept per reporting period). Without pack: every box of every pack, with its period and whether text is written. With pack and box (key or title): what to draft it from: the box and what to write, its period, the text now and last period's, key figures, the period result, milestones, protected-date warnings, the change record, accepted revisions, open risks and the look-ahead.", "inputSchema": obj(json!({ "pack": { "type": "string" }, "box": { "type": "string" } }), &[]) },
+        { "name": "draft_narrative", "description": "Write your draft into a report pack's narrative box for the current period (read narrative_context first). It is kept as a draft the user reviews; one Undo step. Plain paragraphs; a line starting with \"- \" is a bullet. Only when the user asks; never export.", "inputSchema": obj(json!({ "pack": { "type": "string" }, "box": { "type": "string", "description": "The box's key or title, from narrative_context" }, "text": { "type": "string" } }), &["pack", "box", "text"]) },
         { "name": "show_report", "description": "Show a Report Builder report (by name) in the window.", "inputSchema": obj(json!({ "name": { "type": "string" } }), &["name"]) },
         { "name": "save_view_pdf", "description": "Save a view as a PDF in the user's Downloads folder, laid out with the plan's page setup, exactly as File › Print › Save as PDF: the view shown, or view (gantt, tracking, network, calendar, sheets, dashboard, progress, scurve, reports, …), or report (a Report Builder report's name). Windows only. Returns the file's path.", "inputSchema": obj(json!({ "view": { "type": "string" }, "report": { "type": "string" } }), &[]) },
     ]);
@@ -309,6 +311,7 @@ pub fn prompts() -> Value {
         { "name": "plan_project", "description": "Build a plan from a goal: phases, tasks, durations, links and resources.", "arguments": [arg("goal", "What the project must deliver", true), arg("start", "Start date (YYYY-MM-DD)", false), arg("team", "People or crews available, e.g. 'Ana (design), 2 welders'", false)] },
         { "name": "status_report", "description": "A short status report of the plan shown: progress, finish against baseline, late and critical work, risks.", "arguments": [arg("period", "week or month", false)] },
         { "name": "schedule_review", "description": "Review the schedule's quality and propose fixes (missing logic, constraints, float, lags), without changing it.", "arguments": [] },
+        { "name": "draft_narrative", "description": "Draft a report pack's narrative box (executive summary, progress commentary…) for this period, from the plan's figures; the user reviews it.", "arguments": [arg("pack", "The report pack's name", true), arg("box", "The box's title or key (default: the pack's only box)", false)] },
     ])
 }
 
@@ -320,6 +323,8 @@ pub fn prompt(name: &str, a: &Value) -> Result<String, String> {
             g("goal").ok_or("goal is needed.")?, g("start").map(|s| format!(" Start on {s}.")).unwrap_or_default(), g("team").map(|s| format!(" Team: {s}.")).unwrap_or_default()),
         "status_report" => format!("Write a short status report of the plan open in Datum Plan for this {}: use plan_summary, period_report, earned_value, get_tasks (late, critical) and list_risks. Progress against plan, the finish against the baseline, what slipped and why, what comes next, and the top risks. Change nothing.", g("period").unwrap_or("month")),
         "schedule_review" => "Review the schedule open in Datum Plan: run check_schedule and get_tasks, then list each problem (missing logic, hard constraints, high or negative float, long lags, out-of-sequence progress) with the tasks involved and the fix you propose. Change nothing until I agree.".into(),
+        "draft_narrative" => format!("Draft the narrative box {} of the report pack “{}” in Datum Plan for the current period: read narrative_context with that pack and box, write the text from its facts only (plain paragraphs, \"- \" bullets, 80 to 200 words), and save it with draft_narrative. Do not export anything.",
+            g("box").map(|b| format!("“{b}”")).unwrap_or_default(), g("pack").ok_or("pack is needed.")?),
         x => return Err(format!("No prompt called {x}.")),
     })
 }
@@ -443,7 +448,7 @@ pub fn changes(name: &str) -> bool {
         | "set_resource_leave" | "define_credit_rule" | "find_replace"
         | "insert_rows_columns" | "delete_rows_columns" | "shift_cells" | "move_sheet" | "merge_cells" | "freeze_panes" | "set_sheet_conditional_formatting" | "set_cell_notes"
         | "hide_rows_columns" | "set_sheet_tab" | "set_row_heights" | "sort_range" | "remove_duplicates" | "place_picture"
-        | "set_page_setup" | "set_report" | "delete_report" | "set_chart" | "delete_chart"
+        | "set_page_setup" | "set_report" | "delete_report" | "set_chart" | "delete_chart" | "draft_narrative"
         | "set_contract" | "set_contract_date" | "set_payment" | "set_vendor_document" | "log_submission" | "set_order" | "log_expediting" | "clear_baseline"
         | "move_card" | "set_board" | "move_work" | "assign_role" | "set_variation" | "set_notice" | "set_guarantee" | "set_invoice" | "set_obligation" | "log_submissions" | "log_returns" | "record_milestone" | "set_register_settings"
         | "add_sheet" | "rename_sheet" | "delete_sheet" | "format_sheet_cells" | "set_number_format" | "define_name" | "format_tasks" | "add_dashboard" | "delete_dashboard"
@@ -981,6 +986,22 @@ pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -
             let note = PeriodNote { kind: kind.into(), end: Some(end), summary: g("summary", &old.summary), progress: g("progress", &old.progress), issues: g("issues", &old.issues), actions: g("actions", &old.actions), look_ahead: g("look_ahead", &old.look_ahead), photos: old.photos };
             apply(doc, Op::Note { note })?;
             Ok(json!({ "period": kind, "end": end.to_string() }))
+        }
+        "narrative_context" => {
+            let c = Calc::new(&doc.p, fmt, today);
+            let Some(pk) = s(a, "pack") else { return Ok(json!({ "boxes": crate::pack::narr::list(&c) })) };
+            let (k, n) = crate::pack::narr::find(&doc.p, pk, a["box"].as_str().unwrap_or(""))?;
+            Ok(crate::pack::narr::context(&c, k, n))
+        }
+        "draft_narrative" => {
+            let text = a["text"].as_str().ok_or("text is needed.")?;
+            let (name, key, period) = {
+                let c = Calc::new(&doc.p, fmt, today);
+                let (k, n) = crate::pack::narr::find(&doc.p, s(a, "pack").ok_or("pack is needed.")?, a["box"].as_str().unwrap_or(""))?;
+                (k.name.clone(), k.items[n].key.clone(), crate::pack::narr::period(&c, &k.items[n]))
+            };
+            apply(doc, Op::Narrative { pack: name.clone(), key: key.clone(), period, text: text.into(), draft: true })?;
+            Ok(json!({ "pack": name, "box": key, "period_end": period.to_string(), "draft": true, "note": "Saved as a draft: the user reviews it in Report Packs." }))
         }
         "get_period_notes" => {
             let want = s(a, "period");

@@ -27,6 +27,7 @@ const srv = http.createServer((q, r) => {
       if (a && a.by && `${c}:${a.by}` in m) return m[`${c}:${a.by}`];
       if (c === "dash_eval") return a.items.map(i => (f.dash_map ?? {})[i[1] + "\u0001" + i[0]] ?? []);
       if (c in m) return m[c];
+      if (c === "apply" && a && a.op && a.op.Pack) { f.state = { ...f.state, rev: (f.state.rev ?? 0) + 1, project: { ...f.state.project, packs: a.op.Pack.pack ? [a.op.Pack.pack] : [] } }; return f.state; }
       if (c === "apply") return f.state;
       return null;
     } }, event: { listen: async () => () => {} } };
@@ -101,8 +102,13 @@ const srv = http.createServer((q, r) => {
   await side("Network"); await shot("network");
   await side("WBS Map"); await shot("wbsmap", [[".wlevels", 1], [".wbsmap .wbox.top", 2, 0, "right"], [".wfold", 3, 0, "right"]]);
   await side("Update"); await shot("update");
-  await side("Report Packs"); await p.click(".pkcards .pkcard"); await wait(700); await p.click(".pkin .pkit:nth-of-type(3)"); await wait(500);
+  await side("Report Packs"); await p.click(".pkcards .pkcard"); await wait(700); await p.click(".pkin .pkit:nth-of-type(4)"); await wait(500);
   await shot("packs", [[".pkavail", 1, 0, "in"], [".pkin", 2, 0, "in"], [".pkopts", 3, 0, "in"], [".pkslides", 4, 0, "in"], [".ptools .pkexport", 5]]);
+  // Narrative boxes: the pack saved, its executive summary drafted through the AI Link, Output.
+  await p.click(".ptools button:text-is('Save')"); await wait(400); await p.click(".pkin .pkit:nth-of-type(3)"); await wait(500);
+  await p.click(".pknarr button:has-text('Draft with AI')"); await wait(400);
+  await p.evaluate(() => { document.querySelector(".pknarr")?.scrollIntoView({ block: "end" }); document.querySelectorAll(".toast, .toasts").forEach(e => e.remove()); });
+  await shot("packs-narrative", [["text:Topic", 1, 0, "right"], [".pknarr textarea", 2, 0, "right"], [".pkai", 3, 0, "right"], [".pkslide.k-narrative", 1, 0, "in"]]);
   await side("Resources"); await shot("resources", [["text:Group", 1], ["text:Std. Rate", 2]], { x: 66, y: 160, width: 1374, height: 320 });
   // Sheets: a weekly report that reads the plan, then a formula being typed.
   await side("Sheets");

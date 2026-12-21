@@ -2345,3 +2345,14 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 .pktbl tr td { background: none; }
 .pktbl tr.sum td { background: var(--pk-band); }
 .ribbon .grp[data-g="Report Packs"] { min-width: 150px; }
+/* 0.14.5: narrative boxes and their draft through the AI Link */
+.pknarr { display: flex; flex-direction: column; gap: 6px; border-top: 1px dashed var(--line2); padding-top: 8px; }
+.pknarr textarea { width: 100%; font: inherit; font-size: 12.5px; resize: vertical; }
+.pknhead { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.pknbtns { display: flex; gap: 6px; flex-wrap: wrap; }
+.pkdraft { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 3px; background: #FFF3DC; color: #8A5A00; font-size: 10px; font-weight: 600; vertical-align: middle; }
+.pkai { border: 1px solid var(--line2); border-left: 3px solid var(--blue); border-radius: 4px; padding: 8px; background: var(--panel2); font-size: 12.5px; display: flex; flex-direction: column; gap: 6px; }
+.pkai p { margin: 0; }
+.pkreq { font-family: inherit; font-size: 12px; }
+.pktext .pkbul::before { content: "• "; }
+.pkempty { font-style: italic; }

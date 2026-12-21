@@ -422,9 +422,20 @@ A **report pack** is what you report every period, in order: key figures, the S-
 2. **In this pack:** the items in order. Drag them, or use **↑** and **↓**; **✕** takes one out.
 3. **Options** of the item you click, where they apply: a **Slide title**, **Show as** a chart or a table, the **Periods** (weekly or monthly), the **Baseline**, a date range, a **Source** (a saved layout for the Gantt chart, a dashboard, a sheet range such as Sheet1!A1:F20, or a Report Builder report), the text of a heading or text slide, **Keep to one slide** (a long table is cut and says how many rows were left out; otherwise it goes on as many slides as it needs), and **Share a slide with the next item** (two per slide).
 4. **Preview:** the slides as the file will lay them out. Every figure comes from the same engine as the Dashboard and the printed reports.
-5. **Presentation (.pptx)** writes the file. Charts are real charts you can edit, with their data in the file; tables are real tables; the Gantt chart, the WBS map and the network are sharp pictures. The title page has the project's name, the status date and the logos from **Project › Pictures** (your company's and the client's); every slide has a footer with the page number. Choose a **Look**: Datum blue, black and white, or neutral grey.
+5. **Presentation (.pptx)** writes the file (the button follows **Output**: **Presentation (.pptx)**, **Document (.docx)** or **Both**). Charts are real charts you can edit, with their data in the file; tables are real tables; the Gantt chart, the WBS map and the network are sharp pictures. The title page has the project's name, the status date and the logos from **Project › Pictures** (your company's and the client's); every slide has a footer with the page number. Choose a **Look**: Datum blue, black and white, or neutral grey.
 
 **Save** keeps the pack in the plan; **Rename** and **Delete** do what they say, and each is one Undo step. Nothing is sent anywhere: the file is written on your computer.
+
+#### Narrative boxes and documents (.docx)
+
+![A narrative box and its draft through the AI Link.](img/packs-narrative.png)
+
+1. **Narrative box** (in the Text group): your own words, placed anywhere in the pack. The templates already have them where a report has words: an executive summary, progress commentary, look-ahead notes, risks and issues, next steps. Choose its **Topic** and write a line in **What to write here** (a note for you and your assistant; it is not printed).
+2. **Text for the period ending …:** type the text (plain paragraphs; a line starting with "- " is a bullet). It is kept with its reporting period (the week or month that holds the status date), and each change is one Undo step. When the next period starts, the box is empty again and last period's text stays with last period; **Copy from …** brings it over if you want to start from it. Save the pack first so the box exists in the plan.
+3. **✎ Draft with AI:** Datum Plan never calls an AI service itself. With the **AI Link** on (Home › AI Link), ask your assistant with the request shown: it reads the period's figures, the period result, milestones and protected-date warnings, the change record and accepted revisions, and writes a draft into the box (one Undo step). The box and the slide say **Draft** until you read it and press **Mark as reviewed**. Without the AI Link, **Copy request** gives a ready request with the figures as text to paste into any assistant; paste its answer into the box. Nothing is written unless you ask, and the assistant never exports.
+4. **Output › Document (.docx)** writes the same pack as a document: a title page with the project, the status date and the logos, a table of contents (the word processor fills in the page numbers when it updates the field), real Heading 1 and Heading 2 paragraphs, native tables (a long table stays in one piece, its heading row repeated on each page), native charts you can edit with their data in the file, the Gantt chart, WBS map and network as pictures on landscape pages, and page numbers in the footer, in the pack's look. **Both** writes the presentation and the document side by side.
+
+On the command line, `datum-cli pack plan.dplan out.docx --template monthly` writes a document; the extension chooses.
 
 ### Report tab, Report Builder and printing
 
@@ -433,7 +444,7 @@ A **report pack** is what you report every period, in order: key figures, the S-
 1. **View Reports:** Dashboard, Progress Report, S-Curves, Manpower, **Report Builder** (your own report from ready-made sections, with templates such as weekly management, monthly client, schedule health and cost) and **Reports** (ready-made reports).
 2. **Risk & Delay:** **Risks**, **Schedule Risk**, **Delay Analysis** and **Milestone Trend**.
 3. **Portfolio:** **Portfolio**, **Compare Projects** and **Bring in a Revision**.
-4. **Report Packs:** opens **Report Packs** (below); its **▾** lists the plan's packs, and one click exports a pack as a presentation (.pptx).
+4. **Report Packs:** opens **Report Packs** (below); its **▾** lists the plan's packs, and one click exports a pack in its outputs: a presentation (.pptx), a document (.docx) or both.
 5. **Export:** **Print / PDF**, **Export** (other file formats), **Page Setup** and **Copy Picture**.
 
 ![File › Print.](img/print.png)

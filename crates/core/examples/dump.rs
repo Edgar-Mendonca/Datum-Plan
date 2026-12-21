@@ -115,7 +115,7 @@ fn empty_plan() -> serde_json::Value {
         "query": c.grid(&q), "query:timeline": c.grid(&q), "query:tracking": c.grid(&q), "scurve": report::scurve(&c, "week", "duration", None), "period_report": report::period_report(&c, "week", None),
         "periods": report::period_ends(&c, "week"), "curve": report::curve(&c, "week"), "usage": report::usage(&c, "resource", "work", "week"), "usage:group": report::usage(&c, "group", "work", "week"),
         "manpower": progress::manpower(&c, "week"), "earned_schedule": progress::earned_schedule(&c), "lookahead": progress::lookahead(&c, 3), "risk_run": null, "perf_trend": controls::perf_trend(&c), "dash_figures": controls::dash_figures(&c, "week"), "period_delta": controls::period_delta(&c), "wbs_variance": controls::wbs_variance(&c, 1), "progress_heat": controls::progress_heat(&c, "week", 1, 8), "level_preview": level::preview(&p, &[]).ok(),
-        "sheet_view": sheet::sheet_view(&c, 0), "dash_map": dash_map(&c), "network": network::layout(&c, &[]), "wbs_map": datum_core::wbsmap::map(&c, &Default::default()), "pack_catalogue": datum_core::pack::catalogue(), "pack_build": datum_core::pack::build(&c, &datum_core::pack::from_template("monthly", "Monthly progress report")), "pack_export": "C:/Plans/Plan - Monthly progress report.pptx", "link_targets": [], "link_go": [], "subplan_rows": [], "link_users": [], "link_states": [], "query_subs": c.grid(&q),
+        "sheet_view": sheet::sheet_view(&c, 0), "dash_map": dash_map(&c), "network": network::layout(&c, &[]), "wbs_map": datum_core::wbsmap::map(&c, &Default::default()), "pack_catalogue": datum_core::pack::catalogue(), "pack_build": datum_core::pack::build(&c, &datum_core::pack::from_template("monthly", "Monthly progress report")), "pack_export": ["C:/Plans/Plan - Monthly progress report.pptx"], "pack_request": "In Datum Plan, draft the narrative box.", "link_targets": [], "link_go": [], "subplan_rows": [], "link_users": [], "link_states": [], "query_subs": c.grid(&q),
         "resources": c.res_grid(&["name", "kind", "label", "initials", "group", "max", "rate", "ovt", "per_use", "cal", "code", "country", "email", "work", "cost"].map(String::from)),
     })
 }
@@ -256,8 +256,13 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
     });
     v["revision_open"] = revision(&p);
     v["wbs_map"] = serde_json::to_value(datum_core::wbsmap::map(&c, &Default::default())).unwrap();
-    (v["pack_catalogue"], v["pack_export"]) = (serde_json::to_value(datum_core::pack::catalogue()).unwrap(), serde_json::json!("C:/Plans/Plan - Monthly progress report.pptx"));
-    v["pack_build"] = serde_json::to_value(datum_core::pack::build(&c, &datum_core::pack::from_template("monthly", "Monthly progress report"))).unwrap();
+    (v["pack_catalogue"], v["pack_export"]) = (serde_json::to_value(datum_core::pack::catalogue()).unwrap(), serde_json::json!(["C:/Plans/Plan - Monthly progress report.pptx"]));
+    // The monthly pack with its executive summary drafted by an assistant (the guide shows the box).
+    let mut k = datum_core::pack::from_template("monthly", "Monthly progress report");
+    let per = datum_core::pack::narr::period(&c, &k.items[2]);
+    k.narr = vec![datum_core::pack::Narr { key: "summary".into(), period: Some(per), text: "Design work is close to plan and the forecast finish holds.\n- The concept design review is passed\n- Detailed design continues on the critical path\n- Decision needed: approve the prototype budget".into(), draft: true }];
+    v["pack_build"] = serde_json::to_value(datum_core::pack::build(&c, &k)).unwrap();
+    v["pack_request"] = serde_json::json!(datum_core::pack::narr::request(&c, &k, 2, true));
     v["manhours"] = serde_json::to_value(manhours(&p, today)).unwrap();
     (v["period_start"], v["period_preview"]) = (serde_json::to_value(pstart).unwrap(), serde_json::to_value(ppv).unwrap());
     for (k, x) in [("perf_trend", serde_json::to_value(controls::perf_trend(&c))), ("dash_figures", serde_json::to_value(controls::dash_figures(&c, "week"))), ("period_delta", serde_json::to_value(controls::period_delta(&c))), ("wbs_variance", serde_json::to_value(controls::wbs_variance(&c, 1))), ("progress_heat", serde_json::to_value(controls::progress_heat(&c, "week", 1, 8)))] { v[k] = x.unwrap() }

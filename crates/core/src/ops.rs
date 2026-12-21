@@ -56,6 +56,7 @@ pub fn catalog() -> Vec<OpInfo> {
         o("Layout", "Save a named layout (view, table, columns, filter, group, sort, outline level, zoom), replacing one of the same name; with old, change or rename that one; with layout null, delete old.", json!({"Layout": {"old": null, "layout": {"name": "Site meeting", "view": "gantt", "table": "Entry", "filter": {"name": "Critical", "rules": [{"field": "critical", "test": "equals", "value": "Yes"}], "summaries": true}, "group": [], "sort": [["start", false]], "level": 2, "zoom": 40}}})),
         o("LayoutDefault", "The layout the plan opens with: a saved or built-in one (3-Week Look-ahead, Critical, Late Against Baseline, Milestones, This Period), or empty for none.", json!({"LayoutDefault": {"name": "Critical"}})),
         o("Pack", "Save a report pack (content items in order, a look and the outputs), replacing one of the same name; with old, change or rename that one; with pack null, delete old. Item kinds are listed by the report pack catalogue (title, figures, scurve, milestones, gantt, …).", json!({"Pack": {"old": null, "pack": {"name": "Monthly report", "look": "blue", "out": ["pptx"], "items": [{"kind": "title"}, {"kind": "figures"}, {"kind": "scurve", "unit": "month"}, {"kind": "gantt", "src": "Critical"}]}}})),
+        o("Narrative", "Write the text of a report pack's narrative box (by the box's key) for a reporting period (the period's last day, from narrative_context); empty text clears it. draft marks an assistant's text the user reviews.", json!({"Narrative": {"pack": "Monthly report", "key": "summary", "period": "2026-11-30", "text": "Progress is on plan.\n- Foundations complete", "draft": true}})),
     ]
 }
 
@@ -76,6 +77,7 @@ mod tests {
             if info.name.starts_with("Sheet") && info.name != "Sheet" { let _ = d.apply(Op::Sheet { k: None, sheet: Some(crate::model::SheetData { name: "S".into(), ..Default::default() }) }, "%Y-%m-%d"); }
             if info.name == "SheetSeries" { let _ = d.apply(Op::SheetCells { k: 0, cells: vec![("A2".into(), "2026-11-13".into())], fmt: None }, "%Y-%m-%d"); }
             if info.name == "BufferStatus" { let _ = d.apply(Op::Ccpm { on: true, share: None, method: None, feeding: None, level: None, reset: false, more: Default::default() }, "%Y-%m-%d"); }
+            if info.name == "Narrative" { let _ = d.apply(Op::Pack { old: None, pack: Some(crate::pack::from_template("monthly", "Monthly report")) }, "%Y-%m-%d"); }
             if info.name == "ResSet" { let _ = d.apply(Op::ResInsert { name: "Electrician".into() }, "%Y-%m-%d"); }
             let uid1 = d.p.resources.last().map_or(1, |r| r.uid);
             let op = if let Op::ResSet { field, value, .. } = op { Op::ResSet { uid: uid1, field, value } } else { op };

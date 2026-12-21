@@ -18,8 +18,9 @@ const HELP: &str = "datum-cli: Datum Plan on the command line
   datum-cli export FILE OUT               save as .dplan .xml .xer .csv .xlsx .json .html .ics .mpx .pmxml
   datum-cli risk FILE [--runs N]          schedule risk: P50, P80, P90 finish
   datum-cli lookahead FILE [--weeks N]    the next weeks' work and open constraints
-  datum-cli pack FILE OUT.pptx [--pack NAME | --template KEY] [--look blue|mono|grey]
-                                          write a report pack as a presentation: one the plan saved, or a
+  datum-cli pack FILE OUT.pptx|OUT.docx [--pack NAME | --template KEY] [--look blue|mono|grey]
+                                          write a report pack as a presentation or a document (by the
+                                          extension): one the plan saved, or a
                                           built-in template (monthly, weekly, executive, milestones, lookahead,
                                           risk, revision, procurement)
   datum-cli new NAME START [TEMPLATE]     start a plan (START like 2026-11-02; templates: see `datum-cli templates`)
@@ -102,7 +103,7 @@ fn run(args: &[String]) -> Result<String, String> {
         }
         Some("pack") => {
             let p = load(file()?, args)?;
-            let out = args.get(2).filter(|a| !a.starts_with("--")).ok_or("Give the presentation file to write (.pptx).")?;
+            let out = args.get(2).filter(|a| !a.starts_with("--")).ok_or("Give the file to write: a presentation (.pptx) or a document (.docx).")?;
             let mut k = match (flag(args, "--pack"), flag(args, "--template")) {
                 (Some(n), _) => p.packs.iter().find(|k| k.name.eq_ignore_ascii_case(n)).cloned().ok_or_else(|| format!("The plan has no report pack called {n}."))?,
                 (None, t) => {
@@ -113,8 +114,8 @@ fn run(args: &[String]) -> Result<String, String> {
             };
             if let Some(l) = flag(args, "--look") { k.look = l.into() }
             let deck = datum_core::pack::build(&Calc::new(&p, FMT, today()), &k);
-            io::pptx::save(Path::new(out), &deck)?;
-            Ok(format!("Saved {out}: {} slides{}", deck.slides.len(), deck.notes.iter().map(|n| format!("\n{n}")).collect::<String>()))
+            if out.to_lowercase().ends_with(".docx") { io::docx::save(Path::new(out), &deck)? } else { io::pptx::save(Path::new(out), &deck)? }
+            Ok(format!("Saved {out}: {} {}{}", deck.slides.len(), if out.to_lowercase().ends_with(".docx") { "parts" } else { "slides" }, deck.notes.iter().map(|n| format!("\n{n}")).collect::<String>()))
         }
         Some("new") => {
             let mut d = Doc::new(new_plan(args.get(1).ok_or("Give a name.")?, args.get(2).ok_or("Give a start date.")?, args.get(3).map(String::as_str))?);
@@ -257,7 +258,13 @@ mod tests {
         assert!(a(&["export", &out, &dir.join("u.xer").display().to_string()]).is_ok());
         assert!(a(&["export", &out, &dir.join("u.sh").display().to_string()]).is_err());
         assert!(a(&["risk", &f, "--runs", "50"]).is_ok_and(|t| t.contains("p80")));
-        assert!(a(&["ops"]).is_ok_and(|t| t.contains("ApplyCredit")));
+        assert!(a(&["ops"]).is_ok_and(|t| t.contains("ApplyCredit") && t.contains("Narrative")));
+        // a report pack as a document or a presentation, by the extension
+        for ext in ["docx", "pptx"] {
+            let o = dir.join(format!("r.{ext}"));
+            assert!(a(&["pack", &f, &o.display().to_string(), "--template", "weekly"]).is_ok());
+            assert!(std::fs::read(&o).is_ok_and(|b| b.starts_with(b"PK")));
+        }
         assert!(a(&["nonsense"]).is_err());
         // the import report of a file Datum Plan wrote: everything read, the dates the same
         assert!(a(&["report", &dir.join("u.xer").display().to_string(), "--strict"]).is_ok_and(|t| t.contains("\"dates_match\": true") && t.contains("Read ")));

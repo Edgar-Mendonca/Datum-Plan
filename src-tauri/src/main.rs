@@ -2366,15 +2366,30 @@ async fn linked_example(app: AppHandle, st: State<'_, St>) -> R<Option<Out>> {
 fn pack_catalogue() -> datum_core::pack::Catalogue { datum_core::pack::catalogue() }
 #[tauri::command]
 fn pack_build(st: State<St>, pack: datum_core::pack::Pack) -> datum_core::pack::Deck { datum_core::pack::build(&calc(&st.lock()), &pack) }
-/// Writes the pack as a presentation (.pptx); `words` are the window's words for the slide titles and labels.
+/// Writes the pack in each of its outputs (presentation .pptx, document .docx): one save dialog for the
+/// first, the others beside it under the same name; `words` are the window's words for titles and labels.
 #[tauri::command]
-async fn pack_export(app: AppHandle, st: State<'_, St>, pack: datum_core::pack::Pack, words: std::collections::HashMap<String, String>) -> R<Option<String>> {
+async fn pack_export(app: AppHandle, st: State<'_, St>, pack: datum_core::pack::Pack, words: std::collections::HashMap<String, String>) -> R<Option<Vec<String>>> {
     let mut deck = datum_core::pack::build(&calc(&st.lock()), &pack);
     deck.translate(&words);
     let name = format!("{} - {}", deck.project, pack.name).replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "-");
-    let Some(path) = app.dialog().file().add_filter("Presentation", &["pptx"]).set_file_name(format!("{name}.pptx")).blocking_save_file().and_then(|f| f.into_path().ok()) else { return Ok(None) };
-    io::pptx::save(&path, &deck)?;
-    Ok(Some(path.display().to_string()))
+    let outs: Vec<&str> = if pack.out.is_empty() { vec!["pptx"] } else { pack.out.iter().map(String::as_str).collect() };
+    let first = outs[0];
+    let Some(path) = app.dialog().file().add_filter(if first == "docx" { "Document" } else { "Presentation" }, &[first]).set_file_name(format!("{name}.{first}")).blocking_save_file().and_then(|f| f.into_path().ok()) else { return Ok(None) };
+    let mut saved = vec![];
+    for o in outs {
+        let p = path.with_extension(o);
+        if o == "docx" { io::docx::save(&p, &deck)? } else { io::pptx::save(&p, &deck)? }
+        saved.push(p.display().to_string());
+    }
+    Ok(Some(saved))
+}
+/// A ready request to draft a narrative box: the facts as text for any assistant, or (`linked`, the AI Link on) a short one naming its tools.
+#[tauri::command]
+fn pack_request(st: State<St>, pack: String, key: String, linked: bool) -> R<String> {
+    let a = st.lock();
+    let (k, n) = datum_core::pack::narr::find(&a.doc.p, &pack, &key)?;
+    Ok(datum_core::pack::narr::request(&calc(&a), k, n, linked))
 }
 
 #[tauri::command]
@@ -2789,7 +2804,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, revision_open, revision_apply, disk_check, disk_compare, disk_merge, disk_reload, disk_keep, team_set, team_who, team_entry, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
-            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, wbs_map, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, import_new, linked_example, tutorial_example, open_in_plot, pack_catalogue, pack_build, pack_export, scurve, periods, period_report,
+            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, wbs_map, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, import_new, linked_example, tutorial_example, open_in_plot, pack_catalogue, pack_build, pack_export, pack_request, scurve, periods, period_report,
             options, set_options, step_cell, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
         .run(tauri::generate_context!())

@@ -1,8 +1,9 @@
 //! Report Packs: a set of content items in order, a template's look and the outputs, saved by name
 //! in the plan (`Project.packs`) and exported in one click. The engine builds a pack into a `Deck`
 //! (slides of figures, tables, charts, pictures and text, every value worked out here); writers turn
-//! a deck into a file (io/pptx.rs; a document writer reads the same deck). The window only arranges
-//! the items and previews the deck.
+//! a deck into a file (io/pptx.rs, io/docx.rs). Narrative boxes keep the user's text per reporting
+//! period in the pack (`Pack.narr`, changed only by `Op::Narrative`; see pack/narr.rs). The window
+//! only arranges the items and previews the deck.
 use crate::cal::{date_of, DAY};
 use crate::fields::Calc;
 use crate::model::Project;
@@ -31,7 +32,7 @@ pub struct Pack {
     pub template: String,
     /// The look: "blue", "mono" or "grey" (a company style file can name its own later).
     pub look: String,
-    /// The files written: "pptx" (a document output joins it later).
+    /// The files written: "pptx", "docx" or both.
     pub out: Vec<String>,
     /// The title page's subtitle (empty: the pack's name).
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -40,6 +41,21 @@ pub struct Pack {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub logos: Vec<u32>,
     pub items: Vec<Item>,
+    /// The narrative boxes' text, per box and period (kept by `put`; only `Op::Narrative` changes it).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub narr: Vec<Narr>,
+}
+
+/// The text of one narrative box for one reporting period (the period's last day).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Narr {
+    pub key: String,
+    pub period: Option<NaiveDate>,
+    pub text: String,
+    /// Written by an assistant and not yet reviewed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub draft: bool,
 }
 
 /// One content item and its options (each kind reads the options it has; see `CATALOGUE`).
@@ -78,6 +94,9 @@ pub struct Item {
     /// Share a slide with the next item (two per slide).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub pair: bool,
+    /// A narrative box's key in the pack (its text per period is in `Pack.narr`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub key: String,
 }
 
 fn is_zero(v: &u8) -> bool { *v == 0 }
@@ -92,7 +111,7 @@ pub struct Kind { pub key: &'static str, pub group: &'static str, pub name: &'st
 const fn k(key: &'static str, group: &'static str, name: &'static str, about: &'static str, opts: &'static str, module: &'static str) -> Kind { Kind { key, group, name, about, opts, module } }
 
 /// Everything a pack can hold, in the order the picker lists it.
-pub const CATALOGUE: [Kind; 32] = [
+pub const CATALOGUE: [Kind; 33] = [
     k("title", "Summary", "Title page", "Project name, status date, the pack's title and logos", // i18n
         "", ""),
     k("figures", "Summary", "Key figures", "Forecast finish, finish against baseline, % complete, SPI, CPI, float and the status date", // i18n
@@ -157,7 +176,13 @@ pub const CATALOGUE: [Kind; 32] = [
         "text", ""),
     k("text", "Text", "Text", "A slide of your own text", // i18n
         "text,pair", ""),
+    k("narrative", "Text", "Narrative box", "Your commentary for each period: written here or drafted by your AI assistant, kept with its period", // i18n
+        "topic,hint,unit,pair", ""),
 ];
+
+/// What a narrative box is about: the figures an assistant is given to draft it, and the default title.
+pub const TOPICS: [(&str, &str); 7] = [("", "Commentary"), ("summary", "Executive summary"), ("progress", "Progress commentary"), ("lookahead", "Look-ahead notes"), // i18n
+    ("risks", "Risks and issues"), ("changes", "Changes and revisions"), ("actions", "Next steps")]; // i18n
 
 /// A look: its colours (hex without #) and font.
 #[derive(Serialize, Clone, Debug)]
@@ -181,28 +206,36 @@ pub struct Template { pub key: &'static str, pub name: &'static str, pub about: 
 fn it(kind: &str) -> Item { Item { kind: kind.into(), ..Item::default() } }
 fn with(kind: &str, f: impl FnOnce(&mut Item)) -> Item { let mut i = it(kind); f(&mut i); i }
 
+/// A narrative box about `topic` (its key in the template), with what to write in it.
+fn nb(topic: &str, hint: &str) -> Item { Item { kind: "narrative".into(), src: topic.into(), key: topic.into(), text: hint.into(), ..Item::default() } }
+
 /// The eight built-in templates (generic content sets; the user changes anything after choosing one).
+/// Narrative boxes sit where a report normally has words.
 pub fn templates() -> Vec<Template> {
     let t = |key, name, about, look, items: Vec<Item>| Template { key, name, about, look, items };
+    let summary = |h: &str| nb("summary", h);
     vec![
         t("monthly", "Monthly progress report", "The month's progress, milestones, changes and the critical path for the project team and the client", "blue", vec![ // i18n
-            it("title"), it("figures"), with("scurve", |i| i.unit = "month".into()), it("phases"), it("ev"), it("milestones"), it("protect"),
-            with("gantt", |i| i.src = "Critical".into()), with("changes", |i| i.src = "period".into()), with("lookahead", |i| i.level = 4), it("riskreg"),
-            with("text", |i| { i.title = "Next steps".into(); i.text = "Write the actions for the next period here.".into() })]), // i18n
+            it("title"), it("figures"), summary("The month in a few sentences: progress against plan, the forecast finish, and what needs a decision."), // i18n
+            with("scurve", |i| i.unit = "month".into()), it("phases"), it("ev"), nb("progress", "What was done this month, what slipped and why."), it("milestones"), it("protect"), // i18n
+            with("gantt", |i| i.src = "Critical".into()), with("changes", |i| i.src = "period".into()), with("lookahead", |i| i.level = 4), nb("lookahead", "The main work of the coming weeks and what it depends on."), // i18n
+            it("riskreg"), nb("risks", "The risks and issues that matter now, and what is being done about them."), nb("actions", "The actions for the next period, with who and when.")]), // i18n
         t("weekly", "Weekly progress report", "One week's result and the work of the next three weeks", "blue", vec![ // i18n
-            it("title"), it("figures"), with("scurve", |i| i.unit = "week".into()), with("period", |i| i.unit = "week".into()), with("lookahead", |i| i.level = 3), it("milestones"), with("changes", |i| i.src = "period".into())]),
+            it("title"), it("figures"), summary("The week in two or three sentences."), with("scurve", |i| i.unit = "week".into()), with("period", |i| i.unit = "week".into()), // i18n
+            with("lookahead", |i| i.level = 3), nb("lookahead", "What the next three weeks need: access, materials, people, decisions."), it("milestones"), with("changes", |i| i.src = "period".into())]), // i18n
         t("executive", "Executive summary", "A few slides for management: the figures, the curve, milestones and the finish confidence", "grey", vec![ // i18n
-            it("title"), with("figures", |i| i.pair = true), with("scurve", |i| i.unit = "month".into()), it("milestones"), it("mstrend"), it("riskp")]),
+            it("title"), with("figures", |i| i.pair = true), summary("Where the project stands, the finish and its confidence, and the decisions management is asked for."), // i18n
+            with("scurve", |i| i.unit = "month".into()), it("milestones"), it("mstrend"), it("riskp"), nb("actions", "The decisions and support needed from management.")]), // i18n
         t("milestones", "Client milestone report", "Milestones against the baseline and the contract, their trend and the protected dates", "blue", vec![ // i18n
-            it("title"), it("figures"), it("milestones"), it("mstrend"), it("protect"), with("gantt", |i| i.src = "Milestones".into())]),
+            it("title"), it("figures"), it("milestones"), nb("progress", "Milestones reached, those at risk and why, and what is done to recover."), it("mstrend"), it("protect"), with("gantt", |i| i.src = "Milestones".into())]), // i18n
         t("lookahead", "Look-ahead pack", "The next weeks' work as bars and as a list, for site meetings", "mono", vec![ // i18n
-            it("title"), with("gantt", |i| i.src = "3-Week Look-ahead".into()), with("lookahead", |i| { i.level = 3; i.show = "table".into() }), it("milestones")]),
+            it("title"), with("gantt", |i| i.src = "3-Week Look-ahead".into()), with("lookahead", |i| { i.level = 3; i.show = "table".into() }), nb("lookahead", "Points for the meeting: constraints to clear, interfaces, safety."), it("milestones")]), // i18n
         t("risk", "Risk review", "The finish confidence, the tasks that drive it and the risk register", "grey", vec![ // i18n
-            it("title"), it("figures"), it("riskp"), it("tornado"), it("riskreg"), it("protect")]),
+            it("title"), it("figures"), it("riskp"), it("tornado"), it("riskreg"), nb("risks", "What changed in the risk picture, the top risks and their responses."), it("protect")]), // i18n
         t("revision", "Revision report", "What changed in this revision, the revisions accepted, and the critical path now", "blue", vec![ // i18n
-            it("title"), with("changes", |i| i.src = "baseline".into()), it("revisions"), with("gantt", |i| i.src = "Critical".into()), it("mstrend")]),
+            it("title"), nb("changes", "What this revision changes and why, and its effect on the finish."), with("changes", |i| i.src = "baseline".into()), it("revisions"), with("gantt", |i| i.src = "Critical".into()), it("mstrend")]), // i18n
         t("procurement", "Procurement status", "Orders and vendor documents against the dates the plan needs them", "grey", vec![ // i18n
-            it("title"), it("figures"), it("procurement"), it("documents"), it("milestones")]),
+            it("title"), it("figures"), it("procurement"), it("documents"), nb("progress", "Orders and documents at risk of holding up the work, and the actions with vendors."), it("milestones")]), // i18n
     ]
 }
 
@@ -212,10 +245,10 @@ pub fn from_template(key: &str, name: &str) -> Pack {
     Pack { name: name.into(), template: t.as_ref().map_or(String::new(), |t| t.key.into()), look: t.as_ref().map_or("blue", |t| t.look).into(), out: vec!["pptx".into()], items: t.map_or_else(|| vec![it("title")], |t| t.items), ..Pack::default() }
 }
 
-/// What the window needs to build packs: the catalogue, the looks and the templates.
+/// What the window needs to build packs: the catalogue, the looks, the templates and the narrative topics.
 #[derive(Serialize)]
-pub struct Catalogue { pub kinds: Vec<Kind>, pub looks: Vec<Look>, pub templates: Vec<Template> }
-pub fn catalogue() -> Catalogue { Catalogue { kinds: CATALOGUE.to_vec(), looks: LOOKS.to_vec(), templates: templates() } }
+pub struct Catalogue { pub kinds: Vec<Kind>, pub looks: Vec<Look>, pub templates: Vec<Template>, pub topics: Vec<(&'static str, &'static str)> }
+pub fn catalogue() -> Catalogue { Catalogue { kinds: CATALOGUE.to_vec(), looks: LOOKS.to_vec(), templates: templates(), topics: TOPICS.to_vec() } }
 
 // ---------- saving ----------
 
@@ -226,6 +259,7 @@ fn check(k: &Pack) -> Result<(), String> {
     if n.is_empty() || n.chars().count() > 80 { return Err("A report pack's name has 1 to 80 characters.".into()) }
     if k.items.len() > MAX_ITEMS { return Err(format!("A report pack holds at most {MAX_ITEMS} items.")) }
     if let Some(x) = k.items.iter().find(|i| !CATALOGUE.iter().any(|c| c.key == i.kind)) { return Err(format!("“{}” is not something a report pack can hold.", x.kind)) }
+    if k.narr.len() > 2000 || k.narr.iter().any(|n| n.text.chars().count() > narr::MAX_NARR) || k.items.iter().any(|i| i.key.chars().count() > 40) { return Err("That report pack is too large to keep.".into()) }
     if k.items.iter().any(|i| i.text.chars().count() > MAX_TEXT || i.title.chars().count() > 200 || i.src.chars().count() > 200 || i.base > 10) || k.title.chars().count() > 200 || k.logos.len() > 8 {
         return Err("That report pack is too large to keep.".into())
     }
@@ -242,10 +276,14 @@ pub fn put(p: &mut Project, old: Option<String>, pack: Option<Pack>) -> Result<(
     };
     check(&k)?;
     k.name = k.name.trim().into();
-    k.out.retain(|o| o == "pptx" || o == "docx");
+    k.out = ["pptx", "docx"].iter().filter(|f| k.out.iter().any(|o| o == *f)).map(|f| f.to_string()).collect();
     if k.out.is_empty() { k.out.push("pptx".into()) }
     if !LOOKS.iter().any(|l| l.key == k.look) { k.look = "blue".into() }
+    narr::keys(&mut k);
     let clash = p.packs.iter().position(|x| same(&x.name, &k.name));
+    // The narrative text stays as the plan has it (a pack saved from the window never overwrites it), less the boxes taken out.
+    if let Some(old) = at.or(clash).map(|i| &p.packs[i]) { k.narr = old.narr.clone() }
+    k.narr.retain(|n| k.items.iter().any(|i| i.kind == "narrative" && i.key == n.key));
     match (at, clash) {
         (Some(i), Some(j)) if i != j => return Err(format!("A report pack is already called {}.", k.name)),
         (Some(i), _) => p.packs[i] = k,
@@ -277,6 +315,12 @@ pub struct Deck {
     pub slides: Vec<Slide>,
     /// Items left out and why (a module not switched on, a source that no longer exists).
     pub notes: Vec<String>,
+    /// The narrative boxes: each one's period and state, for the window's editor.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub boxes: Vec<narr::NarrBox>,
+    /// The window's words for the labels writers add themselves ("Contents", "Status date", "Page").
+    #[serde(skip)]
+    pub words: HashMap<String, String>,
 }
 
 #[derive(Serialize, Debug, Default, Clone)]
@@ -341,7 +385,11 @@ impl Deck {
             }
         }
         tr(&mut self.subtitle);
+        self.words = words.clone();
     }
+
+    /// A writer's own label in the window's language.
+    pub fn word<'a>(&'a self, s: &'a str) -> &'a str { self.words.get(s).map_or(s, |v| v.as_str()) }
 }
 
 // ---------- building ----------
@@ -401,13 +449,18 @@ pub fn build(c: &Calc, k: &Pack) -> Deck {
     d.logos = if k.logos.is_empty() {
         std::iter::once(p.logo.clone()).chain(p.pictures.iter().filter(|x| x.role == "Client" || x.role == "Our company").map(|x| x.data.clone())).filter(|s| s.starts_with("data:image/")).take(3).collect()
     } else { k.logos.iter().filter_map(|id| p.pictures.iter().find(|x| x.id == *id)).map(|x| x.data.clone()).collect() };
+    // The narrative text is the plan's own (the pack the window sends may hold an older copy).
+    let mut k = k.clone();
+    if let Some(saved) = p.packs.iter().find(|x| same(&x.name, &k.name)) { k.narr = saved.narr.clone() }
+    let k = &k;
     let mut i = 0;
     let mut risk: Risk = None;
+    let slides_of = |i: usize, d: &mut Deck, risk: &mut Risk| if k.items[i].kind == "narrative" { narr::slides(c, k, i, &mut d.notes, &mut d.boxes) } else { item(c, &k.look, &k.items[i], i, &mut d.notes, risk) };
     while i < k.items.len() {
-        let mut slides = item(c, &k.look, &k.items[i], i, &mut d.notes, &mut risk);
+        let mut slides = slides_of(i, &mut d, &mut risk);
         // Two per slide: this item's (last) slide takes the next item's first slide's blocks.
         if k.items[i].pair && i + 1 < k.items.len() && slides.last().is_some_and(|s| s.blocks.len() == 1) {
-            let mut next = item(c, &k.look, &k.items[i + 1], i + 1, &mut d.notes, &mut risk);
+            let mut next = slides_of(i + 1, &mut d, &mut risk);
             if next.first().is_some_and(|s| s.blocks.len() == 1 && !matches!(s.kind.as_str(), "title" | "heading")) {
                 let n0 = next.remove(0);
                 let last = slides.last_mut().unwrap();
@@ -798,6 +851,7 @@ fn tornado(r: &crate::risk::SimResult) -> Block {
 
 mod registers;
 mod own;
+pub mod narr;
 
 #[cfg(test)]
 mod tests;
