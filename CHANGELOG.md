@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.5 — 2026-12-21
+
+**Report packs as documents (.docx).** A pack can now be written as a document as well as a presentation: choose **Output** (Presentation (.pptx), Document (.docx) or Both) in Report Packs, and the export button, **Report › Report Packs ▾** and the command line follow it. The document has a title page with the project, the status date and the logos, a table of contents (the word processor fills in the page numbers when it updates it), real Heading 1 and Heading 2 paragraphs, native tables (a long table stays in one piece with its heading row repeated on each page), native charts you can edit with their data in the file, the Gantt chart, WBS map and network as sharp pictures on landscape pages, page numbers in the footer, and the pack's look. Datum Plan writes it itself; nothing is sent anywhere.
+
+**Narrative boxes.** A new item, **Narrative box**, holds your own words anywhere in a pack: an executive summary, progress commentary, look-ahead notes, risks and issues, next steps. Its text is kept with its reporting period, so last month's words stay with last month; a new period starts empty, or copies the last one's when you choose. Each change is one Undo step. The built-in templates now have narrative boxes where a report normally has words; packs saved with 0.14.4 open as they were.
+
+**✎ Draft with AI, through the AI Link only.** Datum Plan never calls an AI service itself. With the AI Link on, your assistant reads the period's figures, the period result, milestones and protected-date warnings, the change record and the accepted revisions, and writes a draft into the box (one Undo step), marked **Draft** until you review it. Without the AI Link, **Copy request** gives a ready request with the figures as text to paste into any assistant. Nothing is written unless you ask, and the assistant never exports.
+
+**Also on the command line.** `datum-cli pack plan.dplan out.docx --template monthly` writes a document; the extension chooses the format.
+
 ## 0.14.4 — 2026-12-21
 
 **Report Packs.** A new page in the sidebar's Reports section (also **Report › Report Packs**) puts together what you report every period: key figures, the S-curve, progress by phase, earned value, the SPI and CPI trend, the period result, milestones, protected dates, the milestone trend, the Gantt chart (whole plan, critical path or a saved layout), the look-ahead, the WBS map, the network, the change record, accepted revisions, the cost report, cash flow, man-hours, workload, the finish confidence (P50, P80, P90), the tornado, the risk register, the procurement, document, contract and HSE registers when their module is on, your own dashboards, sheet ranges and Report Builder reports, and your own headings and text. Drag items into the pack, order them, and set each one's options: chart or table, weekly or monthly, the baseline, a date range, a source, one slide or as many as it needs, or two items on one slide.
