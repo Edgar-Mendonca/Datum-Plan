@@ -112,6 +112,32 @@ fn survives(name: &str, good: &str, read: fn(&str) -> Result<Project, String>) {
     }
 }
 
+/// Company templates whose parts are cut or have characters taken out: read or refused, never a
+/// panic, and a pack styled with them is still written (in the built-in look when refused).
+#[test]
+fn damaged_company_templates_never_panic() {
+    use std::io::Read as _;
+    let doc = crate::pack::tests::plan();
+    let c = crate::pack::tests::calc(&doc);
+    let mut r = Rng(11);
+    for (kind, good) in [("pptx", crate::pack::fixtures::pptx(false)), ("docx", crate::pack::fixtures::docx(false))] {
+        let mut z = zip::ZipArchive::new(std::io::Cursor::new(good)).unwrap();
+        let parts: Vec<(String, Vec<u8>)> = (0..z.len()).map(|i| { let mut f = z.by_index(i).unwrap(); let mut v = vec![]; f.read_to_end(&mut v).unwrap(); (f.name().unwrap().to_string(), v) }).collect();
+        for k in 0..80 {
+            let mut ps = parts.clone();
+            let i = r.below(ps.len() as u64) as usize;
+            let b = &mut ps[i].1;
+            if k % 2 == 0 { b.truncate(r.below(b.len() as u64) as usize) } else { for _ in 0..3 { if !b.is_empty() { let at = r.below(b.len() as u64) as usize; b.remove(at); } } }
+            let named: Vec<(&str, Vec<u8>)> = ps.iter().map(|(n, b)| (n.as_str(), b.clone())).collect();
+            let bytes = crate::pack::fixtures::zip(&named);
+            let _ = crate::pack::style::inspect(kind, "x", &bytes);
+            let pack = crate::pack::Pack { styles: vec![crate::pack::StyleFile { kind: kind.into(), file: "x".into(), data: crate::io::sheetbook::base64(&bytes) }], ..crate::pack::from_template("weekly", "W") };
+            let d = crate::pack::build(&c, &pack);
+            assert!(crate::io::pptx::write(&d).is_ok() && crate::io::docx::write(&d).is_ok(), "{kind} case {k}");
+        }
+    }
+}
+
 #[test]
 fn damaged_files_never_panic() {
     let p = sample();

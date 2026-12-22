@@ -244,6 +244,7 @@ const OptionsPage = () => {
       </Sec>
       <Sec t="Portfolio" about="The folder (with subfolders) whose plans appear in Report › Portfolio.">
         <Opt l="Workspace folder" hint={o().workspace || "Not chosen yet."}><button class="btn sm" onClick={folder}><Icon n="folder" /> Choose folder…</button></Opt>
+        <Opt l="Shared report templates" hint={o().packShared || "Not chosen yet: a network or synced folder where your team keeps report templates (Report Packs › Save as Template). Each computer reads it; there is no server."}><span class="inline"><button class="btn sm" onClick={async () => { const f = await call<string>("pack_shared_folder", { clear: false }); if (f !== undefined) put("packShared", f); }}><Icon n="folder" /> Choose folder…</button>{o().packShared && <button class="btn sm" onClick={async () => { await call("pack_shared_folder", { clear: true }); put("packShared", ""); }}>Clear</button>}</span></Opt>
       </Sec>
       <Sec t="Updates" about="Datum Plan checks GitHub for new versions when it starts. Updates install from File › Updates.">
         <Opt l="Beta versions" hint="Get new features early. They may have bugs."><Check label="Get beta versions" value={o().beta} set={v => put("beta", v)} /></Opt>

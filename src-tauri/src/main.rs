@@ -77,11 +77,13 @@ struct Options {
     /// the computer), and the "Planner N" names given to it per plan (plan id → name) while it is empty.
     who: String,
     planners: std::collections::BTreeMap<String, String>,
+    /// A folder of report templates shared with others (a network or synced folder); "" none.
+    pack_shared: String,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { date_fmt: "%d-%b-%y".into(), autosave: 5, auto_save: false, beta: false, currency: Default::default(), company: String::new(), logo: String::new(), workspace: String::new(), pool: String::new(), setup_panel: true, theme: "auto".into(), colour_safe: false, open_last: false, start_view: "gantt".into(), manual_default: false, week_end: 4, month_end: 0, paper: "A4".into(), landscape: true, spell_lang: "en-GB".into(), dictionary: vec![], ai_link: false, chart_styles: serde_json::json!({}), doc_templates: serde_json::json!({}), proc_templates: serde_json::json!({}), alt_cal: String::new(), pct_style: "bar".into(), neg_red: String::new(), lang: "en".into(), lang_terms: false, lang_dates: false, lang_asked: false, tips: vec![], who: String::new(), planners: Default::default() }
+        Self { date_fmt: "%d-%b-%y".into(), autosave: 5, auto_save: false, beta: false, currency: Default::default(), company: String::new(), logo: String::new(), workspace: String::new(), pool: String::new(), setup_panel: true, theme: "auto".into(), colour_safe: false, open_last: false, start_view: "gantt".into(), manual_default: false, week_end: 4, month_end: 0, paper: "A4".into(), landscape: true, spell_lang: "en-GB".into(), dictionary: vec![], ai_link: false, chart_styles: serde_json::json!({}), doc_templates: serde_json::json!({}), proc_templates: serde_json::json!({}), alt_cal: String::new(), pct_style: "bar".into(), neg_red: String::new(), lang: "en".into(), lang_terms: false, lang_dates: false, lang_asked: false, tips: vec![], who: String::new(), planners: Default::default(), pack_shared: String::new() }
     }
 }
 
@@ -323,6 +325,10 @@ fn out(a: &App) -> Out {
         m.insert("baseline_unlocked".into(), d.p.baseline_unlocked.into());
         if let Some(snaps) = m.get_mut("snapshots").and_then(|v| v.as_array_mut()) {
             snaps.iter_mut().filter_map(|x| x.as_object_mut()).for_each(|x| { x.remove("rows"); });
+        }
+        // Report packs' company style files: their names only (the bytes stay in the plan).
+        if let Some(packs) = m.get_mut("packs").and_then(|v| v.as_array_mut()) {
+            packs.iter_mut().filter_map(|k| k.get_mut("styles").and_then(|s| s.as_array_mut())).flatten().filter_map(|s| s.as_object_mut()).for_each(|s| { s.remove("data"); });
         }
     }
     Out {
@@ -2392,6 +2398,107 @@ fn pack_request(st: State<St>, pack: String, key: String, linked: bool) -> R<Str
     Ok(datum_core::pack::narr::request(&calc(&a), k, n, linked))
 }
 
+// ---------- report templates (datum_core::pack::tpl): .dpack files in the user's folder and a shared one ----------
+
+/// The user's own template folder (local app data), made when first needed.
+fn my_templates(app: &AppHandle) -> Option<PathBuf> { let d = dir(app, true)?.join("templates"); std::fs::create_dir_all(&d).ok()?; Some(d) }
+
+/// The template gallery: the user's own templates, the shared folder's (marked shared), and a quiet
+/// note when the shared folder cannot be read (never an error).
+#[derive(Serialize)]
+struct Gallery { mine: Vec<datum_core::pack::tpl::Entry>, shared: Vec<datum_core::pack::tpl::Entry>, shared_dir: String, note: String }
+
+fn entries(folder: &Path, shared: bool) -> std::io::Result<Vec<datum_core::pack::tpl::Entry>> {
+    let mut out = vec![];
+    for f in std::fs::read_dir(folder)?.flatten().map(|e| e.path()).filter(|f| f.extension().is_some_and(|x| x.eq_ignore_ascii_case(datum_core::pack::tpl::EXT))).take(500) {
+        let Ok(t) = std::fs::File::open(&f).map_err(|e| e.to_string()).and_then(|r| datum_core::pack::tpl::read(std::io::BufReader::new(r), false)) else { continue };
+        out.push(datum_core::pack::tpl::Entry { path: f.display().to_string(), name: t.name, about: t.about, look: t.pack.look, items: t.pack.items.len(), styles: t.pack.styles.into_iter().map(|s| s.file).collect(), shared });
+    }
+    out.sort_by_key(|e| e.name.to_lowercase());
+    Ok(out)
+}
+
+#[tauri::command]
+async fn pack_templates(app: AppHandle, st: State<'_, St>) -> R<Gallery> {
+    let shared_dir = st.lock().opts.pack_shared.clone();
+    let mine = my_templates(&app).and_then(|d| entries(&d, false).ok()).unwrap_or_default();
+    let (shared, note) = if shared_dir.is_empty() { (vec![], String::new()) } else {
+        match entries(Path::new(&shared_dir), true) { Ok(v) => (v, String::new()), Err(_) => (vec![], format!("The shared template folder cannot be reached now: {shared_dir}")) } // i18n
+    };
+    Ok(Gallery { mine, shared, shared_dir, note })
+}
+
+/// Saves the plan's pack `pack` as a template named `name` in the user's folder (or the shared one).
+/// An existing file is replaced only with `replace` (else None: the window asks first).
+#[tauri::command]
+async fn pack_template_save(app: AppHandle, st: State<'_, St>, pack: String, name: String, about: String, shared: bool, replace: bool) -> R<Option<String>> {
+    let (k, shared_dir) = { let a = st.lock(); (a.doc.p.packs.iter().find(|k| k.name.eq_ignore_ascii_case(&pack)).cloned().ok_or("Save the report pack first.")?, a.opts.pack_shared.clone()) };
+    let folder = if shared { if shared_dir.is_empty() { return Err("Choose a shared template folder in Options first.".into()) } PathBuf::from(shared_dir) } else { my_templates(&app).ok_or("The template folder cannot be made.")? };
+    let f = folder.join(datum_core::pack::tpl::file_name(&name));
+    if f.exists() && !replace { return Ok(None) }
+    let b = datum_core::pack::tpl::write(&name, &about, &k)?;
+    doc::write_atomic(&f, &b).map_err(|e| format!("Could not save {}: {e}", f.display()))?;
+    Ok(Some(f.display().to_string()))
+}
+
+/// A new pack in the plan from a template file (its style files with it), one Undo step; gives its name.
+#[tauri::command]
+fn pack_template_use(st: State<St>, path: String) -> R<(Out, String)> {
+    let t = datum_core::pack::tpl::read(std::fs::File::open(&path).map_err(|e| format!("Could not open {path}: {e}"))?, true)?;
+    let mut a = st.lock();
+    let mut name = t.name.clone();
+    for n in 2.. { if !a.doc.p.packs.iter().any(|k| k.name.eq_ignore_ascii_case(&name)) { break } name = format!("{} {n}", t.name) }
+    let fmt = a.opts.date_fmt.clone();
+    a.doc.apply(Op::Pack { old: None, pack: Some(datum_core::pack::tpl::pack_of(&t, &name)) }, &fmt)?;
+    Ok((out(&a), name))
+}
+
+/// Renames (with `name`) or deletes one of the user's own templates; shared ones are not changed here.
+#[tauri::command]
+fn pack_template_edit(app: AppHandle, path: String, name: Option<String>) -> R<()> {
+    let mine = my_templates(&app).ok_or("The template folder cannot be found.")?;
+    let f = PathBuf::from(&path);
+    if f.parent().and_then(|p| p.canonicalize().ok()) != mine.canonicalize().ok() { return Err("Only your own templates can be renamed or deleted here.".into()) }
+    let Some(name) = name else { return std::fs::remove_file(&f).map_err(|e| e.to_string()) };
+    let mut t = datum_core::pack::tpl::read(std::fs::File::open(&f).map_err(|e| e.to_string())?, true)?;
+    t.name = name.trim().into();
+    let to = mine.join(datum_core::pack::tpl::file_name(&t.name));
+    if to != f && to.exists() { return Err(format!("A template is already called {}.", t.name)) }
+    doc::write_atomic(&to, &datum_core::pack::tpl::write(&t.name, &t.about, &t.pack)?).map_err(|e| e.to_string())?;
+    if to != f { let _ = std::fs::remove_file(&f); }
+    Ok(())
+}
+
+/// Chooses a company style file (a presentation .pptx/.potx or a document .docx/.dotx) for the saved
+/// pack `pack` (one Undo step); `remove` takes that kind away instead.
+#[tauri::command]
+async fn pack_style_file(app: AppHandle, st: State<'_, St>, pack: String, kind: String, remove: bool) -> R<Option<Out>> {
+    let (file, data) = if remove { (String::new(), String::new()) } else {
+        let exts: &[&str] = if kind == "docx" { &["docx", "dotx"] } else { &["pptx", "potx"] };
+        let Some(f) = app.dialog().file().add_filter(if kind == "docx" { "Document" } else { "Presentation" }, exts).blocking_pick_file().and_then(|f| f.into_path().ok()) else { return Ok(None) };
+        let b = std::fs::read(&f).map_err(|e| format!("Could not read {}: {e}", f.display()))?;
+        if b.len() > 12 << 20 { return Err("That template is too large; choose one under 12 MB.".into()) }
+        (f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), datum_core::io::sheetbook::base64(&b))
+    };
+    let mut a = st.lock();
+    let fmt = a.opts.date_fmt.clone();
+    a.doc.apply(Op::PackStyle { pack, kind, file, data }, &fmt)?;
+    Ok(Some(out(&a)))
+}
+
+/// Chooses (or with `clear`, forgets) the shared template folder.
+#[tauri::command]
+async fn pack_shared_folder(app: AppHandle, st: State<'_, St>, clear: bool) -> R<String> {
+    let folder = if clear { String::new() } else {
+        let Some(d) = app.dialog().file().blocking_pick_folder().and_then(|f| f.into_path().ok()) else { return Ok(st.lock().opts.pack_shared.clone()) };
+        d.display().to_string()
+    };
+    let mut a = st.lock();
+    a.opts.pack_shared = folder.clone();
+    if let Some(f) = options_file(&app) { let _ = doc::write_atomic(&f, serde_json::to_string(&a.opts).unwrap_or_default().as_bytes()); }
+    Ok(folder)
+}
+
 #[tauri::command]
 fn scurve(st: State<St>, unit: String, how: String, scope: Option<u32>) -> report::SCurve {
     report::scurve(&calc(&st.lock()), &unit, &how, scope)
@@ -2804,7 +2911,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, revision_open, revision_apply, disk_check, disk_compare, disk_merge, disk_reload, disk_keep, team_set, team_who, team_entry, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
-            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, wbs_map, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, import_new, linked_example, tutorial_example, open_in_plot, pack_catalogue, pack_build, pack_export, pack_request, scurve, periods, period_report,
+            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, wbs_map, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, import_new, linked_example, tutorial_example, open_in_plot, pack_catalogue, pack_build, pack_export, pack_request, pack_templates, pack_template_save, pack_template_use, pack_template_edit, pack_style_file, pack_shared_folder, scurve, periods, period_report,
             options, set_options, step_cell, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
         .run(tauri::generate_context!())

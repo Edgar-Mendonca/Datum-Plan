@@ -2356,3 +2356,14 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 .pkreq { font-family: inherit; font-size: 12px; }
 .pktext .pkbul::before { content: "• "; }
 .pkempty { font-style: italic; }
+/* 0.14.6 Report Packs: company styles, saved templates, placeholders */
+.pkgallery h4 { margin: 16px 0 8px; font-size: 13px; }
+.pkcard.mine { position: relative; }
+.pkcardbtns { position: absolute; top: 6px; right: 6px; display: flex; gap: 2px; }
+.pkshared { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--line3); border-radius: 3px; font-size: 10px; font-weight: 500; color: var(--muted); vertical-align: middle; }
+.pkstyle { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; }
+.pkstyle > span:first-child { color: var(--muted); }
+.pkfile { display: inline-flex; align-items: center; gap: 4px; padding: 1px 2px 1px 6px; border: 1px solid var(--line); border-left: 3px solid var(--blue); border-radius: 3px; background: var(--bg2); }
+.pkuses { margin-bottom: 6px; padding: 6px 8px; border-left: 3px solid var(--blue); background: var(--bg2); font-size: 12px; }
+.pkopts h4 { display: flex; align-items: center; gap: 8px; }
+.pkph { margin-left: auto; font-weight: 400; }

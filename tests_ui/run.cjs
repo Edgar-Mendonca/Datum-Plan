@@ -3438,6 +3438,45 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     await p.click(".ptools .pkexport"); await p.waitForTimeout(400);
     const ex2 = await p.evaluate(() => window.__calls.filter(c => c[0] === "pack_export").map(c => c[1]).pop());
     check("…Output chooses the presentation, the document or both; the export button says so and sends it", /\.docx/.test((await p.textContent(".ptools .pkexport")) ?? "") && !!ex2 && ex2.pack.out.join() === "pptx,docx", JSON.stringify(ex2 && ex2.pack.out));
+    // 0.14.6: company styles, placeholders, Save as Template and the template gallery (My templates, Shared templates).
+    await p.evaluate(() => { window.__calls = []; const h = window.__apply; window.__apply = (c, a, f) => {
+      if (c === "pack_templates") return { mine: [{ path: "/me/Board.dpack", name: "Board pack", about: "For the board", look: "grey", items: 5, styles: ["Example Co.pptx"], shared: false }], shared: [{ path: "/team/Site.dpack", name: "Site pack", about: "", look: "blue", items: 4, styles: [], shared: true }], shared_dir: "/team", note: "" };
+      if (c === "pack_template_save") return "/me/Monthly.dpack";
+      if (c === "pack_build" && window.__styledDeck) return { ...window.__styledDeck, uses: [{ file: "Example Co.pptx", kind: "pptx", used: ["slide master", "2 layouts", "theme fonts"], missing: ["no title slide layout, the content layout used"] }], unknown: ["Budget owner"] };
+      return h ? h(c, a, f) : undefined; }; });
+    await p.click(".ptools button:text-is('Save')"); await p.waitForTimeout(300);
+    const styleBtn = await p.$(".pkstyle button:has-text('Presentation template')");
+    check("…a saved pack offers a company style: a presentation and a document template", !!styleBtn && !(await styleBtn.isDisabled()) && !!(await p.$(".pkstyle button:has-text('Document template')")));
+    if (styleBtn) { await styleBtn.click(); await p.waitForTimeout(250); }
+    const sf = await p.evaluate(() => window.__calls.filter(c => c[0] === "pack_style_file").map(c => c[1]).pop());
+    check("…choosing one asks the engine for the file, for this saved pack", !!sf && sf.kind === "pptx" && sf.pack === tpl.name && sf.remove === false, JSON.stringify(sf));
+    await p.evaluate(fx => { window.__styledDeck = fx; }, fix.pack_build);
+    await p.selectOption(".pkhead label:has-text('Look') select", "grey").catch(() => {}); await p.waitForTimeout(400);
+    check("…the preview says what the company template gives and which placeholders nothing fills", /Using your template Example Co\.pptx: slide master, 2 layouts, theme fonts; no title slide layout/.test((await p.textContent(".pkuses").catch(() => "")) ?? "") && ((await p.textContent(".pkprev").catch(() => "")) ?? "").includes("{Budget owner}"));
+    await p.evaluate(() => { window.__styledDeck = null; });
+    await p.click(".pkin .pkit:nth-of-type(4)"); await p.waitForTimeout(150);
+    await p.click(".pkopts label:has-text('Slide title') input"); await p.click(".pkopts .pkph"); await p.waitForTimeout(150);
+    await p.hover(".menu button:has-text('Figures and names')"); await p.waitForTimeout(150);
+    const phs = await p.$$eval(".menu button", bs => bs.map(b => b.textContent));
+    check("…Insert placeholder lists the figures and names and the items", phs.some(x => x.includes("Items (on a line of their own)")) && ["{Project}", "{Status date}", "{SPI}", "{P80}"].every(n => phs.some(x => x.includes(n))), JSON.stringify(phs.slice(0, 6)));
+    const sd = await p.$$(".menu button:has-text('{Status date}')"); if (sd.length) { await sd[sd.length - 1].click(); await p.waitForTimeout(300); }
+    check("…and puts the one chosen where you type (the slide title)", ((await p.inputValue(".pkopts label:has-text('Slide title') input").catch(() => "")) ?? "").includes("{Status date}"));
+    await p.click(".ptools button:text-is('Save')"); await p.waitForTimeout(300);
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(".ptools button:has-text('Save as Template')"); await p.waitForTimeout(150);
+    await p.fill(".dlg input.asktext", "Monthly"); await p.click(".ov:last-child .dlg .btn.pri"); await p.waitForTimeout(300);
+    const st = await p.evaluate(() => window.__calls.filter(c => c[0] === "pack_template_save").map(c => c[1]).pop());
+    check("…Save as Template keeps the saved pack as a template in My templates", !!st && st.pack === tpl.name && st.name === "Monthly" && st.shared === false && st.replace === false && ((await p.textContent("#toast")) ?? "").includes("Monthly.dpack"), JSON.stringify(st));
+    await p.click(".ptools button:text-is('Templates')"); await p.waitForTimeout(400);
+    const gal = await p.$$eval(".pkgallery h4", hs => hs.map(h => h.textContent));
+    const gcards = await p.$$eval(".pkcards .pkcard b", bs => bs.map(b => b.textContent));
+    check("…Templates shows the built-in templates, My templates and Shared templates (marked Shared)", ["Built-in templates", "My templates", "Shared templates"].every(h => gal.includes(h)) && gcards.includes("Board pack") && gcards.some(x => /Site pack\s*Shared/.test(x)) && !!(await p.$(".pkcard.mine button[title='Rename']")), JSON.stringify([gal, gcards.slice(-3)]));
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(".pkcard.mine"); await p.waitForTimeout(300);
+    const use = await p.evaluate(() => window.__calls.filter(c => c[0] === "pack_template_use").map(c => c[1]).pop());
+    check("…a click on a saved template starts a new pack from it", !!use && use.path === "/me/Board.dpack", JSON.stringify(use));
+    await p.click(".ptools button:text-is('Templates')").catch(() => {}); await p.waitForTimeout(200);
+    if (await p.$(".pkgallery")) { await p.click(".ptools button:text-is('Templates')").catch(() => {}); await p.waitForTimeout(200); }
     await p.click(".tabs button:text-is('Report')"); await p.waitForTimeout(150);
     const groups = await p.$$eval(".ribbon .grp[data-g]", gs => gs.map(g => g.getAttribute("data-g")));
     await p.evaluate(() => { window.__calls = []; });
@@ -3453,6 +3492,11 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     await p.fill(".pal input", "narrative"); await p.waitForTimeout(150);
     const tw2 = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
     check("Tell Me finds Report Packs (narrative, document)", tw2.some(x => /Report Packs|Report packs/.test(x)), JSON.stringify(tw2.slice(0, 3)));
+    await p.fill(".pal input", "company template"); await p.waitForTimeout(150);
+    const tw3 = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    await p.fill(".pal input", "placeholder"); await p.waitForTimeout(150);
+    const tw4 = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    check("Tell Me finds the company template, my and shared templates, placeholders and Save as Template", tw3.some(x => /Company template for report packs/.test(x)) && tw4.some(x => /Report placeholders/.test(x)), JSON.stringify([tw3.slice(0, 3), tw4.slice(0, 3)]));
     await p.keyboard.press("Escape"); await p.waitForTimeout(100);
     await p.evaluate(() => { window.__apply = null; });
     await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }

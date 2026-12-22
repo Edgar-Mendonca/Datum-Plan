@@ -18,11 +18,13 @@ const HELP: &str = "datum-cli: Datum Plan on the command line
   datum-cli export FILE OUT               save as .dplan .xml .xer .csv .xlsx .json .html .ics .mpx .pmxml
   datum-cli risk FILE [--runs N]          schedule risk: P50, P80, P90 finish
   datum-cli lookahead FILE [--weeks N]    the next weeks' work and open constraints
-  datum-cli pack FILE OUT.pptx|OUT.docx [--pack NAME | --template KEY] [--look blue|mono|grey]
+  datum-cli pack FILE OUT.pptx|OUT.docx [--pack NAME | --template KEY|PATH|NAME] [--look blue|mono|grey]
+                [--style COMPANY.pptx|.potx|.docx|.dotx]
                                           write a report pack as a presentation or a document (by the
-                                          extension): one the plan saved, or a
-                                          built-in template (monthly, weekly, executive, milestones, lookahead,
-                                          risk, revision, procurement)
+                                          extension): one the plan saved, a built-in template (monthly,
+                                          weekly, executive, milestones, lookahead, risk, revision,
+                                          procurement), a saved template (.dpack) by its file or by its
+                                          name in your template folder; --style adds a company style
   datum-cli new NAME START [TEMPLATE]     start a plan (START like 2026-11-02; templates: see `datum-cli templates`)
   datum-cli templates                     the plan templates
   datum-cli mcp [FILE]                    serve every plan tool to an AI assistant (Model Context Protocol, stdio),
@@ -49,6 +51,16 @@ fn load(path: &str, args: &[String]) -> Result<Project, String> {
         io::Imported::Plan(p, _) => Ok(*p),
         io::Imported::Table(_) => Err("Spreadsheets need their columns mapped: import them in the app.".into()),
     }
+}
+
+/// A saved report template: a .dpack file, or one of that name in the user's template folder (where Datum Plan keeps them).
+fn saved_template(t: &str) -> Option<std::path::PathBuf> {
+    let p = Path::new(t);
+    if p.is_file() { return Some(p.into()) }
+    let env = |k: &str| std::env::var_os(k).map(std::path::PathBuf::from);
+    let data = if cfg!(windows) { env("APPDATA") } else if cfg!(target_os = "macos") { env("HOME").map(|h| h.join("Library/Application Support")) } else { env("XDG_DATA_HOME").or_else(|| env("HOME").map(|h| h.join(".local/share"))) }?;
+    let f = data.join("com.edgarmendonca.datumplan/templates").join(datum_core::pack::tpl::file_name(t));
+    f.is_file().then_some(f)
 }
 
 fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
@@ -108,11 +120,24 @@ fn run(args: &[String]) -> Result<String, String> {
                 (Some(n), _) => p.packs.iter().find(|k| k.name.eq_ignore_ascii_case(n)).cloned().ok_or_else(|| format!("The plan has no report pack called {n}."))?,
                 (None, t) => {
                     let t = t.unwrap_or("monthly");
-                    if !datum_core::pack::templates().iter().any(|x| x.key == t) { return Err(format!("{t} is not a template: monthly, weekly, executive, milestones, lookahead, risk, revision or procurement.")) }
-                    datum_core::pack::from_template(t, datum_core::pack::templates().iter().find(|x| x.key == t).map_or("", |x| x.name))
+                    match datum_core::pack::templates().into_iter().find(|x| x.key == t) {
+                        Some(x) => datum_core::pack::from_template(t, x.name),
+                        None => {
+                            let f = saved_template(t).ok_or_else(|| format!("{t} is not a template: monthly, weekly, executive, milestones, lookahead, risk, revision, procurement, a .dpack file or the name of a template you saved."))?;
+                            let s = datum_core::pack::tpl::read(std::fs::File::open(&f).map_err(|e| e.to_string())?, true)?;
+                            datum_core::pack::tpl::pack_of(&s, &s.name)
+                        }
+                    }
                 }
             };
             if let Some(l) = flag(args, "--look") { k.look = l.into() }
+            if let Some(f) = flag(args, "--style") {
+                let kind = datum_core::pack::style::kind_of(f).ok_or("A company style is a presentation (.pptx, .potx) or a document (.docx, .dotx).")?;
+                let b = std::fs::read(f).map_err(|e| format!("Could not read {f}: {e}"))?;
+                datum_core::pack::style::inspect(kind, f, &b)?;
+                k.styles.retain(|s| s.kind != kind);
+                k.styles.push(datum_core::pack::StyleFile { kind: kind.into(), file: f.into(), data: io::sheetbook::base64(&b) });
+            }
             let deck = datum_core::pack::build(&Calc::new(&p, FMT, today()), &k);
             if out.to_lowercase().ends_with(".docx") { io::docx::save(Path::new(out), &deck)? } else { io::pptx::save(Path::new(out), &deck)? }
             Ok(format!("Saved {out}: {} {}{}", deck.slides.len(), if out.to_lowercase().ends_with(".docx") { "parts" } else { "slides" }, deck.notes.iter().map(|n| format!("\n{n}")).collect::<String>()))
@@ -265,6 +290,14 @@ mod tests {
             assert!(a(&["pack", &f, &o.display().to_string(), "--template", "weekly"]).is_ok());
             assert!(std::fs::read(&o).is_ok_and(|b| b.starts_with(b"PK")));
         }
+        // a saved template file, and a company style that is not one
+        let k = datum_core::pack::from_template("executive", "Board");
+        let t = dir.join("Board.dpack");
+        std::fs::write(&t, datum_core::pack::tpl::write("Board", "", &k).unwrap()).unwrap();
+        let o = dir.join("b.pptx").display().to_string();
+        assert!(a(&["pack", &f, &o, "--template", &t.display().to_string()]).is_ok());
+        assert!(a(&["pack", &f, &o, "--template", "no such template"]).is_err());
+        assert!(a(&["pack", &f, &o, "--style", &f]).is_err());
         assert!(a(&["nonsense"]).is_err());
         // the import report of a file Datum Plan wrote: everything read, the dates the same
         assert!(a(&["report", &dir.join("u.xer").display().to_string(), "--strict"]).is_ok_and(|t| t.contains("\"dates_match\": true") && t.contains("Read ")));

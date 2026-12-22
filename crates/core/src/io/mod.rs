@@ -14,6 +14,7 @@ pub mod dplot;
 pub mod table;
 pub mod xer;
 pub(crate) mod xml;
+pub mod ooxml;
 
 use crate::{fields::Calc, load, model::{ImportReport, MatchFix, Project}, sched};
 use chrono::NaiveDate;

@@ -437,6 +437,17 @@ A **report pack** is what you report every period, in order: key figures, the S-
 
 On the command line, `datum-cli pack plan.dplan out.docx --template monthly` writes a document; the extension chooses.
 
+#### Your own templates: company style, placeholders, saved and shared templates
+
+![A pack with a company style, a placeholder and the template gallery.](img/packs-templates.png)
+
+1. **Company style:** once the pack is saved, **Presentation template…** takes your company's own presentation (.pptx or .potx) and **Document template…** its document (.docx or .dotx). The slides go on the company's slide master and layouts: its title slide, its title placeholders, its colours, fonts, background and logo, with the pack's content in the layout's body area. The document takes its styles (Heading 1 and 2, Normal, Title and its table style), theme, page size and margins, header and footer with their logo, and its title page when it has one. The files are kept in the plan, so the pack exports the same on any computer. The preview says what was used, for example "Using your template Example Co.pptx: slide master, 2 layouts, theme fonts, theme colours; no title slide layout, the content layout used"; the **Look** fills in what the template lacks. A file that cannot be read is refused with the reason, and **✕** takes a company style off again.
+2. **Placeholders:** type `{Project}`, `{Code}`, `{Client}`, `{Company}`, `{Status date}`, `{Period}`, `{Finish}`, `{Baseline finish}`, `{Variance}`, `{SPI}`, `{CPI}`, `{% complete}`, `{Float}`, `{P80}` and others in any slide title, heading, text item or narrative box, or in the company template's own text (a text box on its master, a document's header). They are filled from the plan when the pack is written, in the plan's date and number formats. `{S-Curve}`, `{Milestones}`, `{Look-ahead}` or any other item's name on a line of its own puts that item there. **{ } Insert placeholder** (in the item's options) lists them and puts the one you pick where you are typing. A placeholder nothing fills stays as typed and the preview lists it.
+3. **Save as Template** keeps the saved pack as a template for every plan: its items in order, their options, the narrative boxes (where they are and what they are about, never their text), the outputs and the company style. Sources that belong to this plan only (its own layouts, dashboards, sheet ranges and reports, its pictures and dates) are left out. With a shared folder chosen, it asks whether to save in **My templates** or in the shared folder.
+4. **Templates** shows the gallery: the built-in templates, **My templates** (✎ renames, ✕ deletes) and **Shared templates**, marked **Shared**. A click starts a new pack in this plan from it; **New ▾** lists them too. The shared folder is any folder you choose in **File › Options › Shared report templates**, such as a network or synced folder; there is no server. Its templates are read-only here (saving one there under the same name asks before it replaces it), and a folder that cannot be reached only shows a short note.
+
+On the command line, `--template` also takes a saved template, by its .dpack file or by its name in your template folder, and `--style` adds a company style file: `datum-cli pack plan.dplan out.pptx --template "Board pack" --style "Example Co.potx"`.
+
 ### Report tab, Report Builder and printing
 
 ![The Report tab.](img/report-tab.png)

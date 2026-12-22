@@ -25,10 +25,10 @@ pub(crate) fn plan() -> Doc {
     doc
 }
 
-fn calc(doc: &Doc) -> Calc<'_> { Calc::new(&doc.p, F, d(12, 4)) }
+pub(crate) fn calc(doc: &Doc) -> Calc<'_> { Calc::new(&doc.p, F, d(12, 4)) }
 
 /// Every part of a .pptx: (name, bytes).
-fn parts(b: &[u8]) -> Vec<(String, Vec<u8>)> {
+pub(crate) fn parts(b: &[u8]) -> Vec<(String, Vec<u8>)> {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(b)).unwrap();
     (0..z.len()).map(|i| { let mut f = z.by_index(i).unwrap(); let mut v = vec![]; f.read_to_end(&mut v).unwrap(); (f.name().unwrap().to_string(), v) }).collect()
 }
@@ -61,7 +61,7 @@ pub(crate) fn check_docx(b: &[u8]) -> Vec<(String, Vec<u8>)> {
     check_package(b, &["word/document.xml", "word/_rels/document.xml.rels", "word/styles.xml", "word/settings.xml", "word/numbering.xml", "word/footer1.xml"], "word/")
 }
 
-fn check_package(b: &[u8], own: &[&str], dir: &str) -> Vec<(String, Vec<u8>)> {
+pub(crate) fn check_package(b: &[u8], own: &[&str], dir: &str) -> Vec<(String, Vec<u8>)> {
     let ps = parts(b);
     let names: std::collections::HashSet<&str> = ps.iter().map(|p| p.0.as_str()).collect();
     for need in ["[Content_Types].xml", "_rels/.rels", "docProps/core.xml", "docProps/app.xml"].iter().chain(own) {
@@ -70,8 +70,8 @@ fn check_package(b: &[u8], own: &[&str], dir: &str) -> Vec<(String, Vec<u8>)> {
     let types = String::from_utf8(ps.iter().find(|p| p.0 == "[Content_Types].xml").unwrap().1.clone()).unwrap();
     for (name, data) in &ps {
         if name.ends_with(".xml") || name.ends_with(".rels") || name.ends_with(".svg") { well_formed(name, data) }
-        let ext = name.rsplit('.').next().unwrap();
-        assert!(types.contains(&format!("PartName=\"/{name}\"")) || types.contains(&format!("Extension=\"{ext}\"")), "{name} has no content type");
+        let ext = name.rsplit('.').next().unwrap().to_ascii_lowercase();
+        assert!(types.contains(&format!("PartName=\"/{name}\"")) || types.to_ascii_lowercase().contains(&format!("extension=\"{ext}\"")), "{name} has no content type");
         if name.ends_with(".xml") && name.starts_with(dir) && !name.contains("_rels") && name != "ppt/presProps.xml" && name != "ppt/viewProps.xml" && name != "ppt/tableStyles.xml" && !name.starts_with("ppt/theme") && !name.contains("/charts/") {
             assert!(types.contains(&format!("PartName=\"/{name}\"")), "{name} needs its own content type");
         }
@@ -79,9 +79,10 @@ fn check_package(b: &[u8], own: &[&str], dir: &str) -> Vec<(String, Vec<u8>)> {
             let text = String::from_utf8(data.clone()).unwrap();
             let base = name.replace("_rels/", "").trim_end_matches(".rels").to_string();
             let dir = base.rsplit_once('/').map_or("", |x| x.0);
-            for t in text.split("Target=\"").skip(1).map(|x| &x[..x.find('"').unwrap()]) {
-                let mut path: Vec<&str> = if dir.is_empty() { vec![] } else { dir.split('/').collect() };
-                for seg in t.split('/') { if seg == ".." { path.pop(); } else { path.push(seg) } }
+            for rel in text.split("<Relationship ").skip(1).filter(|r| !r.contains("TargetMode=\"External\"")) {
+                let t = rel.split("Target=\"").nth(1).map(|x| &x[..x.find('"').unwrap()]).unwrap();
+                let mut path: Vec<&str> = if dir.is_empty() || t.starts_with('/') { vec![] } else { dir.split('/').collect() };
+                for seg in t.trim_start_matches('/').split('/') { if seg == ".." { path.pop(); } else { path.push(seg) } }
                 let full = path.join("/");
                 assert!(names.contains(full.as_str()), "{name}: target {full} missing");
             }

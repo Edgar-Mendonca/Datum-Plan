@@ -3,7 +3,10 @@
 //! (slides of figures, tables, charts, pictures and text, every value worked out here); writers turn
 //! a deck into a file (io/pptx.rs, io/docx.rs). Narrative boxes keep the user's text per reporting
 //! period in the pack (`Pack.narr`, changed only by `Op::Narrative`; see pack/narr.rs). The window
-//! only arranges the items and previews the deck.
+//! only arranges the items and previews the deck. A pack may take a company's own style (a
+//! presentation .pptx/.potx and a document .docx/.dotx, kept in the pack, see `StyleFile` and
+//! io/ooxml.rs), and {placeholders} typed in its text are filled from the engine (pack/ph.rs);
+//! a pack saved as a template is a .dpack file for every plan (pack/tpl.rs).
 use crate::cal::{date_of, DAY};
 use crate::fields::Calc;
 use crate::model::Project;
@@ -44,7 +47,24 @@ pub struct Pack {
     /// The narrative boxes' text, per box and period (kept by `put`; only `Op::Narrative` changes it).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub narr: Vec<Narr>,
+    /// The company's own style files (one presentation, one document); the window sees them without their bytes.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub styles: Vec<StyleFile>,
 }
+
+/// A company style: a presentation (.pptx, .potx) or document (.docx, .dotx) file, its name and its bytes (base64).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StyleFile {
+    /// "pptx" or "docx".
+    pub kind: String,
+    pub file: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub data: String,
+}
+
+/// The size of a style file (base64 characters, about 12 MB of file).
+pub const MAX_STYLE: usize = 16_000_000;
 
 /// The text of one narrative box for one reporting period (the period's last day).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -199,6 +219,34 @@ pub const LOOKS: [Look; 3] = [
 
 pub fn look(key: &str) -> &'static Look { LOOKS.iter().find(|l| l.key == key).unwrap_or(&LOOKS[0]) }
 
+/// The look a company template's theme gives: its accents as the series, its dark colours for text
+/// and titles, its body font; status colours stay the built-in ones. Kept once per theme (a few
+/// strings each), so the writers can use it like the built-in looks.
+pub(crate) fn own_look(t: Option<&crate::io::ooxml::Theme>) -> &'static Look {
+    use std::sync::Mutex;
+    static OWN: Mutex<Vec<(String, &'static Look)>> = Mutex::new(Vec::new());
+    let Some(t) = t else { return &LOOKS[0] };
+    let b = &LOOKS[0];
+    let c = |k: &str, d: &str| t.colour(k).unwrap_or(d).to_string();
+    let mix = |a: &str, k: f64| {
+        let v = |i: usize| u8::from_str_radix(a.get(i..i + 2).unwrap_or("00"), 16).unwrap_or(0) as f64;
+        format!("{:02X}{:02X}{:02X}", (v(0) + (255.0 - v(0)) * k) as u8, (v(2) + (255.0 - v(2)) * k) as u8, (v(4) + (255.0 - v(4)) * k) as u8)
+    };
+    let (accent, text) = (c("accent1", b.accent), c("dk1", b.text));
+    let dark = c("dk2", &text);
+    let series: Vec<String> = (0..6).map(|i| c(&format!("accent{}", i + 1), b.series[i])).collect();
+    let font = if t.minor.is_empty() || t.minor.starts_with('+') { b.font.to_string() } else { t.minor.clone() };
+    let (muted, band, line) = (mix(&text, 0.45), mix(&accent, 0.9), mix(&text, 0.78));
+    let key = format!("{accent}{dark}{text}{}{font}", series.concat());
+    let mut own = OWN.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(l) = own.iter().find(|x| x.0 == key) { return l.1 }
+    let s = |v: String| -> &'static str { Box::leak(v.into_boxed_str()) };
+    let l: &'static Look = Box::leak(Box::new(Look { key: "own", name: "Company template", accent: s(accent), dark: s(dark), text: s(text), muted: s(muted), band: s(band), line: s(line), // i18n
+        series: [s(series[0].clone()), s(series[1].clone()), s(series[2].clone()), s(series[3].clone()), s(series[4].clone()), s(series[5].clone())], ok: b.ok, watch: b.watch, bad: b.bad, font: s(font) }));
+    own.push((key, l));
+    l
+}
+
 /// A built-in template: a content set with its look.
 #[derive(Serialize, Clone, Debug)]
 pub struct Template { pub key: &'static str, pub name: &'static str, pub about: &'static str, pub look: &'static str, pub items: Vec<Item> }
@@ -247,8 +295,8 @@ pub fn from_template(key: &str, name: &str) -> Pack {
 
 /// What the window needs to build packs: the catalogue, the looks, the templates and the narrative topics.
 #[derive(Serialize)]
-pub struct Catalogue { pub kinds: Vec<Kind>, pub looks: Vec<Look>, pub templates: Vec<Template>, pub topics: Vec<(&'static str, &'static str)> }
-pub fn catalogue() -> Catalogue { Catalogue { kinds: CATALOGUE.to_vec(), looks: LOOKS.to_vec(), templates: templates(), topics: TOPICS.to_vec() } }
+pub struct Catalogue { pub kinds: Vec<Kind>, pub looks: Vec<Look>, pub templates: Vec<Template>, pub topics: Vec<(&'static str, &'static str)>, pub fields: Vec<(&'static str, &'static str)> }
+pub fn catalogue() -> Catalogue { Catalogue { kinds: CATALOGUE.to_vec(), looks: LOOKS.to_vec(), templates: templates(), topics: TOPICS.to_vec(), fields: ph::FIELDS.to_vec() } }
 
 // ---------- saving ----------
 
@@ -263,6 +311,7 @@ fn check(k: &Pack) -> Result<(), String> {
     if k.items.iter().any(|i| i.text.chars().count() > MAX_TEXT || i.title.chars().count() > 200 || i.src.chars().count() > 200 || i.base > 10) || k.title.chars().count() > 200 || k.logos.len() > 8 {
         return Err("That report pack is too large to keep.".into())
     }
+    if k.styles.len() > 2 || k.styles.iter().any(|s| !matches!(s.kind.as_str(), "pptx" | "docx") || s.data.len() > MAX_STYLE || s.file.chars().count() > 200) { return Err("A report pack takes one presentation and one document as its style, each under 12 MB.".into()) }
     Ok(())
 }
 
@@ -282,7 +331,10 @@ pub fn put(p: &mut Project, old: Option<String>, pack: Option<Pack>) -> Result<(
     narr::keys(&mut k);
     let clash = p.packs.iter().position(|x| same(&x.name, &k.name));
     // The narrative text stays as the plan has it (a pack saved from the window never overwrites it), less the boxes taken out.
-    if let Some(old) = at.or(clash).map(|i| &p.packs[i]) { k.narr = old.narr.clone() }
+    // So do the style files' bytes (the window holds only their names).
+    if let Some(old) = at.or(clash).map(|i| &p.packs[i]) { k.narr = old.narr.clone(); style::with_data(&mut k.styles, &old.styles) } else { k.styles.retain(|s| !s.data.is_empty()) }
+    let mut seen = vec![];
+    k.styles.retain(|s| if seen.contains(&s.kind) { false } else { seen.push(s.kind.clone()); true });
     k.narr.retain(|n| k.items.iter().any(|i| i.kind == "narrative" && i.key == n.key));
     match (at, clash) {
         (Some(i), Some(j)) if i != j => return Err(format!("A report pack is already called {}.", k.name)),
@@ -321,6 +373,20 @@ pub struct Deck {
     /// The window's words for the labels writers add themselves ("Contents", "Status date", "Page").
     #[serde(skip)]
     pub words: HashMap<String, String>,
+    /// The company style files that can be read (kind, bytes), for the writers.
+    #[serde(skip)]
+    pub styles: Vec<(String, Vec<u8>)>,
+    /// What each company style gives ("Using your template …: master, 2 layouts, fonts, colours; …").
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub uses: Vec<style::Uses>,
+    /// The company look (the presentation's theme, else the document's) for the preview.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own: Option<&'static Look>,
+    /// The {placeholder} values (field, value) for the template's own text, and the placeholders nothing fills.
+    #[serde(skip)]
+    pub vals: Vec<(String, String)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unknown: Vec<String>,
 }
 
 #[derive(Serialize, Debug, Default, Clone)]
@@ -390,6 +456,9 @@ impl Deck {
 
     /// A writer's own label in the window's language.
     pub fn word<'a>(&'a self, s: &'a str) -> &'a str { self.words.get(s).map_or(s, |v| v.as_str()) }
+
+    /// The bytes of the company style of `kind` ("pptx", "docx"), when the pack has one that can be read.
+    pub fn style(&self, kind: &str) -> Option<&[u8]> { self.styles.iter().find(|s| s.0 == kind).map(|s| s.1.as_slice()) }
 }
 
 // ---------- building ----------
@@ -446,13 +515,16 @@ pub fn build(c: &Calc, k: &Pack) -> Deck {
         title: k.name.clone(), subtitle: if k.title.is_empty() { k.name.clone() } else { k.title.clone() }, project: p.name.clone(), code: p.code.clone(), client: p.client.clone(), company: p.company.clone(),
         status: dn(c, c.progress_date()), look: look(&k.look).key.into(), ..Deck::default()
     };
-    d.logos = if k.logos.is_empty() {
-        std::iter::once(p.logo.clone()).chain(p.pictures.iter().filter(|x| x.role == "Client" || x.role == "Our company").map(|x| x.data.clone())).filter(|s| s.starts_with("data:image/")).take(3).collect()
-    } else { k.logos.iter().filter_map(|id| p.pictures.iter().find(|x| x.id == *id)).map(|x| x.data.clone()).collect() };
-    // The narrative text is the plan's own (the pack the window sends may hold an older copy).
+    // The narrative text and the style files are the plan's own (the pack the window sends may hold an older copy, without the files' bytes).
     let mut k = k.clone();
-    if let Some(saved) = p.packs.iter().find(|x| same(&x.name, &k.name)) { k.narr = saved.narr.clone() }
+    if let Some(saved) = p.packs.iter().find(|x| same(&x.name, &k.name)) { k.narr = saved.narr.clone(); style::with_data(&mut k.styles, &saved.styles) }
     let k = &k;
+    let tpl = style::load(k, &mut d);
+    // A company style carries the company's own logo: then only the client's, unless the pack names its pictures.
+    let own = !d.styles.is_empty();
+    d.logos = if k.logos.is_empty() {
+        std::iter::once(p.logo.clone()).filter(|_| !own).chain(p.pictures.iter().filter(|x| x.role == "Client" || x.role == "Our company" && !own).map(|x| x.data.clone())).filter(|s| s.starts_with("data:image/")).take(3).collect()
+    } else { k.logos.iter().filter_map(|id| p.pictures.iter().find(|x| x.id == *id)).map(|x| x.data.clone()).collect() };
     let mut i = 0;
     let mut risk: Risk = None;
     let slides_of = |i: usize, d: &mut Deck, risk: &mut Risk| if k.items[i].kind == "narrative" { narr::slides(c, k, i, &mut d.notes, &mut d.boxes) } else { item(c, &k.look, &k.items[i], i, &mut d.notes, risk) };
@@ -473,6 +545,7 @@ pub fn build(c: &Calc, k: &Pack) -> Deck {
         d.slides.extend(slides);
         i += 1;
     }
+    ph::fill(c, k, &mut d, tpl, &mut risk);
     d
 }
 
@@ -852,6 +925,13 @@ fn tornado(r: &crate::risk::SimResult) -> Block {
 mod registers;
 mod own;
 pub mod narr;
+pub mod ph;
+pub mod style;
+pub mod tpl;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
+#[cfg(test)]
+pub(crate) mod fixtures;
+#[cfg(test)]
+mod style_tests;

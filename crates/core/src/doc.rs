@@ -112,6 +112,9 @@ pub enum Op {
     /// Writes the text of a report pack's narrative box for one period (its last day); empty text
     /// clears it. `draft` marks an assistant's text the user has not reviewed. See `pack::narr`.
     Narrative { pack: String, key: String, period: NaiveDate, text: String, draft: bool },
+    /// Sets the company style of `kind` ("pptx" or "docx") of a saved report pack: the file's name and
+    /// bytes (base64); empty `data` removes it. See `pack::style`.
+    PackStyle { pack: String, kind: String, file: String, data: String },
     /// Adds, changes or (with no kind) removes the link from `pred` to `succ`.
     LinkSet { pred: u32, succ: u32, kind: Option<LinkType>, lag: String },
     Unlink { uids: Vec<u32> },
@@ -661,6 +664,7 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::LayoutDefault { .. } => "Default layout".into(),
         Op::Pack { old, pack } => match (old, pack) { (_, None) => "Delete report pack", (Some(o), Some(k)) if o != &k.name => "Rename report pack", _ => "Save report pack" }.into(), // i18n
         Op::Narrative { draft, .. } => if *draft { "Draft report text" } else { "Write report text" }.into(), // i18n
+        Op::PackStyle { data, .. } => if data.is_empty() { "Remove company style" } else { "Set company style" }.into(), // i18n
         Op::Level { .. } => "Level resources".into(),
         Op::Split { .. } => "Split task".into(),
         Op::Snapshot { .. } => "Close period".into(),
@@ -1580,6 +1584,7 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
         Op::LayoutDefault { name } => crate::layouts::set_default(p, &name)?,
         Op::Pack { old, pack } => crate::pack::put(p, old, pack)?,
         Op::Narrative { pack, key, period, text, draft } => crate::pack::narr::write(p, &pack, &key, period, &text, draft)?,
+        Op::PackStyle { pack, kind, file, data } => crate::pack::style::set(p, &pack, &kind, &file, &data)?,
         Op::Ui { key, value } => {
             if !p.ui.is_object() {
                 p.ui = serde_json::json!({});

@@ -109,6 +109,9 @@ const srv = http.createServer((q, r) => {
   await p.click(".pknarr button:has-text('Draft with AI')"); await wait(400);
   await p.evaluate(() => { document.querySelector(".pknarr")?.scrollIntoView({ block: "end" }); document.querySelectorAll(".toast, .toasts").forEach(e => e.remove()); });
   await shot("packs-narrative", [["text:Topic", 1, 0, "right"], [".pknarr textarea", 2, 0, "right"], [".pkai", 3, 0, "right"], [".pkslide.k-narrative", 1, 0, "in"]]);
+  // Your own templates: the company style row, Insert placeholder, Save as Template and the gallery button.
+  await p.click(".pkin .pkit:nth-of-type(4)"); await wait(400); await p.evaluate(() => { document.querySelector(".pkpicker")?.scrollTo(0, 0); document.querySelectorAll(".toast, .toasts, #toast").forEach(e => e.remove()); });
+  await shot("packs-templates", [[".pkstyle", 1, 0, "below"], [".pkopts .pkph", 2, 0, "below"], ["text:Save as Template", 3], ["text:Templates", 4]]);
   await side("Resources"); await shot("resources", [["text:Group", 1], ["text:Std. Rate", 2]], { x: 66, y: 160, width: 1374, height: 320 });
   // Sheets: a weekly report that reads the plan, then a formula being typed.
   await side("Sheets");

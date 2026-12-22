@@ -3,15 +3,22 @@
 // each one's options and previews the slides the engine builds; File types are written by the engine.
 // Narrative boxes keep the user's words per reporting period (Op::Narrative); "Draft with AI" works only
 // through the AI Link (the assistant reads narrative_context and writes a draft) or a copied request.
+// A pack may take a company's own presentation and document as its style (kept in the plan; the window
+// sees only the files' names), {placeholders} typed in its text are filled by the engine, and Save as
+// Template writes a .dpack file the gallery offers in every plan (My templates, Shared templates).
 import { For, Show, createEffect, createMemo, createResource, createSignal, on } from "solid-js";
-import { act, call, out, P, tick, toast, kept, openMenu, Item as MItem } from "./store";
+import { act, call, out, P, tick, toast, kept, openMenu, opts, setOut, Item as MItem } from "./store";
+import type { Out } from "./api";
 import { Page } from "./views";
 import { askText, askYes, Icon } from "./ui";
 import { aiOn, aiLink } from "./ai";
 import { tx, t, tl } from "./i18n";
 
 export type PItem = { kind: string; title?: string; show?: string; unit?: string; base?: number; from?: string | null; to?: string | null; level?: number; src?: string; text?: string; one?: boolean; pair?: boolean; key?: string };
-export type Pack = { name: string; template?: string; look: string; out: string[]; title?: string; logos?: number[]; items: PItem[]; narr?: { key: string; period: string; text: string; draft?: boolean }[] };
+export type Pack = { name: string; template?: string; look: string; out: string[]; title?: string; logos?: number[]; items: PItem[]; narr?: { key: string; period: string; text: string; draft?: boolean }[]; styles?: { kind: string; file: string }[] };
+type Uses = { file: string; kind: string; used: string[]; missing: string[] };
+type Entry = { path: string; name: string; about: string; look: string; items: number; styles: string[]; shared: boolean };
+type Gallery = { mine: Entry[]; shared: Entry[]; shared_dir: string; note: string };
 type NBox = { item: number; key: string; topic: string; hint: string; period: string; label: string; draft: boolean; prev: string | null; prev_label: string };
 type Kind = { key: string; group: string; name: string; about: string; opts: string; module: string };
 type Look = { key: string; name: string; accent: string; dark: string; band: string; series: string[] };
@@ -21,10 +28,12 @@ type Table = { head: string[]; rows: string[][]; w: number[]; num: boolean[]; ma
 type Chart = { kind: string; cats: string[]; series: { name: string; vals: (number | null)[]; role: string; line: boolean }[]; fmt: string; title: string };
 type Block = { t: "Figures"; items: Figure[] } | ({ t: "Table" } & Table) | ({ t: "Chart" } & Chart) | { t: "Picture"; svg: string; w: number; h: number } | { t: "Text"; paras: string[] };
 type Slide = { item: number; kind: string; title: string; sub: string; blocks: Block[] };
-export type Deck = { title: string; subtitle: string; project: string; status: string; look: string; logos: string[]; slides: Slide[]; notes: string[]; boxes?: NBox[] };
+export type Deck = { title: string; subtitle: string; project: string; status: string; look: string; logos: string[]; slides: Slide[]; notes: string[]; boxes?: NBox[]; uses?: Uses[]; own?: Look; unknown?: string[] };
 
 export const packs = () => (P()?.packs ?? []) as Pack[];
-const [cat] = createResource(() => call<{ kinds: Kind[]; looks: Look[]; templates: Template[]; topics: [string, string][] }>("pack_catalogue"));
+const [cat] = createResource(() => call<{ kinds: Kind[]; looks: Look[]; templates: Template[]; topics: [string, string][]; fields: [string, string][] }>("pack_catalogue"));
+/** The saved templates: the user's own and the shared folder's (read when the page asks). */
+const [gal, { refetch: regal }] = createResource(() => call<Gallery>("pack_templates"));
 const kindOf = (k: string) => cat()?.kinds.find(x => x.key === k);
 /** An item's own name: a narrative box by its topic (as the engine titles it). */
 const itemName = (x: PItem) => (x.kind === "narrative" ? cat()?.topics.find(t => t[0] === (x.src ?? ""))?.[1] : undefined) ?? kindOf(x.kind)?.name ?? x.kind;
@@ -68,7 +77,7 @@ const newPack = async (tpl?: Template) => {
   let name = base;
   for (let n = 2; packs().some(k => k.name.toLowerCase() === name.toLowerCase()); n++) name = `${base} ${n}`;
   const k: Pack = { name, template: tpl?.key, look: tpl?.look ?? "blue", out: ["pptx"], items: tpl ? tpl.items.map(x => ({ ...x, text: x.kind === "narrative" && x.text ? tx(x.text) : x.text })) : [{ kind: "title" }] };
-  setDraft(k); setSaved(""); setSelIt(-1);
+  setDraft(k); setSaved(""); setSelIt(-1); setGallery(false);
 };
 
 const save = async () => {
@@ -84,12 +93,76 @@ const save = async () => {
 const shape = (k: Pack) => JSON.stringify({ ...k, narr: undefined });
 const dirty = createMemo(() => { const k = draft(); if (!k) return false; const s = packs().find(x => x.name === saved()); return !s || shape(s) !== shape(k); });
 
+/** The title or text field typed in last, where Insert placeholder puts its {name}. */
+let lastField: HTMLInputElement | HTMLTextAreaElement | null = null;
+const track = (e: FocusEvent) => { const el = e.target; if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type === "text")) lastField = el; };
+const insert = (name: string) => {
+  const el = lastField;
+  if (!el?.isConnected) { toast("Click in a title or a text first, then insert the placeholder there."); return; }
+  const a = el.selectionStart ?? el.value.length, b = el.selectionEnd ?? a, x = `{${name}}`;
+  el.value = el.value.slice(0, a) + x + el.value.slice(b);
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+  el.focus(); el.setSelectionRange(a + x.length, a + x.length);
+};
+/** The placeholders: figures and names filled where typed, and items that take a paragraph of their own. */
+const phMenu = (e: MouseEvent) => openMenu(e, [
+  { label: tl("Figures and names"), sub: (cat()?.fields ?? []).map(([n]): MItem => ({ label: `{${n}}`, run: () => insert(n) })) },
+  { label: tl("Items (on a line of their own)"), sub: (cat()?.kinds ?? []).filter(k => !["title", "heading", "text", "narrative", "dashboard", "sheet", "report"].includes(k.key)).map((k): MItem => ({ label: `{${tx(k.name)}}`, run: () => insert(k.name) })) },
+]);
+
+/** Chooses (or removes) the saved pack's company style of a kind: a presentation or a document file. */
+const pickStyle = async (kind: string, remove = false) => {
+  const o = await call<Out | null>("pack_style_file", { pack: saved(), kind, remove });
+  if (!o) return;
+  setOut(o);
+  const s = packs().find(x => x.name === saved());
+  if (s && draft()) setDraft({ ...draft()!, styles: s.styles });
+};
+
+/** A new pack in the plan from a saved template (with its company style), opened at once. */
+const useTemplate = async (e: Entry) => {
+  const r = await call<[Out, string]>("pack_template_use", { path: e.path });
+  if (!r) return;
+  setOut(r[0]);
+  const k = packs().find(x => x.name === r[1]);
+  if (k) { setDraft(structuredClone(k)); setSaved(k.name); setCur(k.name); setSelIt(-1); setGallery(false); toast(t("New pack “{0}” from the template.", k.name), true); }
+};
+/** Saves the pack as a template in My templates or the shared folder (asking before replacing one). */
+const saveTemplate = async (shared: boolean) => {
+  if (!saved() || dirty()) { toast("Save the pack first: a template is made from the pack as saved."); return; }
+  const name = await askText("Save as Template", "Template name", draft()!.name);
+  if (!name?.trim()) return;
+  const args = { pack: saved(), name: name.trim(), about: draft()!.title ?? "", shared };
+  let f = await call<string | null>("pack_template_save", { ...args, replace: false });
+  if (f === null && (await askYes("Save as Template", t("A template is already called “{0}”. Replace it?", name.trim()), "Replace"))) f = await call<string | null>("pack_template_save", { ...args, replace: true });
+  if (f) { toast(t("Template saved: {0}", f), true); regal(); }
+};
+const renameTemplate = async (e: Entry) => { const n = await askText("Rename template", "Template name", e.name); if (n?.trim() && n.trim() !== e.name) { await call("pack_template_edit", { path: e.path, name: n.trim() }); regal(); } };
+const deleteTemplate = async (e: Entry) => { if (await askYes("Delete template", t("Delete the template “{0}”? Plans that used it keep their packs.", e.name), "Delete")) { await call("pack_template_edit", { path: e.path, name: null }); regal(); } };
+const [gallery, setGallery] = createSignal(false);
+/** Opens Report Packs on its template gallery (Tell Me: my templates, shared templates). */
+export const openGallery = () => import("./store").then(m => { m.setView("packs"); regal(); setGallery(true); });
+
+/** The template gallery: built-in templates, the user's own and the shared folder's; any starts a new pack. */
+const GalleryView = () => <div class="pkgallery">
+  <p class="muted">A report pack gathers what you report each period: pick a template to start, change anything, save it in the plan, and export it again next period in one click.</p>
+  <h4>Built-in templates</h4>
+  <div class="pkcards"><For each={cat()?.templates ?? []}>{x => <button class="pkcard" onClick={() => newPack(x)}><b>{tx(x.name)}</b><span>{tx(x.about)}</span><small>{t("{0} items · {1}", x.items.length, tx(cat()?.looks.find(l => l.key === x.look)?.name ?? ""))}</small></button>}</For>
+    <button class="pkcard empty" onClick={() => newPack()}><b>Empty pack</b><span>Start with a title page and add what you need.</span></button></div>
+  <h4>My templates</h4>
+  <div class="pkcards"><For each={gal()?.mine ?? []} fallback={<p class="muted">Packs you keep with Save as Template appear here, in every plan.</p>}>{x => <div class="pkcard mine" role="button" tabindex="0" onClick={() => useTemplate(x)}><b>{x.name}</b><span>{x.about}</span><small>{t("{0} items", x.items)}{x.styles.length ? " · " + x.styles.join(", ") : ""}</small>
+    <span class="pkcardbtns"><button class="ib" title="Rename" onClick={e => { e.stopPropagation(); renameTemplate(x); }}>✎</button><button class="ib" title="Delete" onClick={e => { e.stopPropagation(); deleteTemplate(x); }}>✕</button></span></div>}</For></div>
+  <h4>Shared templates</h4>
+  <Show when={gal()?.note}><p class="muted">{tx(gal()!.note)}</p></Show>
+  <div class="pkcards"><For each={gal()?.shared ?? []} fallback={<Show when={!gal()?.note}><p class="muted">{gal()?.shared_dir ? tx("No templates in the shared folder yet.") : tx("Choose a shared template folder in File › Options (a network or synced folder) to see your team's templates here.")}</p></Show>}>{x => <button class="pkcard" onClick={() => useTemplate(x)}><b>{x.name} <span class="pkshared">{tx("Shared")}</span></b><span>{x.about}</span><small>{t("{0} items", x.items)}{x.styles.length ? " · " + x.styles.join(", ") : ""}</small></button>}</For></div>
+</div>;
+
 const SHOW: [string, string][] = [["", tl("Chart")], ["table", tl("Table")]];
 const UNITS: [string, string][] = [["", tl("The plan's periods")], ["week", tl("Weekly")], ["month", tl("Monthly")]];
 
 /** A small chart for the preview (the file has the real, editable chart). */
 const MiniChart = (p: { c: Chart; d: Deck }) => {
-  const look = () => cat()?.looks.find(l => l.key === p.d.look) ?? cat()?.looks[0];
+  const look = () => p.d.own ?? cat()?.looks.find(l => l.key === p.d.look) ?? cat()?.looks[0];
   const W = 320, H = 150, vals = () => p.c.series.flatMap(s => s.vals.filter((v): v is number => v !== null));
   const lo = () => Math.min(0, ...vals()), hi = () => Math.max(1, ...vals());
   const n = () => Math.max(1, p.c.cats.length);
@@ -122,7 +195,7 @@ const BlockView = (p: { b: Block; d: Deck }) => {
 
 /** One slide of the preview, drawn as the file lays it out. */
 const SlideView = (p: { s: Slide; d: Deck; n: number }) => {
-  const look = () => cat()?.looks.find(l => l.key === p.d.look);
+  const look = () => p.d.own ?? cat()?.looks.find(l => l.key === p.d.look);
   return <div class={`pkslide k-${p.s.kind}`} style={{ "--pk-accent": `#${look()?.accent ?? "0B5CAD"}`, "--pk-dark": `#${look()?.dark ?? "0A2540"}`, "--pk-band": `#${look()?.band ?? "EAF2FB"}` }} onClick={() => setSelIt(p.s.item)} classList={{ on: selIt() === p.s.item }}>
     <Show when={p.s.kind === "title"} fallback={<>
       <h3>{tx(p.s.title)}<Show when={p.d.boxes?.some(b => b.item === p.s.item && b.draft)}><span class="pkdraft">{tx("Draft")}</span></Show></h3><Show when={p.s.sub}><div class="pksub">{p.s.sub}</div></Show>
@@ -139,7 +212,9 @@ export const PackSlides = () => {
   const [deck] = createResource(() => { const k = draft(); return k && [tick(), JSON.stringify(k)] as const; }, () => call<Deck>("pack_build", { pack: draft() }));
   createEffect(() => setShown(deck() ?? null));
   return <Show when={deck()}>{d => <>
+    <Show when={d().uses?.length}><div class="pkuses"><For each={d().uses}>{u => <div>{t("Using your template {0}: {1}", u.file, u.used.map(tx).join(", "))}{u.missing.length ? "; " + u.missing.map(tx).join("; ") : ""}</div>}</For></div></Show>
     <Show when={d().notes.length}><div class="dwarn"><For each={d().notes}>{n => <div>{tx(n)}</div>}</For></div></Show>
+    <Show when={d().unknown?.length}><div class="dwarn">{t("Placeholders nothing fills (left as typed): {0}", d().unknown!.map(n => `{${n}}`).join(" "))}</div></Show>
     <div class="pkslides"><For each={d().slides}>{(s, i) => <SlideView s={s} d={d()} n={i() + 1} />}</For></div>
   </>}</Show>;
 };
@@ -199,8 +274,8 @@ const Options = () => {
   const has = (o: string) => (kindOf(it()?.kind)?.opts ?? "").split(",").some(x => x === o || x.startsWith(o + ":"));
   const src = () => (kindOf(it()?.kind)?.opts ?? "").split(",").find(x => x.startsWith("src:"))?.slice(4) ?? "";
   return <Show when={it()} fallback={<p class="muted">Click an item in the pack to set its options.</p>}>
-    <div class="pkopts">
-      <h4>{tx(kindOf(it().kind)?.name ?? it().kind)}</h4>
+    <div class="pkopts" onFocusIn={track}>
+      <h4>{tx(kindOf(it().kind)?.name ?? it().kind)}<button class="btn sm pkph" title="Put a placeholder such as {Project}, {Status date} or {SPI} where you type, filled when the pack is written; {S-Curve} on a line of its own puts the item there" onClick={phMenu}>{"{ }"} Insert placeholder</button></h4>
       <label>Slide title<input placeholder={tx(itemName(it()))} value={it().title ?? ""} onChange={e => set({ title: e.currentTarget.value })} /></label>
       <Show when={has("show")}><label>Show as<select onChange={e => set({ show: e.currentTarget.value })}><For each={SHOW}>{([v, l]) => <option value={v} selected={(it().show ?? "") === v}>{tx(l)}</option>}</For></select></label></Show>
       <Show when={has("unit")}><label>Periods<select onChange={e => set({ unit: e.currentTarget.value })}><For each={UNITS}>{([v, l]) => <option value={v} selected={(it().unit ?? "") === v}>{tx(l)}</option>}</For></select></label></Show>
@@ -240,26 +315,29 @@ export const PacksView = () => {
   const drop = (at: number) => { const d = drag(); setDrag(null); if (!d) return; if (d.kind) add(d.kind, at); else if (d.from !== undefined) move(d.from, at > d.from ? at - 1 : at); };
   const groups = createMemo(() => { const g: [string, Kind[]][] = []; for (const x of cat()?.kinds ?? []) { const e = g.find(y => y[0] === x.group); if (e) e[1].push(x); else g.push([x.group, [x]]); } return g; });
   const modOn = (m: string) => !m || (P()?.modules ?? []).includes(m);
-  const open = async (name: string) => { if (dirty() && !(await askYes("Report Packs", "Leave the changes to this pack unsaved?", "Leave"))) return; const x = packs().find(y => y.name === name); if (x) { setDraft(structuredClone(x)); setSaved(x.name); setCur(x.name); setSelIt(-1); } };
+  const open = async (name: string) => { if (dirty() && !(await askYes("Report Packs", "Leave the changes to this pack unsaved?", "Leave"))) return; const x = packs().find(y => y.name === name); if (x) { setDraft(structuredClone(x)); setSaved(x.name); setCur(x.name); setSelIt(-1); setGallery(false); } };
   const del = async () => { if (saved() && (await askYes("Delete report pack", t("Delete the report pack “{0}”?", saved()), "Delete"))) { await act({ Pack: { old: saved(), pack: null } }); setDraft(null); setSaved(""); } };
   const rename = async () => { const n = await askText("Rename report pack", "Name", k()!.name); if (n?.trim()) setK({ name: n.trim() }); };
   return (
     <Page title="Report Packs" help="packs" tools={<>
       <select class="pkpick" title="The plan's report packs" onChange={e => open(e.currentTarget.value)}><Show when={!saved()}><option value="" selected>{k() ? tx("Not saved yet") : tx("Choose a pack")}</option></Show><For each={packs()}>{x => <option value={x.name} selected={x.name === saved()}>{x.name}</option>}</For></select>
-      <button class="btn" onClick={e => openMenu(e, [{ label: "Empty pack", run: () => newPack() }, "-", ...(cat()?.templates ?? []).map((x): MItem => ({ label: tx(x.name), run: () => newPack(x) }))])}><Icon n="new" size={14} /> New</button>
+      <button class="btn" onClick={e => openMenu(e, [{ label: "Empty pack", run: () => newPack() }, "-", ...(cat()?.templates ?? []).map((x): MItem => ({ label: tx(x.name), run: () => newPack(x) })),
+        ...(gal()?.mine.length ? ["-" as const, { label: tl("My templates"), sub: gal()!.mine.map((x): MItem => ({ label: x.name, run: () => useTemplate(x) })) }] : []),
+        ...(gal()?.shared.length ? [{ label: tl("Shared templates"), sub: gal()!.shared.map((x): MItem => ({ label: x.name, run: () => useTemplate(x) })) }] : [])])}><Icon n="new" size={14} /> New</button>
+      <button class="btn" classList={{ on: gallery() || !k() }} title="Built-in templates, your own and your team's shared ones" onClick={() => { regal(); setGallery(!gallery()); }}>Templates</button>
       <Show when={k()}><button class="btn" onClick={rename}>Rename</button><button class="btn" disabled={!saved()} onClick={del}>Delete</button><button class="btn" classList={{ pri: dirty() }} onClick={save}>Save</button>
+        <button class="btn" disabled={!saved()} title="Keep this pack (its items, options, narrative boxes and company style, not its text) as a template for every plan" onClick={e => opts().packShared ? openMenu(e, [{ label: tl("In My templates…"), run: () => saveTemplate(false) }, { label: tl("In the shared folder…"), run: () => saveTemplate(true) }]) : saveTemplate(false)}>Save as Template</button>
         <button class="btn pri pkexport" onClick={() => exportPack(k()!)} title="Write the pack as a presentation (.pptx), a document (.docx) or both (Output): native charts and tables, pictures of the Gantt chart, WBS map and network"><Icon n="export" size={14} /> {outLabel(k()!)}</button></Show>
     </>}>
-      <Show when={k()} fallback={<div class="pkgallery">
-        <p class="muted">A report pack gathers what you report each period: pick a template to start, change anything, save it in the plan, and export it again next period in one click.</p>
-        <div class="pkcards"><For each={cat()?.templates ?? []}>{x => <button class="pkcard" onClick={() => newPack(x)}><b>{tx(x.name)}</b><span>{tx(x.about)}</span><small>{t("{0} items · {1}", x.items.length, tx(cat()?.looks.find(l => l.key === x.look)?.name ?? ""))}</small></button>}</For>
-          <button class="pkcard empty" onClick={() => newPack()}><b>Empty pack</b><span>Start with a title page and add what you need.</span></button></div>
-      </div>}>
+      <Show when={k() && !gallery()} fallback={<GalleryView />}>
         <div class="pkwrap">
           <div class="panel pkpicker">
             <div class="pkhead"><label>Look<select onChange={e => setK({ look: e.currentTarget.value })}><For each={cat()?.looks ?? []}>{l => <option value={l.key} selected={l.key === k()!.look}>{tx(l.name)}</option>}</For></select></label>
-              <label>Subtitle<input placeholder={k()!.name} value={k()!.title ?? ""} onChange={e => setK({ title: e.currentTarget.value })} /></label>
+              <label>Subtitle<input placeholder={k()!.name} value={k()!.title ?? ""} onFocus={track} onChange={e => setK({ title: e.currentTarget.value })} /></label>
               <label>Output<select class="pkout" onChange={e => setK({ out: e.currentTarget.value.split(",") })}><For each={OUTS}>{([v, l]) => <option value={v} selected={(k()!.out ?? ["pptx"]).join(",") === v}>{tx(l)}</option>}</For></select></label></div>
+            <div class="pkstyle"><span title="Your company's own presentation (.pptx, .potx) and document (.docx, .dotx): their master, layouts, styles, fonts, colours, header, footer and logo; the look above fills in what they lack">Company style</span>
+              <For each={["pptx", "docx"]}>{kind => { const f = () => k()!.styles?.find(x => x.kind === kind); return <Show when={f()} fallback={<button class="btn sm" disabled={!saved() || dirty()} title={!saved() || dirty() ? tx("Save the pack first") : kind === "pptx" ? tx("Choose a presentation (.pptx or .potx) as this pack's style") : tx("Choose a document (.docx or .dotx) as this pack's style")} onClick={() => pickStyle(kind)}>{kind === "pptx" ? tx("Presentation template…") : tx("Document template…")}</button>}>
+                <span class="pkfile" title={kind === "pptx" ? tx("Presentation style") : tx("Document style")}>{f()!.file}<button class="ib" title="Remove this company style" disabled={dirty()} onClick={() => pickStyle(kind, true)}>✕</button></span></Show>; }}</For></div>
             <div class="pkcols">
               <div class="pkavail"><h4>Available</h4><For each={groups()}>{([g, ks]) => <div class="pkgroup"><h5>{tx(g)}</h5><For each={ks}>{x => <div class="pkav" draggable={modOn(x.module)} classList={{ off: !modOn(x.module) }} title={tx(x.about) + (modOn(x.module) ? "" : "\n" + tx("Switch its module on first (Project › Modules)."))} onDragStart={() => setDrag({ kind: x.key })} onDblClick={() => modOn(x.module) && add(x.key)}>
                 <span>{tx(x.name)}</span><button class="ib" disabled={!modOn(x.module)} title="Add to the pack" onClick={() => add(x.key)}>+</button></div>}</For></div>}</For></div>

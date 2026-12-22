@@ -262,6 +262,9 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
     let per = datum_core::pack::narr::period(&c, &k.items[2]);
     k.narr = vec![datum_core::pack::Narr { key: "summary".into(), period: Some(per), text: "Design work is close to plan and the forecast finish holds.\n- The concept design review is passed\n- Detailed design continues on the critical path\n- Decision needed: approve the prototype budget".into(), draft: true }];
     v["pack_build"] = serde_json::to_value(datum_core::pack::build(&c, &k)).unwrap();
+    // 0.14.6: what a company style gives (shown in the preview) and the template gallery.
+    v["pack_build"]["uses"] = serde_json::json!([{ "file": "Example Co.potx", "kind": "pptx", "used": ["slide master", "2 layouts", "theme fonts", "theme colours", "logo and artwork"], "missing": [] }]);
+    v["pack_templates"] = serde_json::json!({ "mine": [{ "path": "templates/Board pack.dpack", "name": "Board pack", "about": "The quarterly board report", "look": "grey", "items": 7, "styles": ["Example Co.potx"], "shared": false }], "shared": [{ "path": "shared/Site meeting.dpack", "name": "Site meeting", "about": "", "look": "mono", "items": 5, "styles": [], "shared": true }], "shared_dir": "shared", "note": "" });
     v["pack_request"] = serde_json::json!(datum_core::pack::narr::request(&c, &k, 2, true));
     v["manhours"] = serde_json::to_value(manhours(&p, today)).unwrap();
     (v["period_start"], v["period_preview"]) = (serde_json::to_value(pstart).unwrap(), serde_json::to_value(ppv).unwrap());

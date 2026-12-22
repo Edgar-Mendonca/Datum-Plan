@@ -437,6 +437,17 @@ S 曲线 ⋯ 菜单中的 **Format Chart**（设置图表格式）设置计划�
 
 在命令行中，`datum-cli pack plan.dplan out.docx --template monthly` 写出文档；由扩展名决定格式。
 
+#### 您自己的模板：公司样式、占位符、已保存模板与共享模板
+
+![带公司样式和占位符的报告包，以及模板库。](img/packs-templates.png)
+
+1. **公司样式（Company style）：** 报告包保存后，**Presentation template…**（演示文稿模板）选择公司自己的演示文稿（.pptx 或 .potx），**Document template…**（文档模板）选择公司自己的文档（.docx 或 .dotx）。幻灯片放在公司的幻灯片母版和版式上：其标题幻灯片、标题占位符、颜色、字体、背景和标志，报告包的内容放在版式的正文区域。文档采用其样式（标题 1 和 2、正文、题名及其表格样式）、主题、页面大小和边距、带标志的页眉和页脚，以及其封面（如有）。这些文件保存在计划中，因此报告包在任何电脑上导出都相同。预览会说明用了哪些，例如 “Using your template Example Co.pptx: slide master, 2 layouts, theme fonts, theme colours; no title slide layout, the content layout used”；模板缺少的部分由 **Look**（外观）补足。无法读取的文件会被拒绝并说明原因，**✕** 可再移除公司样式。
+2. **占位符：** 在任何幻灯片标题、章节标题、文本项或叙述框中，或在公司模板自身的文字中（母版上的文本框、文档的页眉），输入 `{Project}`、`{Code}`、`{Client}`、`{Company}`、`{Status date}`、`{Period}`、`{Finish}`、`{Baseline finish}`、`{Variance}`、`{SPI}`、`{CPI}`、`{% complete}`、`{Float}`、`{P80}` 等。写出报告包时按计划的日期和数字格式从计划中填充。单独一行的 `{S-Curve}`、`{Milestones}`、`{Look-ahead}` 或任何其他内容项名称会把该内容项放在那里。内容项选项中的 **{ } Insert placeholder**（插入占位符）列出全部占位符，并把所选的放在您正在输入的位置。无法填充的占位符保持原样，并在预览中列出。
+3. **Save as Template**（另存为模板）将已保存的报告包保存为所有计划可用的模板：按顺序的内容项及其选项、叙述框（位置和主题，从不包括其文字）、输出和公司样式。只属于本计划的来源（其自己的布局、仪表板、工作表区域和报告、图片和日期）不会保存。选择了共享文件夹时，会询问保存到 **My templates**（我的模板）还是共享文件夹。
+4. **Templates**（模板）显示模板库：内置模板、**My templates**（✎ 重命名，✕ 删除）和标为 **Shared**（共享）的 **Shared templates**（共享模板）。点击即可在本计划中据此新建报告包；**New ▾**（新建）中也会列出。共享文件夹是您在 **文件 › 选项 › Shared report templates** 中选择的任意文件夹，例如网络或同步文件夹；无需服务器。其中的模板在这里为只读（以相同名称保存到那里时会先询问是否替换），无法访问的文件夹只显示一条简短提示。
+
+在命令行中，`--template` 也接受已保存的模板（.dpack 文件，或您模板文件夹中的模板名称），`--style` 添加公司样式文件：`datum-cli pack plan.dplan out.pptx --template "Board pack" --style "Example Co.potx"`。
+
 ### 报告选项卡、报告生成器与打印
 
 ![Report（报告）选项卡。](img/report-tab.png)

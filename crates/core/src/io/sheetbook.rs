@@ -390,7 +390,8 @@ fn xml_parts(path: &Path) -> Result<Parts, String> {
     Ok(out)
 }
 
-fn base64(b: &[u8]) -> String {
+/// Standard base64 of bytes.
+pub fn base64(b: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut s = String::with_capacity(b.len() * 4 / 3 + 4);
     for ch in b.chunks(3) {

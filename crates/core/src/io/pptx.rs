@@ -1,9 +1,12 @@
 //! Presentation (.pptx) writer for report packs: our own Office Open XML, zipped. Charts are native
 //! charts with their data in an embedded workbook, tables are native tables, pictures are SVG with
 //! a PNG beside them for programs that do not read SVG. Slides use a title placeholder, so the
-//! titles show in the outline and a company's own masters can take them later.
+//! titles show in the outline. With a company template (.pptx, .potx) the slides go on the company's
+//! own master and layouts: its title placeholders, its theme colours and fonts, its artwork, our
+//! content in the layout's body area (see `Company`).
 // Shapes are placed by position and size, so the drawing helpers take them as arguments.
 #![allow(clippy::too_many_arguments)]
+use super::ooxml::{self, inside, tags, Package, Rel};
 use crate::pack::{look, Block, Chart, Deck, Figure, Look, Pic, Slide, Table};
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -37,13 +40,22 @@ pub(crate) const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2
 
 /// The package being written: its parts, and content types for the parts that need one.
 #[derive(Default)]
-struct Pkg { parts: Vec<(String, Vec<u8>)>, types: Vec<(String, &'static str)>, media: usize, charts: usize }
+struct Pkg { parts: Vec<(String, Vec<u8>)>, types: Vec<(String, &'static str)>, media: usize, charts: usize, pre: &'static str, g: Geo }
+
+/// A rectangle: x, y, width, height (EMU).
+type R4 = (i64, i64, i64, i64);
+
+/// The slide's size and the footer's line.
+struct Geo { w: i64, h: i64, foot_y: i64 }
+
+impl Default for Geo { fn default() -> Self { Geo { w: W, h: H, foot_y: FOOT_Y } } }
 
 /// One slide being written: its shapes, relationships and the next shape id.
 struct Sl { xml: String, rels: Vec<(String, String)>, id: u32 }
 
 impl Sl {
-    fn new(layout: u8) -> Self { Sl { xml: String::new(), rels: vec![(format!("{REL}/slideLayout"), format!("../slideLayouts/slideLayout{layout}.xml"))], id: 2 } }
+    fn new(layout: u8) -> Self { Self::on(format!("../slideLayouts/slideLayout{layout}.xml")) }
+    fn on(layout: String) -> Self { Sl { xml: String::new(), rels: vec![(format!("{REL}/slideLayout"), layout)], id: 2 } }
     fn rel(&mut self, kind: &str, target: String) -> String { self.rels.push((format!("{REL}/{kind}"), target)); format!("rId{}", self.rels.len()) }
     fn nid(&mut self) -> u32 { self.id += 1; self.id }
 }
@@ -101,7 +113,7 @@ pub(crate) fn svg_size(s: &str) -> Option<(f64, f64)> {
 
 impl Pkg {
     fn add(&mut self, name: impl Into<String>, data: impl Into<Vec<u8>>) { self.parts.push((name.into(), data.into())) }
-    fn media(&mut self, ext: &str, data: Vec<u8>) -> String { self.media += 1; let n = format!("image{}.{ext}", self.media); self.add(format!("ppt/media/{n}"), data); format!("../media/{n}") }
+    fn media(&mut self, ext: &str, data: Vec<u8>) -> String { self.media += 1; let n = format!("{}image{}.{ext}", self.pre, self.media); self.add(format!("ppt/media/{n}"), data); format!("../media/{n}") }
 
     /// A picture in the box, keeping its shape: PNG/JPEG/GIF bytes, or an SVG with its PNG fallback.
         fn pic(&mut self, s: &mut Sl, x: i64, y: i64, w: i64, h: i64, (pw, ph): (f64, f64), raster: (&str, Vec<u8>), svg: Option<Vec<u8>>, name: &str, top: bool) {
@@ -133,7 +145,7 @@ impl Pkg {
 
     fn chart(&mut self, s: &mut Sl, ch: &Chart, l: &Look, x: i64, y: i64, w: i64, h: i64) -> Result<(), String> {
         self.charts += 1;
-        let n = self.charts;
+        let n = format!("{}{}", self.pre, self.charts);
         let book = workbook(ch)?;
         self.add(format!("ppt/embeddings/Workbook{n}.xlsx"), book);
         self.add(format!("ppt/charts/chart{n}.xml"), chart_xml(ch, l));
@@ -334,15 +346,73 @@ fn picture(pk: &mut Pkg, s: &mut Sl, p: &Pic, x: i64, y: i64, w: i64, h: i64) {
 }
 
 /// The footer: a rule, the project and status date, and the slide number.
-fn footer(s: &mut Sl, d: &Deck, l: &Look) {
-    rect(s, M, FOOT_Y, W - 2 * M, 9525, l.line);
-    let left = [d.project.as_str(), d.title.as_str(), d.status.as_str()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("  ·  ");
-    sp(s, "Footer", M, FOOT_Y + e(0.04), W - 2 * M - e(1.0), e(0.3), "", "", "t", &para("l", &run(&left, 9.0, false, l.muted, l.font), 9.0));
+fn footer(s: &mut Sl, d: &Deck, l: &Look, g: &Geo) {
+    let (w, y) = (g.w, g.foot_y);
+    rect(s, M, y, w - 2 * M, 9525, l.line);
+    sp(s, "Footer", M, y + e(0.04), w - 2 * M - e(1.0), e(0.3), "", "", "t", &para("l", &run(&foot_text(d), 9.0, false, l.muted, l.font), 9.0));
     let num = format!(r#"<a:fld id="{{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}}" type="slidenum">{}<a:t>‹#›</a:t></a:fld>"#, rpr(9.0, false, l.muted, l.font));
-    sp(s, "Slide number", W - M - e(1.0), FOOT_Y + e(0.04), e(1.0), e(0.3), "", "", "t", &para("r", &num, 9.0));
+    sp(s, "Slide number", w - M - e(1.0), y + e(0.04), e(1.0), e(0.3), "", "", "t", &para("r", &num, 9.0));
 }
 
-fn slide(pk: &mut Pkg, d: &Deck, sl: &Slide, l: &Look) -> Result<Sl, String> {
+fn foot_text(d: &Deck) -> String { [d.project.as_str(), d.title.as_str(), d.status.as_str()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("  ·  ") }
+fn who(d: &Deck) -> String { [d.code.as_str(), d.client.as_str(), d.company.as_str()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("  ·  ") }
+
+/// Plain paragraphs that take the placeholder's own formatting (a company layout's).
+fn plain(lines: &[&str]) -> String { lines.iter().map(|t| format!(r#"<a:p><a:r><a:rPr lang="en-US" dirty="0"/><a:t>{}</a:t></a:r></a:p>"#, esc(t))).collect() }
+
+/// A shape on one of the layout's placeholders (its position and look come from the layout unless `at` is given).
+fn ph_sp(s: &mut Sl, ty: &str, idx: &str, at: Option<R4>, paras: &str) {
+    let id = s.nid();
+    let idx = if idx.is_empty() || idx == "0" { String::new() } else { format!(r#" idx="{idx}""#) };
+    let _ = write!(s.xml, r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="{ty} {id}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="{ty}"{idx}/></p:nvPr></p:nvSpPr><p:spPr>{}</p:spPr><p:txBody><a:bodyPr/><a:lstStyle/>{}</p:txBody></p:sp>"#,
+        at.map_or(String::new(), |(x, y, w, h)| xfrm(x, y, w, h)), if paras.is_empty() { r#"<a:p><a:endParaRPr lang="en-US" dirty="0"/></a:p>"# } else { paras });
+}
+
+/// A slide on a company layout: its title placeholder, the line under it, the content in the body area, and the footer placeholders.
+fn company_slide(pk: &mut Pkg, d: &Deck, sl: &Slide, l: &Look, co: &Company) -> Result<Sl, String> {
+    match sl.kind.as_str() {
+        "title" => {
+            let lay = co.title.as_ref().unwrap_or(&co.content);
+            let mut s = Sl::on(co.target(lay));
+            ph_sp(&mut s, if lay.ty == "title" { "ctrTitle" } else { "title" }, "", lay.title.is_none().then(|| co.title_rect(lay)), &plain(&[&d.project]));
+            let status = format!("{} {}", d.word("Status date"), d.status);
+            let w = who(d);
+            let lines: Vec<&str> = [d.subtitle.as_str(), status.as_str(), w.as_str()].into_iter().filter(|x| !x.is_empty()).collect();
+            match &lay.sub {
+                Some((ty, idx)) => ph_sp(&mut s, ty, idx, None, &plain(&lines)),
+                None => { let (x, y, w, _) = co.title_rect(lay); sp(&mut s, "Subtitle", x, y + co.title_rect(lay).3 + e(0.1), w, e(1.4), "", "", "t", &lines.iter().map(|t| para("l", &run(t, 16.0, false, l.text, l.font), 16.0)).collect::<String>()) }
+            }
+            for (i, lg) in d.logos.iter().enumerate() { pk.logo(&mut s, lg, e(0.6) + i as i64 * e(2.2), pk.g.h - e(1.3), e(1.8), e(0.8)) }
+            Ok(s)
+        }
+        kind => {
+            let lay = if kind == "heading" { co.section.as_ref().unwrap_or(&co.content) } else { &co.content };
+            let mut s = Sl::on(co.target(lay));
+            ph_sp(&mut s, "title", "", lay.title.is_none().then(|| co.title_rect(lay)), &plain(&[&sl.title]));
+            let (x, mut y, w, mut h) = co.body_rect(lay);
+            if kind == "heading" {
+                match (&lay.sub, sl.sub.is_empty()) {
+                    (_, true) => {}
+                    (Some((ty, idx)), _) => ph_sp(&mut s, ty, idx, None, &plain(&[&sl.sub])),
+                    (None, _) => sp(&mut s, "Subtitle", x, y, w, e(1.0), "", "", "t", &para("l", &run(&sl.sub, 18.0, false, l.muted, l.font), 18.0)),
+                }
+            } else {
+                if !sl.sub.is_empty() {
+                    sp(&mut s, "Subtitle", x, y, w, e(0.3), "", "", "ctr", &para("l", &run(&sl.sub, 11.0, false, l.muted, l.font), 11.0));
+                    (y, h) = (y + e(0.35), h - e(0.35));
+                }
+                body(pk, &mut s, &sl.blocks, l, x, y, w, h)?;
+            }
+            if lay.num.is_none() && lay.ftr.is_none() { footer(&mut s, d, l, &pk.g) }
+            if let Some(i) = &lay.ftr { ph_sp(&mut s, "ftr", i, None, &plain(&[&foot_text(d)])) }
+            if let Some(i) = &lay.num { ph_sp(&mut s, "sldNum", i, None, r#"<a:p><a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr lang="en-US"/><a:t>‹#›</a:t></a:fld></a:p>"#) }
+            Ok(s)
+        }
+    }
+}
+
+fn slide(pk: &mut Pkg, d: &Deck, sl: &Slide, l: &Look, co: Option<&Company>) -> Result<Sl, String> {
+    if let Some(co) = co { return company_slide(pk, d, sl, l, co) }
     match sl.kind.as_str() {
         "title" => {
             let mut s = Sl::new(1);
@@ -350,13 +420,11 @@ fn slide(pk: &mut Pkg, d: &Deck, sl: &Slide, l: &Look) -> Result<Sl, String> {
             rect(&mut s, e(0.32), 0, W - e(0.32), e(0.08), l.accent);
             title(&mut s, "ctrTitle", &d.project, e(0.9), e(1.9), W - e(1.8), e(1.3), 36.0, l.dark, l.font);
             let mut p = para("l", &run(&d.subtitle, 22.0, false, l.accent, l.font), 22.0);
-            p += &para("l", &run(&format!("Status date {}", d.status), 16.0, false, l.text, l.font), 16.0); // i18n
-            let who = [d.code.as_str(), d.client.as_str(), d.company.as_str()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("  ·  ");
+            p += &para("l", &run(&format!("{} {}", d.word("Status date"), d.status), 16.0, false, l.text, l.font), 16.0);
+            let who = who(d);
             if !who.is_empty() { p += &para("l", &run(&who, 14.0, false, l.muted, l.font), 14.0) }
             sp(&mut s, "Subtitle", e(0.9), e(3.3), W - e(1.8), e(1.6), "", "", "t", &p);
-            let k = d.logos.len().max(1) as i64;
             for (i, lg) in d.logos.iter().enumerate() { pk.logo(&mut s, lg, e(0.9) + i as i64 * e(2.4), e(5.4), e(2.0), e(0.9)) }
-            let _ = k;
             Ok(s)
         }
         "heading" => {
@@ -365,7 +433,7 @@ fn slide(pk: &mut Pkg, d: &Deck, sl: &Slide, l: &Look) -> Result<Sl, String> {
             rect(&mut s, M, e(3.55), e(1.2), e(0.06), l.accent);
             title(&mut s, "title", &sl.title, M, e(2.2), W - 2 * M, e(1.3), 34.0, l.dark, l.font);
             if !sl.sub.is_empty() { sp(&mut s, "Subtitle", M, e(3.75), W - 2 * M, e(1.2), "", "", "t", &para("l", &run(&sl.sub, 18.0, false, l.muted, l.font), 18.0)) }
-            footer(&mut s, d, l);
+            footer(&mut s, d, l, &Geo::default());
             Ok(s)
         }
         _ => {
@@ -376,7 +444,7 @@ fn slide(pk: &mut Pkg, d: &Deck, sl: &Slide, l: &Look) -> Result<Sl, String> {
             if !sl.sub.is_empty() { sp(&mut s, "Subtitle", M + e(0.9), e(0.78), W - 2 * M - e(0.9), e(0.3), "", "", "ctr", &para("l", &run(&sl.sub, 11.0, false, l.muted, l.font), 11.0)) }
             if let Some(lg) = d.logos.first() { pk.logo(&mut s, lg, W - M - e(1.6), e(0.22), e(1.6), e(0.55)) }
             body(pk, &mut s, &sl.blocks, l, M, BODY_Y, W - 2 * M, FOOT_Y - BODY_Y - e(0.15))?;
-            footer(&mut s, d, l);
+            footer(&mut s, d, l, &Geo::default());
             Ok(s)
         }
     }
@@ -397,19 +465,233 @@ fn ph(kind: &str, x: i64, y: i64, w: i64, h: i64) -> String {
     format!(r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title Placeholder 1"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="{kind}"/></p:nvPr></p:nvSpPr><p:spPr>{}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr anchor="b"><a:normAutofit/></a:bodyPr><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Title</a:t></a:r></a:p></p:txBody></p:sp>"#, xfrm(x, y, w, h))
 }
 
-/// The deck as a presentation (.pptx) file's bytes.
+// ---------- a company template ----------
+
+/// One of the company's layouts: its part, its title and body placeholders (position when the
+/// layout or the master gives one), the subtitle placeholder (type, idx), the footer and slide number placeholders.
+#[derive(Clone, Debug, Default)]
+struct Lay { part: String, ty: String, title: Option<R4>, body: Option<R4>, sub: Option<(String, String)>, num: Option<String>, ftr: Option<String> }
+
+/// A company presentation template read for writing: the parts copied from it (master, layouts,
+/// theme, their pictures; never its own slides), the slide size, the layouts the slides go on,
+/// the look its theme gives, what was used and what the built-in look supplies.
+pub(crate) struct Company {
+    pkg: Package,
+    pres: String,
+    keep: Vec<String>,
+    w: i64,
+    h: i64,
+    master_title: Option<R4>,
+    master_body: Option<R4>,
+    title: Option<Lay>,
+    content: Lay,
+    section: Option<Lay>,
+    pub look: &'static Look,
+    pub used: Vec<String>,
+    pub missing: Vec<String>,
+    /// The {placeholders} typed in the master's and layouts' own text.
+    pub names: Vec<String>,
+}
+
+/// The placeholders of a master or layout: type, idx and position (when the part gives one).
+fn placeholders(xml: &str) -> Vec<(String, String, Option<R4>)> {
+    let Ok(ts) = tags(xml) else { return vec![] };
+    let mut out = vec![];
+    for (i, t) in ts.iter().enumerate() {
+        if t.name != "p:sp" { continue }
+        let ins = inside(&ts, i);
+        let Some(ph) = ins.iter().find(|x| x.name == "p:ph") else { continue };
+        let num = |x: Option<&str>| x.and_then(|v| v.parse::<i64>().ok());
+        let off = ins.iter().find(|x| x.name == "a:off");
+        let ext = ins.iter().find(|x| x.name == "a:ext" && x.attr("cx").is_some());
+        let at = match (off, ext) { (Some(o), Some(x)) => Some((num(o.attr("x")).unwrap_or(0), num(o.attr("y")).unwrap_or(0), num(x.attr("cx")).unwrap_or(0), num(x.attr("cy")).unwrap_or(0))).filter(|r| r.2 > 0 && r.3 > 0), _ => None };
+        out.push((ph.attr("type").unwrap_or("obj").to_string(), ph.attr("idx").unwrap_or("0").to_string(), at));
+    }
+    out
+}
+
+impl Company {
+    /// Reads a .pptx or .potx; an error says why it cannot be used.
+    pub(crate) fn read(b: &[u8]) -> Result<Company, String> {
+        let pkg = Package::read(b)?;
+        let pres = pkg.main().ok_or(ooxml::DAMAGED)?;
+        let px = pkg.text(&pres).unwrap_or_default();
+        let ts = tags(&px)?;
+        if !ts.first().is_some_and(|t| t.name == "p:presentation") || !px.contains("<p:sldSz") { return Err("That file is not a presentation (.pptx, .potx).".into()) }
+        let sz = ts.iter().find(|t| t.name == "p:sldSz");
+        let dim = |k: &str, d: i64| sz.and_then(|t| t.attr(k)).and_then(|v| v.parse::<i64>().ok()).filter(|v| (914_400..=51_206_400).contains(v)).unwrap_or(d);
+        let (w, h) = (dim("cx", W), dim("cy", H));
+        let master = pkg.rels(&pres).into_iter().find(|r| r.kind() == "slideMaster" && pkg.get(&r.target).is_some()).ok_or("The presentation has no slide master.")?.target;
+        let mx = pkg.text(&master).unwrap_or_default();
+        let mph = placeholders(&mx);
+        let find = |ph: &[(String, String, Option<R4>)], tys: &[&str]| ph.iter().filter(|p| tys.contains(&p.0.as_str())).filter_map(|p| p.2).max_by_key(|r| r.2 * r.3);
+        let master_title = find(&mph, &["title", "ctrTitle"]);
+        let master_body = find(&mph, &["body", "obj"]);
+        let mut lays = vec![];
+        for r in pkg.rels(&master).into_iter().filter(|r| r.kind() == "slideLayout") {
+            let Some(x) = pkg.text(&r.target) else { continue };
+            let ty = tags(&x).ok().and_then(|t| t.first().and_then(|t| t.attr("type")).map(str::to_string)).unwrap_or_else(|| "cust".into());
+            let ph = placeholders(&x);
+            let first = |tys: &[&str]| ph.iter().find(|p| tys.contains(&p.0.as_str())).map(|p| p.1.clone());
+            lays.push(Lay {
+                part: r.target.clone(), title: find(&ph, &["title", "ctrTitle"]), body: find(&ph, &["body", "obj"]),
+                sub: ph.iter().find(|p| p.0 == "subTitle").or_else(|| ph.iter().filter(|p| matches!(p.0.as_str(), "body" | "obj")).max_by_key(|p| p.2.map_or(0, |r| r.2 * r.3))).map(|p| (p.0.clone(), p.1.clone())),
+                num: first(&["sldNum"]), ftr: first(&["ftr"]), ty,
+            });
+        }
+        let has_title = |l: &&Lay| ph_title(&pkg, l);
+        let by = |t: &str| lays.iter().filter(has_title).find(|l| l.ty == t).cloned();
+        let content = by("titleOnly").or_else(|| by("obj")).or_else(|| by("tx")).or_else(|| lays.iter().filter(has_title).find(|l| l.ty != "title").cloned()).or_else(|| lays.first().cloned()).ok_or("The presentation's master has no layouts.")?;
+        let (title, section) = (by("title"), by("secHead"));
+        let theme = pkg.rels(&master).into_iter().find(|r| r.kind() == "theme").and_then(|r| pkg.text(&r.target)).and_then(|x| ooxml::Theme::read(&x));
+        let keep = pkg.reach(&pres, &["slide"]);
+        let mut used = vec!["slide master".to_string()]; // i18n
+        let n = 1 + title.is_some() as usize + section.as_ref().is_some_and(|s| s.part != content.part) as usize;
+        used.push(if n == 1 { "1 layout".into() } else { format!("{n} layouts") }); // i18n
+        let mut missing = vec![];
+        match &theme {
+            Some(t) => { if !t.minor.is_empty() { used.push("theme fonts".into()) }; if !t.colours.is_empty() { used.push("theme colours".into()) } } // i18n
+            None => missing.push("no theme, built-in colours and font used".into()), // i18n
+        }
+        let art = std::iter::once(&master).chain(lays.iter().map(|l| &l.part)).any(|p| pkg.text(p).is_some_and(|x| x.contains("<a:blip ") || x.contains("<p:pic>")));
+        if art { used.push("logo and artwork".into()) } // i18n
+        if title.is_none() { missing.push("no title slide layout, the content layout used".into()) } // i18n
+        let names = std::iter::once(&master).chain(lays.iter().map(|l| &l.part)).flat_map(|p| ooxml::xml_names(&pkg.text(p).unwrap_or_default())).collect();
+        Ok(Company { look: crate::pack::own_look(theme.as_ref()), pkg, pres, keep, w, h, master_title, master_body, title, content, section, used, missing, names })
+    }
+
+    /// The layout as a slide's relationship target.
+    fn target(&self, l: &Lay) -> String { l.part.strip_prefix("ppt/").map_or_else(|| format!("/{}", l.part), |p| format!("../{p}")) }
+    fn fallback_title(&self) -> R4 { (M, e(0.3), self.w - 2 * M, e(0.8)) }
+    fn title_rect(&self, l: &Lay) -> R4 { l.title.or(self.master_title).unwrap_or_else(|| self.fallback_title()) }
+    /// The area our content goes in: the layout's body placeholder, else the master's, else under the title.
+    fn body_rect(&self, l: &Lay) -> R4 {
+        if let Some(r) = l.body.or(self.master_body) { return r }
+        let t = self.title_rect(l);
+        let y = t.1 + t.3 + e(0.2);
+        (t.0, y, t.2, (self.h - y - e(0.7)).max(e(1.0)))
+    }
+}
+
+/// Whether a layout (or its master) has a title placeholder for the slide's title.
+fn ph_title(pkg: &Package, l: &Lay) -> bool { l.title.is_some() || pkg.text(&l.part).is_some_and(|x| x.contains(r#"type="title""#) || x.contains(r#"type="ctrTitle""#)) }
+
+/// A prefix for the parts and relationship ids we add beside a company template's, one it uses
+/// nowhere (a template written by Datum Plan itself already has "dp" parts).
+pub(crate) fn free_prefix(pkg: &Package, rels: &[Rel]) -> &'static str {
+    ["dp", "dq", "dr", "dv", "dw", "dx", "dy", "dz"].into_iter().find(|p| !pkg.parts.iter().any(|x| x.0.to_ascii_lowercase().contains(p)) && !rels.iter().any(|r| r.id.to_ascii_lowercase().starts_with(&format!("rid{p}")))).unwrap_or("dpdatum")
+}
+
+/// The XML of a package's [Content_Types].xml from its defaults and overrides.
+pub(crate) fn content_types(defaults: &[(String, String)], overrides: &[(String, String)]) -> String {
+    let mut ty = format!(r#"{XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">"#);
+    for (a, b) in defaults { let _ = write!(ty, r#"<Default Extension="{}" ContentType="{}"/>"#, esc(a), esc(b)); }
+    for (a, b) in overrides { let _ = write!(ty, r#"<Override PartName="/{}" ContentType="{}"/>"#, esc(a.trim_start_matches('/')), esc(b)); }
+    ty + "</Types>"
+}
+
+/// Our own defaults (by extension) added to a template's, without repeating an extension.
+pub(crate) const DEFAULTS: [(&str, &str); 7] = [("rels", "application/vnd.openxmlformats-package.relationships+xml"), ("xml", "application/xml"), ("png", "image/png"), ("jpeg", "image/jpeg"), ("gif", "image/gif"), ("svg", "image/svg+xml"), ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")];
+
+/// A relationships part from its relationships.
+pub(crate) fn rels_xml(rels: &[Rel]) -> String { format!(r#"{XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{}</Relationships>"#, rels.iter().map(Rel::xml).collect::<String>()) }
+
+/// The parts copied from a company template (each with its relationships, less those to parts not
+/// copied), the {placeholders} in `fill_in` parts filled; with the template's content types for them.
+pub(crate) fn copy_parts(pkg: &Package, keep: &[String], fill_in: &dyn Fn(&str) -> bool, vals: &mut dyn FnMut(&str) -> Option<String>, out: &mut Vec<(String, Vec<u8>)>, types: &mut Vec<(String, String)>) {
+    for k in keep {
+        let Some(b) = pkg.get(k) else { continue };
+        if fill_in(k) { out.push((k.clone(), ooxml::fill_xml(&pkg.text(k).unwrap_or_default(), vals).into_bytes())) } else { out.push((k.clone(), b.to_vec())) }
+        let rels: Vec<Rel> = pkg.rels(k).into_iter().filter(|r| r.external || keep.iter().any(|x| x.eq_ignore_ascii_case(&r.target))).collect();
+        if pkg.get(&ooxml::rels_name(k)).is_some() { out.push((ooxml::rels_name(k), rels_xml(&rels).into_bytes())) }
+        if let Some(o) = pkg.overrides.iter().find(|o| o.0.eq_ignore_ascii_case(k)) { types.push(o.clone()) }
+    }
+}
+
+/// The deck's {placeholder} values as a lookup for the template's own text.
+pub(crate) fn lookup(d: &Deck) -> impl FnMut(&str) -> Option<String> + '_ { move |n: &str| crate::pack::ph::value_of(&d.vals, n) }
+
+/// Zips the parts with their content types first.
+pub(crate) fn zipped(types: &str, parts: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let er = |x: zip::result::ZipError| x.to_string();
+    z.start_file("[Content_Types].xml", opt).map_err(er)?;
+    z.write_all(types.as_bytes()).map_err(|x| x.to_string())?;
+    for (name, data) in parts {
+        z.start_file(name.as_str(), opt).map_err(er)?;
+        z.write_all(data).map_err(|x| x.to_string())?;
+    }
+    Ok(z.finish().map_err(er)?.into_inner())
+}
+
+const CORE_TYPE: &str = "application/vnd.openxmlformats-package.core-properties+xml";
+const APP_TYPE: &str = "application/vnd.openxmlformats-officedocument.extended-properties+xml";
+
+/// The package's own relationships and properties (title, creator), shared by both writers.
+pub(crate) fn props(d: &Deck, main: &str, app_extra: &str) -> Vec<(String, Vec<u8>)> {
+    vec![
+        ("docProps/app.xml".into(), format!(r#"{XML}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Datum Plan</Application>{app_extra}</Properties>"#).into_bytes()),
+        ("docProps/core.xml".into(), format!(r#"{XML}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{}</dc:title><dc:creator>Datum Plan</dc:creator></cp:coreProperties>"#, esc(&format!("{} - {}", d.project, d.title))).into_bytes()),
+        ("_rels/.rels".into(), format!(r#"{XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/officeDocument" Target="{main}"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="{REL}/extended-properties" Target="docProps/app.xml"/></Relationships>"#).into_bytes()),
+    ]
+}
+
+/// The template's defaults with ours added for extensions it has no type for.
+pub(crate) fn defaults(pkg: &Package) -> Vec<(String, String)> {
+    let mut d = pkg.defaults.clone();
+    for (e, t) in DEFAULTS { if !d.iter().any(|x| x.0.eq_ignore_ascii_case(e)) { d.push((e.into(), t.into())) } }
+    d
+}
+
+/// The deck as a presentation (.pptx) file's bytes: on the company's master when the pack has a
+/// presentation style that can be read (else, and for what it lacks, the built-in look).
 pub fn write(d: &Deck) -> Result<Vec<u8>, String> {
-    let l = look(&d.look);
+    let co = d.style("pptx").and_then(|b| Company::read(b).ok());
+    let l = co.as_ref().map_or_else(|| look(&d.look), |c| c.look);
     let mut pk = Pkg::default();
+    if let Some(c) = &co { pk.pre = free_prefix(&c.pkg, &c.pkg.rels(&c.pres)); pk.g = Geo { w: c.w, h: c.h, foot_y: c.h - 420_000 } }
     let mut slides = vec![];
-    for sl in &d.slides { slides.push(slide(&mut pk, d, sl, l)?) }
+    for sl in &d.slides { slides.push(slide(&mut pk, d, sl, l, co.as_ref())?) }
     if slides.is_empty() { return Err("The report pack has nothing to show.".into()) }
     let n = slides.len();
+    let p = "application/vnd.openxmlformats-officedocument.presentationml";
     for (i, s) in slides.into_iter().enumerate() {
         pk.add(format!("ppt/slides/slide{}.xml", i + 1), format!(r#"{XML}<p:sld {NS}><p:cSld><p:spTree>{EMPTY_TREE}{}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"#, s.xml));
         let rels: String = s.rels.iter().enumerate().map(|(k, (t, g))| format!(r#"<Relationship Id="rId{}" Type="{t}" Target="{g}"/>"#, k + 1)).collect();
         pk.add(format!("ppt/slides/_rels/slide{}.xml.rels", i + 1), format!(r#"{XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels}</Relationships>"#));
         pk.types.push((format!("/ppt/slides/slide{}.xml", i + 1), "application/vnd.openxmlformats-officedocument.presentationml.slide+xml"));
+    }
+    if let Some(c) = &co {
+        // The company's parts (its own slides left out), its presentation part with our slides in its list.
+        let mut parts = vec![];
+        let mut types = vec![];
+        let mut vals = lookup(d);
+        copy_parts(&c.pkg, &c.keep, &|k: &str| k.contains("slideMasters/") || k.contains("slideLayouts/"), &mut vals, &mut parts, &mut types);
+        let px = c.pkg.text(&c.pres).unwrap_or_default();
+        let ts = tags(&px)?;
+        let mut cut: Vec<(usize, usize)> = ts.iter().enumerate().filter(|(i, t)| matches!(t.name.as_str(), "p:sldIdLst" | "p:custShowLst") || t.name == "p:ext" && inside(&ts, *i).iter().any(|x| x.is("sectionLst"))).map(|(_, t)| (t.at, t.end)).collect();
+        cut.sort();
+        cut.dedup_by(|b, a| b.0 < a.1);
+        let mut x = px.clone();
+        for (a, b) in cut.into_iter().rev() { x.replace_range(a..b, "") }
+        let ids: String = (0..n).map(|i| format!(r#"<p:sldId id="{}" r:id="rId{}{}"/>"#, 256 + i, pk.pre, i + 1)).collect();
+        let at = x.find("<p:sldSz").ok_or(ooxml::DAMAGED)?;
+        x.insert_str(at, &format!("<p:sldIdLst>{ids}</p:sldIdLst>"));
+        if !x[..at].contains("xmlns:r=") { x = x.replacen("<p:presentation ", &format!(r#"<p:presentation xmlns:r="{REL}" "#), 1) }
+        parts.push((c.pres.clone(), x.into_bytes()));
+        let dir = c.pres.rsplit_once('/').map_or("", |d| d.0);
+        let mut rels: Vec<Rel> = c.pkg.rels(&c.pres).into_iter().filter(|r| r.kind() != "slide" && (r.external || c.keep.iter().any(|k| k.eq_ignore_ascii_case(&r.target)))).collect();
+        let up = if dir.is_empty() { String::new() } else { dir.split('/').map(|_| "../").collect() };
+        rels.extend((0..n).map(|i| Rel { id: format!("rId{}{}", pk.pre, i + 1), ty: format!("{REL}/slide"), target: String::new(), raw: format!("{up}ppt/slides/slide{}.xml", i + 1), external: false }));
+        parts.push((ooxml::rels_name(&c.pres), rels_xml(&rels).into_bytes()));
+        types.retain(|t| !t.0.eq_ignore_ascii_case(&c.pres));
+        types.push((c.pres.clone(), format!("{p}.presentation.main+xml")));
+        types.extend(pk.types.iter().map(|(a, b)| (a.trim_start_matches('/').to_string(), b.to_string())));
+        types.extend([("docProps/core.xml".to_string(), CORE_TYPE.to_string()), ("docProps/app.xml".into(), APP_TYPE.into())]);
+        parts.extend(pk.parts);
+        parts.extend(props(d, &c.pres, &format!("<Slides>{n}</Slides>")));
+        return zipped(&content_types(&defaults(&c.pkg), &types), &parts);
     }
     let f = esc(l.font);
     let lvl = format!(r#"<a:lvl1pPr><a:defRPr sz="1800"><a:solidFill><a:srgbClr val="{}"/></a:solidFill><a:latin typeface="{f}"/></a:defRPr></a:lvl1pPr>"#, l.text);
@@ -431,27 +713,13 @@ pub fn write(d: &Deck) -> Result<Vec<u8>, String> {
     pk.add("ppt/presProps.xml", format!(r#"{XML}<p:presentationPr {NS}/>"#));
     pk.add("ppt/viewProps.xml", format!(r#"{XML}<p:viewPr {NS}/>"#));
     pk.add("ppt/tableStyles.xml", format!(r#"{XML}<a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" def="{{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}}"/>"#));
-    pk.add("docProps/app.xml", format!(r#"{XML}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Datum Plan</Application><Slides>{n}</Slides></Properties>"#));
-    pk.add("docProps/core.xml", format!(r#"{XML}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{}</dc:title><dc:creator>Datum Plan</dc:creator></cp:coreProperties>"#, esc(&format!("{} - {}", d.project, d.title))));
-    pk.add("_rels/.rels", format!(r#"{XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/officeDocument" Target="ppt/presentation.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="{REL}/extended-properties" Target="docProps/app.xml"/></Relationships>"#));
-    let p = "application/vnd.openxmlformats-officedocument.presentationml";
-    let mut ty = format!(r#"{XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/><Default Extension="svg" ContentType="image/svg+xml"/><Default Extension="xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>"#);
-    let mut over: Vec<(String, String)> = vec![("/ppt/presentation.xml".into(), format!("{p}.presentation.main+xml")), ("/ppt/slideMasters/slideMaster1.xml".into(), format!("{p}.slideMaster+xml")), ("/ppt/slideLayouts/slideLayout1.xml".into(), format!("{p}.slideLayout+xml")), ("/ppt/slideLayouts/slideLayout2.xml".into(), format!("{p}.slideLayout+xml")),
-        ("/ppt/theme/theme1.xml".into(), "application/vnd.openxmlformats-officedocument.theme+xml".into()), ("/ppt/presProps.xml".into(), format!("{p}.presProps+xml")), ("/ppt/viewProps.xml".into(), format!("{p}.viewProps+xml")), ("/ppt/tableStyles.xml".into(), format!("{p}.tableStyles+xml")),
-        ("/docProps/core.xml".into(), "application/vnd.openxmlformats-package.core-properties+xml".into()), ("/docProps/app.xml".into(), "application/vnd.openxmlformats-officedocument.extended-properties+xml".into())];
-    over.extend(pk.types.iter().map(|(a, b)| (a.clone(), b.to_string())));
-    for (a, b) in over { let _ = write!(ty, r#"<Override PartName="{a}" ContentType="{b}"/>"#); }
-    ty += "</Types>";
-    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    let er = |x: zip::result::ZipError| x.to_string();
-    z.start_file("[Content_Types].xml", opt).map_err(er)?;
-    z.write_all(ty.as_bytes()).map_err(|x| x.to_string())?;
-    for (name, data) in &pk.parts {
-        z.start_file(name.as_str(), opt).map_err(er)?;
-        z.write_all(data).map_err(|x| x.to_string())?;
-    }
-    Ok(z.finish().map_err(er)?.into_inner())
+    pk.parts.extend(props(d, "ppt/presentation.xml", &format!("<Slides>{n}</Slides>")));
+    let mut over: Vec<(String, String)> = vec![("ppt/presentation.xml".into(), format!("{p}.presentation.main+xml")), ("ppt/slideMasters/slideMaster1.xml".into(), format!("{p}.slideMaster+xml")), ("ppt/slideLayouts/slideLayout1.xml".into(), format!("{p}.slideLayout+xml")), ("ppt/slideLayouts/slideLayout2.xml".into(), format!("{p}.slideLayout+xml")),
+        ("ppt/theme/theme1.xml".into(), "application/vnd.openxmlformats-officedocument.theme+xml".into()), ("ppt/presProps.xml".into(), format!("{p}.presProps+xml")), ("ppt/viewProps.xml".into(), format!("{p}.viewProps+xml")), ("ppt/tableStyles.xml".into(), format!("{p}.tableStyles+xml")),
+        ("docProps/core.xml".into(), CORE_TYPE.into()), ("docProps/app.xml".into(), APP_TYPE.into())];
+    over.extend(pk.types.iter().map(|(a, b)| (a.trim_start_matches('/').to_string(), b.to_string())));
+    let defs: Vec<(String, String)> = DEFAULTS.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+    zipped(&content_types(&defs, &over), &pk.parts)
 }
 
 /// Writes the deck to `path` (through a temporary file, so a failed write leaves no half file).
