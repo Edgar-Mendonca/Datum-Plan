@@ -3388,7 +3388,7 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     await p.evaluate(() => { window.__calls = []; window.__packs = []; const h = window.__apply; window.__apply = (c, a, f) => { if (c === "apply" && a.op && a.op.Pack) { const o = a.op.Pack, l = window.__packs.filter(k => k.name !== (o.old ?? o.pack?.name)); if (o.pack) l.push(o.pack); window.__packs = l; f.state = { ...f.state, rev: f.state.rev + 1, project: { ...f.state.project, packs: l } }; return f.state; } return h ? h(c, a, f) : undefined; }; });
     await p.click('.side button[title="Report Packs"]'); await p.waitForTimeout(500);
     const cards = await p.$$eval(".pkcards .pkcard", cs => cs.map(c => c.querySelector("b").textContent));
-    check("…a plan without packs shows the eight built-in templates and an empty pack", cards.length === fix.pack_catalogue.templates.length + 1 && fix.pack_catalogue.templates.length === 8 && cards[0] === fix.pack_catalogue.templates[0].name, JSON.stringify(cards));
+    check("…a plan without packs shows the eight built-in templates and an empty pack", cards.indexOf("Empty pack") === fix.pack_catalogue.templates.length && fix.pack_catalogue.templates.length === 8 && cards[0] === fix.pack_catalogue.templates[0].name, JSON.stringify(cards));
     await p.click(".pkcards .pkcard"); await p.waitForTimeout(500);
     const tpl = fix.pack_catalogue.templates[0], its = async () => p.$$eval(".pkin .pkit .grow", xs => xs.map(x => x.textContent));
     const slides = await p.$$eval(".pkslides .pkslide", xs => xs.map(x => x.querySelector("h3")?.textContent ?? "title"));
