@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.7 — 2026-12-27
+
+**Open .mpp files.** File › Import now reads .mpp files, the binary plan files of other scheduling programs (as saved by their 2007 and later releases). Datum Plan reads the tasks and their outline, durations and duration units, links with their type and lag, constraints and deadlines, % complete and actual dates, resources (name, initials, maximum units, calendar) and assignments (units), calendars by name, custom text, number, date, start, finish and duration fields, notes (rich text comes in as plain text) and baselines (Baseline 0 with its dates, duration and work; Baselines 1 to 10 with their dates and durations). The import report works as for Project XML and XER: what was read, what changed on the way in, and whether every task gets the same start and finish as the file states.
+
+**Never written, never dropped silently.** Datum Plan reads .mpp but never writes it: the plan is saved as a .dplan and goes back as Project XML, XER or another format. What is not read from .mpp files yet is named in the import report (calendar exceptions and working times other than the standard week, task calendars, resource types and rates, work contours, custom field names, flag and cost fields, manually scheduled and inactive tasks, the status date), with the advice to save the plan as XML in the program that made it when it uses them. A password-protected file is refused ("This file is protected. Open it in the program that made it and save it as XML, then import the XML."), and so is a file from a release before 2007. A file in a format version other than the one checked says so in the report.
+
+**A newer .mpp from the same source** goes through the same Compare as other files: File › Import asks to Compare it with the plan (the changes since the file as imported, yours and the conflicts) or to open it as a new plan. Plans are known by the project's GUID in the file, else its title.
+
+**Everywhere a plan file is read.** The Bring in a Revision and Compare Projects pickers, the AI Link `import_plan` and `compare_plans` tools and `datum-cli` (`info`, `schedule`, `report`, `export` and the others) read .mpp files too. Tell Me has "Import an .mpp file", and the import report's ? opens a new help card, Opening .mpp files.
+
+**Fast and safe.** A 2,000-task file is read in about 15 ms (release build); damaged, truncated or hostile files give a clear error and never crash the program.
+
 ## 0.14.6 — 2026-12-22
 
 **Your company's own style.** Once a report pack is saved, **Presentation template…** takes your company's presentation (.pptx or .potx) and **Document template…** its document (.docx or .dotx). The slides go on the company's own slide master and layouts: its title slide, its title placeholders, its theme colours and fonts, its background and logo, with the pack's content in the layout's body area and the slide number in its own place. The document takes the company's styles (Heading 1 and 2, Normal, Title and its table style), theme, page size and margins, header and footer with their logo, and its title page when it has one. The files are kept in the plan, so the pack exports the same on any computer and from the command line. The preview says what was used, for example "Using your template Example Co.potx: slide master, 2 layouts, theme fonts, theme colours, logo and artwork", and the pack's look fills in whatever the template lacks. A damaged or wrong file is refused with the reason; it never stops the export.
