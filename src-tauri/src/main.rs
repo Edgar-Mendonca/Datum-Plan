@@ -607,7 +607,7 @@ struct Imported {
 /// an XER file with several projects comes back with them listed, to choose one.
 #[tauri::command]
 async fn import(app: AppHandle, st: State<'_, St>) -> R<Option<Imported>> {
-    let Some(path) = pick(&app, "Project files", &["xml", "xer", "pmxml", "mpx", "xlsx", "xls", "csv", "json", "mpp"]) else { return Ok(None) };
+    let Some(path) = pick(&app, "Project files (.xml, .xer, .mpp, …)", &["xml", "xer", "mpp", "pmxml", "mpx", "xlsx", "xls", "csv", "json"]) else { return Ok(None) };
     let projects = io::xer_projects(&path)?;
     if projects.len() > 1 {
         return Ok(Some(Imported { plan: None, notes: vec![], table: None, fields: vec![], projects, path: path.display().to_string(), same: None }));
@@ -1431,7 +1431,7 @@ fn scenario_merge_in(a: &mut App, path: String, kinds: Vec<String>) -> R<Out> {
 async fn compare(app: AppHandle, st: State<'_, St>, against: Option<String>, n: Option<usize>, path: Option<String>) -> R<Option<(String, record::Record)>> {
     let against = against.unwrap_or_else(|| "file".into());
     let file = if against == "file" {
-        match path.map(PathBuf::from).or_else(|| pick(&app, "Datum Plan", &["dplan", "xml", "xer"])) { Some(p) => Some(p), None => return Ok(None) }
+        match path.map(PathBuf::from).or_else(|| pick(&app, "Plans", &["dplan", "xml", "xer", "mpp"])) { Some(p) => Some(p), None => return Ok(None) }
     } else { None };
     compare_in(&st.lock(), &against, n.unwrap_or(0), file).map(Some)
 }
@@ -1472,7 +1472,7 @@ fn compare_in(a: &App, against: &str, n: usize, file: Option<PathBuf>) -> R<(Str
 /// "accepted" or "opened", and the changes.
 #[tauri::command]
 async fn revision_open(app: AppHandle, st: State<'_, St>, path: Option<String>, project: Option<String>) -> R<Option<(String, String, merge::ChangeSet)>> {
-    let Some(path) = path.map(PathBuf::from).or_else(|| pick(&app, "Plans", &["dplan", "xml", "xer", "pmxml", "mpx", "json", "xlsx", "xls", "csv"])) else { return Ok(None) };
+    let Some(path) = path.map(PathBuf::from).or_else(|| pick(&app, "Plans", &["dplan", "xml", "xer", "mpp", "pmxml", "mpx", "json", "xlsx", "xls", "csv"])) else { return Ok(None) };
     guard(|| revision_open_in(&mut st.lock(), &path, project.as_deref())).map(Some)
 }
 fn revision_open_in(a: &mut App, path: &Path, project: Option<&str>) -> R<(String, String, merge::ChangeSet)> {

@@ -60,7 +60,7 @@ impl Scene {
             let (y0, y1) = pts.iter().fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.1 * k), a.1.max(p.1 * k)));
             for y in y0.floor() as i64..=y1.ceil() as i64 {
                 let yc = y as f64 + 0.5;
-                let mut xs: Vec<f64> = (0..pts.len()).filter_map(|i| { let (a, b) = (pts[i], pts[(i + 1) % pts.len()]); let (ay, by) = (a.1 * k, b.1 * k); ((ay <= yc) != (by <= yc)).then(|| a.0 * k + (yc - ay) / (by - ay) * (b.0 - a.0) * k) }).collect();
+                let mut xs: Vec<f64> = (0..pts.len()).filter_map(|i| { let (a, b) = (pts[i], pts[(i + 1) % pts.len()]); let (ay, by) = (a.1 * k, b.1 * k); ((ay <= yc) != (by <= yc)).then_some(a.0 * k + (yc - ay) / (by - ay) * (b.0 - a.0) * k) }).collect();
                 xs.sort_by(f64::total_cmp);
                 for pr in xs.chunks(2) { if let [a, b] = pr { for x in a.round() as i64..b.round() as i64 { put(x, y, c) } } }
             }

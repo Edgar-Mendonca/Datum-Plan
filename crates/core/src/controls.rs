@@ -50,7 +50,7 @@ fn spi_at(c: &Calc, t: i64, done: &HashMap<u32, f64>) -> Option<f64> {
         let (sh, w) = (share(&s.cals[s.ci[i]], bs, bf, t), task.weight().max(0) as f64);
         (pv, ev, pw, aw) = (pv + cost * sh, ev + cost * d, pw + w * sh, aw + w * d);
     }
-    if pv > 0.0 { Some(ev / pv) } else { (pw > 1e-9).then(|| aw / pw) }
+    if pv > 0.0 { Some(ev / pv) } else { (pw > 1e-9).then_some(aw / pw) }
 }
 
 /// Counts and float from task rows: (uid, critical, total float in minutes, finished).

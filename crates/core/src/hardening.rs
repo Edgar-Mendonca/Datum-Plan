@@ -153,6 +153,26 @@ fn damaged_files_never_panic() {
     survives("JSON", &serde_json::to_string(&p).unwrap_or_default(), |t| Project::from_json(t).map_err(|e| e.to_string()));
 }
 
+/// .mpp files (a compound file with binary tables): every truncation, random bytes and random
+/// blocks copied over others never panic, and a plan read schedules and exports.
+#[test]
+fn damaged_mpp_files_never_panic() {
+    let good = crate::io::mpp::t::sample();
+    let mut r = Rng(0xD1B5_4A32_D192_ED03);
+    let mut cases: Vec<Vec<u8>> = (0..good.len()).step_by(37).map(|n| good[..n].to_vec()).collect();
+    for _ in 0..2000 {
+        let mut v = good.clone();
+        for _ in 0..1 + r.below(8) { let i = r.below(v.len() as u64) as usize; v[i] = [0, 1, 0x7F, 0x80, 0xFE, 0xFF][r.below(6) as usize] }
+        if r.below(4) == 0 { let (a, b, n) = (r.below(v.len() as u64) as usize, r.below(v.len() as u64) as usize, 1 + r.below(64) as usize); let blk: Vec<u8> = v[a..(a + n).min(v.len())].to_vec(); for (k, x) in blk.into_iter().enumerate() { if let Some(y) = v.get_mut(b + k) { *y = x } } }
+        cases.push(v);
+    }
+    cases.extend([vec![], vec![0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1], vec![0xFF; 4096]]);
+    for (k, c) in cases.iter().enumerate() {
+        let res = panic::catch_unwind(|| if let Ok((p, _, _)) = crate::io::mpp::read(c, "f.mpp") { if let Ok(s) = schedule(&p) { let _ = mspdi::write(&p, &s, &vec![0.0; p.tasks.len()]); } });
+        assert!(res.is_ok(), ".mpp reader panicked on case {k}");
+    }
+}
+
 #[test]
 fn rescheduling_stays_fast() {
     let mut r = Rng(7);

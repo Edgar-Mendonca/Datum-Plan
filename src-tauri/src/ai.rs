@@ -149,7 +149,7 @@ fn many(app: &AppHandle, ap: &mut App, name: &str, a: &Value) -> Result<Value, S
         }
         "compare_plans" => {
             let path = PathBuf::from(txt("path")?);
-            let old = match datum_core::io::import(&path)? { datum_core::io::Imported::Plan(p, _) => *p, _ => return Err("Compare needs a plan file (.dplan, .xml or .xer).".into()) };
+            let old = match datum_core::io::import(&path)? { datum_core::io::Imported::Plan(p, _) => *p, _ => return Err("Compare needs a plan file (.dplan, .xml, .xer or .mpp).".into()) };
             Ok(changes_json(super::compare_with(ap, old)))
         }
         "portfolio" => {

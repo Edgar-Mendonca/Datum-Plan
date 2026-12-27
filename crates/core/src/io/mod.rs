@@ -1,5 +1,8 @@
-//! File exchange: project XML, XER and PMXML, workbook (.xlsx), CSV, MPX, JSON, HTML and iCalendar.
+//! File exchange: project XML, XER and PMXML, workbook (.xlsx), CSV, MPX, JSON, HTML and iCalendar;
+//! .mpp files are read (never written).
 pub mod book;
+pub mod cfb;
+pub mod mpp;
 pub mod scurve_book;
 pub mod mh_book;
 pub mod hse_book;
@@ -130,28 +133,23 @@ pub fn xer_projects(path: &Path) -> Result<Vec<xer::XerProject>, String> {
 /// `import`, choosing the project of an XER file that holds several (`project`: its ID or short name).
 pub fn import_project(path: &Path, project: Option<&str>) -> Result<Imported, String> {
     let read = || crate::doc::read_limited(path);
+    let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
     match ext(path).as_str() {
         "xml" | "xer" | "pmxml" | "mpx" => {
             let text = read()?;
-            let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
             // A PMXML file may be named .xml.
             let kind = match ext(path).as_str() { "xml" if pmxml::is_pmxml(&text) => "pmxml".to_string(), e => e.to_string() };
             let xml = kind == "xml";
-            let (mut p, notes) = match kind.as_str() { "xml" => mspdi::read_notes(&text)?, "xer" => xer::read_project(&text, project)?, "pmxml" => pmxml::read(&text, &file)?, _ => mpx::read(&text, &file)? };
-            // The report starts with what was read, then what changed on the way in, then the dates.
-            let links: usize = p.tasks.iter().map(|t| t.preds.len()).sum();
-            let sums = (0..p.tasks.len()).filter(|&i| p.is_summary(i)).count();
-            let mut all = vec![format!("Read {} tasks ({} summaries), {links} links, {} resources and {} calendars.", p.tasks.len(), sums, p.resources.len(), p.calendars.len())];
+            let (p, notes) = match kind.as_str() { "xml" => mspdi::read_notes(&text)?, "xer" => xer::read_project(&text, project)?, "pmxml" => pmxml::read(&text, &file)?, _ => mpx::read(&text, &file)? };
             let want = if xml || kind == "xer" { stated_dates(&text, xml) } else { Default::default() };
-            let dd = date_diffs(&p, &want);
-            all.extend(notes);
-            all.extend(compare_dates(dd.as_ref()));
-            let n = p.carry.count();
-            if n > 0 { all.push(format!("Kept what the file holds that Datum Plan does not use ({n} parts): exporting to the same format writes it back.")) } // i18n
-            keep_report(&mut p, &file, &all, dd.as_ref(), &want);
-            let id = p.carry.id.clone();
-            crate::carry::start(&mut p, &kind, &file, &id);
-            Ok(Imported::Plan(Box::new(p), all))
+            Ok(imported(p, notes, &want, &kind, &file))
+        }
+        "mpp" => {
+            let len = std::fs::metadata(path).map_err(|e| format!("Could not open {}: {e}", path.display()))?.len();
+            if len > crate::doc::MAX_FILE { return Err(format!("{} is too large to import.", path.display())) }
+            let bytes = std::fs::read(path).map_err(|e| format!("Could not open {}: {e}", path.display()))?;
+            let (p, notes, want) = mpp::read(&bytes, &file)?;
+            Ok(imported(p, notes, &want, "mpp", &file))
         }
         "json" | "dplan" => Project::from_json(&read()?).map(|p| Imported::Plan(Box::new(p), vec![])),
         "csv" | "txt" | "xlsx" | "xlsm" | "xls" | "ods" => {
@@ -159,9 +157,25 @@ pub fn import_project(path: &Path, project: Option<&str>) -> Result<Imported, St
             if len > crate::doc::MAX_FILE { return Err(format!("{} is too large to import.", path.display())) }
             table::read(path).map(Imported::Table)
         }
-        "mpp" => Err(".mpp files are a closed format. Save the plan as XML in the program that made it, then import the XML file.".into()),
-        e => Err(format!("Datum Plan cannot import .{e} files. Use XML, XER, PMXML, MPX, XLSX, CSV or JSON.")),
+        e => Err(format!("Datum Plan cannot import .{e} files. Use XML, XER, PMXML, MPX, MPP, XLSX, CSV or JSON.")),
     }
+}
+
+/// A plan read from an exchange file, with its report: what was read, then what changed on the
+/// way in, then how the dates compare with the file's (`want`); marked as imported from `kind`.
+fn imported(mut p: Project, notes: Vec<String>, want: &std::collections::HashMap<u32, (String, String)>, kind: &str, file: &str) -> Imported {
+    let links: usize = p.tasks.iter().map(|t| t.preds.len()).sum();
+    let sums = (0..p.tasks.len()).filter(|&i| p.is_summary(i)).count();
+    let mut all = vec![format!("Read {} tasks ({} summaries), {links} links, {} resources and {} calendars.", p.tasks.len(), sums, p.resources.len(), p.calendars.len())];
+    let dd = date_diffs(&p, want);
+    all.extend(notes);
+    all.extend(compare_dates(dd.as_ref()));
+    let n = p.carry.count();
+    if n > 0 { all.push(format!("Kept what the file holds that Datum Plan does not use ({n} parts): exporting to the same format writes it back.")) } // i18n
+    keep_report(&mut p, file, &all, dd.as_ref(), want);
+    let id = p.carry.id.clone();
+    crate::carry::start(&mut p, kind, file, &id);
+    Imported::Plan(Box::new(p), all)
 }
 
 /// Task uid → (start, finish) as a Project XML or XER file states them, "YYYY-MM-DD HH:MM".

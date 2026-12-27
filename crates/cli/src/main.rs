@@ -9,7 +9,7 @@ const HELP: &str = "datum-cli: Datum Plan on the command line
 
   datum-cli info FILE                     plan facts: dates, tasks, cost, critical tasks
   datum-cli schedule FILE [--csv]         every task with its dates and float
-  datum-cli report FILE [--strict]        the import report of an XML or XER file: what was read, changed or
+  datum-cli report FILE [--strict]        the import report of an XML, XER or .mpp file: what was read, changed or
                                           left out, and whether the dates match the file (--strict: fail if not)
   datum-cli projects FILE                 the projects of an XER file (ID, name, activities)
   datum-cli ops                           the named operations, with an example of each

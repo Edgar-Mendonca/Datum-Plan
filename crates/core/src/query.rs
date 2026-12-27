@@ -485,7 +485,7 @@ impl Calc<'_> {
             bl_finish: bl_end.map(|b| df(b - 1)).unwrap_or_default(),
             var_finish: bl_end.map(|b| crate::parse::fmt_dur(between(b, s.finish), Unit::D, p.day_min)).unwrap_or_default(),
             pv: fields::money(pv, cur), ev: fields::money(ev, cur), ac: fields::money(ac, cur),
-            spi: if pv > 0.0 { Some(ev / pv) } else { (planned > 0.0).then(|| pct / planned) }, spi_progress: pv <= 0.0 && planned > 0.0, cpi: (ac > 0.0).then(|| ev / ac),
+            spi: if pv > 0.0 { Some(ev / pv) } else { (planned > 0.0).then_some(pct / planned) }, spi_progress: pv <= 0.0 && planned > 0.0, cpi: (ac > 0.0).then_some(ev / ac),
             tasks: leaves.len(), done: leaves.iter().filter(|&&i| p.tasks[i].pct == 100.0).count(),
             late: leaves.iter().filter(|&&i| self.val(i, "late").truth()).count(),
             critical: leaves.iter().filter(|&&i| s.critical(p, i)).count(),

@@ -154,7 +154,7 @@ pub fn view(own: (&Hse, &[(String, &Calc)]), others: &[(String, &Hse, &Calc)], t
         target_ltifr: h.target_ltifr, target_trir: h.target_trir, packages: if others.is_empty() { vec![] } else { pk }, ..Default::default() };
     for r in &rows { for k in 0..6 { out.totals[k] += r.counts[k] } }
     let lti = out.totals[1];
-    out.ratios = out.totals.iter().map(|&c| (lti > 0).then(|| c as f64 / lti as f64)).collect();
+    out.ratios = out.totals.iter().map(|&c| (lti > 0).then_some(c as f64 / lti as f64)).collect();
     if let Some(r) = rows.iter().rev().find(|r| r.counts.iter().any(|&c| c > 0) || r.hours > 0.0) { out.latest = r.counts; out.latest_month = r.month.clone(); }
     if cum > 0.0 {
         out.ltifr = (out.totals[0] + out.totals[1]) as f64 * out.base / cum;

@@ -35,8 +35,8 @@ fn date(s: &str) -> Option<chrono::NaiveDate> {
     s.get(..10).and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok())
 }
 
-const CONS: [Constraint; 8] = [Constraint::ASAP, Constraint::ALAP, Constraint::MSO, Constraint::MFO, Constraint::SNET, Constraint::SNLT, Constraint::FNET, Constraint::FNLT];
-const LINKS: [LinkType; 4] = [LinkType::FF, LinkType::FS, LinkType::SF, LinkType::SS];
+pub(crate) const CONS: [Constraint; 8] = [Constraint::ASAP, Constraint::ALAP, Constraint::MSO, Constraint::MFO, Constraint::SNET, Constraint::SNLT, Constraint::FNET, Constraint::FNLT];
+pub(crate) const LINKS: [LinkType; 4] = [LinkType::FF, LinkType::FS, LinkType::SF, LinkType::SS];
 
 fn unit_code(u: Unit) -> u8 {
     match u { Unit::M => 3, Unit::H => 5, Unit::D => 7, Unit::W => 9, Unit::Mo => 11 }

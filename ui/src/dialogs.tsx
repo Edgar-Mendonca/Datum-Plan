@@ -585,7 +585,7 @@ export const importReport = (fresh?: string[]) => {
     if (ok) { closeDialog(); toast(`${f.matched} of ${r.checked} tasks now get the file's dates.`, true); }
   };
   openDialog(() => (
-    <Dialog title="Import report" wide help="importReport">
+    <Dialog title="Import report" wide help={/\.mpp$/i.test(r?.file ?? "") ? "mpp" : "importReport"}>
       <p>{fresh || !r ? "The plan is open. Save it as a .dplan file to keep it. What Datum Plan noticed on the way in:" : `What Datum Plan noticed when it imported ${r.file}:`}</p>
       <Show when={r}>
       <div class="keeprow"><div><b>Keep Dates set on import, unfinished work: {tx(keepState(mode(r!.keep_started, r!.keep_unstarted)))}.</b>
