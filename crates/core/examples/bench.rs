@@ -34,8 +34,72 @@ fn main() {
     println!("{n} tasks, {} edges: schedule {:?}, calc {:?}, grid {:?}, json {:?} ({} KB), checks {:?} ({})", s.edges.len(), t1 - t0, t2 - t1, t3 - t2, t4 - t3, json.len() / 1024, t5 - t4, checks.len());
     wbs_case(&c);
     carry_case(&p);
+    let q = p.clone();
     edit_cycle(p);
     sheets_case();
+    cal_case(q);
+    level_case();
+}
+
+/// Calendars at size: a project calendar with ten years of holidays and a yearly shutdown, a day-shift
+/// task calendar, 200 people with their own leave (resource calendars on, every task on a person and the
+/// task calendar), then working-time lookups on one calendar.
+fn cal_case(mut p: Project) {
+    let day = |y: i32, m: u32, d: u32| chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap();
+    let ex = |name: &str, from, to| Exception { name: name.into(), from, to, hours: vec![] };
+    for y in 2026..2036 {
+        for (m, d) in [(1, 1), (4, 3), (5, 1), (8, 15), (11, 11), (12, 25), (12, 26)] { p.calendars[0].exceptions.push(ex("Holiday", day(y, m, d), day(y, m, d))) }
+        p.calendars[0].exceptions.push(ex("Shutdown", day(y, 7, 20), day(y, 8, 7)));
+    }
+    let mut dc = p.calendars[0].clone();
+    dc.name = "Day".into();
+    p.calendars.push(dc);
+    let first = p.resources.iter().map(|r| r.uid).max().unwrap_or(0) + 1;
+    for k in 0..200u32 {
+        let leave = (0..20).map(|j| { let d = day(2026 + (j % 10) as i32, 1 + (k + j) % 12, 1 + (k * 7 + j) % 27); ex("Leave", d, d + chrono::Duration::days(4)) }).collect();
+        p.resources.push(Resource { uid: first + k, name: format!("Person {k}"), kind: ResKind::Work, max: 1.0, exceptions: leave, ..Default::default() });
+    }
+    for (n, t) in p.tasks.iter_mut().enumerate() { t.cal = Some("Day".into()); t.res.push(Assign { res: first + (n % 200) as u32, units: 1.0, ..Default::default() }) }
+    p.opts.res_cals = true;
+    p.normalize();
+    let t = Instant::now();
+    let s = sched::schedule(&p).unwrap();
+    let ts = t.elapsed();
+    let w = cal::WorkCal::new(&p.calendars[0]);
+    let a = cal::at(p.start);
+    let t = Instant::now();
+    let mut x = 0i64;
+    for k in 0..1_000_000i64 { x += w.day_minutes(cal::date_of(a + (k % 3650) * cal::DAY)) }
+    let tday = t.elapsed();
+    let t = Instant::now();
+    for k in 0..100_000i64 { x += w.add(a + (k % 3000) * cal::DAY, 480 * (1 + k % 40)) }
+    let tadd = t.elapsed();
+    let t = Instant::now();
+    for k in 0..100_000i64 { x += w.between(a + (k % 1000) * cal::DAY, a + (k % 1000 + 700) * cal::DAY) }
+    let tbetween = t.elapsed();
+    println!("calendars: {} tasks on 200 people's calendars ({} calendars): schedule {ts:?}; 1,000,000 day lookups {tday:?}, 100,000 adds {tadd:?}, 100,000 two-year spans {tbetween:?} ({})", p.tasks.len(), s.cals.len(), x % 7);
+}
+
+/// Levelling at size: 2,000 tasks in 40 parallel chains on 10 people, each person booked on four
+/// tasks at once, some of them split.
+fn level_case() {
+    let mut p = Project::new("Level", chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap());
+    for k in 0..10u32 { p.resources.push(Resource { uid: k + 1, name: format!("Person {k}"), kind: ResKind::Work, max: 1.0, ..Default::default() }) }
+    for i in 0..2000usize {
+        let mut t = p.new_task(&format!("Task {i}"), 0, 480 * (1 + i as i64 % 4));
+        if i >= 40 { t.preds.push(Link { pred: t.uid - 40, kind: LinkType::FS, lag: 0, pct: false, elapsed: false }) }
+        if i % 7 == 0 { t.splits = vec![(480, 480)]; t.dur = t.dur.max(960) }
+        t.res.push(Assign { res: (i % 10) as u32 + 1, units: 1.0, ..Default::default() });
+        p.tasks.push(t);
+    }
+    p.normalize();
+    let t = Instant::now();
+    let v = level::preview(&p, &[]).unwrap();
+    let tp = t.elapsed();
+    let mut q = p.clone();
+    let t = Instant::now();
+    let n = level::level(&mut q, &[]).unwrap();
+    println!("levelling: 2000 tasks on 10 people: preview {tp:?} ({} moved, overbooked days {} -> {}), level {:?} ({n} delays)", v.moved.len(), v.over_before, v.over_after, t.elapsed());
 }
 
 /// The WBS map at size: the map as it opens (folded), unfolded as far as it lays out, and left to right.

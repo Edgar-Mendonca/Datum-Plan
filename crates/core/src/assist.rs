@@ -608,7 +608,7 @@ pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -
             let checks = check::run(&c, &doc.p.health.limits);
             let sc = check::score(&checks, &doc.p.health);
             let name = |uid: &u32| doc.p.idx(*uid).map(|i| json!({ "uid": uid, "id": i + 1, "name": doc.p.tasks[i].name }));
-            Ok(json!({ "score": sc.score, "grade": sc.grade, "checks": checks.iter().map(|k| json!({ "check": k.name, "about": k.about, "pass": k.pass, "count": k.count, "of": k.total, "value": k.value, "limit": k.limit,
+            Ok(json!({ "score": (!sc.grade.is_empty()).then_some(sc.score), "grade": sc.grade, "assessed": sc.assessed, "checks": checks.iter().map(|k| json!({ "check": k.name, "about": k.about, "pass": k.pass, "count": k.count, "of": k.total, "value": k.value, "limit": k.limit,
                 "tasks": k.uids.iter().take(25).filter_map(name).collect::<Vec<_>>() })).collect::<Vec<_>>() }))
         }
         "progress_curve" => {
@@ -1499,7 +1499,7 @@ pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -
         "get_health_settings" => {
             let h = &doc.p.health;
             let sc = check::health(&Calc::new(&doc.p, fmt, today));
-            Ok(json!({ "limits": h.limits, "weights": check::WEIGHTS.iter().map(|(k, _)| (k.to_string(), json!(check::weight(h, k)))).collect::<serde_json::Map<_, _>>(), "score": sc.score, "grade": sc.grade }))
+            Ok(json!({ "limits": h.limits, "weights": check::WEIGHTS.iter().map(|(k, _)| (k.to_string(), json!(check::weight(h, k)))).collect::<serde_json::Map<_, _>>(), "score": (!sc.grade.is_empty()).then_some(sc.score), "grade": sc.grade, "assessed": sc.assessed }))
         }
         "set_health_settings" => {
             let mut h = doc.p.health.clone();
@@ -1513,7 +1513,8 @@ pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -
                 h.weights.insert(k.clone(), v.as_f64().filter(|x| (0.0..=100.0).contains(x)).ok_or("A weight is a number from 0 to 100.")?);
             }
             apply(doc, Op::Health { h })?;
-            Ok(json!({ "score": check::health(&Calc::new(&doc.p, fmt, today)).score }))
+            let sc = check::health(&Calc::new(&doc.p, fmt, today));
+            Ok(json!({ "score": (!sc.grade.is_empty()).then_some(sc.score), "grade": sc.grade, "assessed": sc.assessed }))
         }
         "level_preview" => {
             let only: Vec<u32> = uid_list(a, "uids").unwrap_or_default();

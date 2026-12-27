@@ -104,11 +104,11 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await call("apply", { op: { Baseline: { uids: [], clear: false, n: 0 } } });
     await p.click('.side button[title="Manpower"]'); await W(400);
     await p.click(".page .ptools .seg button:has-text('By package and discipline')"); await W(600);
-    const m = await call("manhours", { unit: "week", weekHours: 48 }), tot = m.rows.find(r => !r.package && !r.discipline);
+    const m = await call("manhours", { unit: "week", weekHours: 48 }), tot = m.rows.find(r => !r.key && !r.discipline);
     const cell = await p.$$eval(".mhsum tbody tr.sumr td", t => t.map(x => x.textContent));
     check("the table gives the planned man-hours by discipline and their total, as the engine works them out", m.disciplines.length > 1 && tot.planned_total > 0 && cell[0] === "Total" && cell.at(-3) === Math.round(tot.planned_total).toLocaleString(), JSON.stringify([cell, tot.planned_total]));
     check("...with the planned-against-earned chart and the histogram by discipline", (await p.$$(".page .chartbox svg")).length >= 2);
-    const d = m.disciplines[0], r = m.rows.find(x => !x.package && x.discipline === d);
+    const d = m.disciplines[0], r = m.rows.find(x => !x.key && x.discipline === d);
     await p.click(`.mhsum tbody tr:has(td:text-is("${d}"))`); await W(400);
     const per = await p.$$eval(".page .panel:last-child tbody tr", rs => rs.map(r => r.children[1].textContent));
     check("a discipline clicked shows its own hours per period", per.length === m.buckets.length && per.some((x, j) => x !== "" && x === Math.round(r.planned[j]).toLocaleString() && r.planned[j] > 0), JSON.stringify([d, per.slice(0, 8), r.planned.slice(0, 8).map(Math.round), tot.planned.slice(0, 8).map(Math.round), await p.$$eval(".mhsum tbody tr.hl td", t => t.map(x => x.textContent).slice(0, 2))]));

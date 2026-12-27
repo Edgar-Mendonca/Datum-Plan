@@ -319,7 +319,7 @@ fn pool_load_matches_plan_work() {
 fn card_finish_and_baseline_on_the_same_scale() {
     let mut p = plan("A", d(2026, 11, 2), &[5]);
     let s = sched::schedule(&p).unwrap();
-    p.tasks[0].bls.insert(0, Baseline { start: s.es[0], finish: s.ef[0], dur: 5 * D, cost: 0.0, work: None });
+    p.tasks[0].bls.insert(0, Baseline { start: s.es[0], finish: s.ef[0], dur: 5 * D, cost: 0.0, work: None, res: vec![] });
     let c = portfolio::card(&p, F, d(2026, 11, 1), "x".into(), String::new());
     // On time: the window flags late when f > bf + 0.5.
     assert!(c.f <= c.bf.unwrap() + 0.5, "f {} bf {:?}", c.f, c.bf);

@@ -411,7 +411,7 @@ impl Doc {
 
     pub fn open(path: &Path) -> Result<Self, String> {
         let text = read_limited(path)?;
-        let p = Project::from_json(&text).map_err(|e| format!("This is not a Datum Plan file ({e})."))?;
+        let p = Project::from_json(&text).map_err(|e| if e.starts_with(crate::model::NEWER) { e } else { format!("This is not a Datum Plan file ({e}).") })?;
         let mut d = Self::new(p);
         d.path = Some(path.into());
         d.stamp = Stamp::of(path);
@@ -425,10 +425,28 @@ impl Doc {
         self.write(path)
     }
 
-    /// Writes the plan to `path` whatever is there (Keep mine).
+    /// Writes the plan to `path` whatever was there when it was last read (Keep mine takes the file as it
+    /// is then). Should the plan's own file change on disk while this write is under way (someone else
+    /// saved it), it is left as it is: this copy goes beside it (`shared::copy_name`) and the write is
+    /// refused (`DISK_CHANGED`), so the window asks Compare / Reload / Keep mine.
     pub fn write(&mut self, path: &Path) -> Result<(), String> {
         if self.p.id.is_empty() { self.p.id = crate::model::new_id() }
-        write_atomic(path, self.json().as_bytes())?;
+        let expect = self.stamp.clone().filter(|_| self.path.as_deref() == Some(path));
+        let base = self.synced();
+        // Unchanged, gone, or only its time changed (the same plan as last read or written).
+        let unchanged = || match (&expect, Stamp::of(path)) {
+            (None, _) | (_, None) => true,
+            (Some(a), Some(b)) => *a == b || read_limited(path).ok().and_then(|t| Project::from_json(&t).ok()).is_some_and(|q| q == *base),
+        };
+        let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let now = chrono::Local::now().naive_local();
+        let mut aside = path.with_file_name(crate::shared::copy_name(&stem, now));
+        for k in 2.. { if !aside.exists() { break } aside = path.with_file_name(format!("{} ({k}).dplan", crate::shared::copy_name(&stem, now).trim_end_matches(".dplan"))) }
+        if !write_atomic_if(path, self.json().as_bytes(), &unchanged, &aside)? {
+            let name = aside.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let note = format!("Nothing was overwritten: this copy was saved beside it as {name}."); // i18n
+            return Err(format!("{DISK_CHANGED} {note}"));
+        }
         self.path = Some(path.into());
         self.dirty = false;
         self.stamp = Stamp::of(path);
@@ -462,18 +480,29 @@ pub fn decode_text(b: Vec<u8>) -> String {
 
 /// Writes a file so that a crash or a full disk never leaves it half-written: the new content
 /// goes to a temporary file next to it, which then replaces the old one in one step.
-pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> { write_atomic_if(path, bytes, &|| true, path).map(|_| ()) }
+
+/// Temporary files of this run are told apart by a counter (with the process id, across copies of the app).
+static TMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// `write_atomic`, asking `ok()` just before the new file replaces `path`: when it says no, the new file
+/// is put at `aside` instead and `path` is left as it is (Ok(false)). Each write has its own temporary
+/// file (never shared by two saves at once), removed when anything fails.
+pub fn write_atomic_if(path: &Path, bytes: &[u8], ok: &dyn Fn() -> bool, aside: &Path) -> Result<bool, String> {
     use std::io::Write;
     let fail = |e: std::io::Error| format!("Could not save {}: {e}", path.display());
-    let tmp = path.with_extension(format!("{}.saving", path.extension().and_then(|e| e.to_str()).unwrap_or("tmp")));
-    let mut f = std::fs::File::create(&tmp).map_err(fail)?;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "plan".into());
+    let tmp = path.with_file_name(format!("{name}.{}-{}.saving", std::process::id(), TMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(fail)?;
     if let Err(e) = f.write_all(bytes).and_then(|_| f.sync_all()) {
         drop(f);
         let _ = std::fs::remove_file(&tmp);
         return Err(fail(e));
     }
     drop(f);
-    std::fs::rename(&tmp, path).map_err(|e| { let _ = std::fs::remove_file(&tmp); fail(e) })
+    let keep = ok();
+    std::fs::rename(&tmp, if keep { path } else { aside }).map_err(|e| { let _ = std::fs::remove_file(&tmp); fail(e) })?;
+    Ok(keep)
 }
 
 pub fn copy(p: &Project, uids: &[u32]) -> Vec<Task> {
@@ -811,9 +840,9 @@ pub(crate) fn baseline_field(f: &str) -> Option<(u8, bool)> {
 fn set_baseline(p: &mut Project, i: usize, n: u8, end: bool, v: &str, fmt: &str) -> Result<(), String> {
     let name = if n == 0 { "baseline".to_string() } else { format!("baseline {n}") };
     if !p.baseline_unlocked { return Err(format!("The {name} is locked. Unlock it in Progress › Unlock Baseline to change its dates.")) }
-    let Some(b) = p.tasks[i].bls.get(&n).copied() else { return Err(format!("This task has no {name} yet: save one with Progress › Set Baseline first.")) };
+    let Some(b) = p.tasks[i].bls.get(&n).cloned() else { return Err(format!("This task has no {name} yet: save one with Progress › Set Baseline first.")) };
     let d = parse::date_in(v, fmt)?;
-    let mut b2 = b;
+    let mut b2 = b.clone();
     if end { b2.finish = crate::cal::at(d) + b.finish.rem_euclid(crate::cal::DAY) } else { b2.start = crate::cal::at(d) + b.start.rem_euclid(crate::cal::DAY) }
     if b2.finish < b2.start { return Err(if end { "That baseline finish is before the baseline start.".into() } else { "That baseline start is after the baseline finish.".into() }) }
     let cn = p.tasks[i].cal.clone().unwrap_or_else(|| p.calendar.clone());
@@ -1428,7 +1457,7 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             let day = p.status.unwrap_or_else(|| date_of(s.start));
             // The health score and the performance indices at the status date, for the trend charts.
             let c = crate::fields::Calc::new(p, "%Y-%m-%d", day);
-            let (health, sm, es) = (Some(crate::check::health(&c).score), c.summary(), crate::progress::earned_schedule(&c));
+            let (health, sm, es) = (Some(crate::check::health(&c)).filter(|h| !h.grade.is_empty()).map(|h| h.score), c.summary(), crate::progress::earned_schedule(&c));
             let (spi, cpi, spi_t) = (sm.spi, sm.cpi, es.map(|e| e.spi_t).filter(|v| v.is_finite()));
             p.snapshots.push(Snapshot { date: Some(day), label, comment, finish: s.finish, pct, cost: total, rows, health, spi, cpi, spi_t });
         }
@@ -1632,8 +1661,20 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             let l = load::compute(p, &s);
             let all = uids.is_empty();
             let pick: HashSet<u32> = uids.into_iter().collect();
+            // Each work resource's part of the work, with their trade now (kept if people change later).
+            let mut parts: HashMap<usize, Vec<crate::model::BlRes>> = HashMap::new();
+            for (&(k, i, _), &m) in &l.assign_daily {
+                let r = &p.resources[k];
+                if r.kind != crate::model::ResKind::Work { continue }
+                let v = parts.entry(i).or_default();
+                match v.iter_mut().find(|x| x.res == r.uid) { Some(x) => x.work += m, None => v.push(crate::model::BlRes { res: r.uid, group: r.group.trim().into(), work: m }) }
+            }
             for (i, t) in p.tasks.iter_mut().enumerate().filter(|(_, t)| all || pick.contains(&t.uid)) {
-                if clear { t.bls.remove(&n); } else { t.bls.insert(n.min(10), Baseline { start: s.es[i], finish: s.ef[i], dur: if s.summary[i] { s.cals[s.ci[i]].between(s.es[i], s.ef[i]) } else { t.dur }, cost: l.cost[i], work: Some(l.work[i]) }); }
+                if clear { t.bls.remove(&n); } else {
+                    let mut res = parts.remove(&i).unwrap_or_default();
+                    res.iter_mut().for_each(|x| x.work = (x.work * 100.0).round() / 100.0);
+                    t.bls.insert(n.min(10), Baseline { start: s.es[i], finish: s.ef[i], dur: if s.summary[i] { s.cals[s.ci[i]].between(s.es[i], s.ef[i]) } else { t.dur }, cost: l.cost[i], work: Some(l.work[i]), res });
+                }
             }
             // The day it was saved (shown in Set Baseline and Project Information); clearing it from every task forgets it.
             if !clear { p.baseline_dates.insert(n.min(10), chrono::Local::now().date_naive()); } else if all || !p.tasks.iter().any(|t| t.bls.contains_key(&n)) { p.baseline_dates.remove(&n); }
@@ -1657,9 +1698,7 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
             if cal.name.is_empty() {
                 return Err("A calendar needs a name.".into());
             }
-            for h in cal.week.iter_mut().chain(cal.exceptions.iter_mut().map(|e| &mut e.hours)) {
-                h.retain(|(s, e)| s < e && *e <= 1440);
-            }
+            cal.tidy();
             if cal.week.iter().all(Vec::is_empty) {
                 return Err("A calendar needs at least one working day.".into());
             }

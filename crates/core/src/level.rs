@@ -9,24 +9,19 @@ fn movable(p: &Project, s: &Sched, i: usize) -> bool {
     !s.summary[i] && !s.off[i] && !t.manual && t.act_start.is_none() && !matches!(t.constraint, Constraint::MSO | Constraint::MFO)
 }
 
-/// Daily minutes per (resource index, day) and the tasks behind them.
-fn loads(p: &Project, s: &Sched) -> BTreeMap<(i64, usize), (f64, Vec<usize>)> {
-    let mut m: BTreeMap<(i64, usize), (f64, Vec<usize>)> = BTreeMap::new();
-    for (i, t) in p.tasks.iter().enumerate().filter(|&(i, _)| !s.summary[i] && !s.off[i]) {
-        let c = &s.cals[s.ci[i]];
-        for a in t.res.iter().filter(|a| a.units > 0.0) {
-            let Some(k) = p.res_idx(a.res).filter(|&k| p.resources[k].kind == ResKind::Work) else { continue };
-            let mut d = s.es[i].div_euclid(DAY);
-            while d * DAY < s.ef[i] {
-                let mins = c.between(s.es[i].max(d * DAY), s.ef[i].min((d + 1) * DAY)) as f64 * a.units;
-                if mins > 0.0 {
-                    let e = m.entry((d, k)).or_default();
-                    e.0 += mins;
-                    e.1.push(i);
-                }
-                d += 1;
-            }
-        }
+/// Daily minutes per (resource index, day) and the tasks behind them, with each assignment's minutes
+/// on that day: the time-phased work of `load` (pauses of split tasks free, contours and typed hours
+/// as they are), so levelling sees what Manpower and the usage views show.
+type Tasks = Vec<(usize, f64)>;
+type Day = (f64, Tasks);
+fn loads(p: &Project, s: &Sched) -> BTreeMap<(i64, usize), Day> {
+    let mut m: BTreeMap<(i64, usize), Day> = BTreeMap::new();
+    let work: HashSet<u32> = p.resources.iter().filter(|r| r.kind == ResKind::Work).map(|r| r.uid).collect();
+    for (&(k, i, d), &mins) in &crate::load::compute_only(p, s, &|_, r| work.contains(&r)).assign_daily {
+        if mins <= 0.0 { continue }
+        let e = m.entry((d, k)).or_default();
+        e.0 += mins;
+        e.1.push((i, mins));
     }
     m
 }
@@ -50,22 +45,21 @@ pub fn level(p: &mut Project, only: &[u32]) -> Result<usize, String> {
     for _ in 0..5000 {
         let s = schedule(p)?;
         let cap = |d: i64, k: usize| p.resources[k].max_on(date_of(d * DAY)) * s.cals[s.rcal[k]].day_minutes(date_of(d * DAY)).max(1) as f64;
-        let over: Vec<((i64, usize), Vec<usize>)> = loads(p, &s).into_iter().filter(|((d, k), (mins, _))| *mins > cap(*d, *k) + 0.5 && !stuck.contains(&(*d, *k))).map(|(x, (_, v))| (x, v)).collect();
+        let over: Vec<((i64, usize), Tasks)> = loads(p, &s).into_iter().filter(|((d, k), (mins, _))| *mins > cap(*d, *k) + 0.5 && !stuck.contains(&(*d, *k))).map(|(x, (_, v))| (x, v)).collect();
         // Days in order, every resource on a day in one pass (a task moved for one is gone for the
         // rest); moves change only later days, so a pass ends after the first day with a move.
         if over.is_empty() { break }
         let (mut moved, mut done) = (HashSet::new(), None);
         for ((day, k), tasks) in over {
             if done.is_some_and(|d| d < day) { break }
-            let mut cands: Vec<usize> = tasks.iter().copied().filter(|&i| scope.contains(&i) && movable(p, &s, i) && !moved.contains(&i)).collect();
+            let mut cands: Vec<usize> = tasks.iter().map(|x| x.0).filter(|&i| scope.contains(&i) && movable(p, &s, i) && !moved.contains(&i)).collect();
             cands.sort_by_key(|&i| rank[i]);
             cands.dedup();
             // The highest-ranked task keeps its place, and so do the next ones while the day has room;
             // the rest move past this day, all in one go.
             let cap = cap(day, k);
-            let on_day = |i: usize| s.cals[s.ci[i]].between(s.es[i].max(day * DAY), s.ef[i].min((day + 1) * DAY)) as f64
-                * p.tasks[i].res.iter().filter(|a| p.res_idx(a.res) == Some(k)).map(|a| a.units).sum::<f64>();
-            let mut used: f64 = tasks.iter().copied().collect::<HashSet<_>>().into_iter().filter(|i| !cands.contains(i) && !moved.contains(i)).map(on_day).sum();
+            let on_day = |i: usize| tasks.iter().filter(|x| x.0 == i).map(|x| x.1).sum::<f64>();
+            let mut used: f64 = tasks.iter().filter(|x| !cands.contains(&x.0) && !moved.contains(&x.0)).map(|x| x.1).sum();
             let mut delay = vec![];
             for (n, &i) in cands.iter().enumerate() {
                 let c = &s.cals[s.ci[i]];

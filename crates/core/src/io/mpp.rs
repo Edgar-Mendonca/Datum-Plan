@@ -369,7 +369,7 @@ pub fn read(bytes: &[u8], file: &str) -> Result<Read, String> {
         // Baselines: dates, duration and (Baseline 0) work.
         let bl = |s: u32, f: u32, d: u32, w: Option<u32>| -> Option<Baseline> {
             let (start, finish) = (tasks.when(r, uid, s)?, tasks.when(r, uid, f)?);
-            Some(Baseline { start, finish, dur: tasks.u32(r, uid, d).map_or(0, |x| (x as i32).max(0) as i64 / 10), cost: 0.0, work: w.and_then(|w| tasks.f64(r, uid, w)).map(|x| x / 1000.0) })
+            Some(Baseline { start, finish, dur: tasks.u32(r, uid, d).map_or(0, |x| (x as i32).max(0) as i64 / 10), cost: 0.0, work: w.and_then(|w| tasks.f64(r, uid, w)).map(|x| x / 1000.0), res: vec![] })
         };
         if let Some(b) = bl(T_BL0.2, T_BL0.3, T_BL0.1, Some(T_BL0.0)) { k.bls.insert(0, b); }
         for (n, &f) in T_BL.iter().enumerate() {
@@ -540,7 +540,7 @@ pub(crate) mod t {
         assert_eq!((dig.dur, dig.constraint, dig.cdate, dig.deadline), (480, Constraint::SNET, NaiveDate::from_ymd_opt(2027, 1, 4), NaiveDate::from_ymd_opt(2027, 1, 8)));
         assert_eq!(dig.custom["text1"], "Civil");
         assert_eq!(dig.custom["number1"], 2.5);
-        let b = dig.bls[&0];
+        let b = dig.bls[&0].clone();
         assert_eq!((b.finish - b.start, b.dur, b.work), (540, 480, Some(480.0)));
         assert_eq!(pour.preds, vec![Link { pred: 7, kind: LinkType::FS, lag: 480, pct: false, elapsed: false }]);
         assert_eq!(pour.notes, "Line one\nCafé € end");
@@ -577,13 +577,14 @@ pub(crate) mod t {
     }
 
     /// Compares each .mpp file in the folder `DATUM_MPP_SAMPLES` names with the Project XML of the
-    /// same plan beside it (same name, .xml): skipped when the variable is not set. Prints counts and
-    /// unique IDs only, never the plans' contents.
+    /// same plan beside it (same name, .xml). Ignored (reported as such) unless run with `--ignored`;
+    /// then the variable must name a folder with samples. Prints counts and unique IDs only, never the plans' contents.
     #[test]
+    #[ignore = "needs DATUM_MPP_SAMPLES (a folder of .mpp files with their .xml); run with --ignored"]
     fn private_samples_match_their_xml() {
-        let Some(dir) = std::env::var_os("DATUM_MPP_SAMPLES") else { eprintln!("DATUM_MPP_SAMPLES is not set: no .mpp samples compared"); return };
+        let dir = std::env::var_os("DATUM_MPP_SAMPLES").expect("DATUM_MPP_SAMPLES is not set: name a folder of .mpp samples with their .xml");
         let files: Vec<std::path::PathBuf> = std::fs::read_dir(&dir).map(|r| r.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("mpp")) && p.with_extension("xml").is_file()).collect()).unwrap_or_default();
-        if files.is_empty() { eprintln!("no .mpp files with an .xml beside them in DATUM_MPP_SAMPLES"); return }
+        assert!(!files.is_empty(), "no .mpp files with an .xml beside them in DATUM_MPP_SAMPLES");
         for (k, f) in files.iter().enumerate() {
             let bytes = std::fs::read(f).unwrap();
             let t0 = std::time::Instant::now();

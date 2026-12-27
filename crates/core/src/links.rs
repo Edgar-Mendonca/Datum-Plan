@@ -17,7 +17,8 @@ pub struct Progress { pub pct: f64, pub astart: Option<chrono::NaiveDate>, pub a
 /// the first actual start, and the last actual finish once every one is finished.
 pub fn progress_of(p: &Project, i: usize) -> Progress {
     if !p.is_summary(i) { let t = &p.tasks[i]; return Progress { pct: t.pct, astart: t.act_start, afinish: t.act_finish.filter(|_| t.pct >= 100.0), work: t.weight(), planned: 0.0 } }
-    let kids: Vec<&crate::model::Task> = p.subtree(i).skip(1).filter(|&j| !p.is_summary(j) && !p.tasks[j].inactive).map(|j| &p.tasks[j]).collect();
+    let (r, off) = (p.subtree(i), p.off_in(p.subtree(i)));
+    let kids: Vec<&crate::model::Task> = r.clone().skip(1).filter(|&j| !p.is_summary(j) && !off[j - r.start]).map(|j| &p.tasks[j]).collect();
     let w: i64 = kids.iter().map(|k| k.weight()).sum();
     let pct = if w > 0 { kids.iter().map(|k| k.pct * k.weight() as f64).sum::<f64>() / w as f64 } else { kids.iter().map(|k| k.pct).sum::<f64>() / kids.len().max(1) as f64 };
     let done = !kids.is_empty() && kids.iter().all(|k| k.pct >= 100.0);

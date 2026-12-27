@@ -141,12 +141,12 @@ export interface TaskInfo {
 export interface Usage { buckets: number[]; unit: string; person: number[]; capacity?: number[]; rows: { uid: number; of: number | null; name: string; lvl: number; sum: boolean; total: number; vals: number[]; over: boolean[]; cap?: number[] }[] }
 export interface LogItem { id: number; uid: number; kind: string; text: string; owner: string; need: string | null; status: string }
 export interface CreditRule { name: string; steps: [string, number][] }
-export interface MhRow { package: string; discipline: string; planned: number[]; earned: (number | null)[]; forecast: (number | null)[]; planned_cum: number[]; earned_cum: (number | null)[]; planned_total: number; earned_total: number }
+export interface MhRow { key: string; package: string; discipline: string; planned: number[]; earned: (number | null)[]; forecast: (number | null)[]; planned_cum: number[]; earned_cum: (number | null)[]; planned_total: number; earned_total: number }
 export interface HseMonth { month: string; hours: number | null; counts: number[] }
 export interface Hse { months: HseMonth[]; base?: number; last_lti?: string | null; target_ltifr?: number | null; target_trir?: number | null }
 export interface HseRow { month: string; hours: number; from_plan: boolean; typed: number | null; counts: number[]; recordable: number; cum_hours: number; to_date: string | null; ltifr12: number; trir12: number }
 export interface HseOut { levels: string[]; base: number; rows: HseRow[]; totals: number[]; latest: number[]; latest_month: string; hours: number; ltifr: number; trir: number; days_since_lti: number | null; hours_since_lti: number; last_lti: string | null; sources: string[]; ratios: (number | null)[]; target_ltifr: number | null; target_trir: number | null; packages: { name: string; hours: number; counts: number[]; recordable: number }[] }
-export interface ManHours { buckets: number[]; unit: string; status_day: number; person: number[]; packages: string[]; disciplines: string[]; rows: MhRow[] }
+export interface ManHours { buckets: number[]; unit: string; status_day: number; person: number[]; packages: string[]; keys: string[]; disciplines: string[]; rows: MhRow[] }
 export interface Manpower { buckets: number[]; unit: string; status_day: number; trades: { name: string; planned: number[]; actual: (number | null)[]; forecast: (number | null)[]; booked?: number[] }[] }
 export interface EarnedSchedule { es: number; at: number; pd: number; spi_t: number; sv_t: number; ieac: number; planned_finish: number; forecast_finish: number }
 export interface Lookahead { from: number; to: number; rows: { uid: number; code: string; name: string; es: number; ef: number; pct: number; res: string; crit: boolean; open: number; overdue: number }[] }
@@ -165,7 +165,7 @@ export interface Curve { buckets: number[]; planned: number[]; forecast: number[
 export interface Check { key: string; name: string; about: string; count: number; total: number; value: number; limit: string; pass: boolean; uids: number[]; lim: number }
 export interface Limits { pct: number; high_float: number; high_dur: number; long_lag: number; index: number }
 export interface Health { limits: Limits; weights: Record<string, number> }
-export interface Score { score: number; grade: string; parts: { key: string; weight: number; earned: number; counted: boolean }[] }
+export interface Score { score: number; grade: string; assessed: string; parts: { key: string; weight: number; earned: number; counted: boolean }[] }
 export interface CheckOut { checks: Check[]; score: Score; trend: [string | null, string, number][] }
 export interface Change { uid: number; id: string; name: string; kind: string; was: string; now: string }
 /** One change of the change record (record.rs): the task's finish move in calendar days, why its dates moved, whether it joined (1) or left (−1) the critical path. */

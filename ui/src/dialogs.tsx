@@ -741,7 +741,7 @@ const changesDialog = (title: string, name: string, ch: Changes, legend: string,
   });
 };
 /** What-if scenarios: copies of the plan saved beside it, compared with it and merged back by kind. */
-type ScenarioCard = { path: string; name: string; finish: string; var: number; health: number; tasks: number; open: boolean };
+type ScenarioCard = { path: string; name: string; finish: string; var: number; health: number | null; tasks: number; open: boolean };
 const MERGE_KINDS: [string, string][] = [["tasks", "Tasks added and deleted"], ["names", "Names"], ["dur", "Durations"], ["links", "Links"], ["constraints", "Constraints and deadlines"], ["calendars", "Task calendars"], ["resources", "Resource assignments"], ["progress", "Progress (actual dates and % complete)"]];
 export const scenarios = async () => {
   const r = await call<[string, string, ScenarioCard[]] | null>("scenarios");
@@ -776,7 +776,7 @@ export const scenarios = async () => {
     <p class="muted">A scenario is a copy of <b>{plan}</b> (finish {day(finish)}) saved beside it, to try another way of working: change it freely, compare it with the plan, then merge back what you want to keep.</p>
     <Show when={cards.length} fallback={<p class="empty">No scenarios yet. New scenario… makes one and opens it in its own tab.</p>}>
       <table class="tbl"><thead><tr><th>Scenario</th><th class="r">Finish</th><th class="r">Against the plan</th><th class="r">Health</th><th class="r">Tasks</th><th /></tr></thead>
-        <tbody><For each={cards}>{c => <tr><td><b>{c.name}</b>{c.open ? <span class="muted"> · open</span> : ""}</td><td class="r">{day(c.finish)}</td><td class="r" classList={{ late: c.var > 0 }}>{c.var > 0 ? `+${c.var}` : c.var} d</td><td class="r">{c.health.toFixed(0)}</td><td class="r">{c.tasks}</td>
+        <tbody><For each={cards}>{c => <tr><td><b>{c.name}</b>{c.open ? <span class="muted"> · open</span> : ""}</td><td class="r">{day(c.finish)}</td><td class="r" classList={{ late: c.var > 0 }}>{c.var > 0 ? `+${c.var}` : c.var} d</td><td class="r" title={c.health === null ? tx("Not assessed") : ""}>{c.health === null ? "—" : c.health.toFixed(0)}</td><td class="r">{c.tasks}</td>
           <td class="r"><button class="btn sm" onClick={() => open(c.path)}>Open</button> <button class="btn sm" onClick={() => cmp(c)}>Compare</button> <Show when={!isScen}><button class="btn sm" onClick={() => merge(c)}>Merge…</button></Show></td></tr>}</For></tbody></table>
     </Show>
   </Dialog>);

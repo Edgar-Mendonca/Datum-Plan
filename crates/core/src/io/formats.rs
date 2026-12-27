@@ -57,19 +57,39 @@ tr.sum td{font-weight:600;background:#f5f8fc}tr.crit td{color:#c81e1e}footer{mar
     o
 }
 
-/// iCalendar: tasks and milestones as all-day events.
+/// iCalendar (RFC 5545): tasks and milestones as all-day events. Each event's UID is the plan's permanent
+/// id and the task's, so exporting the same plan again updates its events (renamed or moved), and two
+/// plans never share one. Text is escaped and lines are folded at 75 octets.
 pub fn ics(c: &Calc) -> String {
     let p = c.p;
     let mut o = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Datum Plan//EN\r\nCALSCALE:GREGORIAN\r\n");
-    let fold = |s: &str| s.replace('\\', "\\\\").replace(',', "\\,").replace(';', "\\;").replace('\r', "").replace('\n', "\\n");
+    let esc = |s: &str| s.replace('\\', "\\\\").replace(',', "\\,").replace(';', "\\;").replace("\r\n", "\n").replace('\r', "\n").replace('\n', "\\n");
+    // A plan never saved has no id yet: its name and start stand in.
+    let plan = if p.id.is_empty() { format!("{:016x}", p.name.bytes().chain(p.start.to_string().into_bytes()).fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))) } else { p.id.clone() };
+    let plan: String = plan.chars().filter(|c| c.is_ascii_alphanumeric() || "-_.".contains(*c)).collect();
     for (i, t) in p.tasks.iter().enumerate().filter(|&(i, _)| !c.s.summary[i] && !c.s.off[i]) {
         let a = date_of(c.s.es[i]);
         let b = date_of((c.s.ef[i] - 1).max(c.s.es[i])).succ_opt().unwrap_or(a);
-        let _ = writeln!(o, "BEGIN:VEVENT\r\nUID:task-{}@datumplan\r\nDTSTAMP:{}T000000Z\r\nDTSTART;VALUE=DATE:{}\r\nDTEND;VALUE=DATE:{}\r\nSUMMARY:{}\r\nDESCRIPTION:{}\r\nEND:VEVENT\r",
-            t.uid, c.today.format("%Y%m%d"), a.format("%Y%m%d"), b.format("%Y%m%d"), fold(&format!("{}{}", if t.dur == 0 { "◆ " } else { "" }, t.name)), fold(&format!("{} · {}% complete · {}", p.name, t.pct, c.text(i, "res"))));
+        for l in [
+            "BEGIN:VEVENT".to_string(), format!("UID:{plan}-task-{}@datumplan", t.uid), format!("DTSTAMP:{}T000000Z", c.today.format("%Y%m%d")),
+            format!("DTSTART;VALUE=DATE:{}", a.format("%Y%m%d")), format!("DTEND;VALUE=DATE:{}", b.format("%Y%m%d")),
+            format!("SUMMARY:{}", esc(&format!("{}{}", if t.dur == 0 { "◆ " } else { "" }, t.name))),
+            format!("DESCRIPTION:{}", esc(&format!("{} · {}% complete · {}", p.name, t.pct, c.text(i, "res")))), "END:VEVENT".into(),
+        ] { fold(&mut o, &l) }
     }
     o.push_str("END:VCALENDAR\r\n");
     o
+}
+
+/// One content line, folded so no line is longer than 75 octets (never inside a character).
+fn fold(o: &mut String, line: &str) {
+    let mut n = 0;
+    for ch in line.chars() {
+        if n + ch.len_utf8() > 75 { o.push_str("\r\n "); n = 1 }
+        o.push(ch);
+        n += ch.len_utf8();
+    }
+    o.push_str("\r\n");
 }
 
 /// MPX 4.0, the old exchange format many tools still read (see `mpx`).

@@ -1052,6 +1052,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     await p.click(".tabs > button:text-is('View')"); await p.waitForTimeout(120); await p.click(".ribbon button:has-text('Indicators')"); await p.waitForTimeout(250);
     const rows2 = await p.$$eval(".dlg .indrow", r => r.length);
     check("View › Indicators: the legend lists every symbol with its meaning", rows2 >= 30, String(rows2));
+    check("…including Calendars never meet (a person whose calendar never meets the task's)", !!(await p.$(".dlg .indrow:has-text('Calendars never meet')")));
     await p.click(".dlg .indrow:has-text('Notes') input"); await p.waitForTimeout(250);
     const hid = await p.evaluate(() => JSON.stringify(window.__calls.filter(c => c[0] === "apply" && c[1].op.Ui?.key === "indHidden").pop()?.[1].op.Ui.value));
     check("…and unticking one leaves it out of the column (kept in the plan)", hid === '["Notes"]', hid);
@@ -1181,6 +1182,30 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   await p.fill(".dlg >> nth=-1 >> input", "Night shift"); await p.click(".dlg >> nth=-1 >> button:has-text('Create')"); await p.waitForTimeout(400);
   check("New scenario… copies the plan under a name and opens it", (await p.evaluate(() => window.__calls.filter(c => c[0] === "new_scenario").pop()?.[1]?.name)) === "Night shift" && (await p.textContent("#toast")).includes("own tab"));
   for (let k = 0; k < 3; k++) { if (await p.$(".dlg")) { await p.keyboard.press("Escape"); await p.waitForTimeout(120); } }
+  // 0.14.9: an empty plan is Not assessed (no score, no grade); packages that share a name stay apart by key.
+  { await p.evaluate(() => { const h = window.__apply; window.__h149 = h;
+      const row = (key, pk, d, pl) => ({ key, package: pk, discipline: d, planned: [pl, 0], earned: [null, null], forecast: [null, null], planned_cum: [pl, pl], earned_cum: [null, null], planned_total: pl, earned_total: 0 });
+      const mh = { buckets: [20759, 20766], unit: "week", status_day: 20760, person: [48, 48], packages: ["Package", "Package (2)"], keys: ["plan-one", "plan-two"], disciplines: ["Mechanical"],
+        rows: [row("plan-one", "Package", "Mechanical", 8), row("plan-one", "Package", "", 8), row("plan-two", "Package (2)", "Mechanical", 16), row("plan-two", "Package (2)", "", 16), row("", "", "Mechanical", 24), row("", "", "", 24)] };
+      window.__apply = (c, a, f) => c === "checks" ? { checks: [], score: { score: 100, grade: "", assessed: "Not assessed", parts: [] }, trend: [] }
+        : c === "scenarios" ? ["Plan", "2026-12-01", [{ path: "C:/Plans/Plan - Empty.dplan", name: "Empty", finish: "2026-11-24", var: 0, health: null, tasks: 0, open: false }]]
+        : c === "manhours" ? mh : h ? h(c, a, f) : undefined; });
+    await p.click('.side button[title="Checks"]'); await p.waitForTimeout(500);
+    const kh = (await p.textContent(".kpi.health")) ?? "";
+    check("Check Schedule: a plan with nothing to check is Not assessed, with no score or grade", kh.includes("—") && kh.includes("Not assessed") && !/Good|100/.test(kh), kh);
+    await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(150);
+    await p.click(".ribbon button:has-text('Scenarios')"); await p.waitForTimeout(400);
+    check("…and a scenario that is not assessed shows no health score", ((await p.textContent(".dlg tbody")) ?? "").includes("—"));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    await p.click('.side button[title="Manpower"]'); await p.waitForTimeout(400);
+    await p.click(".page .ptools .seg button:has-text('By package and discipline')"); await p.waitForTimeout(500);
+    const head = await p.$$eval(".mhsum thead tr:first-child th", t => t.map(x => x.textContent.trim()));
+    const cells = await p.$$eval(".mhsum tbody tr:first-child td", t => t.map(x => x.textContent.trim()));
+    const opts = await p.$$eval(".page .ptools select[title=Package] option", o => o.map(x => [x.value, x.textContent]));
+    check("Man-hours by package: two plans with the same name are two packages, each with its own hours", JSON.stringify(head) === JSON.stringify(["Discipline", "Package", "Package (2)", "Total"]) && cells[1] === "8" && cells[4] === "16" && cells[7] === "24" && opts[2]?.[0] === "plan-two" && opts[2]?.[1] === "Package (2)", JSON.stringify({ head, cells, opts }));
+    await p.click(".page .ptools .seg button:has-text('By trade')"); await p.waitForTimeout(200);
+    await p.evaluate(() => { window.__apply = window.__h149; });
+    await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(300); }
   // 0.8.2: Delay Analysis on the data the plan holds.
   await p.click(".tabs > button:text-is('Report')"); await p.waitForTimeout(150);
   await p.click(".ribbon button:has-text('Delay Analysis')"); await p.waitForTimeout(500);

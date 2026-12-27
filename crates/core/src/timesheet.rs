@@ -132,7 +132,7 @@ pub fn week_start(p: &Project, d: NaiveDate) -> NaiveDate {
 pub fn lock(p: &Project, i: usize, d: NaiveDate) -> Option<String> {
     let t = &p.tasks[i];
     if p.is_summary(i) { return Some(format!("“{}” is a summary: book hours on its tasks.", t.name)) }
-    if t.inactive { return Some(format!("“{}” is inactive.", t.name)) }
+    if p.inactive_at(i) { return Some(format!("“{}” is inactive.", t.name)) }
     t.act_finish.filter(|&f| d > f).map(|f| format!("“{}” finished on {f}: hours after that cannot be booked.", t.name))
 }
 
@@ -250,7 +250,7 @@ pub fn week(p: &Project, s: &Sched, day: NaiveDate, person: Option<u32>, show: &
         let cap: Vec<f64> = days.iter().map(|&d| r.max_on(d) * cal.day_minutes(d).max(0) as f64 / 60.0).collect();
         let mut list: Vec<usize> = mine.remove(&r.uid).unwrap_or_default();
         list.extend(p.hours.of(r.uid).iter().filter(|b| b.sum(Some(from), last) > 0.0).filter_map(|b| idx.get(&b.task).copied()));
-        if show == "all" { list.extend((0..p.tasks.len()).filter(|&i| near[i] && !p.tasks[i].inactive && p.tasks[i].act_finish.is_none_or(|f| f >= from))) }
+        if show == "all" { list.extend((0..p.tasks.len()).filter(|&i| near[i] && !s.off[i] && p.tasks[i].act_finish.is_none_or(|f| f >= from))) }
         list.sort_unstable();
         list.dedup();
         let t_open = |i: usize| { let t = &p.tasks[i]; t.act_start.is_some() && t.act_finish.is_none() };
@@ -273,7 +273,7 @@ pub fn week(p: &Project, s: &Sched, day: NaiveDate, person: Option<u32>, show: &
             x.planned += planned;
             x.rows.push(Row { uid: t.uid, id: t.code.clone(), name: t.name.clone(), h, plan, total, planned: round2(planned), work, booked: round2(booked), remaining: round2((work - booked).max(0.0)), assigned,
                 state: if t.act_finish.is_some() { "done" } else if t.act_start.is_some() { "started" } else { "none" }.into(),
-                lock: if t.inactive { "Inactive".into() } else { String::new() }, until: t.act_finish, protected: t.protect, start: date_of(s.es[i]), finish: date_of((s.ef[i] - 1).max(s.es[i])) });
+                lock: if s.off[i] { "Inactive".into() } else { String::new() }, until: t.act_finish, protected: t.protect, start: date_of(s.es[i]), finish: date_of((s.ef[i] - 1).max(s.es[i])) });
         }
         for j in 0..7 { x.over[j] = x.day[j] > x.cap[j] + 0.005 }
         for j in 0..7 { w.day[j] += x.day[j] }

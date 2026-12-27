@@ -57,7 +57,7 @@ pub fn manpower(c: &Calc, unit: &str) -> Manpower {
     let mut total = (vec![0.0; nb], vec![0.0; nb], vec![0.0; nb]);
     for v in rows.values() { for j in 0..nb { total.0[j] += v.0[j]; total.1[j] += v.1[j]; total.2[j] += v.2[j] } }
     let mut names: Vec<String> = rows.keys().cloned().collect();
-    names.sort_by_key(|x| x == "No trade");
+    names.sort_by_key(|x| (x == "No trade", x == UNASSIGNED));
     let mut trades = vec![mk("All trades".into(), &total)];
     trades.extend(names.into_iter().map(|x| { let v = &rows[&x]; mk(x, v) }));
     Manpower { buckets: b, unit: unit.into(), status_day: c.progress_at() / DAY - 1, trades }
@@ -89,16 +89,22 @@ fn first_future(c: &Calc, b: &[i64]) -> usize {
     let dd = c.progress_at();
     b.iter().position(|&d| d * DAY >= dd).unwrap_or(b.len())
 }
+/// The trade of work by people with Group `g`.
+fn trade_name(g: &str) -> String { let g = g.trim(); if g.is_empty() { "No trade".into() } else { g.into() } }
+/// Baseline work that no one did when it was saved and no one is assigned to now (older files).
+pub const UNASSIGNED: &str = "Unassigned";
+
 /// Minutes of work per trade (a work resource's Group) and period: planned over the baseline dates,
-/// earned from progress, forecast. With `base_work`, a task's hours are its baseline work (shared
-/// between its trades as their current work is), so the plan stays as it was baselined.
+/// earned from progress, forecast. With `base_work`, a task's hours are its baseline work as saved:
+/// split by the people and trades kept with the baseline (so later changes of people do not change
+/// it); for older baselines without them, shared between its trades as their current work is, or
+/// "Unassigned" when no one is on the task now.
 fn trade_minutes(c: &Calc, b: &[i64], ends: &[i64], base_work: bool) -> BTreeMap<String, Series> {
     let (p, s, l) = (c.p, &c.s, &c.l);
     let bl = |i: usize| p.tasks[i].bls.get(&0).map_or((s.es[i], s.ef[i]), |b| (b.start, b.finish));
-    let trade = |k: usize| { let g = p.resources[k].group.trim(); if g.is_empty() { "No trade".to_string() } else { g.to_string() } };
     let mut work: BTreeMap<(usize, String), f64> = BTreeMap::new();
     for (&(k, i, _), &m) in &l.assign_daily {
-        if p.resources[k].kind == ResKind::Work { *work.entry((i, trade(k))).or_default() += m }
+        if p.resources[k].kind == ResKind::Work { *work.entry((i, trade_name(&p.resources[k].group))).or_default() += m }
     }
     if base_work {
         let mut tot: BTreeMap<usize, f64> = BTreeMap::new();
@@ -106,6 +112,15 @@ fn trade_minutes(c: &Calc, b: &[i64], ends: &[i64], base_work: bool) -> BTreeMap
         for ((i, _), m) in work.iter_mut() {
             let bw = p.tasks[*i].bls.get(&0).and_then(|x| x.work).unwrap_or(0.0);
             if bw > 0.0 && tot[i] > 0.0 { *m *= bw / tot[i] }
+        }
+        for (i, t) in p.tasks.iter().enumerate().filter(|&(i, _)| !s.summary[i] && !s.off[i]) {
+            let Some(x) = t.bls.get(&0) else { continue };
+            if !x.res.is_empty() {
+                work.retain(|k, _| k.0 != i);
+                for r in &x.res { *work.entry((i, trade_name(&r.group))).or_default() += r.work }
+            } else if !tot.contains_key(&i) && x.work.unwrap_or(0.0) > 0.0 {
+                work.insert((i, UNASSIGNED.into()), x.work.unwrap_or(0.0));
+            }
         }
     }
     let h = history(c);
@@ -128,9 +143,11 @@ fn trade_minutes(c: &Calc, b: &[i64], ends: &[i64], base_work: bool) -> BTreeMap
 }
 
 /// Man-hours of one package (plan) and discipline (resource group) per period; an empty package
-/// or discipline is the total over them.
+/// key or discipline is the total over them.
 #[derive(Serialize, Debug, Default, Clone)]
 pub struct MhRow {
+    /// The package's key: its plan's permanent id (made unique); `package` is the name shown.
+    pub key: String,
     pub package: String,
     pub discipline: String,
     pub planned: Vec<f64>,
@@ -150,7 +167,9 @@ pub struct ManHours {
     pub status_day: i64,
     /// One person's hours in each period (for people = hours ÷ these).
     pub person: Vec<f64>,
+    /// The packages' names (unique: a repeated name gets " (2)", " (3)"…) and their keys, in the same order.
     pub packages: Vec<String>,
+    pub keys: Vec<String>,
     pub disciplines: Vec<String>,
     /// Per package its disciplines then its total; then each discipline's total; the grand total last.
     pub rows: Vec<MhRow>,
@@ -167,34 +186,42 @@ pub fn manhours(plans: &[(String, &Calc)], unit: &str, week_hours: f64) -> ManHo
     let nb = b.len();
     let person: Vec<f64> = if week_hours > 0.0 { b.iter().zip(&ends).map(|(&a, &e)| week_hours * (e - a) as f64 / 7.0).collect() } else { person_minutes(c0, &b, &ends).iter().map(|m| m / 60.0).collect() };
     let mut one: Vec<MhRow> = vec![];
-    let mut packages = vec![];
-    for (name, c) in plans {
+    let (mut packages, mut keys): (Vec<String>, Vec<String>) = (vec![], vec![]);
+    for (n, (name, c)) in plans.iter().enumerate() {
         let ff = first_future(c, &b);
         let rows = trade_minutes(c, &b, &ends, true);
         if rows.values().all(|v| v.0.iter().all(|&x| x == 0.0)) { continue }
-        packages.push(name.clone());
+        // Packages are told apart by their plan's id (a plan never saved, or a copy given twice, by its place).
+        let id = &c.p.id;
+        let key = if id.is_empty() || keys.contains(id) { format!("{id}#{}", n + 1) } else { id.clone() };
+        let base = if name.trim().is_empty() { format!("Plan {}", n + 1) } else { name.trim().to_string() };
+        let mut label = base.clone();
+        let mut k = 2;
+        while packages.contains(&label) { label = format!("{base} ({k})"); k += 1 }
+        packages.push(label.clone());
+        keys.push(key.clone());
         for (t, v) in rows {
-            one.push(MhRow { package: name.clone(), discipline: t, planned: v.0.iter().map(|m| m / 60.0).collect(),
+            one.push(MhRow { key: key.clone(), package: label.clone(), discipline: t, planned: v.0.iter().map(|m| m / 60.0).collect(),
                 earned: (0..nb).map(|j| (j < ff).then(|| v.1[j] / 60.0)).collect(), forecast: (0..nb).map(|j| (j + 1 >= ff).then(|| v.2[j] / 60.0)).collect(), ..Default::default() });
         }
     }
     let mut disciplines: Vec<String> = one.iter().map(|r| r.discipline.clone()).collect();
     disciplines.sort();
     disciplines.dedup();
-    disciplines.sort_by_key(|x| x == "No trade");
-    let sum = |package: &str, discipline: &str, rs: &[&MhRow]| {
+    disciplines.sort_by_key(|x| (x == "No trade", x == UNASSIGNED));
+    let sum = |(key, package): (&str, &str), discipline: &str, rs: &[&MhRow]| {
         let opt = |f: &dyn Fn(&MhRow) -> &Vec<Option<f64>>, j: usize| rs.iter().filter_map(|r| f(r)[j]).fold(None, |a: Option<f64>, x| Some(a.unwrap_or(0.0) + x));
-        MhRow { package: package.into(), discipline: discipline.into(), planned: (0..nb).map(|j| rs.iter().map(|r| r.planned[j]).sum()).collect(),
+        MhRow { key: key.into(), package: package.into(), discipline: discipline.into(), planned: (0..nb).map(|j| rs.iter().map(|r| r.planned[j]).sum()).collect(),
             earned: (0..nb).map(|j| opt(&|r| &r.earned, j)).collect(), forecast: (0..nb).map(|j| opt(&|r| &r.forecast, j)).collect(), ..Default::default() }
     };
     let mut rows = vec![];
-    for pk in &packages {
-        let mine: Vec<&MhRow> = one.iter().filter(|r| &r.package == pk).collect();
+    for (key, pk) in keys.iter().zip(&packages) {
+        let mine: Vec<&MhRow> = one.iter().filter(|r| &r.key == key).collect();
         rows.extend(disciplines.iter().filter_map(|d| mine.iter().find(|r| &r.discipline == d).map(|r| (*r).clone())));
-        rows.push(sum(pk, "", &mine));
+        rows.push(sum((key, pk), "", &mine));
     }
-    for d in &disciplines { rows.push(sum("", d, &one.iter().filter(|r| &r.discipline == d).collect::<Vec<_>>())) }
-    rows.push(sum("", "", &one.iter().collect::<Vec<_>>()));
+    for d in &disciplines { rows.push(sum(("", ""), d, &one.iter().filter(|r| &r.discipline == d).collect::<Vec<_>>())) }
+    rows.push(sum(("", ""), "", &one.iter().collect::<Vec<_>>()));
     for r in &mut rows {
         let mut acc = 0.0;
         r.planned_cum = r.planned.iter().map(|x| { acc += x; acc }).collect();
@@ -203,7 +230,7 @@ pub fn manhours(plans: &[(String, &Calc)], unit: &str, week_hours: f64) -> ManHo
         r.earned_cum = r.earned.iter().map(|x| x.map(|x| { acc += x; acc })).collect();
         r.earned_total = acc;
     }
-    ManHours { buckets: b, unit: unit.into(), status_day: c0.progress_at() / DAY - 1, person, packages, disciplines, rows }
+    ManHours { buckets: b, unit: unit.into(), status_day: c0.progress_at() / DAY - 1, person, packages, keys, disciplines, rows }
 }
 
 /// Earned schedule: the time at which the plan expected the progress made so far.

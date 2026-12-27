@@ -51,7 +51,9 @@ const [weekH, setWeekH] = createSignal(store("mh-week") ?? "48");
 const ByPackage = () => {
   const wh = () => Math.max(0, +weekH() || 0);
   const [m] = createResource(() => [tick(), unit(), wh()] as const, ([, u, w]) => call<MH>("manhours", { unit: u, weekHours: w }));
-  const row = (p: string, d: string) => m()?.rows.find(r => r.package === p && r.discipline === d);
+  // Packages by key (their plan's id: two plans may share a name); the label is what is shown.
+  const row = (k: string, d: string) => m()?.rows.find(r => r.key === k && r.discipline === d);
+  const pkgName = (k: string) => { const i = m()?.keys.indexOf(k) ?? -1; return i >= 0 ? m()!.packages[i] : ""; };
   const sel = () => row(pkg(), disc()) ?? row("", "");
   const h = (v: number | null | undefined) => (v === null || v === undefined ? "" : Math.round(v).toLocaleString());
   const per = (v: (number | null)[]) => (people() === "people" ? v.map((x, j) => (x === null ? null : Math.round((x / Math.max(1e-9, m()!.person[j])) * 10) / 10)) : v.map(x => (x === null ? null : Math.round(x))));
@@ -59,12 +61,12 @@ const ByPackage = () => {
   const pc = (r?: MhRow) => (r && r.planned_total > 0 ? `${((r.earned_total / r.planned_total) * 100).toFixed(1)}%` : "");
   const book = async () => { const path = await call<string | null>("export_manhours", { weekHours: wh() }); if (path) toast(`Saved ${path}: Summary, Monthly, Weekly, By package and Detail sheets, with a histogram to edit in your spreadsheet program.`, true); };
   const setW = (v: string) => { setWeekH(v); store("mh-week", v); };
-  const what = () => `${pkg() || "All packages"} · ${disc() || "All disciplines"}`;
+  const what = () => `${pkgName(pkg()) || "All packages"} · ${disc() || "All disciplines"}`;
   const unitName = () => (unit() === "month" ? "month" : "week");
   return (
     <Page title="Manpower" help="manpower" tools={<>
       {modeSeg()}
-      <select title="Package" onChange={e => setPkg(e.currentTarget.value)}><option value="">All packages</option><For each={m()?.packages ?? []}>{x => <option value={x} selected={x === pkg()}>{x}</option>}</For></select>
+      <select title="Package" onChange={e => setPkg(e.currentTarget.value)}><option value="">All packages</option><For each={m()?.keys ?? []}>{x => <option value={x} selected={x === pkg()}>{pkgName(x)}</option>}</For></select>
       <select title="Discipline" onChange={e => setDisc(e.currentTarget.value)}><option value="">All disciplines</option><For each={m()?.disciplines ?? []}>{x => <option value={x} selected={x === disc()}>{x}</option>}</For></select>
       <Seg options={[["week", "Weeks"], ["month", "Months"]]} value={unit()} set={setUnit} />
       <Seg options={[["hours", "Hours"], ["people", "People"]]} value={people()} set={setPeople} />
@@ -80,16 +82,16 @@ const ByPackage = () => {
           <p class="muted">Planned spreads each task's baseline work over its baseline dates. Earned is planned hours × the progress made in each period, to the status date; it is not hours booked. People = hours ÷ one person's hours in the period ({weekH()} h a week).</p>
         </div>
         <div class="panel">
-          <ChartBox title={`${pkg() || "All packages"}: planned ${people() === "people" ? "people" : "man-hours"} by discipline (histogram)`} type="bar" stacked fmt={people() === "people" ? "num" : "hours"} y={people() === "people" ? "People" : "Hours"} size="tall"
+          <ChartBox title={`${pkgName(pkg()) || "All packages"}: planned ${people() === "people" ? "people" : "man-hours"} by discipline (histogram)`} type="bar" stacked fmt={people() === "people" ? "num" : "hours"} y={people() === "people" ? "People" : "Hours"} size="tall"
             days={m()!.buckets} labels={labs()} {...statusMark(m()!.buckets, m()!.status_day)}
             datasets={m()!.disciplines.map((d, i) => bar(d, per(row(pkg(), d)?.planned ?? m()!.buckets.map(() => 0)), palette()[i % 7], "h"))} />
         </div>
         <div class="panel"><h2>Man-hours by discipline and package</h2>
           <div class="dscroll"><table class="tbl mhsum"><thead>
-            <tr><th rowspan="2">Discipline</th><For each={[...m()!.packages, ""]}>{p => <th colspan="3" class="c">{p || "Total"}</th>}</For></tr>
-            <tr><For each={[...m()!.packages, ""]}>{() => <><th class="r">Planned</th><th class="r">Earned</th><th class="r">%</th></>}</For></tr></thead>
+            <tr><th rowspan="2">Discipline</th><For each={[...m()!.keys, ""]}>{k => <th colspan="3" class="c">{pkgName(k) || "Total"}</th>}</For></tr>
+            <tr><For each={[...m()!.keys, ""]}>{() => <><th class="r">Planned</th><th class="r">Earned</th><th class="r">%</th></>}</For></tr></thead>
             <tbody><For each={[...m()!.disciplines, ""]}>{d => <tr classList={{ sumr: !d, hl: !!d && d === disc() }} onClick={() => setDisc(d)}><td>{d || "Total"}</td>
-              <For each={[...m()!.packages, ""]}>{p => { const r = row(p, d); return <><td class="r">{h(r?.planned_total)}</td><td class="r">{h(r?.earned_total)}</td><td class="r muted">{pc(r)}</td></>; }}</For></tr>}</For></tbody></table></div>
+              <For each={[...m()!.keys, ""]}>{k => { const r = row(k, d); return <><td class="r">{h(r?.planned_total)}</td><td class="r">{h(r?.earned_total)}</td><td class="r muted">{pc(r)}</td></>; }}</For></tr>}</For></tbody></table></div>
         </div>
         <div class="panel"><h2>{what()} per {unitName()}</h2>
           <div class="dscroll"><table class="tbl"><thead><tr><th>{unit() === "month" ? "Month" : "Week of"}</th><th class="r">Planned h</th><th class="r">Earned h</th><th class="r">Planned cum.</th><th class="r">Earned cum.</th><th class="r">Planned people</th><th class="r">Earned people</th></tr></thead>

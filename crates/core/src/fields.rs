@@ -277,6 +277,7 @@ impl<'a> Calc<'a> {
         put(p.risks.iter().any(|r| r.tasks.contains(&t.uid)), "Risks");
         put(t.custom.iter().any(|(k, x)| k.starts_with("flag") && x.as_bool() == Some(true)), "Flag");
         put(!done && t.res.iter().any(|a| p.res_idx(a.res).is_some_and(|k| self.l.over.get(k).copied().unwrap_or(false))), "Over-allocated resource");
+        put(s.nocal[i], "Calendars never meet");
         v
     }
 

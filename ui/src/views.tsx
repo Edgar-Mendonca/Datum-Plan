@@ -468,11 +468,13 @@ export const Checks = () => {
         const l = () => r().checks, sc = () => r().score, part = (k: string) => sc().parts.find(p => p.key === k);
         return <>
           <div class="kpis">
-            <div class="kpi health" classList={{ good: sc().grade === "Good", bad: sc().grade === "Poor" }}><div class="v">{sc().score.toFixed(0)}</div><div class="l">health score · {sc().grade}</div></div>
+            <div class="kpi health" classList={{ good: sc().grade === "Good", bad: sc().grade === "Poor" }} title={sc().grade ? (sc().assessed === "Partly assessed" ? tx("Some checks had nothing to look at (no baseline, no status date or no links), so they are left out of the score.") : "") : tx("Nothing to check yet: add tasks to get a health score.")}>
+              <div class="v">{sc().grade ? sc().score.toFixed(0) : "—"}</div><div class="l">{sc().grade ? <>health score · {tx(sc().grade)}</> : <>health score · {tx("Not assessed")}</>}</div>
+              <Show when={sc().assessed === "Partly assessed"}><div class="l muted">{tx("Partly assessed")}</div></Show></div>
             <div class="kpi" classList={{ good: l().every(c => c.pass) }}><div class="v">{l().filter(c => c.pass).length} / {l().length}</div><div class="l">checks passed</div></div>
           </div>
           <Show when={r().trend.length}>
-            <ChartBox title="Health score at each closed period" type="line" size="short" fmt="num" max={100} y="Score" labels={[...r().trend.map(t => t[1] || (t[0] ?? "")), "Now"]} datasets={[line("Health score", [...r().trend.map(t => t[2]), sc().score], "#0B5CAD")]} />
+            <ChartBox title="Health score at each closed period" type="line" size="short" fmt="num" max={100} y="Score" labels={[...r().trend.map(t => t[1] || (t[0] ?? "")), "Now"]} datasets={[line("Health score", [...r().trend.map(t => t[2]), sc().grade ? sc().score : null], "#0B5CAD")]} />
           </Show>
           <div class="panel" style={{ "margin-top": "14px" }}><table class="tbl">
             <thead><tr><th>Check</th><th>What it looks for</th><th class="r">Tasks</th><th class="r">Of</th><th class="r">Result</th><th>Limit</th><th /><th class="r" title="Weight in the health score, and the share of it earned">Weight</th></tr></thead>

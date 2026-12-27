@@ -103,7 +103,7 @@ pub fn view(own: (&Hse, &[(String, &Calc)]), others: &[(String, &Hse, &Calc)], t
     let earned = |cs: &[(String, &Calc)]| -> Vec<(String, f64)> {
         if cs.is_empty() { return vec![] }
         let m = crate::progress::manhours(cs, "month", 0.0);
-        let Some(t) = m.rows.iter().find(|r| r.package.is_empty() && r.discipline.is_empty()) else { return vec![] };
+        let Some(t) = m.rows.iter().find(|r| r.key.is_empty() && r.discipline.is_empty()) else { return vec![] };
         m.buckets.iter().zip(&t.earned).filter_map(|(&b, e)| e.map(|e| (month_of(crate::cal::date_of(b * DAY)), e))).filter(|x| x.1 > 0.0).collect()
     };
     // The status month: the latest month shown.

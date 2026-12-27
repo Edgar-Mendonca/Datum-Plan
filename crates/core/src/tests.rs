@@ -1181,7 +1181,7 @@ fn baseline_dates_change_only_when_unlocked() {
     let mut doc = Doc::new(plan(&[(5, ""), (3, "1")]));
     let u = doc.p.tasks[1].uid;
     op(&mut doc, Op::Baseline { uids: vec![], clear: false, n: 0 }).unwrap();
-    let b = doc.p.tasks[1].bls[&0];
+    let b = doc.p.tasks[1].bls[&0].clone();
     // Locked (as every plan opens): typing a baseline date is refused, and the column is read-only.
     let e = op(&mut doc, Op::Set { uid: u, field: "b0start".into(), value: "16-Nov-26".into() }).unwrap_err();
     assert!(e.contains("locked"), "{e}");

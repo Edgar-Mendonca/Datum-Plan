@@ -128,6 +128,8 @@ pub fn run(c: &Calc, lim: &Limits) -> Vec<Check> {
         all.iter().copied().filter(|&i| p.tasks[i].assumed && c.pct[i] > 0).collect(), 0.0);
     ratio(&mut out, p, "deadline", "Missed deadlines", "Tasks forecast to finish after their deadline.", &all,
         all.iter().copied().filter(|&i| p.tasks[i].deadline.is_some_and(|d| s.ef[i] > at(d) + DAY)).collect(), 0.0);
+    ratio(&mut out, p, "calendars", "Calendars that never meet", "Tasks with a person whose calendar never meets the task's calendar: the task's own calendar was used for that person.", &all,
+        all.iter().copied().filter(|&i| s.nocal[i]).collect(), 0.0);
     out
 }
 
@@ -155,10 +157,10 @@ impl Health { pub fn is_default(&self) -> bool { *self == Health::default() } }
 
 /// Each check's weight unless the plan sets its own: logic, negative float, invalid dates and the
 /// critical path test count most; resources count nothing (many plans have none on purpose).
-pub const WEIGHTS: [(&str, f64); 21] = [
+pub const WEIGHTS: [(&str, f64); 22] = [
     ("logic", 3.0), ("leads", 1.0), ("lags", 1.0), ("rel", 1.0), ("hard", 2.0), ("float", 1.0), ("negative", 3.0), ("duration", 1.0), ("dates", 3.0),
     ("resources", 0.0), ("missed", 2.0), ("cpt", 3.0), ("cpli", 2.0), ("bei", 2.0), ("longlag", 0.5), ("sf", 0.5), ("soft", 0.5), ("manual", 1.0),
-    ("sumlinks", 1.0), ("oos", 1.0), ("deadline", 2.0),
+    ("sumlinks", 1.0), ("oos", 1.0), ("deadline", 2.0), ("calendars", 0.0),
 ];
 
 pub fn weight(h: &Health, key: &str) -> f64 {
@@ -170,8 +172,10 @@ pub fn weight(h: &Health, key: &str) -> f64 {
 #[derive(Serialize)]
 pub struct Part { pub key: &'static str, pub weight: f64, pub earned: f64, pub counted: bool }
 
+/// `assessed`: "Assessed", "Partly assessed" (checks left out: no baseline, no status date, nothing to
+/// look at) or "Not assessed" (no task to check, or no check counted): then there is no `grade` ("").
 #[derive(Serialize)]
-pub struct Score { pub score: f64, pub grade: &'static str, pub parts: Vec<Part> }
+pub struct Score { pub score: f64, pub grade: &'static str, pub assessed: &'static str, pub parts: Vec<Part> }
 
 /// The health score, 0–100: the weighted share of the checks passed. A failed check keeps part of
 /// its weight by how near it is: a percent check loses it all 20 points past its limit, an index
@@ -191,8 +195,12 @@ pub fn score(checks: &[Check], h: &Health) -> Score {
         Part { key: c.key, weight: w, earned, counted }
     }).collect();
     let (got, of) = parts.iter().filter(|x| x.counted).fold((0.0, 0.0), |(g, o), x| (g + x.weight * x.earned, o + x.weight));
-    let score = if of > 0.0 { (got / of * 1000.0).round() / 10.0 } else { 100.0 };
-    Score { score, grade: if score >= 85.0 { "Good" } else if score >= 70.0 { "Fair" } else { "Poor" }, parts }
+    let score = if of > 0.0 { (got / of * 1000.0).round() / 10.0 } else { 0.0 };
+    // Nothing to look at: no task, or no check counted. Some checks left out: only partly assessed.
+    let tasks = checks.iter().find(|c| c.key == "dates").map_or(checks.iter().any(|c| c.total > 0), |c| c.total > 0);
+    let assessed = if of <= 0.0 || !tasks { "Not assessed" } else if parts.iter().any(|x| x.weight > 0.0 && !x.counted) { "Partly assessed" } else { "Assessed" };
+    let grade = if assessed == "Not assessed" { "" } else if score >= 85.0 { "Good" } else if score >= 70.0 { "Fair" } else { "Poor" };
+    Score { score, grade, assessed, parts }
 }
 
 /// The plan's health with its own settings.

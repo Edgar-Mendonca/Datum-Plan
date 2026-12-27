@@ -20,6 +20,8 @@ pub struct Sched {
     pub summary: Vec<bool>,
     /// Inactive, or under an inactive summary.
     pub off: Vec<bool>,
+    /// A person's calendar never meets the task's own calendar: the task's calendar was used for them.
+    pub nocal: Vec<bool>,
     /// Level of effort or WBS summary activity.
     pub loe: Vec<bool>,
     /// Tasks whose length follows a task in another plan (`mirrored`).
@@ -54,12 +56,7 @@ pub fn schedule(p: &Project) -> Result<Sched, String> {
     let n = p.tasks.len();
     let o = &p.opts;
     let summary: Vec<bool> = (0..n).map(|i| p.is_summary(i)).collect();
-    let mut off = vec![false; n];
-    for i in 0..n {
-        if p.tasks[i].inactive && !off[i] {
-            p.subtree(i).for_each(|j| off[j] = true);
-        }
-    }
+    let off = p.off();
     let names: Vec<&str> = p.calendars.iter().map(|c| c.name.as_str()).collect();
     let mut cals: Vec<WorkCal> = p.calendars.iter().map(WorkCal::new).collect();
     let h24 = cals.len();
@@ -77,13 +74,21 @@ pub fn schedule(p: &Project) -> Result<Sched, String> {
     }).collect();
     // The calendars a task may run on: one per assigned person (with the task's own calendar,
     // when it has one, working time must suit both). The task finishes when the last person does.
-    let mut both: HashMap<(usize, usize), usize> = HashMap::new();
-    let cand: Vec<Vec<usize>> = p.tasks.iter().map(|t| {
+    // When the two never meet (within ten years of the start, or too little for the task's work), the
+    // task's own calendar is kept so dates can still be worked out, and the task is flagged (`nocal`).
+    let mut both: HashMap<(usize, usize), (usize, i64)> = HashMap::new();
+    let (h0, h1) = (at(p.start) - 366 * DAY, at(p.start) + 3653 * DAY);
+    let mut nocal = vec![false; n];
+    let cand: Vec<Vec<usize>> = p.tasks.iter().enumerate().map(|(i, t)| {
         if !o.res_cals || t.elapsed || t.ignore_rc { return vec![] }
         let tc = cal_of(t.cal.as_deref());
+        let need = (t.dur + t.splits.iter().map(|x| x.1.max(0)).sum::<i64>()).max(1);
         let mut v: Vec<usize> = t.res.iter().filter(|a| a.units > 0.0).filter_map(|a| p.res_idx(a.res)).filter(|&k| p.resources[k].kind == crate::model::ResKind::Work).map(|k| match tc {
             None => rcal[k],
-            Some(tc) => *both.entry((tc, rcal[k])).or_insert_with(|| { let x = cals[tc].intersect(&cals[rcal[k]]); cals.push(x); cals.len() - 1 }),
+            Some(tc) => {
+                let (x, common) = *both.entry((tc, rcal[k])).or_insert_with(|| { let x = cals[tc].intersect(&cals[rcal[k]]); let m = x.between(h0, h1); cals.push(x); (cals.len() - 1, m) });
+                if common >= need { x } else { nocal[i] = true; tc }
+            }
         }).collect();
         v.sort_unstable();
         v.dedup();
@@ -470,7 +475,7 @@ pub fn schedule(p: &Project) -> Result<Sched, String> {
     let ci = ci.iter().map(std::cell::Cell::get).collect();
     // Remaining work starts at the start, except for work under way at the status date.
     for i in 0..n { if rs[i] == i64::MIN || summary[i] { rs[i] = es[i] } }
-    Ok(Sched { es, ef, ls, lf, tf, ff, rs, summary, off, loe, mirror, lp, fpath, ci, rcal, cals, edges, drive, start, finish })
+    Ok(Sched { es, ef, ls, lf, tf, ff, rs, summary, off, nocal, loe, mirror, lp, fpath, ci, rcal, cals, edges, drive, start, finish })
 }
 
 impl Sched {

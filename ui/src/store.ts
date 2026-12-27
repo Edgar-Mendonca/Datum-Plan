@@ -194,7 +194,12 @@ export const set = (uid: number, field: string, value: string) => act({ Set: { u
 export const call = async <T = any>(cmd: string, args?: object): Promise<T | undefined> => {
   try { return await invoke<T>(cmd, args); } catch (e) {
     // The plan's file changed on disk since it was read or saved: ask (Compare / Reload / Keep mine), then save again.
-    if (/changed on disk since you opened it/.test(String(e)) && /^save/.test(cmd)) { import("./shared").then(m => m.onDisk(cmd === "save")); return undefined; }
+    if (/changed on disk since you opened it/.test(String(e)) && /^save/.test(cmd)) {
+      // A save that met a change on disk while writing kept both: say where this copy went.
+      const rest = String(e).replace(/^.*?changed on disk since you opened it\.\s*/, "");
+      if (rest) toast(rest);
+      import("./shared").then(m => m.onDisk(cmd === "save")); return undefined;
+    }
     toast(String(e)); return undefined;
   }
 };

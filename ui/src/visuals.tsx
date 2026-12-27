@@ -210,7 +210,7 @@ const QualityCard = () => {
   return (
     <Show when={c() && (out()?.summary.tasks ?? 0) > 0} fallback={<Empty>Add tasks to check the schedule's quality.</Empty>}>
       <div class="vqual">
-        <div class="vscore"><b>{fx(c()!.score.score, 0)}</b><span>{c()!.score.grade}</span></div>
+        <div class="vscore"><b>{c()!.score.grade ? fx(c()!.score.score, 0) : "—"}</b><span>{tx(c()!.score.grade || c()!.score.assessed)}</span><Show when={c()!.score.assessed === "Partly assessed"}><span class="muted">{tx("Partly assessed")}</span></Show></div>
         <Show when={failed().length} fallback={<p class="muted">Every check passes.</p>}>
           <table class="tbl"><tbody><For each={failed()}>{x => <tr><td>{x.name}</td><td class="r bad">{x.count}</td><td class="r muted">{x.limit}</td></tr>}</For></tbody></table>
         </Show>

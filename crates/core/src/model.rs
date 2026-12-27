@@ -170,8 +170,13 @@ impl Contour {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Baseline { pub start: i64, pub finish: i64, pub dur: i64, #[serde(default)] pub cost: f64, /** Work minutes when saved (None in older files). */ #[serde(default, skip_serializing_if = "Option::is_none")] pub work: Option<f64> }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Baseline { pub start: i64, pub finish: i64, pub dur: i64, #[serde(default)] pub cost: f64, /** Work minutes when saved (None in older files). */ #[serde(default, skip_serializing_if = "Option::is_none")] pub work: Option<f64>,
+    /** Who did that work when saved, with their trade then (none in older files): man-hours keep it. */ #[serde(default, skip_serializing_if = "Vec::is_empty")] pub res: Vec<BlRes> }
+
+/// One work resource's part of a baseline's work: the person, their Group (trade) when it was saved, and the minutes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BlRes { pub res: u32, #[serde(default, skip_serializing_if = "String::is_empty")] pub group: String, pub work: f64 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -326,6 +331,16 @@ pub struct Task {
 /// Working intervals of one day, in minutes from midnight.
 pub type Hours = Vec<(u16, u16)>;
 
+/// Working periods kept tidy: real periods within the day, sorted, overlapping or touching ones joined
+/// (08–12 and 10–14 are 08–14, six hours, not eight).
+pub fn tidy_hours(h: &mut Hours) {
+    h.retain(|(s, e)| s < e && *e <= 1440);
+    h.sort_unstable();
+    let mut out: Hours = Vec::with_capacity(h.len());
+    for &(s, e) in h.iter() { match out.last_mut() { Some(l) if s <= l.1 => l.1 = l.1.max(e), _ => out.push((s, e)) } }
+    *h = out;
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Exception {
     pub name: String,
@@ -357,6 +372,9 @@ const DAY_MAX: i64 = 1440;
 pub const STD_HOURS: [(u16, u16); 2] = [(480, 720), (780, 1020)];
 
 impl Calendar {
+    /// Every period of the week and of the exceptions tidied (`tidy_hours`).
+    pub fn tidy(&mut self) { self.week.iter_mut().chain(self.exceptions.iter_mut().map(|e| &mut e.hours)).for_each(tidy_hours) }
+
     pub fn standard(name: &str) -> Self {
         let d = STD_HOURS.to_vec();
         Self { name: name.into(), week: [d.clone(), d.clone(), d.clone(), d.clone(), d, vec![], vec![]], exceptions: vec![], weather: vec![] }
@@ -893,6 +911,11 @@ pub struct Snapshot { pub date: Option<NaiveDate>, pub label: String, pub commen
     #[serde(skip_serializing_if = "Option::is_none")] pub spi: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")] pub cpi: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")] pub spi_t: Option<f64> }
+
+/// The file format this version writes and the newest it reads.
+pub const FORMAT: u32 = 3;
+/// The start of the message for a file saved by a newer version (the window and the shell look for it).
+pub const NEWER: &str = "This plan was saved by a newer version of Datum Plan";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -1536,7 +1559,7 @@ impl Project {
     pub fn new(name: &str, start: NaiveDate) -> Self {
         Self {
             id: String::new(),
-            format: 3, name: name.into(), start, status: None, day_min: 480, manual_default: false,
+            format: FORMAT, name: name.into(), start, status: None, day_min: 480, manual_default: false,
             calendar: "Standard".into(), calendars: vec![Calendar::standard("Standard")], tasks: vec![], resources: vec![],
             next_uid: 1, columns: DEFAULT_COLUMNS.iter().map(|(f, w)| (f.to_string(), *w)).collect(),
             code: String::new(), description: String::new(), client: String::new(), manager: String::new(), location: String::new(),
@@ -1547,8 +1570,17 @@ impl Project {
     }
 
     /// Reads a .dplan file, upgrading 0.1 files (whole working days, one Mon–Fri calendar).
+    /// A file from a newer version (a `format` above `FORMAT`) is refused, never opened and saved over.
     pub fn from_json(text: &str) -> Result<Self, String> {
         let mut v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        match &v["format"] {
+            Value::Null => {}
+            f => match f.as_u64() {
+                Some(n) if n > u64::from(FORMAT) => return Err(format!("This plan was saved by a newer version of Datum Plan (file format {n}; this version reads up to {FORMAT}). Update Datum Plan (File › Updates) to open it.")),
+                Some(_) => {}
+                None => return Err(format!("The file's format number ({f}) is not valid.")),
+            },
+        }
         if v["format"].as_u64().unwrap_or(1) < 2 {
             let c = v["calendar"].take();
             let day = |on: bool| if on { json!(STD_HOURS) } else { json!([]) };
@@ -1580,6 +1612,31 @@ impl Project {
         let mut p: Project = serde_json::from_value(v).map_err(|e| e.to_string())?;
         p.normalize();
         Ok(p)
+    }
+
+    /// Which tasks are inactive in effect: inactive themselves or under an inactive summary. The one
+    /// rule the schedule, linked progress, reports and timesheets all use.
+    pub fn off(&self) -> Vec<bool> { self.off_in(0..self.tasks.len()) }
+
+    /// `off` for the rows `r` (a subtree), counting only the inactive rows inside it.
+    pub fn off_in(&self, r: Range<usize>) -> Vec<bool> {
+        let mut cut = u8::MAX;
+        self.tasks[r].iter().map(|t| {
+            if t.level <= cut { cut = if t.inactive { t.level } else { u8::MAX } }
+            cut != u8::MAX
+        }).collect()
+    }
+
+    /// Is task `i` inactive in effect (itself, or a summary above it)?
+    pub fn inactive_at(&self, i: usize) -> bool {
+        let Some(t) = self.tasks.get(i) else { return false };
+        let mut lv = t.level;
+        if t.inactive { return true }
+        for u in self.tasks[..i].iter().rev() {
+            if lv == 0 { break }
+            if u.level < lv { if u.inactive { return true } lv = u.level }
+        }
+        false
     }
 
     pub fn is_summary(&self, i: usize) -> bool {
@@ -1651,6 +1708,8 @@ impl Project {
 
     /// Repairs anything an edit or a hand-made file can leave inconsistent.
     pub fn normalize(&mut self) {
+        self.calendars.iter_mut().for_each(Calendar::tidy);
+        self.resources.iter_mut().flat_map(|r| r.exceptions.iter_mut()).for_each(|e| tidy_hours(&mut e.hours));
         if !self.hours.rows.is_empty() || !self.hours.applied.is_empty() {
             let (t, r) = (self.tasks.iter().map(|t| t.uid).collect(), self.resources.iter().map(|r| r.uid).collect());
             self.hours.tidy(&t, &r);

@@ -26,7 +26,7 @@ pub fn write(path: &Path, title: &str, sheets: &[(String, ManHours)]) -> Result<
     let bold_t = thin(Format::new().set_bold().set_background_color(0xEAF1FB));
     let day_f = thin(Format::new().set_num_format("dd-mmm-yy").set_align(FormatAlign::Center));
     let Some((_, m0)) = sheets.first() else { return Err("Nothing to save.".into()) };
-    let find = |m: &'_ ManHours, p: &str, d: &str| -> Option<MhRow> { m.rows.iter().find(|r| r.package == p && r.discipline == d).cloned() };
+    let find = |m: &'_ ManHours, p: &str, d: &str| -> Option<MhRow> { m.rows.iter().find(|r| r.key == p && r.discipline == d).cloned() };
     let status = crate::cal::date_of(m0.status_day.max(0) * crate::cal::DAY).format("%d-%b-%y").to_string();
     let note = format!("Planned: baseline work over the baseline dates. Earned: planned hours × progress, to the status date ({status}). Hours, not hours booked.");
 
@@ -38,9 +38,9 @@ pub fn write(path: &Path, title: &str, sheets: &[(String, ManHours)]) -> Result<
         ws.write_string_with_format(1, 0, &note, &note_f).map_err(e)?;
         let (h1, h2) = (3u32, 4u32);
         ws.merge_range(h1, 0, h2, 0, "Discipline", &head_f).map_err(e)?;
-        let mut cols: Vec<String> = m0.packages.clone();
-        cols.push("Total".into());
-        for (k, p) in cols.iter().enumerate() {
+        // Packages by key (two plans may share a name), then the total.
+        let cols: Vec<(&str, &str)> = m0.keys.iter().zip(&m0.packages).map(|(k, p)| (k.as_str(), p.as_str())).chain([("", "Total")]).collect();
+        for (k, &(_, p)) in cols.iter().enumerate() {
             let c = 1 + 3 * k as u16;
             ws.merge_range(h1, c, h1, c + 2, p, &head_f).map_err(e)?;
             for (j, h) in ["Planned h", "Earned h", "% earned"].iter().enumerate() { ws.write_string_with_format(h2, c + j as u16, *h, &head_f).map_err(e)?; }
@@ -54,11 +54,11 @@ pub fn write(path: &Path, title: &str, sheets: &[(String, ManHours)]) -> Result<
             let r = h2 + 1 + i as u32;
             let tot = d.is_empty();
             ws.write_string_with_format(r, 0, if tot { "Total" } else { d.as_str() }, if tot { &bold_t } else { &txt }).map_err(e)?;
-            for (k, p) in cols.iter().enumerate() {
+            for (k, &(key, _)) in cols.iter().enumerate() {
                 let c = 1 + 3 * k as u16;
-                let row = find(m0, if p == "Total" { "" } else { p }, d);
+                let row = find(m0, key, d);
                 let (pl, ea) = row.map_or((0.0, 0.0), |x| (x.planned_total, x.earned_total));
-                let (nf, pf) = if tot || p == "Total" { (&bold_n, &bold_p) } else { (&num, &pct) };
+                let (nf, pf) = if tot || key.is_empty() { (&bold_n, &bold_p) } else { (&num, &pct) };
                 if pl > 0.0 || tot {
                     ws.write_number_with_format(r, c, pl, nf).map_err(e)?;
                     ws.write_number_with_format(r, c + 1, ea, nf).map_err(e)?;
@@ -138,9 +138,8 @@ pub fn write(path: &Path, title: &str, sheets: &[(String, ManHours)]) -> Result<
         let hr = 2u32;
         ws.merge_range(hr, 0, hr + 1, 0, "Period ending", &head_f).map_err(e)?;
         ws.set_column_width(0, 13).map_err(e)?;
-        let mut cols = m0.packages.clone();
-        cols.push("Total".into());
-        for (k, p) in cols.iter().enumerate() {
+        let cols: Vec<(&str, &str)> = m0.keys.iter().zip(&m0.packages).map(|(k, p)| (k.as_str(), p.as_str())).chain([("", "Total")]).collect();
+        for (k, &(_, p)) in cols.iter().enumerate() {
             let c = 1 + 2 * k as u16;
             ws.merge_range(hr, c, hr, c + 1, p, &head_f).map_err(e)?;
             ws.write_string_with_format(hr + 1, c, "Planned h", &head_f).map_err(e)?;
@@ -148,7 +147,7 @@ pub fn write(path: &Path, title: &str, sheets: &[(String, ManHours)]) -> Result<
             ws.set_column_width(c, 11).map_err(e)?; ws.set_column_width(c + 1, 11).map_err(e)?;
         }
         ws.set_row_height(hr, 30).map_err(e)?;
-        let rows: Vec<Option<MhRow>> = cols.iter().map(|p| find(m0, if p == "Total" { "" } else { p }, "")).collect();
+        let rows: Vec<Option<MhRow>> = cols.iter().map(|&(key, _)| find(m0, key, "")).collect();
         for j in 0..m0.buckets.len() {
             let r = hr + 2 + j as u32;
             let end = m0.buckets.get(j + 1).copied().map_or_else(|| m0.buckets[j] + if m0.unit == "month" { 30 } else { 6 }, |x| x - 1);
@@ -170,7 +169,7 @@ pub fn write(path: &Path, title: &str, sheets: &[(String, ManHours)]) -> Result<
         for (j, h) in ["Package", "Discipline", "Period start", "Planned h", "Earned h"].iter().enumerate() { ws.write_string_with_format(0, j as u16, *h, &head_f).map_err(e)?; }
         for (j, w) in [34.0, 30.0, 13.0, 12.0, 12.0].iter().enumerate() { ws.set_column_width(j as u16, *w).map_err(e)?; }
         let mut r = 1u32;
-        for row in m0.rows.iter().filter(|x| !x.package.is_empty() && !x.discipline.is_empty()) {
+        for row in m0.rows.iter().filter(|x| !x.key.is_empty() && !x.discipline.is_empty()) {
             for j in 0..m0.buckets.len() {
                 if row.planned[j] == 0.0 && row.earned[j].unwrap_or(0.0) == 0.0 { continue }
                 ws.write_string_with_format(r, 0, &row.package, &txt).map_err(e)?;

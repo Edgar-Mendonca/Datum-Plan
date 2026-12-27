@@ -1376,7 +1376,7 @@ fn network(st: State<St>, q: Query, summaries: Option<bool>, wbs: Option<bool>) 
 
 /// A what-if scenario of the shown plan: a copy saved beside it, with its finish and health.
 #[derive(serde::Serialize)]
-struct ScenarioCard { path: String, name: String, finish: String, var: f64, health: f64, tasks: usize, open: bool }
+struct ScenarioCard { path: String, name: String, finish: String, var: f64, health: Option<f64>, tasks: usize, open: bool }
 
 /// The plan a scenario belongs to: the shown plan's file, or the plan the shown scenario came from.
 fn scenario_base(a: &App) -> R<PathBuf> {
@@ -1408,7 +1408,7 @@ fn scenarios_in(a: &App) -> R<(String, String, Vec<ScenarioCard>)> {
         let Ok(p) = plan_now(a, &path) else { continue };
         if p.scenario_of != file { continue }
         let c = Calc::new(&p, &a.opts.date_fmt, today());
-        cards.push(ScenarioCard { path: path.display().to_string(), name: p.name.clone(), finish: datum_core::cal::date_of(c.s.finish - 1).to_string(), var: wd(bc.s.finish, c.s.finish), health: check::health(&c).score, tasks: p.tasks.len(), open: open.contains(&path) });
+        cards.push(ScenarioCard { path: path.display().to_string(), name: p.name.clone(), finish: datum_core::cal::date_of(c.s.finish - 1).to_string(), var: wd(bc.s.finish, c.s.finish), health: Some(check::health(&c)).filter(|h| !h.grade.is_empty()).map(|h| h.score), tasks: p.tasks.len(), open: open.contains(&path) });
     }
     cards.sort_by(|x, y| x.name.cmp(&y.name));
     Ok((bp.name.clone(), datum_core::cal::date_of(bc.s.finish - 1).to_string(), cards))
