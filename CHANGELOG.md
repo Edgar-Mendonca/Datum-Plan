@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.14.9 — 2026-12-27
+
+**Calendars that never meet are flagged.** With resource calendars on, a task on a day-shift calendar worked by a person on a night-shift calendar used to be scheduled on the task's calendar without a word. Datum Plan now looks for the time both calendars really share, exceptions included (a Saturday both work, say), and schedules there. When they share none, the task still keeps its own calendar for that person so its dates can be worked out, but it now shows the new **Calendars never meet** indicator and **Check Schedule** lists it under *Calendars that never meet*.
+
+**Working hours that overlap count once.** Two working periods that overlap or touch on the same day (08:00–12:00 and 10:00–14:00) now count as one period (08:00–14:00, six hours, not eight). Calendars are tidied this way when you edit them, when a plan opens and when you import XML, XER, PMXML, MPX or .mpp files.
+
+**Long exceptions hold for their whole length.** An exception (a shutdown, a long leave) is now kept as a date range, however long; before, only its first ten years or so counted. Where two exceptions cover the same day, the one lower in the list holds, as before.
+
+**Levelling sees split tasks' pauses.** Levelling counted a split task's pause as working time, so other work for the same person in the pause looked overbooked and was delayed. It now uses the same day-by-day work as Manpower and the usage views: the pause is free.
+
+**Baseline man-hours stay as baselined.** Setting a baseline now also keeps who did the work and their trade at that time. Man-hours by package and discipline read that, so removing or changing people later no longer changes the baseline's hours or moves them to another trade. For plans baselined before this version, baseline work on a task with no one assigned now shows under **Unassigned** instead of disappearing.
+
+**Packages with the same name stay apart.** In a master with subplans, two plans with the same name were added together into one package, counted twice in the totals. Packages are now told apart by each plan's permanent identity; a repeated name is shown as "Package (2)". Totals are the sum of the packages. The Manpower view, the man-hours workbook, HSE, report packs and the AI tools all follow.
+
+**Inactive phases are left out of linked progress.** A task under an inactive summary no longer counts in the progress another plan reads through a link (it was already left out of the schedule).
+
+**Files from a newer version are refused.** Opening a plan saved by a newer version of Datum Plan now says so, names the file format it needs and asks you to update (File › Updates); the file is never opened and saved over. The same goes for shared-folder reloads, linked plans, revisions and Compare.
+
+**Calendar export (.ics).** Each event's ID now holds the plan's own identity and the task's, so two plans never share an event and exporting the same plan again updates its events even after renaming it. Text is escaped and long lines are folded as the iCalendar standard asks.
+
+**Health score: Not assessed.** A plan with nothing to check (no tasks) is now **Not assessed** and gets no score or grade, instead of 100 and Good. When some checks have nothing to look at (no baseline, no status date or no links), the score is marked **Partly assessed**. This shows in Check Schedule, the dashboard's quality card, What-if Scenarios and the AI tools; a period closed on such a plan keeps no health score for the trend.
+
+**Saving to a shared folder never overwrites someone else's save.** Each save writes its own temporary file, and the file on disk is checked again just before it is replaced. If someone saved it in that moment, theirs is kept, yours is saved beside it as "Plan (saved date time).dplan", and Datum Plan says so and asks Compare, Reload or Keep mine. Temporary files are removed when a save fails.
+
 ## 0.14.8 — 2026-12-27
 
 **Weekly timesheet.** **Progress › Timesheet** (also in the sidebar under Progress) shows one week of booked hours: a row per person and task, a column per day, then the week's total, the planned hours of the week from the assignment and what is left (the assignment's planned hours less every hour booked so far). Choose one person or **All people** (grouped by person), the week with **‹ ›**, a date or **Today**, and the rows: **Assigned** (the person's tasks in or near the week), **In progress**, or **All tasks** (one person: book on any task that can take hours; the person is added to the task at 0 units after you confirm, so its planned work and dates stay). Weeks start the day after the plan's reporting week ends (Reporting Periods).
