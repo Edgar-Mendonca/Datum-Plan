@@ -73,6 +73,14 @@ pub enum Op {
     BoardMove { kind: String, id: u32, to: String, date: String, reason: String },
     /// Moves a task's work from one person to another (`to`, 0 = keep) and/or to start no earlier than `start` (Workload view).
     WorkMove { uid: u32, from: u32, to: u32, start: String },
+    /// Timesheet hours: (person, task, day, hours) cells, 0 clears a day; `add` assigns a person to a
+    /// task they are not on (at 0 units) so they can book on it. See `timesheet`.
+    Hours { cells: Vec<crate::timesheet::Cell>, #[serde(default)] add: bool },
+    /// Fills the empty days of the week holding `week` for people `res` and tasks `tasks` (all when
+    /// empty): "last" copies last week's hours, "planned" the planned hours.
+    HoursFill { what: String, #[serde(default)] res: Vec<u32>, #[serde(default)] tasks: Vec<u32>, week: NaiveDate },
+    /// Apply to Progress: the timesheet's hours as actual starts, actual work and % complete.
+    HoursApply(crate::timesheet::Apply),
     /// Gives a role's work on tasks `uids` (all its tasks when empty) to a named person.
     RoleAssign { role: u32, person: u32, uids: Vec<u32> },
     /// Takes the pool's resources (same names): rates, units, availability, calendars; `add` brings the others too.
@@ -644,6 +652,9 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::BufferStatus { .. } => "Buffer status".into(),
         Op::StatusDate { .. } => "Status date".into(),
         Op::UpdatePeriod(_) => "Update period".into(),
+        Op::Hours { .. } => "Book hours".into(), // i18n
+        Op::HoursFill { what, .. } => if what == "last" { "Copy last week" } else { "Fill planned hours" }.into(), // i18n
+        Op::HoursApply(_) => "Apply hours to progress".into(), // i18n
         Op::KeepDates { keep } => if *keep { "Keep work on its planned dates".into() } else { "Move unfinished work after the status date".into() },
         Op::UpdateProject { reschedule, .. } => if *reschedule { "Reschedule uncompleted work".into() } else { "Update work as complete".into() },
         Op::Baseline { clear, .. } => if *clear { "Clear baseline".into() } else { "Set baseline".into() },
@@ -1375,6 +1386,9 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
         }
         Op::StatusDate { date } => p.status = if date.trim().is_empty() { None } else { Some(parse::date_in(&date, fmt)?) },
         Op::UpdatePeriod(u) => crate::period::apply(p, u, fmt)?,
+        Op::Hours { cells, add } => crate::timesheet::book(p, &cells, add)?,
+        Op::HoursFill { what, res, tasks, week } => { let c = crate::timesheet::fill(p, &what, &res, &tasks, week)?; crate::timesheet::book(p, &c, false)? }
+        Op::HoursApply(a) => crate::timesheet::apply(p, &a)?,
         Op::KeepDates { keep } => (p.opts.keep_unstarted, p.opts.keep_started) = (keep, keep),
         Op::UpdateProject { through, reschedule } => {
             let d = parse::date_in(&through, fmt)?;

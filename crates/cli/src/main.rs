@@ -25,6 +25,11 @@ const HELP: &str = "datum-cli: Datum Plan on the command line
                                           weekly, executive, milestones, lookahead, risk, revision,
                                           procurement), a saved template (.dpack) by its file or by its
                                           name in your template folder; --style adds a company style
+  datum-cli hours FILE [--week YYYY-MM-DD] [--person NAME] [--show assigned|progress|all]
+                                          a timesheet week: each task's hours per day, planned and left
+  datum-cli hours-import FILE SHEET.csv|.xlsx [--assign] --save OUT.dplan
+                                          book the hours of a timesheet sheet (Person, Task ID, Task name,
+                                          Date, Hours); --assign adds people to tasks they are not on
   datum-cli new NAME START [TEMPLATE]     start a plan (START like 2026-11-02; templates: see `datum-cli templates`)
   datum-cli templates                     the plan templates
   datum-cli mcp [FILE]                    serve every plan tool to an AI assistant (Model Context Protocol, stdio),
@@ -141,6 +146,26 @@ fn run(args: &[String]) -> Result<String, String> {
             let deck = datum_core::pack::build(&Calc::new(&p, FMT, today()), &k);
             if out.to_lowercase().ends_with(".docx") { io::docx::save(Path::new(out), &deck)? } else { io::pptx::save(Path::new(out), &deck)? }
             Ok(format!("Saved {out}: {} {}{}", deck.slides.len(), if out.to_lowercase().ends_with(".docx") { "parts" } else { "slides" }, deck.notes.iter().map(|n| format!("\n{n}")).collect::<String>()))
+        }
+        Some("hours") => {
+            let p = load(file()?, args)?;
+            let day = match flag(args, "--week") { Some(w) => chrono::NaiveDate::parse_from_str(w, FMT).map_err(|_| "The week is a day like 2026-11-02.")?, None => p.status.unwrap_or_else(today) };
+            let person = match flag(args, "--person") { Some(n) => Some(p.resources.iter().find(|r| r.name.eq_ignore_ascii_case(n) || r.uid.to_string() == n).ok_or_else(|| format!("No person called {n}."))?.uid), None => None };
+            let s = datum_core::sched::schedule(&p)?;
+            Ok(datum_core::timesheet::text(&datum_core::timesheet::week(&p, &s, day, person, flag(args, "--show").unwrap_or("assigned"))))
+        }
+        Some("hours-import") => {
+            let mut d = Doc::new(load(file()?, args)?);
+            let sheet = args.get(2).filter(|a| !a.starts_with("--")).ok_or("Give the timesheet sheet (.csv or .xlsx).")?;
+            let (_, rows) = io::table::read_sheet(Path::new(sheet), None)?;
+            let im = datum_core::timesheet::import(&d.p, &rows, FMT)?;
+            let mut out = format!("{} lines: {} hours for {} people on {} tasks", im.lines, im.hours, im.people, im.tasks);
+            for (what, v) in [("Unknown people", &im.unknown_people), ("Unknown tasks", &im.unknown_tasks), ("Not assigned", &im.unassigned), ("Not used", &im.problems)] { if !v.is_empty() { out += &format!("\n{what}: {}", v.join("; ")) } }
+            if im.cells.is_empty() { return Err(format!("nothing to book\n{out}")) }
+            d.apply(datum_core::doc::Op::Hours { cells: im.cells, add: args.iter().any(|a| a == "--assign") }, FMT)?;
+            let save_to = flag(args, "--save").ok_or("Give --save OUT.dplan to keep the hours.")?;
+            save(&mut d, save_to)?;
+            Ok(format!("{out}\nSaved {save_to}"))
         }
         Some("new") => {
             let mut d = Doc::new(new_plan(args.get(1).ok_or("Give a name.")?, args.get(2).ok_or("Give a start date.")?, args.get(3).map(String::as_str))?);
@@ -299,6 +324,15 @@ mod tests {
         assert!(a(&["pack", &f, &o, "--template", "no such template"]).is_err());
         assert!(a(&["pack", &f, &o, "--style", &f]).is_err());
         assert!(a(&["nonsense"]).is_err());
+        // timesheet hours: booked from a sheet, then the week printed
+        let sh = dir.join("week.csv");
+        let p0 = load(&f, &[]).unwrap();
+        let (t, r) = p0.tasks.iter().find_map(|t| t.res.first().map(|x| (t, x.res))).unwrap();
+        let rn = p0.resources.iter().find(|x| x.uid == r).unwrap().name.clone();
+        std::fs::write(&sh, format!("Person,Task ID,Task name,Date,Hours\n{rn},{},{},2026-11-03,6.5\n", t.code, t.name)).unwrap();
+        let hp = dir.join("h.dplan").display().to_string();
+        assert!(a(&["hours-import", &f, &sh.display().to_string(), "--assign", "--save", &hp]).is_ok_and(|x| x.contains("6.5 hours")), "{:?}", a(&["hours-import", &f, &sh.display().to_string(), "--assign", "--save", &hp]));
+        assert!(a(&["hours", &hp, "--week", "2026-11-03", "--person", &rn]).is_ok_and(|x| x.contains("6.50")), "{:?}", a(&["hours", &hp, "--week", "2026-11-03", "--person", &rn]));
         // the import report of a file Datum Plan wrote: everything read, the dates the same
         assert!(a(&["report", &dir.join("u.xer").display().to_string(), "--strict"]).is_ok_and(|t| t.contains("\"dates_match\": true") && t.contains("Read ")));
         let _ = std::fs::remove_dir_all(&dir);

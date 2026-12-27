@@ -35,8 +35,8 @@ const ByTrade = () => {
         <div class="panel">
           <ChartBox title={`${t()!.name}: people per ${unit()}`} type="bar" fmt="num" y="People" size="tall" days={m()!.buckets} labels={m()!.buckets.map(b => label(b, unit()))}
             {...statusMark(m()!.buckets, m()!.status_day)}
-            datasets={[bar("Planned", t()!.planned.map(r1), COL.sky), bar("Done (earned from progress)", t()!.actual.map(r1), COL.green), { ...line("Forecast", t()!.forecast.map(r1), COL.orange, [5, 4]), tension: 0, cubicInterpolationMode: "default" as const }]} />
-          <p class="muted">Planned spreads each task's hours over its baseline dates (current dates without a baseline). Done is the work earned from progress (% complete × planned hours) in each period, as stored at each period close; it is not hours booked. People = hours ÷ one person's working hours in the period.</p>
+            datasets={[bar("Planned", t()!.planned.map(r1), COL.sky), bar("Done (earned from progress)", t()!.actual.map(r1), COL.green), { ...line("Forecast", t()!.forecast.map(r1), COL.orange, [5, 4]), tension: 0, cubicInterpolationMode: "default" as const }, ...(t()!.booked?.length ? [{ ...line("Booked (timesheet)", t()!.booked!.map(r1), COL.blue), tension: 0, cubicInterpolationMode: "default" as const }] : [])]} />
+          <p class="muted">Planned spreads each task's hours over its baseline dates (current dates without a baseline). Done is the work earned from progress (% complete × planned hours) in each period, as stored at each period close. Booked, when the plan has timesheet hours, is the hours people booked. People = hours ÷ one person's working hours in the period.</p>
         </div>
       </Show>
     </Page>

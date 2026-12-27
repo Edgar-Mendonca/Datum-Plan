@@ -11,7 +11,7 @@ import { ProtectLines } from "./revision";
 import { Impact } from "./moved";
 import { keepState } from "./dialogs";
 
-type Row0 = { uid: number; id: string; name: string; start: string; finish: string; astart: string | null; afinish: string | null; pct: number; plan_pct: number; state: string };
+type Row0 = { uid: number; id: string; name: string; start: string; finish: string; astart: string | null; afinish: string | null; pct: number; plan_pct: number; state: string; hours?: [number, string, number] };
 type Start = { date: string; kind: string; last: string | null; status: string | null; keep: boolean; count: number; tasks: Row0[] };
 type Entry = { uid: number; state: string; start: string | null; finish: string | null; pct: number | null };
 type Flag = { uid: number; name: string; date: string | null };
@@ -58,6 +58,10 @@ export const updatePeriod = async () => {
     const label = (k: string, d: string) => (k === "month" ? t("Month ending {0}", fd(d)) : t("Week ending {0}", fd(d)));
     const [close, setClose] = createSignal(true), [name, setName] = createSignal(label(first.kind, first.date));
     const [pv, setPv] = createSignal<Preview | null>(null), [err, setErr] = createSignal("");
+    // The timesheet's hours: % from hours ÷ planned hours, and the hours kept as actual work.
+    const [hours, setHours] = createSignal(false);
+    const withHours = () => st().tasks.filter(r => r.hours);
+    const takeHours = () => { for (const r of withHours()) { const [, from, pct] = r.hours!; if (r.state !== "done") put(r, { state: "started", start: entry(r).start ?? from, finish: null, pct: Math.min(99, pct) }); } setHours(true); };
     // A new period length proposes a new date; a new date lists that period's tasks (entries for tasks still listed stay).
     const reload = async (kind?: string, d?: string) => { const r = await call<Start>("period_start", { kind: kind ?? st().kind, date: d ?? null }); if (r) { setSt(r); setDate(r.date); setName(label(r.kind, r.date)); } };
     const entry = (r: Row0): Entry => ed()[r.uid] ?? { uid: r.uid, state: r.state, start: r.astart, finish: r.afinish, pct: r.pct };
@@ -67,7 +71,7 @@ export const updatePeriod = async () => {
       put(r, s === "none" ? { state: s, start: null, finish: null, pct: 0 } : s === "started" ? { state: s, start: e.start ?? r.start, finish: null, pct: Math.min(99, Math.max(e.pct ?? 0, Math.round(r.plan_pct))) } : { state: s, start: e.start ?? r.start, finish: e.finish ?? r.finish, pct: 100 }); };
     const rows = () => st().tasks;
     const changed = createMemo(() => rows().filter(r => { const e = ed()[r.uid]; return e && (e.state !== r.state || e.start !== r.astart || e.finish !== r.afinish || (e.state === "started" && e.pct !== r.pct)); }).map(r => ed()[r.uid]!));
-    const update = () => ({ date: date(), rows: changed(), future: future(), late: late(), close: close() ? name() : null });
+    const update = () => ({ date: date(), rows: changed(), future: future(), late: late(), close: close() ? name() : null, hours: hours() });
     let n = 0;
     createEffect(() => { if (step() < 2) return; const u = update(), k = ++n; setPv(null); setErr(""); call<Preview>("period_preview", { u }).then(r => { if (k === n) r ? setPv(r) : setErr(tx("The update cannot be made as it stands: go back and check the dates and % complete.")); }); });
     const toggle = (uid: number, on: boolean) => { const s = new Set(sel()); if (on) s.add(uid); else s.delete(uid); setSel(s); };
@@ -96,6 +100,7 @@ export const updatePeriod = async () => {
         </Show>
         <Show when={step() === 1}>
           <p class="muted">{t("{0} tasks due or under way by {1}: planned to start by then, or started and not finished. Dates left as proposed are the planned ones, never after the status date.", st().count, fd(date()))}</p>
+          <Show when={withHours().length}><div class="inline pbulk"><button class="btn sm" onClick={takeHours}>{t("Take % from the timesheet ({0} tasks)", withHours().length)}</button><Check label="Record the timesheet's hours as actual work" value={hours()} set={setHours} /></div></Show>
           <div class="inline pbulk"><span>{t("{0} selected", sel().size)}</span><For each={STATES}>{([k, l]) => <button class="btn sm" disabled={!sel().size} onClick={() => setPicked(k)}>{tx(l)}</button>}</For></div>
           <div class="pinscroll"><table class="tbl pupd"><thead><tr>
             <th><input type="checkbox" title="Select all" checked={rows().length > 0 && sel().size === rows().length} onChange={e => setSel(new Set(e.currentTarget.checked ? rows().map(r => r.uid) : []))} /></th>

@@ -2367,3 +2367,18 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 .pkuses { margin-bottom: 6px; padding: 6px 8px; border-left: 3px solid var(--blue); background: var(--bg2); font-size: 12px; }
 .pkopts h4 { display: flex; align-items: center; gap: 8px; }
 .pkph { margin-left: auto; font-weight: 400; }
+
+/* 0.14.8: the weekly Timesheet. */
+.tswrap:focus { outline: none; }
+.ts th { min-width: 58px; line-height: 1.25; }
+.ts th.today { color: var(--blue); } .ts th.stat { box-shadow: inset 0 -2px var(--amber, #C9851E); } .ts th.off, .ts td.off { background: var(--panel2); }
+.ts td.tsc { cursor: cell; font: 12px var(--mono); min-width: 58px; position: relative; padding: 0 6px; height: 24px; }
+.ts td.tsc.in { background: var(--pale); } .ts td.tsc.at { outline: 2px solid var(--blue); outline-offset: -2px; }
+.ts td.tsc.ro { color: var(--muted); background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line2) 4px 5px); cursor: not-allowed; }
+.ts td.tsc.over, .ts .tssum td.over { background: #F8D4D4; color: #9B1C1C; font-weight: 700; }
+.ts .tsplan { font-style: normal; color: var(--muted); opacity: .55; font-size: 10.5px; }
+.ts .tsrow .wln { padding-left: 18px; } .ts .tsrow.notme .wln { font-style: italic; } .ts .tsrow.done .wln { color: var(--text2); }
+.ts .tsid { font: 10.5px var(--mono); margin-right: 4px; }
+.ts .tssum td { font-weight: 600; border-bottom: 1px solid var(--line3); } .ts .tssum .wln { background: var(--bg2); padding-left: 18px; }
+.ts td.tst { font-weight: 600; }
+.tsweek input[type=date] { width: 128px; }

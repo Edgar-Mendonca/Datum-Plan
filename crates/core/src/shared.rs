@@ -103,6 +103,12 @@ fn extras(base: &Project, ours: &Project, theirs: &Project) -> Vec<Change> {
     };
     let keys: BTreeSet<&String> = b.keys().chain(o.keys()).chain(t.keys()).collect();
     for k in keys { one(format!("p:{k}"), "Plan setting", 0, label(k), "", b.get(k), o.get(k), t.get(k)) } // i18n
+    // Timesheet hours: one change per person and task (each side can book its own people's hours).
+    let rows = |p: &Project| -> BTreeMap<(u32, u32), Value> { p.hours.rows.iter().map(|r| ((r.res, r.task), serde_json::to_value(r).unwrap_or_default())).collect() };
+    let (bh, oh, th) = (rows(base), rows(ours), rows(theirs));
+    let pairs: BTreeSet<&(u32, u32)> = bh.keys().chain(oh.keys()).chain(th.keys()).collect();
+    let who = |p: &Project, (r, t): (u32, u32)| format!("{} · {}", p.resources.iter().find(|x| x.uid == r).map_or(String::new(), |x| x.name.clone()), p.tasks.iter().find(|x| x.uid == t).map_or(String::new(), |x| x.name.clone()));
+    for &&(r, t) in &pairs { one(format!("h:{r}:{t}"), "Booked hours", t, who(if oh.contains_key(&(r, t)) { ours } else { theirs }, (r, t)), "", bh.get(&(r, t)), oh.get(&(r, t)), th.get(&(r, t))) } // i18n
     // Tasks the three share; only those that differ somewhere are looked at field by field.
     let (oi, ti) = (index(ours), index(theirs));
     for bt in &base.tasks {
@@ -150,9 +156,19 @@ pub fn apply_extras(base: &Project, ours: &Project, theirs: &Project, q: &mut Pr
                 match x { Some(x) => t[k] = x, None => { if let Some(m) = t.as_object_mut() { m.remove(k); } } }
             }
         }
-        let keep = q.baseline_unlocked;
+        let (keep, rows, mut applied) = (q.baseline_unlocked, std::mem::take(&mut q.hours.rows), std::mem::take(&mut q.hours.applied));
         *q = serde_json::from_value(v).map_err(|e| format!("Could not merge the plan: {e}"))?;
         q.baseline_unlocked = keep;
+        // The hours' settings may come from theirs; the hours themselves go person and task by person and task.
+        q.hours.rows = rows;
+        applied.extend(theirs.hours.applied.iter().filter(|(u, _)| !applied.contains_key(*u)).map(|(u, d)| (*u, *d)).collect::<Vec<_>>());
+        q.hours.applied = applied;
+        for c in xs.iter().filter(|c| c.by != "ours" && pick.get(&c.key).copied().unwrap_or(false)) {
+            let Some((r, t)) = c.key.strip_prefix("h:").and_then(|x| x.split_once(':')).and_then(|(r, t)| Some((r.parse::<u32>().ok()?, t.parse::<u32>().ok()?))) else { continue };
+            q.hours.rows.retain(|b| (b.res, b.task) != (r, t));
+            if let Some(b) = theirs.hours.row(r, t) { q.hours.rows.push(b.clone()) }
+        }
+        q.hours.rows.sort_by_key(|b| (b.res, b.task));
     }
     q.team.log = join(&ours.team.log, &theirs.team.log);
     q.next_uid = q.next_uid.max(theirs.next_uid).max(ours.next_uid);
@@ -371,6 +387,27 @@ mod t {
         t2.client = "Client B".into();
         let s = changes(&base, &o2, &t2, F);
         assert!(s.conflicts == 1 && s.changes[0].key == "p:client", "{:?}", s.changes);
+    }
+
+    #[test]
+    fn timesheet_hours_merge_person_by_person() {
+        let mut base = plan();
+        for (u, n) in [(1, "Ana"), (2, "Ben")] { base.resources.push(Resource { uid: u, name: n.into(), kind: ResKind::Work, max: 1.0, ..Default::default() }) }
+        let t = uid(&base, "Design");
+        let k = base.idx(t).unwrap();
+        base.tasks[k].res = vec![Assign { res: 1, units: 1.0, ..Default::default() }, Assign { res: 2, units: 1.0, ..Default::default() }];
+        let (mut ours, mut theirs) = (base.clone(), base.clone());
+        ours.hours.set(1, t, d(11, 3), 8.0).unwrap();
+        theirs.hours.set(2, t, d(11, 3), 6.0).unwrap();
+        let s = changes(&base, &ours, &theirs, F);
+        assert_eq!((s.conflicts, s.changes.iter().filter(|c| c.key.starts_with("h:")).count()), (0, 2), "{:?}", s.changes);
+        let Save::Merge(pick) = decide(&Disk::Changed(Box::new(theirs.clone())), true, Some(&s)) else { panic!("merges by itself") };
+        let mut doc = Doc::new(ours.clone());
+        doc.apply(Op::Revision(Box::new(merge::Take { base: base.clone(), theirs: theirs.clone(), map: vec![], pick, source: String::new(), date: None, keep: false, extra: true })), F).unwrap();
+        assert_eq!((doc.p.hours.get(1, t, d(11, 3)), doc.p.hours.get(2, t, d(11, 3))), (8.0, 6.0), "both people's hours kept");
+        // the same person and task booked on both sides: asked
+        theirs.hours.set(1, t, d(11, 3), 5.0).unwrap();
+        assert_eq!(changes(&base, &ours, &theirs, F).conflicts, 1);
     }
 
     #[test]

@@ -102,6 +102,7 @@ const srv = http.createServer((q, r) => {
   await side("Network"); await shot("network");
   await side("WBS Map"); await shot("wbsmap", [[".wlevels", 1], [".wbsmap .wbox.top", 2, 0, "right"], [".wfold", 3, 0, "right"]]);
   await side("Update"); await shot("update");
+  await side("Timesheet"); await wait(400); await shot("timesheet", [[".tsperson", 1, 0, "below"], [".tsweek", 2, 0, "below"], [".ts .tssum td.over", 3, 0, "right"], ["text:Apply to Progress…", 4, 0, "below"]]);
   await side("Report Packs"); await p.click(".pkcards .pkcard"); await wait(700); await p.click(".pkin .pkit:nth-of-type(4)"); await wait(500);
   await shot("packs", [[".pkavail", 1, 0, "in"], [".pkin", 2, 0, "in"], [".pkopts", 3, 0, "in"], [".pkslides", 4, 0, "in"], [".ptools .pkexport", 5]]);
   // Narrative boxes: the pack saved, its executive summary drafted through the AI Link, Output.

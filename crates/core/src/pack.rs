@@ -131,7 +131,7 @@ pub struct Kind { pub key: &'static str, pub group: &'static str, pub name: &'st
 const fn k(key: &'static str, group: &'static str, name: &'static str, about: &'static str, opts: &'static str, module: &'static str) -> Kind { Kind { key, group, name, about, opts, module } }
 
 /// Everything a pack can hold, in the order the picker lists it.
-pub const CATALOGUE: [Kind; 33] = [
+pub const CATALOGUE: [Kind; 34] = [
     k("title", "Summary", "Title page", "Project name, status date, the pack's title and logos", // i18n
         "", ""),
     k("figures", "Summary", "Key figures", "Forecast finish, finish against baseline, % complete, SPI, CPI, float and the status date", // i18n
@@ -172,6 +172,8 @@ pub const CATALOGUE: [Kind; 33] = [
         "show,unit,pair", ""),
     k("workload", "Cost and resources", "Workload", "Each person's peak share of capacity, and who is over", // i18n
         "unit,one,pair", ""),
+    k("hours", "Cost and resources", "Timesheet hours", "Hours booked by each person in each week", // i18n
+        "range,one,pair", ""),
     k("riskp", "Risk", "Finish confidence", "P50, P80 and P90 finish from the schedule risk analysis", // i18n
         "pair", ""),
     k("tornado", "Risk", "Tornado", "The tasks that drive the finish most", // i18n
@@ -648,6 +650,28 @@ pub(crate) fn item(c: &Calc, lk: &str, it: &Item, n: usize, notes: &mut Vec<Stri
             let mut t = table(&["Person", "Trade", "Peak load", "Periods over", "Hours booked"], &[30, 24, 14, 14, 18], &[false, false, true, true, true], rows.iter().map(|r| r.1.clone()).collect()); // i18n
             t.marks = rows.iter().map(|r| if r.0 > 100.0 { "behind" } else { "" }.to_string()).collect();
             tables(t, &format!("{} people over capacity", w.over_people)) // i18n
+        }
+        "hours" => {
+            // The last eight weeks to the status date (or the range chosen, at most twelve weeks).
+            let to = it.to.unwrap_or_else(|| c.as_of());
+            let from = it.from.unwrap_or(to - chrono::Duration::days(49)).max(to - chrono::Duration::days(83));
+            let h = crate::timesheet::by_week(c.p, from, to);
+            if h.people.is_empty() { return one(vec![Block::Text { paras: vec!["No hours booked in these weeks.".into()] }]) } // i18n
+            let n = h.weeks.len();
+            let wk: Vec<String> = h.weeks.iter().map(|d| dd(c, crate::cal::at(*d) / DAY)).collect();
+            let mut head: Vec<&str> = vec!["Person"]; // i18n
+            head.extend(wk.iter().map(String::as_str));
+            head.push("Total"); // i18n
+            let cw = (70 / (n + 1)).max(4) as u8;
+            let mut w = vec![100u8.saturating_sub(cw * (n as u8 + 1))];
+            w.extend(std::iter::repeat_n(cw, n + 1));
+            let num: Vec<bool> = (0..n + 2).map(|j| j > 0).collect();
+            let f = |x: f64| if x == 0.0 { String::new() } else { format!("{x:.1}") };
+            let mut rows: Vec<Vec<String>> = h.people.iter().map(|(name, v, t)| std::iter::once(name.clone()).chain(v.iter().map(|x| f(*x))).chain([f(*t)]).collect()).collect();
+            rows.push(std::iter::once("Total".to_string()).chain(h.total.iter().map(|x| f(*x))).chain([f(h.total.iter().sum())]).collect()); // i18n
+            let mut t = table(&head, &w, &num, rows);
+            if let Some(m) = t.marks.last_mut() { *m = "sum".into() }
+            tables(t, &format!("{} – {}", dd(c, crate::cal::at(from) / DAY), dd(c, crate::cal::at(to) / DAY)))
         }
         "riskp" | "tornado" => {
             let sim = risk.get_or_insert_with(|| crate::risk::simulate(c.p, &crate::risk::SimOpts { iterations: 500, ..Default::default() }).ok());

@@ -164,6 +164,11 @@ pub fn tools() -> Value {
         { "name": "set_task_steps", "description": "A task's steps (name, weight, done), replacing its list; with weights, the steps done set its physical %.", "inputSchema": obj(json!({ "uid": uid(), "steps": { "type": "array", "items": { "type": "object" } } }), &["uid", "steps"]) },
         { "name": "mark_step_done", "description": "Tick (or untick) one step of a task by its name; the task's physical % follows.", "inputSchema": obj(json!({ "uid": uid(), "step": { "type": "string" }, "done": { "type": "boolean" } }), &["uid", "step"]) },
     ]);
+    // The weekly timesheet (0.14.8).
+    let hours = json!([
+        { "name": "get_timesheet", "description": "A person's timesheet week (or everyone's without person): each task's hours booked per day, the week's planned hours from the assignment, hours booked to date and what is left, the person's working hours per day and the days they are over. week: any day of the week (YYYY-MM-DD; default the status date or today); show: assigned, progress or all.", "inputSchema": obj(json!({ "person": { "type": "string", "description": "Resource name or uid" }, "week": { "type": "string" }, "show": { "type": "string", "enum": ["assigned", "progress", "all"] } }), &[]) },
+        { "name": "book_hours", "description": "Book a person's timesheet hours: entries [{\"uid\": task uid, \"date\": \"YYYY-MM-DD\", \"hours\": 7.5}] (0 clears a day). The person must be on the task unless add_assignment (added at 0 units, dates kept). One Undo step. Apply to Progress is done by the user in the window.", "inputSchema": obj(json!({ "person": { "type": "string", "description": "Resource name or uid" }, "entries": { "type": "array", "items": { "type": "object" } }, "add_assignment": { "type": "boolean" } }), &["person", "entries"]) },
+    ]);
     // The window: what it shows, and its plans (0.9.10). The window runs these (src-tauri/src/ai.rs).
     let window = json!([
         { "name": "get_view", "description": "What the user is looking at in Datum Plan: the view, table, filter, grouping, sort, outline level and the selected tasks.", "inputSchema": none() },
@@ -269,7 +274,7 @@ pub fn tools() -> Value {
         { "name": "show_report", "description": "Show a Report Builder report (by name) in the window.", "inputSchema": obj(json!({ "name": { "type": "string" } }), &["name"]) },
         { "name": "save_view_pdf", "description": "Save a view as a PDF in the user's Downloads folder, laid out with the plan's page setup, exactly as File › Print › Save as PDF: the view shown, or view (gantt, tracking, network, calendar, sheets, dashboard, progress, scurve, reports, …), or report (a Report Builder report's name). Windows only. Returns the file's path.", "inputSchema": obj(json!({ "view": { "type": "string" }, "report": { "type": "string" } }), &[]) },
     ]);
-    let mut all: Vec<Value> = [base, more, third, fourth, fifth, window, setup, sheets, many, print].into_iter().flat_map(|v| match v { Value::Array(v) => v, _ => vec![] }).collect();
+    let mut all: Vec<Value> = [base, more, third, fourth, fifth, hours, window, setup, sheets, many, print].into_iter().flat_map(|v| match v { Value::Array(v) => v, _ => vec![] }).collect();
     // How Claude may treat each tool: reading only, or changing something it cannot easily get back.
     for t in &mut all {
         let n = t["name"].as_str().unwrap_or("").to_string();
@@ -450,7 +455,7 @@ pub fn changes(name: &str) -> bool {
         | "hide_rows_columns" | "set_sheet_tab" | "set_row_heights" | "sort_range" | "remove_duplicates" | "place_picture"
         | "set_page_setup" | "set_report" | "delete_report" | "set_chart" | "delete_chart" | "draft_narrative"
         | "set_contract" | "set_contract_date" | "set_payment" | "set_vendor_document" | "log_submission" | "set_order" | "log_expediting" | "clear_baseline"
-        | "move_card" | "set_board" | "move_work" | "assign_role" | "set_variation" | "set_notice" | "set_guarantee" | "set_invoice" | "set_obligation" | "log_submissions" | "log_returns" | "record_milestone" | "set_register_settings"
+        | "move_card" | "set_board" | "move_work" | "book_hours" | "assign_role" | "set_variation" | "set_notice" | "set_guarantee" | "set_invoice" | "set_obligation" | "log_submissions" | "log_returns" | "record_milestone" | "set_register_settings"
         | "add_sheet" | "rename_sheet" | "delete_sheet" | "format_sheet_cells" | "set_number_format" | "define_name" | "format_tasks" | "add_dashboard" | "delete_dashboard"
         | "set_project_info" | "add_recurring_task" | "apply_credit_rule" | "set_task_steps" | "mark_step_done" | "undo" | "redo")
 }
@@ -1726,6 +1731,23 @@ pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -
             let c = Calc::new(&doc.p, fmt, today);
             if let Some(e) = &c.error { return Err(e.clone()) }
             Ok(json!(crate::workload::workload(&c, if s(a, "unit") == Some("month") { "month" } else { "week" })))
+        }
+        "get_timesheet" | "book_hours" => {
+            let person = match &a["person"] {
+                Value::Null => None,
+                v => { let x = txt(v); Some(doc.p.resources.iter().find(|r| r.uid.to_string() == x.trim() || r.name.eq_ignore_ascii_case(x.trim())).ok_or_else(|| format!("No person called {x}."))?.uid) }
+            };
+            if name == "book_hours" {
+                let res = person.ok_or("person is needed.")?;
+                let cells = a["entries"].as_array().filter(|v| !v.is_empty()).ok_or("entries is needed: a list of {uid, date, hours}.")?.iter().map(|e| {
+                    let date = parse::date_in(e["date"].as_str().unwrap_or(""), fmt)?;
+                    Ok((res, e["uid"].as_u64().ok_or("Each entry needs a task uid.")? as u32, date, e["hours"].as_f64().or_else(|| e["hours"].as_str().and_then(|x| x.parse().ok())).ok_or("Each entry needs hours.")?))
+                }).collect::<Result<Vec<_>, String>>()?;
+                apply(doc, Op::Hours { cells, add: a["add_assignment"].as_bool().unwrap_or(false) })?;
+            }
+            let day = match s(a, "week") { Some(x) => parse::date_in(x, fmt)?, None => a["entries"][0]["date"].as_str().and_then(|x| parse::date_in(x, fmt).ok()).or(doc.p.status).unwrap_or(today) };
+            let sc = crate::sched::schedule(&doc.p)?;
+            Ok(json!(crate::timesheet::week(&doc.p, &sc, day, person, s(a, "show").unwrap_or("assigned"))))
         }
         "role_candidates" | "assign_role" => {
             let ids: Vec<u32> = a["uids"].as_array().map(|v| v.iter().filter_map(|x| x.as_u64().map(|x| x as u32)).collect()).unwrap_or_default();

@@ -3501,6 +3501,72 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     await p.evaluate(() => { window.__apply = null; });
     await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
 
+  // 0.14.8: the weekly Timesheet. A view in the sidebar's Progress section and one button on the Progress tab;
+  // the engine's week drawn (rows, hours, over days tinted); typing, Delete, Ctrl+D and paste each send one
+  // Hours op; Copy Last Week and Fill Planned send HoursFill; Apply to Progress previews then sends HoursApply
+  // with the ticked tasks; Import previews and books nothing without OK; Tell Me finds it.
+  { const ts = fix.timesheet;
+    const prog = await p.$$eval(".side .sec", ss => { const s = ss.find(x => x.querySelector('button[title="Look-ahead"]')); return s ? [...s.querySelectorAll("button.sv")].map(b => b.title) : []; });
+    check("Timesheet is a view in the sidebar's Progress section, after Look-ahead", prog.indexOf("Timesheet") === prog.indexOf("Look-ahead") + 1 && prog.includes("Timesheet"), JSON.stringify(prog));
+    await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(150);
+    check("…and a button on the Progress tab", !!(await p.$(".ribbon .rbw:has(span:text-is('Timesheet'))")));
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click('.side button[title="Timesheet"]'); await p.waitForTimeout(500);
+    const req = await p.evaluate(() => window.__calls.filter(c => c[0] === "timesheet").map(c => c[1]).pop());
+    const nrows = ts.people.reduce((n, x) => n + x.rows.length, 0);
+    check("…it asks the engine for a week and draws its rows, one per person and task", !!req && "week" in req && req.show === "assigned" && (await p.$$(".ts .tsrow")).length === nrows && nrows > 0, JSON.stringify([req, nrows]));
+    const shown = await p.$$eval(".ts .tsrow .tsc", cs => cs.map(c => c.childNodes[0]?.textContent ?? ""));
+    const want = ts.people.flatMap(x => x.rows.flatMap(r => r.h.map(h => (h ? String(Math.round(h * 100) / 100) : ""))));
+    check("…with the hours booked on each day", JSON.stringify(shown) === JSON.stringify(want), JSON.stringify([shown.slice(0, 9), want.slice(0, 9)]));
+    check("…a day over the person's working hours is tinted", ts.people.some(x => x.over.some(Boolean)) === !!(await p.$(".ts .tssum td.over")));
+    const ops = () => p.evaluate(() => window.__calls.filter(c => c[0] === "apply").map(c => c[1].op));
+    await p.evaluate(() => { window.__calls = []; });
+    const free = await p.$$(".ts .tsrow .tsc:not(.ro)");
+    await free[0].click(); await p.keyboard.type("7.5"); await p.keyboard.press("Enter"); await p.waitForTimeout(300);
+    const o1 = (await ops()).pop();
+    const pu = new Set(ts.people.map(x => x.uid)), tu = new Set(ts.people.flatMap(x => x.rows.map(r => r.uid)));
+    check("…typing hours and Enter sends one Hours op for that person, task and day", !!o1?.Hours && o1.Hours.cells.length === 1 && o1.Hours.cells[0][3] === 7.5 && pu.has(o1.Hours.cells[0][0]) && tu.has(o1.Hours.cells[0][1]) && ts.days.includes(o1.Hours.cells[0][2]) && o1.Hours.add === false, JSON.stringify(o1));
+    await p.evaluate(() => { window.__calls = []; });
+    const full = await p.$$(".ts .tsrow .tsc:not(.ro)"), withH = [];
+    for (const c of full) if (((await c.evaluate(e => e.childNodes[0]?.textContent ?? "")) || "").trim()) withH.push(c);
+    if (withH.length) { await withH[0].click(); await p.keyboard.press("Shift+ArrowRight"); await p.keyboard.press("Delete"); await p.waitForTimeout(300); }
+    const o2 = await ops();
+    check("…Delete clears the selected days: one op, each day with hours set to 0", withH.length > 0 && o2.length === 1 && o2[0].Hours.cells.length >= 1 && o2[0].Hours.cells.every(c => c[3] === 0), JSON.stringify(o2));
+    await p.evaluate(() => { window.__calls = []; });
+    await free[0].click();
+    await p.evaluate(() => { const dt = new DataTransfer(); dt.setData("text/plain", "1\t2\n3\t4"); document.querySelector(".tswrap").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }); await p.waitForTimeout(300);
+    const o3 = await ops();
+    check("…pasting a block from a spreadsheet is one Hours op", o3.length === 1 && !!o3[0].Hours && o3[0].Hours.cells.length >= 1 && o3[0].Hours.cells.every(c => [1, 2, 3, 4].includes(c[3])), JSON.stringify(o3));
+    await p.evaluate(() => { window.__calls = []; });
+    await free[0].click(); await p.keyboard.type("x"); await p.keyboard.press("Enter"); await p.waitForTimeout(200);
+    check("…text that is not hours is never sent", (await ops()).length === 0);
+    await p.click(".ptools button:text-is('Copy Last Week')"); await p.waitForTimeout(200);
+    await p.click(".ptools button:text-is('Fill Planned')"); await p.waitForTimeout(200);
+    const o4 = await ops();
+    check("…Copy Last Week and Fill Planned send HoursFill for the week shown", o4.length === 2 && o4[0].HoursFill?.what === "last" && o4[1].HoursFill?.what === "planned" && o4[0].HoursFill.week === ts.from, JSON.stringify(o4));
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(".ptools button:has-text('Apply to Progress')"); await p.waitForTimeout(400);
+    const pq = await p.evaluate(() => window.__calls.filter(c => c[0] === "timesheet_preview").map(c => c[1].a).pop());
+    const prow = await p.$$eval(".dlg .pupd tbody tr", rs => rs.length);
+    check("…Apply to Progress previews every change first (nothing sent yet)", !!pq && pq.method === "ratio" && prow === (fix.timesheet_preview?.changes.length ?? 0) && (await ops()).length === 0, JSON.stringify([pq, prow]));
+    await p.click(".ov:last-child .dlg .btn.pri"); await p.waitForTimeout(300);
+    const o5 = (await ops()).pop();
+    const ticked = (fix.timesheet_preview?.changes ?? []).filter(c => c.take).map(c => c.uid);
+    check("…and Apply sends one HoursApply with the ticked tasks", !!o5?.HoursApply && JSON.stringify(o5.HoursApply.tasks.sort()) === JSON.stringify(ticked.sort()), JSON.stringify(o5));
+    await p.evaluate(ts => { window.__calls = []; const h = window.__apply; window.__apply = (c, a, f) => c === "timesheet_import" ? ["week.xlsx", { cells: [[ts.people[0].uid, ts.people[0].rows[0].uid, ts.days[0], 6]], lines: 3, hours: 6, people: 1, tasks: 1, unknown_people: ["Nobody"], unknown_tasks: [], unassigned: [], pairs: [], problems: [] }] : h ? h(c, a, f) : undefined; }, ts);
+    await p.click(".ptools button:has-text('Import')"); await p.waitForTimeout(300);
+    const it = (await p.textContent(".ov:last-child .dlg").catch(() => "")) ?? "";
+    check("…Import shows what it would book and the unknown people, and books nothing yet", it.includes("Nobody") && it.includes("week.xlsx") && (await ops()).length === 0, it.slice(0, 160));
+    await p.click(".ov:last-child .dlg .btn.pri"); await p.waitForTimeout(300);
+    const o6 = (await ops()).pop();
+    check("…Book hours sends the cells as one Hours op", o6?.Hours?.cells?.length === 1 && o6.Hours.cells[0][3] === 6, JSON.stringify(o6));
+    await p.evaluate(() => { window.__apply = null; });
+    await p.keyboard.press("Control+k"); await p.waitForTimeout(150); await p.fill(".pal input", "log hours"); await p.waitForTimeout(150);
+    const tm = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    check("Tell Me finds the Timesheet (log hours)", tm.some(x => /Timesheet/.test(x)), JSON.stringify(tm.slice(0, 3)));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+    await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
+
   // 6. Every view opens without script errors.
   for (const v of await p.$$eval(".side button.sv", bs => bs.map(x => x.title))) {
     await p.click(`.side button[title="${v}"]`);

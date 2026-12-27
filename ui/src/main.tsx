@@ -32,6 +32,7 @@ import { WbsMapView } from "./wbsmap";
 import { PacksView } from "./packs";
 import { LinearView } from "./linear";
 import { WorkloadView } from "./workload";
+import { TimesheetView } from "./timesheet";
 import { Sheets, SheetStats } from "./sheets";
 import { UpdateProgress, Relationships, ReportBuilder } from "./tools";
 import { Backstage, update, checkUpdate, askLanguage } from "./backstage";
@@ -231,6 +232,7 @@ const App = () => {
               <Match when={view() === "packs"}><PacksView /></Match>
               <Match when={view() === "linear"}><LinearView /></Match>
               <Match when={view() === "workload"}><WorkloadView /></Match>
+              <Match when={view() === "timesheet"}><TimesheetView /></Match>
               <Match when={view() === "contract"}><ContractView /></Match>
               <Match when={view() === "documents"}><DocumentsView /></Match>
               <Match when={view() === "procurement"}><ProcurementView /></Match>

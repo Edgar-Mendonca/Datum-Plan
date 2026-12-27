@@ -19,7 +19,9 @@ pub fn credit_library() -> Vec<CreditRule> {
 }
 
 #[derive(Serialize, Debug, Default)]
-pub struct Trade { pub name: String, pub planned: Vec<f64>, pub actual: Vec<Option<f64>>, pub forecast: Vec<Option<f64>> }
+pub struct Trade { pub name: String, pub planned: Vec<f64>, pub actual: Vec<Option<f64>>, pub forecast: Vec<Option<f64>>,
+    /// People from the hours booked in the timesheet (empty when the plan has none).
+    #[serde(skip_serializing_if = "Vec::is_empty")] pub booked: Vec<f64> }
 
 /// People per period by trade: planned (baseline, or current dates without one), work done
 /// (earned hours from progress) and forecast for the rest.
@@ -37,11 +39,20 @@ pub fn manpower(c: &Calc, unit: &str) -> Manpower {
     let rows = trade_minutes(c, &b, &ends, false);
     let nb = b.len();
     let first_future = first_future(c, &b);
+    // Booked hours per trade and period, where the timesheet has any.
+    let mut booked: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+    let p = c.p;
+    for ((k, d), m) in crate::timesheet::by_day(p) {
+        let Some(j) = b.iter().zip(&ends).position(|(&a, &e)| d >= a && d < e) else { continue };
+        let g = p.resources[k].group.trim();
+        for name in ["All trades", if g.is_empty() { "No trade" } else { g }] { booked.entry(name.to_string()).or_insert_with(|| vec![0.0; nb])[j] += m }
+    }
     let mk = |name: String, v: &Series| Trade {
-        name,
         planned: (0..nb).map(|j| v.0[j] / person[j]).collect(),
         actual: (0..nb).map(|j| (j < first_future).then(|| v.1[j] / person[j])).collect(),
         forecast: (0..nb).map(|j| (j + 1 >= first_future).then(|| v.2[j] / person[j])).collect(),
+        booked: if p.hours.rows.is_empty() { vec![] } else { (0..nb).map(|j| booked.get(&name).map_or(0.0, |v| v[j]) / person[j]).collect() },
+        name,
     };
     let mut total = (vec![0.0; nb], vec![0.0; nb], vec![0.0; nb]);
     for v in rows.values() { for j in 0..nb { total.0[j] += v.0[j]; total.1[j] += v.1[j]; total.2[j] += v.2[j] } }

@@ -58,6 +58,7 @@ pub mod templates;
 pub mod tsld;
 pub mod wbsmap;
 pub mod tutorial;
+pub mod timesheet;
 pub mod workload;
 
 pub use model::*;

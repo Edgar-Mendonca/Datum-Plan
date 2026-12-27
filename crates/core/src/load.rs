@@ -135,8 +135,16 @@ fn phased_w(c: &crate::cal::WorkCal, es: i64, ef: i64, (cut, pct): (Option<(i64,
     spread_curve(c, rs, ef, &pauses(c, rs, sp.0, sp.1, dw), w, (t, 1.0), |d, x| f(d, x * (1.0 - done)));
 }
 
-pub fn compute(p: &Project, s: &Sched) -> Loads {
+pub fn compute(p: &Project, s: &Sched) -> Loads { compute_with(p, s, None) }
+
+/// The loads of only the assignments `keep(task, resource uid)` takes (the timesheet's week): their
+/// daily work and cost; tasks with none are skipped and nothing is rolled up.
+pub fn compute_only(p: &Project, s: &Sched, keep: &dyn Fn(usize, u32) -> bool) -> Loads { compute_with(p, s, Some(keep)) }
+
+fn compute_with(p: &Project, s: &Sched, keep: Option<&dyn Fn(usize, u32) -> bool>) -> Loads {
     let (n, m) = (p.tasks.len(), p.resources.len());
+    // Work cost recorded as done per task (replaced by booked hours × rate where the timesheet says so).
+    let mut wact = vec![0.0; n];
     let mut l = Loads { work: vec![0.0; n], cost: vec![0.0; n], awork: vec![0.0; n], acost: vec![0.0; n], res_work: vec![0.0; m], res_cost: vec![0.0; m], over: vec![false; m], ..Default::default() };
     // A summary's % complete: its rows' weighted by duration (as the Calc shows it).
     let rolled = |i: usize| {
@@ -146,6 +154,7 @@ pub fn compute(p: &Project, s: &Sched) -> Loads {
     };
     // Leaves, and summaries for their own fixed cost and expenses.
     for (i, t) in p.tasks.iter().enumerate().filter(|&(i, _)| !s.off[i]) {
+        if keep.is_some_and(|k| !t.res.iter().any(|a| k(i, a.res))) { continue }
         let (c, es, ef) = (&s.cals[s.ci[i]], s.es[i], s.ef[i]);
         let pct = if s.summary[i] { rolled(i) } else { t.pct };
         let done = pct / 100.0;
@@ -156,7 +165,7 @@ pub fn compute(p: &Project, s: &Sched) -> Loads {
         // Level of effort and mirrored tasks last as long as their span; their work follows it.
         let span = s.loe[i] || s.mirror[i];
         let (dur, sp) = if span { (c.between(es, ef), (&[][..], 0)) } else { (t.dur, (&t.splits[..], t.dur)) };
-        for a in t.res.iter().filter(|_| !s.summary[i]) {
+        for a in t.res.iter().filter(|a| !s.summary[i] && keep.is_none_or(|k| k(i, a.res))) {
             let Some(k) = p.res_idx(a.res) else { continue };
             let r = &p.resources[k];
             let (rate, per_use) = r.rate_on(a.table, first);
@@ -203,6 +212,7 @@ pub fn compute(p: &Project, s: &Sched) -> Loads {
             l.awork[i] += w * done;
             // Cost per use is spent once the task starts.
             l.acost[i] += wcost * done + if pct > 0.0 { per_use } else { 0.0 };
+            wact[i] += wcost * done;
             l.res_work[k] += w;
             l.res_cost[k] += total;
         }
@@ -225,6 +235,8 @@ pub fn compute(p: &Project, s: &Sched) -> Loads {
             charge(e.planned.max(e.actual), e.accrual, e.actual);
         }
     }
+    if keep.is_some() { return l }
+    crate::timesheet::actuals(p, s, &mut l, &wact);
     for (&(k, day), &mins) in &l.daily {
         let d = date_of(day * DAY);
         let cap = p.resources[k].max_on(d) * s.cals[s.rcal[k]].day_minutes(d).max(0) as f64;

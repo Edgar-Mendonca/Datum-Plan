@@ -176,10 +176,39 @@ fn edit_cycle(p: Project) {
         d.apply(doc::Op::Set { uid, field: "dur".into(), value: format!("{}d", 3 + k) }, "%d-%b-%y").unwrap();
         println!("edit {k}: {:?}", t.elapsed());
     }
+    timesheet_cycle(&mut d);
     let dir = std::env::temp_dir().join("datum-bench.dplan");
     let t = Instant::now();
     d.save(&dir).unwrap();
     let t1 = Instant::now();
     let e = doc::Doc::open(&dir).unwrap();
     println!("save {:?} ({} KB), open {:?} ({} tasks)", t1 - t, std::fs::metadata(&dir).map(|m| m.len() / 1024).unwrap_or(0), t1.elapsed(), e.p.tasks.len());
+}
+
+/// The timesheet at size: 200 people with hours over a year (50 tasks each, a month of hours on each),
+/// then a booked cell (an edit), one person's week and everyone's.
+fn timesheet_cycle(d: &mut doc::Doc) {
+    let p = &mut d.p;
+    let first = p.resources.iter().map(|r| r.uid).max().unwrap_or(0) + 1;
+    for k in 0..200u32 { p.resources.push(Resource { uid: first + k, name: format!("Person {k}"), kind: ResKind::Work, max: 1.0, ..Default::default() }) }
+    let leaves: Vec<usize> = (0..p.tasks.len()).filter(|&i| !p.is_summary(i)).collect();
+    let start = p.start;
+    for (n, &i) in leaves.iter().enumerate().take(10_000) {
+        let res = first + (n % 200) as u32;
+        p.tasks[i].res.push(Assign { res, units: 1.0, ..Default::default() });
+        p.hours.rows.push(timesheet::Booked { res, task: p.tasks[i].uid, from: start + chrono::Duration::days(((n / 200) * 7) as i64 % 330), h: vec![8.0; 30] });
+    }
+    p.normalize();
+    let rows: usize = p.hours.rows.iter().map(|b| b.h.len()).sum();
+    let (res, task, day) = { let b = &d.p.hours.rows[d.p.hours.rows.len() / 2]; (b.res, b.task, b.from) };
+    let t = Instant::now();
+    d.apply(doc::Op::Hours { cells: vec![(res, task, day, 6.5)], add: false }, "%d-%b-%y").unwrap();
+    let te = t.elapsed();
+    let s = sched::schedule(&d.p).unwrap();
+    let t = Instant::now();
+    let w = timesheet::week(&d.p, &s, day, Some(res), "assigned");
+    let t1 = t.elapsed();
+    let t = Instant::now();
+    let all = timesheet::week(&d.p, &s, day, None, "assigned");
+    println!("timesheet: {} rows, {rows} days of hours; book a cell {te:?}; one person's week {t1:?} ({} rows); everyone's week {:?} ({} people)", d.p.hours.rows.len(), w.people.iter().map(|x| x.rows.len()).sum::<usize>(), t.elapsed(), all.people.len());
 }

@@ -48,7 +48,10 @@ pub fn propose(p: &Project, kind: &str, today: NaiveDate) -> NaiveDate {
 #[derive(Serialize, Debug, Clone, PartialEq)]
 pub struct Row { pub uid: u32, pub id: String, pub name: String, pub start: NaiveDate, pub finish: NaiveDate, pub astart: Option<NaiveDate>, pub afinish: Option<NaiveDate>, pub pct: f64, pub plan_pct: f64,
     /// "none", "started" or "done": as recorded now.
-    pub state: String }
+    pub state: String,
+    /// Timesheet hours booked up to the date, the first day with hours and the % they give (hours ÷
+    /// planned hours, below 100), when the task has hours.
+    #[serde(skip_serializing_if = "Option::is_none")] pub hours: Option<(f64, NaiveDate, f64)> }
 
 /// The guided update's first page: the date proposed (or chosen), the period's length, the last period
 /// end and the current status date, whether unstarted work stays on its dates (Keep Dates), and the tasks.
@@ -64,6 +67,8 @@ pub fn start(p: &Project, today: NaiveDate, kind: Option<&str>, date: Option<Nai
     let dd = at(date) + DAY;
     let mut tasks = vec![];
     let mut count = 0;
+    let booked = if p.hours.rows.is_empty() { Default::default() } else { p.hours.per_task(date) };
+    let hours = |t: &Task| booked.get(&t.uid).and_then(|&(h, f)| { let plan = crate::timesheet::planned_work(p, t) / 60.0; Some((h, f?, if plan > 0.0 { round_pct(h / plan * 100.0).min(99.0) } else { t.pct })) }).filter(|x| x.0 > 0.0);
     for (i, t) in p.tasks.iter().enumerate() {
         if s.summary[i] || s.off[i] || sched::mirrored(t).is_some() { continue }
         let open = t.act_finish.is_none_or(|f| p.status.is_some_and(|st| f > st));
@@ -74,7 +79,7 @@ pub fn start(p: &Project, today: NaiveDate, kind: Option<&str>, date: Option<Nai
         if tasks.len() >= LIST { continue }
         let st = date_of(es).min(date);
         tasks.push(Row { uid: t.uid, id: t.code.clone(), name: t.name.clone(), start: st, finish: date_of((s.ef[i] - 1).max(s.es[i])).min(date).max(st), astart: t.act_start, afinish: t.act_finish,
-            pct: t.pct, plan_pct: doc::planned_pct(p, &s, i, dd), state: state(t).into() });
+            pct: t.pct, plan_pct: doc::planned_pct(p, &s, i, dd), state: state(t).into(), hours: hours(t) });
     }
     Ok(Start { date, kind: kind.into(), last: last_end(p), status: p.status, keep: p.opts.keep_unstarted, count, tasks })
 }
@@ -99,6 +104,9 @@ pub struct PeriodUpdate {
     pub late: String,
     /// Close the period with this label; none leaves it open.
     pub close: Option<String>,
+    /// The timesheet's hours up to the date become the actual work of the tasks in the update that have hours.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hours: bool,
 }
 
 /// A task a check names, with the date in question.
@@ -188,6 +196,10 @@ pub(crate) fn apply(p: &mut Project, u: PeriodUpdate, fmt: &str) -> Result<(), S
     let planned = Project { status: None, ..p.clone() };
     p.status = Some(u.date);
     entries(p, &planned, &u)?;
+    if u.hours {
+        let booked = p.hours.per_task(u.date);
+        for e in &u.rows { if booked.get(&e.uid).is_some_and(|b| b.0 > 0.0) { p.hours.applied.insert(e.uid, u.date); } }
+    }
     if u.late == "move" && p.opts.keep_unstarted {
         let next = u.date.succ_opt().ok_or("Date out of range.")?;
         for i in doc::reschedule_due(p, u.date)? {
@@ -286,8 +298,24 @@ mod tests {
         for (t, &(_, pr)) in p.tasks.iter_mut().zip(rows) { t.preds = parse::preds(pr, &ids, 480).unwrap() }
         p
     }
-    fn upd(date: NaiveDate, rows: Vec<Entry>) -> PeriodUpdate { PeriodUpdate { date, rows, future: "cap".into(), late: "leave".into(), close: None } }
+    fn upd(date: NaiveDate, rows: Vec<Entry>) -> PeriodUpdate { PeriodUpdate { date, rows, future: "cap".into(), late: "leave".into(), close: None, hours: false } }
     fn e(uid: u32, state: &str, start: Option<NaiveDate>, finish: Option<NaiveDate>, pct: Option<f64>) -> Entry { Entry { uid, state: state.into(), start, finish, pct } }
+
+    #[test]
+    fn the_period_takes_the_timesheet_hours() {
+        let mut p = plan(&[(5, "")]);
+        p.resources.push(Resource { uid: 1, name: "Fitter".into(), kind: ResKind::Work, max: 1.0, ..Default::default() });
+        p.tasks[0].res.push(Assign { res: 1, units: 1.0, ..Default::default() });
+        let mut doc = Doc::new(p);
+        doc.apply(Op::Hours { cells: vec![(1, 1, d(2026, 11, 3), 8.0), (1, 1, d(2026, 11, 4), 4.0)], add: false }, F).unwrap();
+        let st = start(&doc.p, d(2026, 11, 6), Some("week"), Some(d(2026, 11, 6))).unwrap();
+        assert_eq!(st.tasks[0].hours, Some((12.0, d(2026, 11, 3), 30.0)), "12 of 40 planned hours");
+        let mut u = upd(d(2026, 11, 6), vec![e(1, "started", Some(d(2026, 11, 3)), None, Some(30.0))]);
+        u.hours = true;
+        doc.apply(Op::UpdatePeriod(u), F).unwrap();
+        let c = crate::fields::Calc::new(&doc.p, F, d(2026, 11, 6));
+        assert_eq!((doc.p.tasks[0].pct, c.l.awork[0]), (30.0, 720.0));
+    }
 
     #[test]
     fn the_next_status_date_follows_the_reporting_periods() {

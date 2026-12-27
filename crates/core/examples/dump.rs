@@ -65,7 +65,20 @@ fn guide_plan() -> (Project, NaiveDate) {
     ]);
     doc.apply(Op::Ui { key: "dashboards".into(), value: dashes.clone() }, f).unwrap_or_else(|e| panic!("{e}"));
     doc.p.sheets.push(SheetData { name: "Weekly report".into(), cells: cells.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(), fmt: fmt.into_iter().collect(), widths: [(0, 230), (4, 170), (5, 150), (6, 160)].into_iter().collect(), style, ..Default::default() });
-    (doc.p, d(12, 4))
+    // Timesheet hours for the last three weeks: the planned hours, with a long day of overtime.
+    let p = with_hours(doc.p, &[d(11, 18), d(11, 25), d(12, 2)]);
+    (p, d(12, 4))
+}
+
+/// Books the planned hours of everyone in the weeks holding `weeks`, then makes the last day booked a long one.
+fn with_hours(p: Project, weeks: &[NaiveDate]) -> Project {
+    let mut doc = Doc::new(p);
+    for w in weeks { let _ = doc.apply(Op::HoursFill { what: "planned".into(), res: vec![], tasks: vec![], week: *w }, "%Y-%m-%d"); }
+    if let Some(b) = doc.p.hours.rows.iter().max_by_key(|b| b.from + chrono::Duration::days(b.h.len() as i64)).cloned() {
+        let day = b.from + chrono::Duration::days(b.h.len() as i64 - 1);
+        let _ = doc.apply(Op::Hours { cells: vec![(b.res, b.task, day, 10.5)], add: false }, "%Y-%m-%d");
+    }
+    doc.p
 }
 
 /// The project-controls tiles (0.13.5), as dashboards name them.
@@ -130,6 +143,7 @@ fn main() {
         let cells = [("A1", "Vendor"), ("B1", "Country"), ("C1", "Order"), ("A2", "Steel Co"), ("B2", "DE"), ("C2", "1200"), ("A3", "Pipe Works"), ("B3", "cn"), ("C3", "800"), ("C4", "=SUM(C2:C3)"), ("E1", "=ROWS(Tasks)")];
         let fmt = [("B2", "flag"), ("B3", "flag")];
         p.sheets.push(SheetData { name: "Vendors".into(), cells: cells.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(), fmt: fmt.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(), ..Default::default() });
+        let p = with_hours(p, &[NaiveDate::from_ymd_opt(2026, 10, 28).unwrap()]);
         (p, NaiveDate::from_ymd_opt(2026, 10, 24).unwrap())
     };
     let v = fixture(&p, today, arg == "guide" || arg == "tutorial");
@@ -219,7 +233,7 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
     let pstart = period::start(&p, today, Some("week"), Some(pd)).ok();
     let ppv = pstart.as_ref().and_then(|s| {
         let rows = s.tasks.first().map(|r| period::Entry { uid: r.uid, state: "done".into(), start: Some(r.start), finish: NaiveDate::from_ymd_opt(2026, 11, 20), pct: None });
-        period::preview(&p, &period::PeriodUpdate { date: pd, rows: rows.into_iter().collect(), future: "cap".into(), late: "move".into(), close: Some("Week ending 13-Nov-26".into()) }, "%d-%b-%y").ok()
+        period::preview(&p, &period::PeriodUpdate { date: pd, rows: rows.into_iter().collect(), future: "cap".into(), late: "move".into(), close: Some("Week ending 13-Nov-26".into()), hours: false }, "%d-%b-%y").ok()
     });
     // A master's combined view: a subplan's row and one of its tasks after the plan's rows.
     let query_subs = if p.tasks.is_empty() { serde_json::Value::Null } else {
@@ -267,6 +281,11 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
     v["pack_templates"] = serde_json::json!({ "mine": [{ "path": "templates/Board pack.dpack", "name": "Board pack", "about": "The quarterly board report", "look": "grey", "items": 7, "styles": ["Example Co.potx"], "shared": false }], "shared": [{ "path": "shared/Site meeting.dpack", "name": "Site meeting", "about": "", "look": "mono", "items": 5, "styles": [], "shared": true }], "shared_dir": "shared", "note": "" });
     v["pack_request"] = serde_json::json!(datum_core::pack::narr::request(&c, &k, 2, true));
     v["manhours"] = serde_json::to_value(manhours(&p, today)).unwrap();
+    // The Timesheet: everyone's week holding the last booked day, and Apply to Progress for that week.
+    let last = p.hours.rows.iter().map(|b| b.from + chrono::Duration::days(b.h.len() as i64 - 1)).max().unwrap_or(today);
+    let wk = timesheet::week_start(&p, last);
+    v["timesheet"] = serde_json::to_value(timesheet::week(&p, &c.s, wk, None, "assigned")).unwrap();
+    v["timesheet_preview"] = serde_json::to_value(timesheet::preview(&p, &timesheet::Apply { from: Some(wk), to: Some(wk + chrono::Duration::days(6)), method: "ratio".into(), ..Default::default() }, "%d-%b-%y").ok()).unwrap();
     (v["period_start"], v["period_preview"]) = (serde_json::to_value(pstart).unwrap(), serde_json::to_value(ppv).unwrap());
     for (k, x) in [("perf_trend", serde_json::to_value(controls::perf_trend(&c))), ("dash_figures", serde_json::to_value(controls::dash_figures(&c, "week"))), ("period_delta", serde_json::to_value(controls::period_delta(&c))), ("wbs_variance", serde_json::to_value(controls::wbs_variance(&c, 1))), ("progress_heat", serde_json::to_value(controls::progress_heat(&c, "week", 1, 8)))] { v[k] = x.unwrap() }
     if guide { (v["templates"], v["recent"]) = home_cards(today) }

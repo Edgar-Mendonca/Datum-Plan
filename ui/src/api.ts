@@ -80,6 +80,8 @@ export interface Project {
   carry?: { fmt?: string; file?: string; id?: string };
   /** Shared plan mode (File › Info): on, the note of who has it open, the last saves (newest last). */
   team?: { on?: boolean; presence?: boolean; log?: TeamEntry[] };
+  /** The timesheet's settings (the hours themselves stay in the engine). */
+  hours?: { cost?: boolean };
   /** The baseline dates can be typed in (never saved: a plan opens locked). */
   baseline_unlocked?: boolean;
   /** Decimal places for percentages in the task sheet (0–2). */
@@ -145,7 +147,7 @@ export interface Hse { months: HseMonth[]; base?: number; last_lti?: string | nu
 export interface HseRow { month: string; hours: number; from_plan: boolean; typed: number | null; counts: number[]; recordable: number; cum_hours: number; to_date: string | null; ltifr12: number; trir12: number }
 export interface HseOut { levels: string[]; base: number; rows: HseRow[]; totals: number[]; latest: number[]; latest_month: string; hours: number; ltifr: number; trir: number; days_since_lti: number | null; hours_since_lti: number; last_lti: string | null; sources: string[]; ratios: (number | null)[]; target_ltifr: number | null; target_trir: number | null; packages: { name: string; hours: number; counts: number[]; recordable: number }[] }
 export interface ManHours { buckets: number[]; unit: string; status_day: number; person: number[]; packages: string[]; disciplines: string[]; rows: MhRow[] }
-export interface Manpower { buckets: number[]; unit: string; status_day: number; trades: { name: string; planned: number[]; actual: (number | null)[]; forecast: (number | null)[] }[] }
+export interface Manpower { buckets: number[]; unit: string; status_day: number; trades: { name: string; planned: number[]; actual: (number | null)[]; forecast: (number | null)[]; booked?: number[] }[] }
 export interface EarnedSchedule { es: number; at: number; pd: number; spi_t: number; sv_t: number; ieac: number; planned_finish: number; forecast_finish: number }
 export interface Lookahead { from: number; to: number; rows: { uid: number; code: string; name: string; es: number; ef: number; pct: number; res: string; crit: boolean; open: number; overdue: number }[] }
 export interface TaskRisk { uid: number; name: string; value: number; effect?: number }
