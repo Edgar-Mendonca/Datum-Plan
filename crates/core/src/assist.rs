@@ -169,10 +169,16 @@ pub fn tools() -> Value {
         { "name": "get_timesheet", "description": "A person's timesheet week (or everyone's without person): each task's hours booked per day, the week's planned hours from the assignment, hours booked to date and what is left, the person's working hours per day and the days they are over. week: any day of the week (YYYY-MM-DD; default the status date or today); show: assigned, progress or all.", "inputSchema": obj(json!({ "person": { "type": "string", "description": "Resource name or uid" }, "week": { "type": "string" }, "show": { "type": "string", "enum": ["assigned", "progress", "all"] } }), &[]) },
         { "name": "book_hours", "description": "Book a person's timesheet hours: entries [{\"uid\": task uid, \"date\": \"YYYY-MM-DD\", \"hours\": 7.5}] (0 clears a day). The person must be on the task unless add_assignment (added at 0 units, dates kept). One Undo step. Apply to Progress is done by the user in the window.", "inputSchema": obj(json!({ "person": { "type": "string", "description": "Resource name or uid" }, "entries": { "type": "array", "items": { "type": "object" } }, "add_assignment": { "type": "boolean" } }), &["person", "entries"]) },
     ]);
+    // The budget, its change log and the funding (0.14.10).
+    let budget = json!([
+        { "name": "get_budget", "description": "The project budget by cost account (WBS items, rolled up through the WBS): original, approved changes, current budget, pending changes, baseline cost (BAC), forecast (EAC), actual cost, committed (orders placed), budget less EAC and less baseline; contingency, management reserve, the unallocated cost and the totals; and the funding check per period (funds available against planned and forecast spend, the short periods). unit: week or month for the funding.", "inputSchema": obj(json!({ "unit": { "type": "string", "enum": ["week", "month"] } }), &[]) },
+        { "name": "list_budget_changes", "description": "The budget-change log: number, date, title, reason, from and to account, amount, status (Draft, Submitted, Approved, Rejected), who raised and decided it, and each account's budget after it. status filters.", "inputSchema": obj(json!({ "status": { "type": "string" } }), &[]) },
+        { "name": "add_budget_change", "description": "Add a budget change as a Draft (the user submits and approves it in the window). to: the account it is for, and from: the account it comes from for a transfer (contingency or reserve to draw them down); each an Activity ID, a WBS number, a WBS item's name, a task uid, \"contingency\" or \"reserve\". amount: + or − for an increase or decrease (positive for a transfer). Optional number (default BC-001…), date (YYYY-MM-DD), reason, by, tasks (uids), variation (a Contract Register variation id). One Undo step.", "inputSchema": obj(json!({ "title": { "type": "string" }, "amount": { "type": "number" }, "to": { "type": "string" }, "from": { "type": "string" }, "reason": { "type": "string" }, "number": { "type": "string" }, "date": { "type": "string" }, "by": { "type": "string" }, "tasks": uids(), "variation": { "type": "integer" } }), &["title", "amount", "to"]) },
+    ]);
     // The window: what it shows, and its plans (0.9.10). The window runs these (src-tauri/src/ai.rs).
     let window = json!([
         { "name": "get_view", "description": "What the user is looking at in Datum Plan: the view, table, filter, grouping, sort, outline level and the selected tasks.", "inputSchema": none() },
-        { "name": "show_view", "description": "Show a view: gantt, tracking, network, calendar, timeline, taskusage, relations, sheets, ressheet, resusage, resgraph, team, dashboard, progress, scurve, reports, builder, checks, risks, simrisk, delay, lookahead, manpower, portfolio, contract, documents, procurement, update, setup.", "inputSchema": obj(json!({ "view": { "type": "string" } }), &["view"]) },
+        { "name": "show_view", "description": "Show a view: gantt, tracking, network, calendar, timeline, taskusage, relations, sheets, ressheet, resusage, resgraph, team, dashboard, progress, scurve, reports, builder, checks, risks, simrisk, delay, lookahead, manpower, portfolio, contract, documents, procurement, budget, update, setup.", "inputSchema": obj(json!({ "view": { "type": "string" } }), &["view"]) },
         { "name": "use_table", "description": "Show a table (set of columns) in the task sheet: Entry, Schedule, Tracking, Cost, Work, Variance, Earned Value, Summary, Baseline, or one saved with the plan.", "inputSchema": obj(json!({ "table": { "type": "string" } }), &["table"]) },
         { "name": "filter_view", "description": "Filter the task sheet and Gantt in the window: a filter name from list_filters, or rules like filter_tasks; highlight shows matches without hiding the rest; clear shows all tasks.", "inputSchema": obj(json!({ "name": { "type": "string" }, "rules": { "type": "array", "items": { "type": "object" } }, "highlight": { "type": "boolean" }, "clear": { "type": "boolean" } }), &[]) },
         { "name": "group_view", "description": "Group the task sheet by fields (outermost first), e.g. [\"code:Area\",\"res\"]; an empty list removes the grouping.", "inputSchema": obj(json!({ "fields": { "type": "array", "items": { "type": "string" } } }), &["fields"]) },
@@ -274,7 +280,7 @@ pub fn tools() -> Value {
         { "name": "show_report", "description": "Show a Report Builder report (by name) in the window.", "inputSchema": obj(json!({ "name": { "type": "string" } }), &["name"]) },
         { "name": "save_view_pdf", "description": "Save a view as a PDF in the user's Downloads folder, laid out with the plan's page setup, exactly as File › Print › Save as PDF: the view shown, or view (gantt, tracking, network, calendar, sheets, dashboard, progress, scurve, reports, …), or report (a Report Builder report's name). Windows only. Returns the file's path.", "inputSchema": obj(json!({ "view": { "type": "string" }, "report": { "type": "string" } }), &[]) },
     ]);
-    let mut all: Vec<Value> = [base, more, third, fourth, fifth, hours, window, setup, sheets, many, print].into_iter().flat_map(|v| match v { Value::Array(v) => v, _ => vec![] }).collect();
+    let mut all: Vec<Value> = [base, more, third, fourth, fifth, hours, budget, window, setup, sheets, many, print].into_iter().flat_map(|v| match v { Value::Array(v) => v, _ => vec![] }).collect();
     // How Claude may treat each tool: reading only, or changing something it cannot easily get back.
     for t in &mut all {
         let n = t["name"].as_str().unwrap_or("").to_string();
@@ -455,7 +461,7 @@ pub fn changes(name: &str) -> bool {
         | "hide_rows_columns" | "set_sheet_tab" | "set_row_heights" | "sort_range" | "remove_duplicates" | "place_picture"
         | "set_page_setup" | "set_report" | "delete_report" | "set_chart" | "delete_chart" | "draft_narrative"
         | "set_contract" | "set_contract_date" | "set_payment" | "set_vendor_document" | "log_submission" | "set_order" | "log_expediting" | "clear_baseline"
-        | "move_card" | "set_board" | "move_work" | "book_hours" | "assign_role" | "set_variation" | "set_notice" | "set_guarantee" | "set_invoice" | "set_obligation" | "log_submissions" | "log_returns" | "record_milestone" | "set_register_settings"
+        | "move_card" | "set_board" | "move_work" | "book_hours" | "add_budget_change" | "assign_role" | "set_variation" | "set_notice" | "set_guarantee" | "set_invoice" | "set_obligation" | "log_submissions" | "log_returns" | "record_milestone" | "set_register_settings"
         | "add_sheet" | "rename_sheet" | "delete_sheet" | "format_sheet_cells" | "set_number_format" | "define_name" | "format_tasks" | "add_dashboard" | "delete_dashboard"
         | "set_project_info" | "add_recurring_task" | "apply_credit_rule" | "set_task_steps" | "mark_step_done" | "undo" | "redo")
 }
@@ -566,7 +572,13 @@ fn page(c: &Calc, all: Vec<usize>, keys: &[String], a: &Value) -> Value {
 /// Runs one tool on `doc`. `fmt` is the user's date format (typed dates are read in it or as YYYY-MM-DD).
 pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -> Result<Value, String> {
     // A protected date changes only by a direct edit in the window, confirmed there.
-    let apply = |doc: &mut Doc, op: Op| -> Result<(), String> { if crate::protect::confirms(&op) { return Err(crate::protect::REFUSED.into()) } doc.apply(op, fmt) };
+    let apply = |doc: &mut Doc, op: Op| -> Result<(), String> {
+        if crate::protect::confirms(&op) { return Err(crate::protect::REFUSED.into()) }
+        // A budget change is approved or rejected by the user in the window.
+        let decides = |o: &Op| matches!(o, Op::BudgetStatus { status, .. } if ["approved", "rejected"].contains(&status.trim().to_lowercase().as_str()));
+        if decides(&op) || matches!(&op, Op::Batch(v) if v.iter().any(decides)) { return Err("Approving or rejecting a budget change is for the user, in the window (Report › Budget › Changes).".into()) } // i18n
+        doc.apply(op, fmt)
+    };
     match name {
         "plan_summary" => Ok(summary(&Calc::new(&doc.p, fmt, today))),
         "list_fields" => Ok(json!(task_fields().iter().map(|f| json!({ "key": f.key, "name": f.name, "group": f.group, "editable": f.edit })).collect::<Vec<_>>())),
@@ -1749,6 +1761,40 @@ pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -
             let day = match s(a, "week") { Some(x) => parse::date_in(x, fmt)?, None => a["entries"][0]["date"].as_str().and_then(|x| parse::date_in(x, fmt).ok()).or(doc.p.status).unwrap_or(today) };
             let sc = crate::sched::schedule(&doc.p)?;
             Ok(json!(crate::timesheet::week(&doc.p, &sc, day, person, s(a, "show").unwrap_or("assigned"))))
+        }
+        "get_budget" => {
+            let c = Calc::new(&doc.p, fmt, today);
+            let mut o = json!(crate::budget::view(&c));
+            if let Some(m) = o.as_object_mut() { m.remove("changes"); }
+            let f = crate::budget::funding_view(&c, if s(a, "unit") == Some("week") { "week" } else { "month" });
+            let day = |d: i64| crate::cal::date_of(d * crate::cal::DAY).to_string();
+            o["funding"] = json!({ "unit": f.unit, "total_funds": f.total_funds, "total_planned": f.total_planned, "total_forecast": f.total_forecast, "first_short": f.first_short.map(day), "periods_short": f.periods_short, "max_gap": f.max_gap,
+                "sources": f.sources.iter().zip(&f.source_totals).map(|(x, t)| json!({ "name": x.name, "total": t, "tranches": x.tranches })).collect::<Vec<_>>(),
+                "periods": (0..f.buckets.len()).map(|j| json!({ "end": day(f.ends[j]), "funds": f.funds[j], "planned": f.planned[j], "forecast": f.forecast[j], "short": f.short[j] })).collect::<Vec<_>>() });
+            o["currency"] = json!(doc.p.currency.code);
+            Ok(o)
+        }
+        "list_budget_changes" | "add_budget_change" => {
+            if name == "add_budget_change" {
+                let line = |k: &str| -> Result<u32, String> {
+                    match &a[k] {
+                        Value::Null => Ok(0),
+                        Value::Number(n) => n.as_u64().map(|x| x as u32).filter(|&u| doc.p.idx(u).is_some()).ok_or_else(|| format!("No task with uid {n}.")),
+                        v => { let x = txt(v); if x.trim().is_empty() { Ok(0) } else { crate::budget::find_line(&doc.p, &x).ok_or_else(|| format!("No account called {x}: give an Activity ID, a WBS number, a name, contingency or reserve.")) } }
+                    }
+                };
+                let c = crate::budget::Change {
+                    title: s(a, "title").ok_or("title is needed.")?.into(), amount: a["amount"].as_f64().or_else(|| a["amount"].as_str().and_then(|x| x.replace(',', "").parse().ok())).ok_or("amount is needed.")?,
+                    to: line("to")?, from: line("from")?, reason: s(a, "reason").unwrap_or("").into(), number: s(a, "number").unwrap_or("").into(), by: s(a, "by").unwrap_or("").into(),
+                    date: Some(match s(a, "date") { Some(x) => parse::date_in(x, fmt)?, None => today }), tasks: a["tasks"].as_array().map(|v| v.iter().filter_map(|x| x.as_u64().map(|x| x as u32)).collect()).unwrap_or_default(),
+                    variation: a["variation"].as_u64().unwrap_or(0) as u32, ..Default::default()
+                };
+                apply(doc, Op::BudgetChange(c))?;
+            }
+            let want = s(a, "status").map(str::to_lowercase);
+            let log = crate::budget::log(&doc.p);
+            let v: Vec<&crate::budget::ChangeRow> = if name == "add_budget_change" { log.last().into_iter().collect() } else { log.iter().filter(|x| want.as_ref().is_none_or(|w| x.c.status.to_lowercase() == *w)).collect() };
+            Ok(json!(v))
         }
         "role_candidates" | "assign_role" => {
             let ids: Vec<u32> = a["uids"].as_array().map(|v| v.iter().filter_map(|x| x.as_u64().map(|x| x as u32)).collect()).unwrap_or_default();

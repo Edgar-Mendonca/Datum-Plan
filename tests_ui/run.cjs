@@ -3592,6 +3592,77 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     await p.keyboard.press("Escape"); await p.waitForTimeout(100);
     await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
 
+  // 0.14.10: Budget, budget changes and funding. A view in the sidebar's own Cost section and one button on
+  // the Report tab; the engine's accounts drawn with their roll-up and coloured variances; typing an original
+  // budget sends one BudgetSet; the change log with its status flow (Approve asks first, then one
+  // BudgetStatus); New Change adds a Draft; Funding asks for its periods and marks the short ones; Import
+  // previews and sets nothing without OK; Tell Me finds it.
+  { const bd = fix.budget, bf = fix.budget_funding;
+    const cost = await p.$$eval(".side .sec", ss => { const s = ss.find(x => x.querySelector(".sech span")?.textContent === "Cost"); return s ? [...s.querySelectorAll("button.sv")].map(b => b.title) : []; });
+    check("Budget is a view in the sidebar's Cost section", JSON.stringify(cost) === JSON.stringify(["Budget"]), JSON.stringify(cost));
+    await p.click(".tabs > button:text-is('Report')"); await p.waitForTimeout(150);
+    check("…and a button on the Report tab", !!(await p.$(".ribbon .rbw:has(span:text-is('Budget'))")));
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click('.side button[title="Budget"]'); await p.waitForTimeout(500);
+    const ops = () => p.evaluate(() => window.__calls.filter(c => c[0] === "apply").map(c => c[1].op));
+    const asked = await p.evaluate(() => window.__calls.some(c => c[0] === "budget"));
+    const nrows = await p.$$eval(".tbl.budget tbody tr", rs => rs.length);
+    const extra = 3 + ((bd.unallocated.eac || bd.unallocated.bac || bd.unallocated.committed) ? 1 : 0);
+    check("…it asks the engine for the budget and draws each account, the lines and the total", asked && bd.rows.length > 0 && nrows === bd.rows.length + extra, JSON.stringify([nrows, bd.rows.length]));
+    const bad = bd.rows.filter(r => r.key === "bad").length;
+    check("…a forecast over budget is red", (await p.$$(".tbl.budget tbody tr:not(.tot):not(.bline) td.bvar.bad")).length >= bad && bad > 0, String(bad));
+    check("…summaries that only add up accounts are bold rows", (await p.$$(".tbl.budget tbody tr.sum")).length >= bd.rows.filter(r => !r.own).length);
+    const kpi = (await p.textContent(".kpis").catch(() => "")) ?? "";
+    check("…the authorised budget and contingency are in the key figures", kpi.includes("authorised budget") && kpi.includes("contingency left"), kpi.slice(0, 120));
+    await p.evaluate(() => { window.__calls = []; });
+    const own = bd.rows.find(r => r.own && !r.gone);
+    const inp = await p.$(".tbl.budget tbody tr:not(.sum):not(.bline) input.bnum");
+    if (inp && !bd.locked) { await inp.fill("12345"); await inp.press("Enter"); await p.waitForTimeout(300); }
+    const o1 = (await ops()).pop();
+    check("…typing an original budget sends one BudgetSet for that account (none to type once a change is approved)", bd.locked ? !inp : !!o1?.BudgetSet && o1.BudgetSet.set.length === 1 && o1.BudgetSet.set[0].original === 12345 && o1.BudgetSet.set[0].task === own.uid, JSON.stringify(o1));
+    await p.evaluate(() => { window.__calls = []; });
+    const code = await p.$(".tbl.budget tbody tr:not(.sum):not(.bline) input.bcode");
+    await code.fill("CA-9"); await code.press("Enter"); await code.evaluate(e => e.blur()); await p.waitForTimeout(300);
+    const oc = (await ops()).pop();
+    check("…an account's code is typed in place and keeps its original budget", !!oc?.BudgetSet && oc.BudgetSet.set[0].code === "CA-9" && oc.BudgetSet.set[0].task === own.uid && oc.BudgetSet.set[0].original === own.own_original, JSON.stringify(oc));
+    await p.click(".ptools .seg button:has-text('Changes')"); await p.waitForTimeout(300);
+    check("…the change log lists every change, newest first, with its status", (await p.$$(".tbl.bchg tbody tr")).length === bd.changes.length && (await p.textContent(".tbl.bchg tbody tr:first-child td:first-child")) === bd.changes[bd.changes.length - 1].number);
+    const subm = bd.changes.find(c => c.status === "Submitted");
+    await p.evaluate(() => { window.__calls = []; });
+    const rows = await p.$$(".tbl.bchg tbody tr");
+    let target = null; for (const r of rows) if ((await r.textContent()).includes(subm.number)) target = r;
+    await (await target.$("button:has-text('Approve')")).click(); await p.waitForTimeout(300);
+    const dlg = (await p.textContent(".ov:last-child .dlg").catch(() => "")) ?? "";
+    check("…Approve asks first, saying it can never be changed again, and sends nothing yet", dlg.includes(subm.number) && dlg.includes("never be changed again") && (await ops()).length === 0, dlg.slice(0, 120));
+    await p.fill(".ov:last-child .dlg input", "Sponsor"); await p.click(".ov:last-child .dlg .btn.pri"); await p.waitForTimeout(300);
+    const o2 = (await ops()).pop();
+    check("…then one BudgetStatus Approved with who decided", o2?.BudgetStatus?.id === subm.id && o2.BudgetStatus.status === "Approved" && o2.BudgetStatus.by === "Sponsor" && !!o2.BudgetStatus.on, JSON.stringify(o2));
+    check("…approved and rejected changes have no Edit, Approve or Delete", (await Promise.all((await p.$$(".tbl.bchg tbody tr")).map(async r => { const t = await r.textContent(); return (t.includes("Approved") || t.includes("Rejected")) && !t.includes("Submitted") ? !(await r.$("button")) : true; }))).every(Boolean));
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(".ptools button:text-is('New Change…')"); await p.waitForTimeout(300);
+    const inputs = await p.$$(".ov:last-child .dlg .form input:not([type=date])");
+    await inputs[1].fill("Survey of the site"); await inputs[3].fill("2500"); await p.waitForTimeout(50);
+    await p.click(".ov:last-child .dlg .btn.pri"); await p.waitForTimeout(300);
+    const o3 = (await ops()).pop();
+    check("…New Change adds a Draft (id 0) with the title and amount", o3?.BudgetChange?.id === 0 && o3.BudgetChange.title === "Survey of the site" && o3.BudgetChange.amount === 2500 && o3.BudgetChange.to > 0, JSON.stringify(o3));
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(".ptools .seg button:text-is('Funding')"); await p.waitForTimeout(500);
+    const fq = await p.evaluate(() => window.__calls.filter(c => c[0] === "budget_funding").map(c => c[1]).pop());
+    check("…Funding asks for its periods and draws the chart and one row per period, the short ones marked", !!fq && ["week", "month"].includes(fq.unit) && !!(await p.$(".page .chartbox, .page svg")) && (await p.$$(".tbl.fper tbody tr")).length === bf.ends.length && (await p.$$(".tbl.fper tr.short")).length === bf.short.filter(Boolean).length && bf.periods_short > 0, JSON.stringify([fq, bf.periods_short]));
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(".ptools button:text-is('Import…')"); await p.waitForTimeout(300);
+    const it = (await p.textContent(".ov:last-child .dlg").catch(() => "")) ?? "";
+    check("…Import shows what it would change and what it could not find, and sets nothing yet", it.includes("budget.xlsx") && it.includes("9.9 Old item") && (await ops()).length === 0, it.slice(0, 160));
+    await p.click(".ov:last-child .dlg .btn.pri"); await p.waitForTimeout(300);
+    const o4 = (await ops()).pop();
+    check("…Set Budgets sends them as one BudgetSet", o4?.BudgetSet?.set?.length === fix.budget_import[1].set.length, JSON.stringify(o4));
+    await p.keyboard.press("Control+k"); await p.waitForTimeout(150); await p.fill(".pal input", "contingency"); await p.waitForTimeout(150);
+    const tm = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    check("Tell Me finds the Budget (contingency)", tm.some(x => /Budget/.test(x)), JSON.stringify(tm.slice(0, 3)));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+    await p.click(".ptools .seg button:text-is('Budget')"); await p.waitForTimeout(100);
+    await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
+
   // 6. Every view opens without script errors.
   for (const v of await p.$$eval(".side button.sv", bs => bs.map(x => x.title))) {
     await p.click(`.side button[title="${v}"]`);

@@ -8,6 +8,7 @@ import { For, Show, Switch, Match, createMemo, createResource, createSignal, JSX
 import { askText, askYes } from "./ui";
 import { act, call, out, P, tick, openMenu, openDialog, Item, keepView } from "./store";
 import { Curve, PeriodReport, SCurve, Usage } from "./api";
+import { FundingChart, type Funding } from "./budget";
 import { pictures, picData, addPicture } from "./pictures";
 import { Dialog, Row } from "./ui";
 import { ChartBox, COL, bar, line } from "./charts";
@@ -54,7 +55,7 @@ const KINDS: [Kind, string, string][] = [
   ["text", "Text", "A heading or a note"],
   ["image", "Picture", "A logo or picture from the plan's library (Project › Pictures)"],
 ];
-const PLAN_CHARTS: [string, string][] = [["scurve", "S-curve"], ["periodbars", "Progress per period"], ["phases", "Progress by phase"], ["costev", "Cost and earned value"], ["manpower", "Manpower histogram"], ["hse", "Health, Safety and Environment (HSE) pyramid"], ...VISUALS];
+const PLAN_CHARTS: [string, string][] = [["scurve", "S-curve"], ["periodbars", "Progress per period"], ["phases", "Progress by phase"], ["costev", "Cost and earned value"], ["funding", "Funding vs spend"], ["manpower", "Manpower histogram"], ["hse", "Health, Safety and Environment (HSE) pyramid"], ...VISUALS];
 const PLAN_LISTS: [string, string][] = [["milestones", "Milestones"], ["late", "Late tasks"], ["critical", "Critical tasks"], ["upcoming", "Starting next period"], ["completed", "Completed this period"]];
 const CHART_TYPES: [string, string][] = [["bar", "Columns"], ["stacked", "Stacked columns"], ["hbar", "Bars"], ["line", "Line"], ["area", "Area"], ["doughnut", "Doughnut"], ["pie", "Pie"]];
 const FMTS: [string, string][] = [["", "Automatic"], ["#,##0", "Whole number"], ["#,##0.00", "Number 1,234.50"], ["0.00", "Index 0.95"], ['0"%"', "Percent of 100"], ["0%", "Percent of 1"], ["money", "Currency"], ["date", "Date"]];
@@ -135,6 +136,7 @@ export const CustomDashboard = (p: { k: number }) => {
   const [sc] = createResource(() => needs("scurve", "periodbars") && [tick(), unit()], () => call<SCurve>("scurve", { unit: unit(), how: P().periods.weight, scope: null }));
   const [rep] = createResource(() => needs("phases", "upcoming", "completed") && [tick(), unit()], () => call<PeriodReport>("period_report", { kind: unit(), end: null }));
   const [curve] = createResource(() => needs("costev") && [tick(), unit()], () => call<Curve>("curve", { unit: unit() }));
+  const [fund] = createResource(() => needs("funding") && [tick(), unit()], () => call<Funding>("budget_funding", { unit: unit() }));
   const [use] = createResource(() => needs("manpower") && [tick(), unit()], () => call<Usage>("usage", { by: "resource", what: "work", unit: unit() }));
   const [hse] = createResource(() => needs("hse") && [tick()], () => call<HseOut>("hse"));
   const put = (tiles: Tile[]) => save(dashboards().map((x, i) => (i === p.k ? { ...x, tiles } : x)));
@@ -167,7 +169,7 @@ export const CustomDashboard = (p: { k: number }) => {
               <Show when={edit()}><div class="dtools">
                 <button title="Change" onClick={() => editTile(t, setTile)}>✎</button><button title="Size" onClick={e => sizeMenu(e, t)}>⤢</button>
                 <button title="Remove" onClick={() => put(d().tiles.filter(x => x.id !== t.id))}>×</button></div></Show>
-              <TileView t={t} val={val} unit={unit()} sc={sc()} rep={rep()} curve={curve()} use={use()} hse={hse()} />
+              <TileView t={t} val={val} unit={unit()} sc={sc()} rep={rep()} curve={curve()} use={use()} hse={hse()} fund={fund()} />
             </div>
           )}</For>
         </div>
@@ -176,7 +178,7 @@ export const CustomDashboard = (p: { k: number }) => {
   );
 };
 
-type TileProps = { t: Tile; val: (f: string | undefined, fmt?: string) => Shown[][] | undefined; unit: string; sc?: SCurve; rep?: PeriodReport; curve?: Curve; use?: Usage; hse?: HseOut };
+type TileProps = { t: Tile; val: (f: string | undefined, fmt?: string) => Shown[][] | undefined; unit: string; sc?: SCurve; rep?: PeriodReport; curve?: Curve; use?: Usage; hse?: HseOut; fund?: Funding };
 const one = (v?: Shown[][]) => v?.[0]?.[0];
 const subText = (p: TileProps) => (p.t.sub?.startsWith("=") ? one(p.val(p.t.sub))?.[0] : p.t.sub) ?? "";
 
@@ -243,6 +245,7 @@ const ChartTile = (p: TileProps) => {
         datasets={[bar("Planned", x().wbs.map(w => w.planned), COL.sky), bar("Actual", x().wbs.map(w => w.actual), COL.green)]} />}</Show></Match>
       <Match when={p.t.plan === "costev"}><Show when={p.curve}>{c => <ChartBox title={p.t.title} type="line" fmt="money" size="fill" bare days={c().buckets} labels={c().buckets.map(d => label(d, p.unit))} {...statusMark(c().buckets, c().status_day)}
         datasets={[line("Planned value", cum(c().planned), COL.blue, [6, 4]), line("Earned value", cumTo(c().earned, c().buckets, c().status_day), COL.green), line("Actual cost", cumTo(c().actual, c().buckets, c().status_day), COL.purple), line("Forecast", cum(c().forecast), COL.orange, [2, 3])]} />}</Show></Match>
+      <Match when={p.t.plan === "funding"}><Show when={p.fund}>{f => <Show when={f().sources.length} fallback={<p class="muted">No funding sources yet (Report › Budget › Funding).</p>}><FundingChart f={f()} title={p.t.title} unit={p.unit} fill /></Show>}</Show></Match>
       <Match when={p.t.plan === "manpower"}><Show when={p.use}>{u => <ChartBox title={p.t.title} type="bar" fmt="hours" stacked size="fill" bare days={u().buckets} labels={u().buckets.map(d => label(d, p.unit))}
         datasets={u().rows.filter(x => x.of === null).slice(0, 8).map((x, i) => bar(x.name, x.vals, pal[i % pal.length], "h"))} />}</Show></Match>
       <Match when={p.t.plan === "hse"}><Show when={p.hse} fallback={<p class="muted">Switch the HSE module on (Project › Modules) to show its pyramid.</p>}>{h => <div class="hsetile"><Pyramid h={h()} /></div>}</Show></Match>

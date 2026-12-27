@@ -30,6 +30,9 @@ const HELP: &str = "datum-cli: Datum Plan on the command line
   datum-cli hours-import FILE SHEET.csv|.xlsx [--assign] --save OUT.dplan
                                           book the hours of a timesheet sheet (Person, Task ID, Task name,
                                           Date, Hours); --assign adds people to tasks they are not on
+  datum-cli budget FILE [--unit week|month] [--json]
+                                          the budget by account against baseline, forecast, actual and
+                                          committed cost, the change log's counts and the funding check
   datum-cli new NAME START [TEMPLATE]     start a plan (START like 2026-11-02; templates: see `datum-cli templates`)
   datum-cli templates                     the plan templates
   datum-cli mcp [FILE]                    serve every plan tool to an AI assistant (Model Context Protocol, stdio),
@@ -166,6 +169,13 @@ fn run(args: &[String]) -> Result<String, String> {
             let save_to = flag(args, "--save").ok_or("Give --save OUT.dplan to keep the hours.")?;
             save(&mut d, save_to)?;
             Ok(format!("{out}\nSaved {save_to}"))
+        }
+        Some("budget") => {
+            let p = load(file()?, args)?;
+            let c = Calc::new(&p, FMT, today());
+            let (o, f) = (datum_core::budget::view(&c), datum_core::budget::funding_view(&c, flag(args, "--unit").unwrap_or("month")));
+            if args.iter().any(|a| a == "--json") { return Ok(serde_json::to_string_pretty(&serde_json::json!({ "budget": o, "funding": f })).unwrap_or_default()) }
+            Ok(datum_core::budget::text(&p, &o, Some(&f)))
         }
         Some("new") => {
             let mut d = Doc::new(new_plan(args.get(1).ok_or("Give a name.")?, args.get(2).ok_or("Give a start date.")?, args.get(3).map(String::as_str))?);
@@ -333,6 +343,11 @@ mod tests {
         let hp = dir.join("h.dplan").display().to_string();
         assert!(a(&["hours-import", &f, &sh.display().to_string(), "--assign", "--save", &hp]).is_ok_and(|x| x.contains("6.5 hours")), "{:?}", a(&["hours-import", &f, &sh.display().to_string(), "--assign", "--save", &hp]));
         assert!(a(&["hours", &hp, "--week", "2026-11-03", "--person", &rn]).is_ok_and(|x| x.contains("6.50")), "{:?}", a(&["hours", &hp, "--week", "2026-11-03", "--person", &rn]));
+        // the budget: accounts set by an operation, then printed
+        let bp = dir.join("b.dplan").display().to_string();
+        assert!(a(&["apply", &f, "--op", r#"{"BudgetSet":{"set":[{"task":1,"original":125000},{"task":4294967295,"original":5000}]}}"#, "--save", &bp]).is_ok());
+        assert!(a(&["budget", &bp]).is_ok_and(|x| x.contains("$130,000.00 authorised") && x.contains("Contingency")), "{:?}", a(&["budget", &bp]));
+        assert!(a(&["budget", &bp, "--json"]).is_ok_and(|x| x.contains("\"authorised\": 130000.0")));
         // the import report of a file Datum Plan wrote: everything read, the dates the same
         assert!(a(&["report", &dir.join("u.xer").display().to_string(), "--strict"]).is_ok_and(|t| t.contains("\"dates_match\": true") && t.contains("Read ")));
         let _ = std::fs::remove_dir_all(&dir);

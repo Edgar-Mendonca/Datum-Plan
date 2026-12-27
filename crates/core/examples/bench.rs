@@ -241,12 +241,41 @@ fn edit_cycle(p: Project) {
         println!("edit {k}: {:?}", t.elapsed());
     }
     timesheet_cycle(&mut d);
+    budget_cycle(&mut d);
     let dir = std::env::temp_dir().join("datum-bench.dplan");
     let t = Instant::now();
     d.save(&dir).unwrap();
     let t1 = Instant::now();
     let e = doc::Doc::open(&dir).unwrap();
     println!("save {:?} ({} KB), open {:?} ({} tasks)", t1 - t, std::fs::metadata(&dir).map(|m| m.len() / 1024).unwrap_or(0), t1.elapsed(), e.p.tasks.len());
+}
+
+/// The budget at size: an account on every WBS summary, contingency and reserve, 2,000 approved
+/// changes and a funding source; then an edit of one account, a task edit with the budget in the plan,
+/// a new change, and the Budget view and the funding check worked out.
+fn budget_cycle(d: &mut doc::Doc) {
+    use datum_core::budget::{Account, Change, Fund, Tranche, CONTINGENCY, RESERVE};
+    let p = &mut d.p;
+    let sums: Vec<u32> = (0..p.tasks.len()).filter(|&i| p.is_summary(i)).map(|i| p.tasks[i].uid).collect();
+    p.budget.accounts = sums.iter().map(|&task| Account { task, original: 1000.0, code: String::new() }).chain([Account { task: CONTINGENCY, original: 1e7, code: String::new() }, Account { task: RESERVE, original: 5e6, code: String::new() }]).collect();
+    p.budget.changes = (1..=2000u32).map(|id| Change { id, number: format!("BC-{id:04}"), from: CONTINGENCY, to: sums[id as usize % sums.len()], amount: 100.0, status: "Approved".into(), title: "Draw down".into(), ..Default::default() }).collect();
+    p.budget.funds = vec![Fund { id: 1, name: "Equity".into(), tranches: vec![Tranche { from: Some(p.start), amount: 5e7 }], note: String::new() }];
+    p.normalize();
+    let f = "%d-%b-%y";
+    let t = Instant::now();
+    d.apply(doc::Op::BudgetChange(Change { from: CONTINGENCY, to: sums[0], amount: 50.0, title: "One more".into(), ..Default::default() }), f).unwrap();
+    let tc = t.elapsed();
+    let uid = d.p.tasks[d.p.tasks.len() / 2 + 1].uid;
+    let t = Instant::now();
+    d.apply(doc::Op::Set { uid, field: "dur".into(), value: "4d".into() }, f).unwrap();
+    let te = t.elapsed();
+    let c = Calc::new(&d.p, f, d.p.start);
+    let t = Instant::now();
+    let o = datum_core::budget::view(&c);
+    let tv = t.elapsed();
+    let t = Instant::now();
+    let fu = datum_core::budget::funding_view(&c, "month");
+    println!("budget: {} accounts, {} changes; add a change {tc:?}; a task edit with the budget {te:?}; the Budget view {tv:?} ({} rows); the funding check {:?} ({} months)", d.p.budget.accounts.len(), d.p.budget.changes.len(), o.rows.len(), t.elapsed(), fu.ends.len());
 }
 
 /// The timesheet at size: 200 people with hours over a year (50 tasks each, a month of hours on each),

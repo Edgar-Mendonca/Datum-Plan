@@ -1132,6 +1132,41 @@ async fn timesheet_import(app: AppHandle, st: State<'_, St>, path: Option<String
     Ok(Some((path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), im)))
 }
 
+/// The budget by account against the plan's costs, and its change log; see `budget::view`.
+#[tauri::command(async)]
+fn budget(st: State<St>) -> datum_core::budget::Out {
+    let a = st.lock();
+    let o = datum_core::budget::view(&calc(&a));
+    o
+}
+
+/// Funds available against the planned and forecast spend per week or month.
+#[tauri::command(async)]
+fn budget_funding(st: State<St>, unit: String) -> datum_core::budget::Funding {
+    let a = st.lock();
+    let f = datum_core::budget::funding_view(&calc(&a), &unit);
+    f
+}
+
+/// Writes the accounts and the change log as a workbook (both sheets) or one of them as CSV.
+#[tauri::command]
+async fn budget_export(app: AppHandle, st: State<'_, St>, what: String) -> R<Option<String>> {
+    let (name, o) = { let a = st.lock(); (a.doc.p.name.clone(), datum_core::budget::view(&calc(&a))) };
+    let Some(path) = app.dialog().file().add_filter("Workbook", &["xlsx"]).add_filter("Comma-separated values", &["csv"]).add_filter("OpenDocument spreadsheet", &["ods"]).set_file_name(format!("{name} - {}.xlsx", if what == "changes" { "Budget changes" } else { "Budget" })).blocking_save_file().and_then(|f| f.into_path().ok()) else { return Ok(None) };
+    guard(|| datum_core::budget::write(&path, &o, &what))?;
+    Ok(Some(path.display().to_string()))
+}
+
+/// Reads original budgets from a sheet: what it would set and what it could not use (nothing is set).
+#[tauri::command]
+async fn budget_import(app: AppHandle, st: State<'_, St>, path: Option<String>) -> R<Option<(String, datum_core::budget::Import)>> {
+    let Some(path) = path.map(PathBuf::from).or_else(|| pick(&app, "Spreadsheets", &["xlsx", "xlsm", "xls", "ods", "csv"])) else { return Ok(None) };
+    let (_, rows) = guard(|| io::table::read_sheet(&path, None))?;
+    let a = st.lock();
+    let im = guard(|| datum_core::budget::import(&a.doc.p, &rows))?;
+    Ok(Some((path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), im)))
+}
+
 /// Actual dates typed in the task sheet that fall after the status date (the window asks before the edit).
 #[tauri::command]
 fn future_actuals(st: State<St>, cells: Vec<(u32, String, String)>) -> Vec<datum_core::period::Flag> {
@@ -1910,8 +1945,11 @@ fn sheet_catalog(st: State<St>) -> SheetCatalog {
         orders: if a.doc.p.procurement.items.is_empty() { vec![] } else { datum_core::regtable::ORDER_COLS.iter().map(|x| x.1.to_string()).chain(a.doc.p.procurement.columns.iter().map(|c| c.name.clone())).collect() },
         expediting: if a.doc.p.procurement.items.is_empty() { vec![] } else { datum_core::regtable::NOTE_COLS.iter().map(|x| x.1).collect() },
         // The Contract Register's tables, once it has variations, notices, guarantees, invoices or obligations.
-        more: { let k = &a.doc.p.contract; if k.variations.is_empty() && k.notices.is_empty() && k.guarantees.is_empty() && k.invoices.is_empty() && k.obligations.is_empty() { vec![] } else {
-            datum_core::regtable::CONTRACT_TABLES.iter().map(|(n, about, cols)| (*n, *about, cols.iter().map(|x| x.1).collect())).collect() } },
+        more: { let k = &a.doc.p.contract; let mut v: Vec<(&'static str, &'static str, Vec<&'static str>)> = if k.variations.is_empty() && k.notices.is_empty() && k.guarantees.is_empty() && k.invoices.is_empty() && k.obligations.is_empty() { vec![] } else {
+            datum_core::regtable::CONTRACT_TABLES.iter().map(|(n, about, cols)| (*n, *about, cols.iter().map(|x| x.1).collect())).collect() };
+            // The budget's tables, once the plan has a budget.
+            if !a.doc.p.budget.is_empty() { v.extend(datum_core::regtable::BUDGET_TABLES.iter().map(|(n, about, cols)| (*n, *about, cols.iter().map(|x| x.1).collect()))) }
+            v },
     }
 }
 
@@ -2942,7 +2980,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, revision_open, revision_apply, disk_check, disk_compare, disk_merge, disk_reload, disk_keep, team_set, team_who, team_entry, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
-            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, wbs_map, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, timesheet, timesheet_preview, timesheet_export, timesheet_import, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, import_new, linked_example, tutorial_example, open_in_plot, pack_catalogue, pack_build, pack_export, pack_request, pack_templates, pack_template_save, pack_template_use, pack_template_edit, pack_style_file, pack_shared_folder, scurve, periods, period_report,
+            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, wbs_map, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, timesheet, timesheet_preview, timesheet_export, timesheet_import, budget, budget_funding, budget_export, budget_import, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, import_new, linked_example, tutorial_example, open_in_plot, pack_catalogue, pack_build, pack_export, pack_request, pack_templates, pack_template_save, pack_template_use, pack_template_edit, pack_style_file, pack_shared_folder, scurve, periods, period_report,
             options, set_options, step_cell, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
         .run(tauri::generate_context!())

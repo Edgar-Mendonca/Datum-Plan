@@ -2382,3 +2382,11 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 .ts .tssum td { font-weight: 600; border-bottom: 1px solid var(--line3); } .ts .tssum .wln { background: var(--bg2); padding-left: 18px; }
 .ts td.tst { font-weight: 600; }
 .tsweek input[type=date] { width: 128px; }
+/* Budget (0.14.10) */
+.tbl.budget td, .tbl.bchg td, .tbl.fper td { white-space: nowrap; }
+.tbl.budget tr.sum td, .tbl.budget tr.tot td { font-weight: 600; } .tbl.budget tr.tot td { border-top: 1.5px solid var(--line); }
+.tbl.budget tr.bline td { background: var(--bg2); } .tbl.budget tr.gone td { color: var(--text2); font-style: italic; }
+.tbl td.bvar.bad { color: var(--crit); font-weight: 600; } .tbl td.bvar.warn { color: var(--amber); } .tbl td.bvar.good { color: var(--green); }
+.bnum { width: 110px; text-align: right; } .bcode { width: 76px; }
+.tbl.fper tr.short td { background: color-mix(in srgb, var(--crit) 10%, transparent); }
+.bacts { margin: 4px 0 8px; gap: 8px; } .bact .btn { margin-right: 4px; }

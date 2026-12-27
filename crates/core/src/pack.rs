@@ -131,7 +131,7 @@ pub struct Kind { pub key: &'static str, pub group: &'static str, pub name: &'st
 const fn k(key: &'static str, group: &'static str, name: &'static str, about: &'static str, opts: &'static str, module: &'static str) -> Kind { Kind { key, group, name, about, opts, module } }
 
 /// Everything a pack can hold, in the order the picker lists it.
-pub const CATALOGUE: [Kind; 34] = [
+pub const CATALOGUE: [Kind; 37] = [
     k("title", "Summary", "Title page", "Project name, status date, the pack's title and logos", // i18n
         "", ""),
     k("figures", "Summary", "Key figures", "Forecast finish, finish against baseline, % complete, SPI, CPI, float and the status date", // i18n
@@ -174,6 +174,12 @@ pub const CATALOGUE: [Kind; 34] = [
         "unit,one,pair", ""),
     k("hours", "Cost and resources", "Timesheet hours", "Hours booked by each person in each week", // i18n
         "range,one,pair", ""),
+    k("budget", "Cost and resources", "Budget summary", "Each account's current budget against baseline, forecast, actual and committed cost, with contingency and reserve", // i18n
+        "level,one,pair", ""),
+    k("budgetchanges", "Cost and resources", "Budget changes", "The budget-change log: what each change moved and its decision", // i18n
+        "one,pair", ""),
+    k("funding", "Cost and resources", "Funding vs spend", "Funds available against planned and forecast spend, cumulative, with the short periods", // i18n
+        "show,unit,pair", ""),
     k("riskp", "Risk", "Finish confidence", "P50, P80 and P90 finish from the schedule risk analysis", // i18n
         "pair", ""),
     k("tornado", "Risk", "Tornado", "The tasks that drive the finish most", // i18n
@@ -672,6 +678,41 @@ pub(crate) fn item(c: &Calc, lk: &str, it: &Item, n: usize, notes: &mut Vec<Stri
             let mut t = table(&head, &w, &num, rows);
             if let Some(m) = t.marks.last_mut() { *m = "sum".into() }
             tables(t, &format!("{} – {}", dd(c, crate::cal::at(from) / DAY), dd(c, crate::cal::at(to) / DAY)))
+        }
+        "budget" => {
+            let o = crate::budget::view(c);
+            if o.accounts == 0 && o.authorised == 0.0 { return one(vec![Block::Text { paras: vec!["The plan has no budget yet (Report › Budget).".into()] }]) } // i18n
+            let lv = if it.level == 0 { 2 } else { it.level.min(9) };
+            let m = |v: f64| money(c, v);
+            let rs: Vec<&crate::budget::Row> = o.rows.iter().filter(|r| r.level < lv || r.gone).chain([&o.unallocated, &o.contingency, &o.reserve, &o.total]).filter(|r| !std::ptr::eq(*r, &o.unallocated) || r.eac != 0.0 || r.committed != 0.0).collect();
+            let mut t = table(&["Account", "Current budget", "Baseline", "Forecast (EAC)", "Actual", "Committed", "Budget − EAC"], &[31, 12, 11, 12, 11, 11, 12], &[false, true, true, true, true, true, true], // i18n
+                rs.iter().map(|r| vec![format!("{}{}", "  ".repeat(r.level as usize), if r.id.is_empty() { r.name.clone() } else { format!("{} {}", r.id, r.name) }), m(r.current), m(r.bac), m(r.eac), m(r.ac), m(r.committed), m(r.var)]).collect());
+            t.marks = rs.iter().map(|r| if std::ptr::eq(*r, &o.total) { "sum" } else if r.key == "bad" { "behind" } else if r.key == "warn" { "watch" } else { "" }.to_string()).collect();
+            tables(t, &format!("{} authorised · {} in contingency · {} in reserve", m(o.authorised), m(o.contingency.current), m(o.reserve.current))) // i18n
+        }
+        "budgetchanges" => {
+            let o = crate::budget::view(c);
+            if o.changes.is_empty() { return one(vec![Block::Text { paras: vec!["No budget changes yet.".into()] }]) } // i18n
+            let mut t = table(&["Change", "Date", "Title", "From", "To", "Amount", "Status"], &[10, 11, 27, 17, 17, 10, 8], &[false, false, false, false, false, true, false], // i18n
+                o.changes.iter().rev().map(|x| vec![x.c.number.clone(), od(c, x.c.date), x.c.title.clone(), x.from_name.clone(), x.to_name.clone(), money(c, x.c.amount), x.c.status.clone()]).collect());
+            t.marks = o.changes.iter().rev().map(|x| if x.c.status == "Submitted" { "watch" } else { "" }.to_string()).collect();
+            tables(t, &format!("{} approved, {} waiting for a decision", o.counts[2], o.counts[1])) // i18n
+        }
+        "funding" => {
+            let f = crate::budget::funding_view(c, unit(c, it));
+            if f.sources.is_empty() { return one(vec![Block::Text { paras: vec!["The plan has no funding sources yet (Report › Budget › Funding).".into()] }]) } // i18n
+            let cats: Vec<String> = f.ends.iter().map(|&b| dd(c, b)).collect();
+            let sub = match f.first_short { Some(d) => format!("Short in {} periods from {} (at most {})", f.periods_short, dd(c, d), money(c, f.max_gap)), None => "Funds cover the forecast spend in every period".into() }; // i18n
+            if as_table {
+                let mut t = table(&["Period", "Funds available", "Planned spend", "Forecast spend", "Short by"], &[20, 20, 20, 20, 20], &[false, true, true, true, true], // i18n
+                    (0..cats.len()).map(|j| vec![cats[j].clone(), money(c, f.funds[j]), money(c, f.planned[j]), money(c, f.forecast[j]), if f.short[j] { money(c, f.gap[j]) } else { String::new() }]).collect());
+                t.marks = f.short.iter().map(|s| if *s { "behind" } else { "" }.to_string()).collect();
+                return tables(t, &sub);
+            }
+            let r = |v: &[f64]| v.iter().map(|x| Some(x.round())).collect::<Vec<_>>();
+            let mut ch = chart("line", cats, "#,##0", vec![ser("Funds available", "", r(&f.funds)), ser("Planned spend", "plan", r(&f.planned)), ser("Forecast spend", "forecast", r(&f.forecast))]); // i18n
+            ch.mark = f.buckets.iter().position(|&b| b >= f.status_day);
+            vec![Slide { item: n, kind: it.kind.clone(), title: title.clone(), sub, blocks: vec![Block::Chart(ch)] }]
         }
         "riskp" | "tornado" => {
             let sim = risk.get_or_insert_with(|| crate::risk::simulate(c.p, &crate::risk::SimOpts { iterations: 500, ..Default::default() }).ok());

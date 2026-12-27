@@ -71,6 +71,8 @@ const srv = http.createServer((q, r) => {
   if (README) await p.addStyleTag({ content: ".toast, .toasts { display: none !important }" });
   const shot = async (name, marks = [], clip) => {
     if (README && !README[name]) return;
+    // ONLY=budget,report-tab takes just those pictures (the rest of the guide's stay as they are).
+    if (process.env.ONLY && !process.env.ONLY.split(",").includes(name)) return;
     if (README) { marks = []; name = README[name]; }
     await mark(marks); await wait(150);
     if (typeof clip === "string") clip = await p.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return { x: Math.max(0, r.x - 24), y: Math.max(0, r.y - 24), width: r.width + 48, height: r.height + 48 }; }, clip);
@@ -102,6 +104,7 @@ const srv = http.createServer((q, r) => {
   await side("Network"); await shot("network");
   await side("WBS Map"); await shot("wbsmap", [[".wlevels", 1], [".wbsmap .wbox.top", 2, 0, "right"], [".wfold", 3, 0, "right"]]);
   await side("Update"); await shot("update");
+  await side("Budget"); await wait(500); await shot("budget", [[".kpis .kpi", 1], [".tbl.budget tbody tr:not(.tot):not(.bline) td.bvar.bad", 2, 0, "right"], [".tbl.budget tr.bline", 3, 0, "in"]]);
   await side("Timesheet"); await wait(400); await shot("timesheet", [[".tsperson", 1, 0, "below"], [".tsweek", 2, 0, "below"], [".ts .tssum td.over", 3, 0, "right"], ["text:Apply to Progress…", 4, 0, "below"]]);
   await side("Report Packs"); await p.click(".pkcards .pkcard"); await wait(700); await p.click(".pkin .pkit:nth-of-type(4)"); await wait(500);
   await shot("packs", [[".pkavail", 1, 0, "in"], [".pkin", 2, 0, "in"], [".pkopts", 3, 0, "in"], [".pkslides", 4, 0, "in"], [".ptools .pkexport", 5]]);
@@ -148,7 +151,7 @@ const srv = http.createServer((q, r) => {
   await p.click(".ribbon button:has-text('Guide')"); await wait(400);
   await shot("guide-dialog", [[".guidecards", 1]], ".dlg");
   await p.keyboard.press("Escape"); await wait(200);
-  await tab("Report"); await shot("report-tab", [["grp:View Reports", 1], ["grp:Risk & Delay", 2], ["grp:Portfolio", 3], ["grp:Report Packs", 4], ["grp:Export", 5]], TOP);
+  await tab("Report"); await shot("report-tab", [["grp:View Reports", 1], ["grp:Risk & Delay", 2], ["grp:Portfolio", 3], ["grp:Cost", 4], ["grp:Report Packs", 5], ["grp:Export", 6]], TOP);
   await tab("Home");
   // 7. Print.
   await p.click(".tabs .file"); await wait(400);

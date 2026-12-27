@@ -109,6 +109,19 @@ fn extras(base: &Project, ours: &Project, theirs: &Project) -> Vec<Change> {
     let pairs: BTreeSet<&(u32, u32)> = bh.keys().chain(oh.keys()).chain(th.keys()).collect();
     let who = |p: &Project, (r, t): (u32, u32)| format!("{} · {}", p.resources.iter().find(|x| x.uid == r).map_or(String::new(), |x| x.name.clone()), p.tasks.iter().find(|x| x.uid == t).map_or(String::new(), |x| x.name.clone()));
     for &&(r, t) in &pairs { one(format!("h:{r}:{t}"), "Booked hours", t, who(if oh.contains_key(&(r, t)) { ours } else { theirs }, (r, t)), "", bh.get(&(r, t)), oh.get(&(r, t)), th.get(&(r, t))) } // i18n
+    // The budget: accounts, changes and funding sources one by one. A change both sides added under the
+    // same id is two changes: ours stays, theirs comes in under a new id (no change is ever lost).
+    let (bb, ob, tb) = (budget_items(base), budget_items(ours), budget_items(theirs));
+    let keys: BTreeSet<&String> = bb.keys().chain(ob.keys()).chain(tb.keys()).collect();
+    for k in keys {
+        let (b0, o0, t0) = (bb.get(k), ob.get(k), tb.get(k));
+        let (kind, name) = budget_label(k, o0.or(t0).or(b0));
+        if k.starts_with("g:c:") && b0.is_none() && o0.is_some() && t0.is_some() && o0 != t0 {
+            one(format!("g:n:{}", &k[4..]), kind, 0, name, "", None, None, t0);
+            continue
+        }
+        one(k.clone(), kind, 0, name, "", b0, o0, t0)
+    }
     // Tasks the three share; only those that differ somewhere are looked at field by field.
     let (oi, ti) = (index(ours), index(theirs));
     for bt in &base.tasks {
@@ -119,6 +132,48 @@ fn extras(base: &Project, ours: &Project, theirs: &Project) -> Vec<Change> {
         for k in keys { one(format!("b{}:x:{k}", bt.uid), "Other field", bt.uid, ot.name.clone(), k, bm.get(k), om.get(k), tm.get(k)) } // i18n
     }
     out
+}
+
+/// The budget's accounts ("g:a:<line>"), changes ("g:c:<id>") and funding sources ("g:f:<id>") as values.
+fn budget_items(p: &Project) -> BTreeMap<String, Value> {
+    let b = &p.budget;
+    fn js<T: Serialize>(x: &T) -> Value { serde_json::to_value(x).unwrap_or_default() }
+    b.accounts.iter().map(|a| (format!("g:a:{}", a.task), js(a))).chain(b.changes.iter().map(|c| (format!("g:c:{}", c.id), js(c)))).chain(b.funds.iter().map(|f| (format!("g:f:{}", f.id), js(f)))).collect()
+}
+
+/// What a budget item is called in the review.
+fn budget_label(k: &str, v: Option<&Value>) -> (&'static str, String) {
+    let v = v.cloned().unwrap_or_default();
+    let t = |f: &str| v[f].as_str().unwrap_or("").to_string();
+    match &k[..4] {
+        "g:a:" => ("Budget account", format!("{} {}", t("code"), v["task"]).trim().to_string()), // i18n
+        "g:c:" => ("Budget change", format!("{} {}", t("number"), t("title")).trim().to_string()), // i18n
+        _ => ("Funding source", t("name")), // i18n
+    }
+}
+
+/// Takes the chosen budget items of theirs into `q`.
+fn take_budget(q: &mut Project, theirs: &Project, keys: &[&str]) {
+    let tb = &theirs.budget;
+    for k in keys {
+        let Some(id) = k.get(4..).and_then(|x| x.parse::<u32>().ok()) else { continue };
+        match &k[..4] {
+            "g:a:" => { q.budget.accounts.retain(|a| a.task != id); q.budget.accounts.extend(tb.accounts.iter().filter(|a| a.task == id).cloned()) }
+            "g:c:" => { q.budget.changes.retain(|c| c.id != id); q.budget.changes.extend(tb.changes.iter().filter(|c| c.id == id).cloned()) }
+            "g:f:" => { q.budget.funds.retain(|f| f.id != id); q.budget.funds.extend(tb.funds.iter().filter(|f| f.id == id).cloned()) }
+            _ => {}
+        }
+    }
+    // Their changes added under an id ours used: a new id, and a new number when ours has theirs.
+    for k in keys.iter().filter(|k| k.starts_with("g:n:")) {
+        let Some(c) = k[4..].parse::<u32>().ok().and_then(|id| tb.changes.iter().find(|c| c.id == id)) else { continue };
+        let mut c = c.clone();
+        c.id = q.budget.changes.iter().map(|x| x.id).max().unwrap_or(0) + 1;
+        if q.budget.changes.iter().any(|x| x.number.eq_ignore_ascii_case(&c.number)) { c.number = format!("{} ({})", c.number, c.id) }
+        q.budget.changes.push(c);
+    }
+    q.budget.accounts.sort_by_key(|a| a.task);
+    q.budget.changes.sort_by_key(|c| c.id);
 }
 
 fn count(s: &mut ChangeSet) {
@@ -169,6 +224,8 @@ pub fn apply_extras(base: &Project, ours: &Project, theirs: &Project, q: &mut Pr
             if let Some(b) = theirs.hours.row(r, t) { q.hours.rows.push(b.clone()) }
         }
         q.hours.rows.sort_by_key(|b| (b.res, b.task));
+        let g: Vec<&str> = xs.iter().filter(|c| c.by != "ours" && c.key.starts_with("g:") && pick.get(&c.key).copied().unwrap_or(false)).map(|c| c.key.as_str()).collect();
+        take_budget(q, theirs, &g);
     }
     q.team.log = join(&ours.team.log, &theirs.team.log);
     q.next_uid = q.next_uid.max(theirs.next_uid).max(ours.next_uid);
@@ -408,6 +465,35 @@ mod t {
         // the same person and task booked on both sides: asked
         theirs.hours.set(1, t, d(11, 3), 5.0).unwrap();
         assert_eq!(changes(&base, &ours, &theirs, F).conflicts, 1);
+    }
+
+    #[test]
+    fn budget_changes_merge_change_by_change_and_none_is_lost() {
+        use crate::budget::{Account, Change, CONTINGENCY};
+        let mut base = plan();
+        let t = uid(&base, "Design");
+        base.budget.accounts = vec![Account { task: t, original: 1000.0, code: String::new() }, Account { task: CONTINGENCY, original: 500.0, code: String::new() }];
+        let ch = |n: &str, amount: f64| Change { from: CONTINGENCY, to: t, amount, title: n.into(), by: "PM".into(), ..Default::default() };
+        let (mut ours, mut theirs) = (base.clone(), base.clone());
+        // Both add a change (each gets id 1 on its side), ours sets an account code, theirs adds funding.
+        crate::budget::put(&mut ours, ch("Ours: extra review", 100.0)).unwrap();
+        crate::budget::put(&mut theirs, ch("Theirs: site survey", 50.0)).unwrap();
+        ours.budget.accounts[0].code = "CA-10".into();
+        theirs.budget.funds = vec![crate::budget::Fund { id: 1, name: "Owner equity".into(), ..Default::default() }];
+        let s = changes(&base, &ours, &theirs, F);
+        assert_eq!(s.conflicts, 0, "{:?}", s.changes);
+        let Save::Merge(pick) = decide(&Disk::Changed(Box::new(theirs.clone())), true, Some(&s)) else { panic!("merges by itself") };
+        let mut doc = Doc::new(ours.clone());
+        doc.apply(Op::Revision(Box::new(merge::Take { base: base.clone(), theirs: theirs.clone(), map: vec![], pick, source: String::new(), date: None, keep: false, extra: true })), F).unwrap();
+        let b = &doc.p.budget;
+        assert_eq!(b.changes.iter().map(|c| (c.id, c.title.as_str(), c.number.as_str())).collect::<Vec<_>>(), [(1, "Ours: extra review", "BC-001"), (2, "Theirs: site survey", "BC-001 (2)")]);
+        assert_eq!((b.accounts[0].code.as_str(), b.funds.len()), ("CA-10", 1));
+        // The same change decided differently on both sides: asked.
+        let (mut o2, mut t2) = (doc.p.clone(), doc.p.clone());
+        crate::budget::status(&mut o2, 2, "Approved", "PM", None).unwrap();
+        crate::budget::status(&mut t2, 2, "Rejected", "Sponsor", None).unwrap();
+        let s = changes(&doc.p, &o2, &t2, F);
+        assert!(s.conflicts == 1 && s.changes.iter().any(|c| c.key == "g:c:2" && c.conflict), "{:?}", s.changes);
     }
 
     #[test]

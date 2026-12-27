@@ -67,7 +67,7 @@ fn guide_plan() -> (Project, NaiveDate) {
     doc.p.sheets.push(SheetData { name: "Weekly report".into(), cells: cells.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(), fmt: fmt.into_iter().collect(), widths: [(0, 230), (4, 170), (5, 150), (6, 160)].into_iter().collect(), style, ..Default::default() });
     // Timesheet hours for the last three weeks: the planned hours, with a long day of overtime.
     let p = with_hours(doc.p, &[d(11, 18), d(11, 25), d(12, 2)]);
-    (p, d(12, 4))
+    (with_budget(p, d(11, 2)), d(12, 4))
 }
 
 /// Books the planned hours of everyone in the weeks holding `weeks`, then makes the last day booked a long one.
@@ -78,6 +78,42 @@ fn with_hours(p: Project, weeks: &[NaiveDate]) -> Project {
         let day = b.from + chrono::Duration::days(b.h.len() as i64 - 1);
         let _ = doc.apply(Op::Hours { cells: vec![(b.res, b.task, day, 10.5)], add: false }, "%Y-%m-%d");
     }
+    doc.p
+}
+
+/// A budget on the top-level WBS items (their cost and a little more), contingency and reserve, a
+/// change of each status, and two funding sources whose second tranche comes a little late.
+fn with_budget(p: Project, from: NaiveDate) -> Project {
+    use datum_core::budget::{Account, Change, Fund, Tranche, CONTINGENCY, RESERVE};
+    let c = Calc::new(&p, "%Y-%m-%d", from);
+    let tops: Vec<usize> = (0..p.tasks.len()).filter(|&i| p.tasks[i].level == 0 && c.s.summary[i]).collect();
+    let cost = |i: usize| if c.ev.bac[i] > 0.0 { c.ev.bac[i] } else { c.l.cost[i] };
+    let round = |v: f64| (v / 100.0).round() * 100.0;
+    let mut set: Vec<Account> = tops.iter().enumerate().map(|(k, &i)| Account { task: p.tasks[i].uid, original: round(cost(i) * [1.04, 0.97, 1.02, 0.95][k % 4]), code: format!("CA-{}", (k + 1) * 100) }).collect();
+    let total: f64 = set.iter().map(|a| a.original).sum();
+    set.extend([Account { task: CONTINGENCY, original: round(total * 0.06), code: String::new() }, Account { task: RESERVE, original: round(total * 0.03), code: String::new() }]);
+    let mut doc = Doc::new(p);
+    let f = "%Y-%m-%d";
+    doc.apply(Op::BudgetSet { set: set.clone(), remove: vec![] }, f).unwrap_or_else(|e| panic!("{e}"));
+    let (a, b) = (set[0].task, set.get(1).filter(|x| x.task < RESERVE).map_or(set[0].task, |x| x.task));
+    let day = |n: u64| from + chrono::Days::new(n);
+    let ch = |from_: u32, to: u32, amount: f64, title: &str, reason: &str, d: u64| Change { from: from_, to, amount: round(amount), title: title.into(), reason: reason.into(), by: "Project manager".into(), date: Some(day(d)), ..Default::default() };
+    for (c0, steps) in [
+        (ch(CONTINGENCY, a, total * 0.02, "Extra design review", "Second design review asked by the client", 5), vec![("Submitted", 6), ("Approved", 8)]),
+        (ch(0, b, total * 0.04, "Client variation VO-01", "Added scope: a second test bench", 12), vec![("Submitted", 13), ("Approved", 16)]),
+        (ch(a, b, total * 0.01, "Move testing budget", "Testing moved to the second phase", 20), vec![("Submitted", 21)]),
+        (ch(0, a, total * 0.05, "Spare parts allowance", "Not in the contract", 22), vec![("Submitted", 23), ("Rejected", 24)]),
+        (ch(RESERVE, CONTINGENCY, total * 0.01, "Top up contingency", "Risk review", 28), vec![]),
+    ] {
+        doc.apply(Op::BudgetChange(c0), f).unwrap_or_else(|e| panic!("{e}"));
+        let id = doc.p.budget.changes.last().map_or(0, |x| x.id);
+        for (st, d) in steps { doc.apply(Op::BudgetStatus { id, status: st.into(), by: if st == "Submitted" { "Project manager" } else { "Sponsor" }.into(), on: Some(day(d)) }, f).unwrap_or_else(|e| panic!("{e}")) }
+    }
+    let funds = vec![
+        Fund { id: 1, name: "Owner equity".into(), tranches: vec![Tranche { from: Some(from), amount: round(total * 0.35) }, Tranche { from: Some(day(60)), amount: round(total * 0.25) }], note: String::new() },
+        Fund { id: 2, name: "Bank loan".into(), tranches: vec![Tranche { from: Some(day(100)), amount: round(total * 0.5) }], note: "Drawn on financial close".into() },
+    ];
+    doc.apply(Op::Funding { funds }, f).unwrap_or_else(|e| panic!("{e}"));
     doc.p
 }
 
@@ -144,7 +180,7 @@ fn main() {
         let fmt = [("B2", "flag"), ("B3", "flag")];
         p.sheets.push(SheetData { name: "Vendors".into(), cells: cells.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(), fmt: fmt.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(), ..Default::default() });
         let p = with_hours(p, &[NaiveDate::from_ymd_opt(2026, 10, 28).unwrap()]);
-        (p, NaiveDate::from_ymd_opt(2026, 10, 24).unwrap())
+        (with_budget(p, NaiveDate::from_ymd_opt(2026, 10, 26).unwrap()), NaiveDate::from_ymd_opt(2026, 10, 24).unwrap())
     };
     let v = fixture(&p, today, arg == "guide" || arg == "tutorial");
     println!("{v}");
@@ -286,6 +322,10 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
     let wk = timesheet::week_start(&p, last);
     v["timesheet"] = serde_json::to_value(timesheet::week(&p, &c.s, wk, None, "assigned")).unwrap();
     v["timesheet_preview"] = serde_json::to_value(timesheet::preview(&p, &timesheet::Apply { from: Some(wk), to: Some(wk + chrono::Duration::days(6)), method: "ratio".into(), ..Default::default() }, "%d-%b-%y").ok()).unwrap();
+    // The Budget view: the accounts and log, the funding per month, and an import of original budgets.
+    v["budget"] = serde_json::to_value(budget::view(&c)).unwrap();
+    v["budget_funding"] = serde_json::to_value(budget::funding_view(&c, "month")).unwrap();
+    v["budget_import"] = serde_json::json!(["budget.xlsx", { "set": p.budget.accounts.iter().take(1).map(|a| budget::Account { original: a.original + 500.0, ..a.clone() }).collect::<Vec<_>>(), "changes": p.budget.accounts.iter().take(1).map(|a| (budget::line_name(&p, a.task), a.original, a.original + 500.0)).collect::<Vec<_>>(), "lines": 4, "same": 3, "total": 1000.0, "unknown": ["9.9 Old item"], "problems": [] }]);
     (v["period_start"], v["period_preview"]) = (serde_json::to_value(pstart).unwrap(), serde_json::to_value(ppv).unwrap());
     for (k, x) in [("perf_trend", serde_json::to_value(controls::perf_trend(&c))), ("dash_figures", serde_json::to_value(controls::dash_figures(&c, "week"))), ("period_delta", serde_json::to_value(controls::period_delta(&c))), ("wbs_variance", serde_json::to_value(controls::wbs_variance(&c, 1))), ("progress_heat", serde_json::to_value(controls::progress_heat(&c, "week", 1, 8)))] { v[k] = x.unwrap() }
     if guide { (v["templates"], v["recent"]) = home_cards(today) }

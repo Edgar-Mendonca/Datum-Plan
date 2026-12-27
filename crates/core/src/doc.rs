@@ -81,6 +81,17 @@ pub enum Op {
     HoursFill { what: String, #[serde(default)] res: Vec<u32>, #[serde(default)] tasks: Vec<u32>, week: NaiveDate },
     /// Apply to Progress: the timesheet's hours as actual starts, actual work and % complete.
     HoursApply(crate::timesheet::Apply),
+    /// Budget accounts (see `budget`): sets each one's original budget and code (task uid, or the
+    /// contingency / management reserve line), removes the accounts `remove`.
+    BudgetSet { #[serde(default)] set: Vec<crate::budget::Account>, #[serde(default)] remove: Vec<u32> },
+    /// Adds a budget change (id 0: a Draft) or edits a Draft or Submitted one.
+    BudgetChange(crate::budget::Change),
+    /// Moves a budget change on (Submitted, back to Draft, Approved, Rejected), with who and when.
+    BudgetStatus { id: u32, status: String, #[serde(default)] by: String, #[serde(default)] on: Option<NaiveDate> },
+    /// Deletes a Draft budget change.
+    BudgetDelete { id: u32 },
+    /// The funding sources, replaced whole.
+    Funding { funds: Vec<crate::budget::Fund> },
     /// Gives a role's work on tasks `uids` (all its tasks when empty) to a named person.
     RoleAssign { role: u32, person: u32, uids: Vec<u32> },
     /// Takes the pool's resources (same names): rates, units, availability, calendars; `add` brings the others too.
@@ -684,6 +695,11 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::Hours { .. } => "Book hours".into(), // i18n
         Op::HoursFill { what, .. } => if what == "last" { "Copy last week" } else { "Fill planned hours" }.into(), // i18n
         Op::HoursApply(_) => "Apply hours to progress".into(), // i18n
+        Op::BudgetSet { .. } => "Set budget".into(), // i18n
+        Op::BudgetChange(c) => if c.id == 0 { "Add budget change" } else { "Edit budget change" }.into(), // i18n
+        Op::BudgetStatus { status, .. } => match status.to_lowercase().as_str() { "approved" => "Approve budget change", "rejected" => "Reject budget change", "submitted" => "Submit budget change", _ => "Budget change back to draft" }.into(), // i18n
+        Op::BudgetDelete { .. } => "Delete budget change".into(), // i18n
+        Op::Funding { .. } => "Funding".into(), // i18n
         Op::KeepDates { keep } => if *keep { "Keep work on its planned dates".into() } else { "Move unfinished work after the status date".into() },
         Op::UpdateProject { reschedule, .. } => if *reschedule { "Reschedule uncompleted work".into() } else { "Update work as complete".into() },
         Op::Baseline { clear, .. } => if *clear { "Clear baseline".into() } else { "Set baseline".into() },
@@ -1418,6 +1434,11 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
         Op::Hours { cells, add } => crate::timesheet::book(p, &cells, add)?,
         Op::HoursFill { what, res, tasks, week } => { let c = crate::timesheet::fill(p, &what, &res, &tasks, week)?; crate::timesheet::book(p, &c, false)? }
         Op::HoursApply(a) => crate::timesheet::apply(p, &a)?,
+        Op::BudgetSet { set, remove } => crate::budget::set(p, &set, &remove)?,
+        Op::BudgetChange(c) => { crate::budget::put(p, c)?; }
+        Op::BudgetStatus { id, status, by, on } => crate::budget::status(p, id, &status, &by, on)?,
+        Op::BudgetDelete { id } => crate::budget::delete(p, id)?,
+        Op::Funding { funds } => crate::budget::funding(p, funds)?,
         Op::KeepDates { keep } => (p.opts.keep_unstarted, p.opts.keep_started) = (keep, keep),
         Op::UpdateProject { through, reschedule } => {
             let d = parse::date_in(&through, fmt)?;

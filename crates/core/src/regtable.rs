@@ -54,6 +54,17 @@ pub const CONTRACT_TABLES: [RegTable; 5] = [
         ("left", "Days left"), ("status", "Status"), ("remarks", "Remarks")]),
 ];
 
+/// The budget's tables: each account on its own (so they add up: SUM(BudgetAccounts[Current budget])),
+/// the change log, and the funding against spend per reporting period (cumulative).
+pub const BUDGET_TABLES: [RegTable; 3] = [
+    ("BudgetAccounts", "Every budget account on its own, contingency, management reserve and the unallocated cost", &[("type", "Type"), ("wbs", "WBS"), ("id", "Activity ID"), ("name", "Name"), ("code", "Account"),
+        ("original", "Original budget"), ("approved", "Approved changes"), ("current", "Current budget"), ("pending", "Pending changes"), ("bac", "Baseline cost"), ("eac", "Forecast (EAC)"), ("ac", "Actual cost"),
+        ("committed", "Committed"), ("var", "Budget less EAC"), ("var_bl", "Budget less baseline")]),
+    ("BudgetChanges", "Every budget change", &[("number", "Change"), ("d:date", "Date"), ("title", "Title"), ("reason", "Reason"), ("from", "From"), ("to", "To"), ("amount", "Amount"), ("status", "Status"),
+        ("by", "Raised by"), ("d:decided", "Decided"), ("decided_by", "Decided by")]),
+    ("Funding", "Funds available against planned and forecast spend, cumulative, per reporting period", &[("d:end", "Period end"), ("funds", "Funds available"), ("planned", "Planned spend"), ("forecast", "Forecast spend"), ("short", "Short")]),
+];
+
 fn date(d: Option<NaiveDate>) -> Value {
     d.map_or(Value::Empty, |d| Value::number((d - NaiveDate::from_ymd_opt(1970, 1, 1).unwrap_or_default()).num_days() as f64 + EPOCH))
 }
@@ -231,6 +242,7 @@ pub fn add_tables(c: &Calc, wb: &mut Workbook) {
             wb.sheets.push(Arc::new(sh));
         }
     }
+    if !p.budget.is_empty() { budget_tables(c, wb) }
     if !p.documents.docs.is_empty() {
         let o = crate::docreg::status(c);
         let t = doc_rows(c, &o, true);
@@ -266,6 +278,27 @@ pub fn add_tables(c: &Calc, wb: &mut Workbook) {
         let mut ns = sheet(&notes, "_Expediting");
         ns.tables.push(table(6, "Expediting", notes.names.clone(), n));
         wb.sheets.push(Arc::new(ns));
+    }
+}
+
+fn budget_tables(c: &Calc, wb: &mut Workbook) {
+    use crate::budget::{funding_view, view, Row};
+    let o = view(c);
+    let n = |v: f64| Value::number(v);
+    let own = |r: &Row, kind: &str| -> Vec<Value> {
+        vec![text(kind), text(&r.wbs), text(&r.id), text(&r.name), text(&r.code), n(r.original), n(r.approved), n(r.current), n(r.pending), n(r.bac), n(r.eac), n(r.ac), n(r.committed), n(r.var), n(r.var_bl)]
+    };
+    let mut rows: Vec<Vec<Value>> = o.own_rows.iter().map(|r| own(r, "Account")).collect(); // i18n
+    rows.extend([own(&o.contingency, "Contingency"), own(&o.reserve, "Management reserve"), own(&o.unallocated, "Unallocated")]); // i18n
+    let cols = |t: &RegTable| t.2.iter().map(|x| x.1.to_string()).collect::<Vec<String>>();
+    let log: Vec<Vec<Value>> = o.changes.iter().map(|x| vec![text(&x.c.number), date(x.c.date), text(&x.c.title), text(&x.c.reason), text(&x.from_name), text(&x.to_name), n(x.c.amount), text(&x.c.status), text(&x.c.by), date(x.decided), text(&x.decided_by)]).collect();
+    let f = funding_view(c, crate::period::kind_of(c.p));
+    let fund: Vec<Vec<Value>> = (0..f.buckets.len()).map(|j| vec![date(Some(crate::cal::date_of(f.ends[j] * crate::cal::DAY))), n(f.funds[j]), n(f.planned[j]), n(f.forecast[j]), Value::Bool(f.short[j])]).collect();
+    for (k, (t, rows)) in BUDGET_TABLES.iter().zip([rows, log, fund]).enumerate() {
+        let r = Rows { names: cols(t), dates: vec![], rows };
+        let mut sh = sheet(&r, &format!("_{}", t.0));
+        sh.tables.push(table(12 + k as u32, t.0, r.names.clone(), r.rows.len() as u32));
+        wb.sheets.push(Arc::new(sh));
     }
 }
 
@@ -339,6 +372,25 @@ mod tests {
         let v = crate::sheet::sheet_view(&c, p.sheets.len() - 1).unwrap();
         let at = |a: &str| v.cells.iter().find(|x| x.0 == a).map(|x| x.2.clone()).unwrap_or_default();
         assert_eq!((at("A1"), at("A2"), at("A3"), at("A4")), ("100".into(), "0".into(), "Advance".into(), "2".into()));
+    }
+
+    /// BudgetAccounts[…], BudgetChanges[…] and Funding[…] in sheet formulas: the accounts add up.
+    #[test]
+    fn the_budget_in_sheet_formulas() {
+        use crate::budget::{Account, Change, CONTINGENCY};
+        let mut p = Project::new("B", NaiveDate::from_ymd_opt(2026, 11, 2).unwrap());
+        for (n, lv) in [("Phase", 0), ("Work", 1), ("Other", 1)] { let mut t = p.new_task(n, lv, if lv == 1 { 2400 } else { 0 }); t.fixed_cost = 100.0; p.tasks.push(t); }
+        let (ph, wk) = (p.tasks[0].uid, p.tasks[1].uid);
+        p.budget.accounts = vec![Account { task: ph, original: 300.0, code: "CA".into() }, Account { task: wk, original: 120.0, code: String::new() }, Account { task: CONTINGENCY, original: 50.0, code: String::new() }];
+        p.budget.changes = vec![Change { id: 1, number: "BC-001".into(), from: CONTINGENCY, to: wk, amount: 20.0, status: "Approved".into(), ..Default::default() }, Change { id: 2, number: "BC-002".into(), to: ph, amount: 5.0, status: "Draft".into(), ..Default::default() }];
+        p.budget.accounts.sort_by_key(|a| a.task);
+        let mut sd = SheetData { name: "S".into(), ..Default::default() };
+        for (a, f) in [("A1", "=SUMIFS(BudgetAccounts[Current budget],BudgetAccounts[Type],\"Account\")"), ("A2", "=SUM(BudgetAccounts[Forecast (EAC)])"), ("A3", "=COUNTIF(BudgetChanges[Status],\"Approved\")"), ("A4", "=INDEX(BudgetAccounts[Current budget],MATCH(\"Contingency\",BudgetAccounts[Type],0))"), ("A5", "=ROWS(Funding[Short])>0")] { sd.cells.insert(a.into(), f.into()); }
+        p.sheets.push(sd);
+        let c = Calc::new(&p, "%Y-%m-%d", NaiveDate::from_ymd_opt(2026, 11, 20).unwrap());
+        let v = crate::sheet::sheet_view(&c, p.sheets.len() - 1).unwrap();
+        let at = |a: &str| v.cells.iter().find(|x| x.0 == a).map(|x| x.2.clone()).unwrap_or_default();
+        assert_eq!((at("A1"), at("A2"), at("A3"), at("A4"), at("A5")), ("440".into(), "200".into(), "1".into(), "30".into(), "TRUE".into()));
     }
 
     /// Orders[…] / Expediting[…] in sheet formulas.

@@ -579,7 +579,8 @@ impl<'a> Calc<'a> {
         }
     }
 
-    fn eac(&self, i: usize) -> f64 {
+    /// Estimate at completion: AC + (BAC − EV) / CPI (the current cost without a baseline).
+    pub fn eac(&self, i: usize) -> f64 {
         let (bac, ev, ac) = (self.ev.bac[i], self.ev.ev[i], self.ev.ac[i]);
         let cpi = if ac > 0.0 { ev / ac } else { 1.0 };
         if bac == 0.0 { self.l.cost[i] } else { ac + (bac - ev) / if cpi > 0.0 { cpi } else { 1.0 } }
