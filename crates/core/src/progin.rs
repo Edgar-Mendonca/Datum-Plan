@@ -78,11 +78,12 @@ fn pct(v: &str, shares: bool) -> Option<String> {
     (0.0..=100.0).contains(&n).then(|| format!("{}", n.round() as i64))
 }
 
-/// What applying `m` to `rows` would change in the plan, without changing it.
-pub fn preview(p: &Project, fmt: &str, today: NaiveDate, rows: &[Vec<String>], m: &Mapping) -> Preview {
+/// The rows read against the plan, before any value is tried: rows, tasks matched, keys not in the
+/// plan, summaries and problems, and the values wanted (field order, uid, field, value; a % as a
+/// whole number), in row order. The command line's `update` takes these as the period's entries.
+pub fn read(c0: &Calc, rows: &[Vec<String>], m: &Mapping) -> (Preview, Vec<(usize, u32, String, String)>) {
     let mut out = Preview::default();
-    let c0 = Calc::new(p, fmt, today);
-    let s = &c0.s;
+    let (p, s) = (c0.p, &c0.s);
     let norm = |x: &str| x.trim().to_lowercase();
     let key_of = |i: usize| match m.key_by.as_str() { "uid" => p.tasks[i].uid.to_string(), "wbs" => c0.text(i, "wbs"), "name" => p.tasks[i].name.clone(), _ => p.tasks[i].code.clone() };
     let mut index: HashMap<String, Vec<usize>> = HashMap::new();
@@ -111,6 +112,13 @@ pub fn preview(p: &Project, fmt: &str, today: NaiveDate, rows: &[Vec<String>], m
             wanted.push((order, p.tasks[i].uid, f.clone(), v));
         }
     }
+    (out, wanted)
+}
+
+/// What applying `m` to `rows` would change in the plan, without changing it.
+pub fn preview(p: &Project, fmt: &str, today: NaiveDate, rows: &[Vec<String>], m: &Mapping) -> Preview {
+    let c0 = Calc::new(p, fmt, today);
+    let (mut out, mut wanted) = read(&c0, rows, m);
     // Applied in field order, each on its own, so one bad value leaves the rest.
     wanted.sort_by_key(|x| x.0);
     let mut d = doc::Doc::new(p.clone());

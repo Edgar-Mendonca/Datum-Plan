@@ -472,7 +472,7 @@ S 曲线 ⋯ 菜单中的 **Format Chart**（设置图表格式）设置计划�
 
 1. **Available（可用内容）：** 报告包可以包含的所有内容，按组列出（Summary 摘要、Progress 进度、Milestones 里程碑、Schedule 进度计划、Changes 变更、Cost and resources 成本与资源、Risk 风险、Registers 登记册（启用其模块时）、Your own 您自己的、Text 文字）。将一项拖入报告包，或按 **+**。
 2. **In this pack（此报告包中）：** 按顺序排列的各项。拖动它们，或使用 **↑** 和 **↓**；**✕** 移除一项。
-3. 所单击项的**选项**（适用时）：**Slide title**（幻灯片标题）、**Show as**（显示为图表或表格）、**Periods**（周期：每周或每月）、**Baseline**（基准）、日期范围、**Source**（来源：甘特图的已保存布局、仪表板、工作表区域如 Sheet1!A1:F20，或报告生成器的报告）、标题或文字幻灯片的文字、**Keep to one slide**（限于一张幻灯片：长表格会被截断并注明省略了多少行；否则按需要分成多张幻灯片），以及 **Share a slide with the next item**（与下一项共用一张幻灯片，即每张两项）。
+3. 所单击项的**选项**（适用时）：**Slide title**（幻灯片标题）、**Show as**（显示为图表或表格）、**Periods**（周期：每周或每月）、**Baseline**（基准）、日期范围、**Source**（来源：甘特图的已保存布局、仪表板、工作表区域如 Sheet1!A1:F20，或报告生成器的报告）、标题或文字幻灯片的文字、**Status-date line**（状态日期线：用于随时间变化的图表，即 S 曲线、挣值、SPI 与 CPI 趋势、里程碑趋势、现金流、工时、资金以及登记册进度和 HSE；在状态日期处画一条带日期标签的虚线，文件和预览中都会显示；除非取消勾选，否则默认开启）、**Keep to one slide**（限于一张幻灯片：长表格会被截断并注明省略了多少行；否则按需要分成多张幻灯片），以及 **Share a slide with the next item**（与下一项共用一张幻灯片，即每张两项）。
 4. **预览：** 按文件中的版式显示幻灯片。每个数字都来自与仪表板和打印报告相同的引擎。
 5. **Presentation (.pptx)**（演示文稿）写出文件（按钮随 **Output**（输出）变化：**Presentation (.pptx)** 演示文稿、**Document (.docx)** 文档或 **Both** 两者）。图表是可编辑的真实图表，其数据保存在文件中；表格是真实表格；甘特图、WBS 图和网络图是清晰的图片。标题页包含项目名称、状态日期以及 **Project › Pictures**（图片）中的徽标（贵公司和客户的）；每张幻灯片都有带页码的页脚。可选择 **Look**（外观）：Datum blue（Datum 蓝）、black and white（黑白）或 neutral grey（中性灰）。
 
@@ -493,12 +493,12 @@ S 曲线 ⋯ 菜单中的 **Format Chart**（设置图表格式）设置计划�
 
 ![带公司样式和占位符的报告包，以及模板库。](img/packs-templates.png)
 
-1. **公司样式（Company style）：** 报告包保存后，**Presentation template…**（演示文稿模板）选择公司自己的演示文稿（.pptx 或 .potx），**Document template…**（文档模板）选择公司自己的文档（.docx 或 .dotx）。幻灯片放在公司的幻灯片母版和版式上：其标题幻灯片、标题占位符、颜色、字体、背景和标志，报告包的内容放在版式的正文区域。文档采用其样式（标题 1 和 2、正文、题名及其表格样式）、主题、页面大小和边距、带标志的页眉和页脚，以及其封面（如有）。这些文件保存在计划中，因此报告包在任何电脑上导出都相同。预览会说明用了哪些，例如 “Using your template Example Co.pptx: slide master, 2 layouts, theme fonts, theme colours; no title slide layout, the content layout used”；模板缺少的部分由 **Look**（外观）补足。无法读取的文件会被拒绝并说明原因，**✕** 可再移除公司样式。
-2. **占位符：** 在任何幻灯片标题、章节标题、文本项或叙述框中，或在公司模板自身的文字中（母版上的文本框、文档的页眉），输入 `{Project}`、`{Code}`、`{Client}`、`{Company}`、`{Status date}`、`{Period}`、`{Finish}`、`{Baseline finish}`、`{Variance}`、`{SPI}`、`{CPI}`、`{% complete}`、`{Float}`、`{P80}` 等。写出报告包时按计划的日期和数字格式从计划中填充。单独一行的 `{S-Curve}`、`{Milestones}`、`{Look-ahead}` 或任何其他内容项名称会把该内容项放在那里。内容项选项中的 **{ } Insert placeholder**（插入占位符）列出全部占位符，并把所选的放在您正在输入的位置。无法填充的占位符保持原样，并在预览中列出。
+1. **公司样式（Company style）：** 报告包保存后，**Presentation template…**（演示文稿模板）选择公司自己的演示文稿（.pptx 或 .potx），**Document template…**（文档模板）选择公司自己的文档（.docx 或 .dotx）。幻灯片放在公司的幻灯片母版和版式上：其标题幻灯片、标题占位符、颜色、字体、背景和标志，报告包的内容放在版式的正文区域。文档采用其样式（标题 1 和 2、正文、题名及其表格样式）、主题、页面大小和边距、带标志的页眉和页脚，以及其封面（如有）。这些文件保存在计划中，因此报告包在任何电脑上导出都相同。预览会说明用了哪些，例如 “Using your template Example Co.pptx: slide master, 2 layouts, theme fonts, theme colours; no title slide layout, the content layout used”；模板缺少的部分由 **Look**（外观）补足。无法读取的文件会被拒绝并说明原因，**✕** 可再移除公司样式。**Chart style**（图表样式，位于文件旁）默认为 **Company template**（公司模板）：图表按顺序使用模板的主题颜色和字体；模板中自带图表时，还采用该图表的系列颜色、线宽、网格线和图例位置（此时预览会列出 “chart style”）。选择 **Pack look**（报告包外观）则图表保留 **Look** 的颜色。
+2. **占位符：** 在任何幻灯片标题、章节标题、文本项或叙述框中，或在公司模板自身的文字中（母版上的文本框、文档的页眉），输入 `{Project}`、`{Code}`、`{Client}`、`{Company}`、`{Status date}`、`{Period}`、`{Finish}`、`{Baseline finish}`、`{Variance}`、`{SPI}`、`{CPI}`、`{% complete}`、`{Float}`、`{P80}` 等。写出报告包时按计划的日期和数字格式从计划中填充。单独一行的 `{S-Curve}`、`{Milestones}`、`{Look-ahead}` 或任何其他内容项名称会把该内容项放在那里，无论是在报告包自己的文字中，还是在公司模板的文字中：文档封面的一个段落，或演示文稿某个版式上的文本框（内容项放在文本框所在的位置，出现在使用该版式的幻灯片上；预览会列出这样放置的内容项）。若写在句子中间，则保持原样并被列出。内容项选项中的 **{ } Insert placeholder**（插入占位符）列出全部占位符，并把所选的放在您正在输入的位置。无法填充的占位符保持原样，并在预览中列出。
 3. **Save as Template**（另存为模板）将已保存的报告包保存为所有计划可用的模板：按顺序的内容项及其选项、叙述框（位置和主题，从不包括其文字）、输出和公司样式。只属于本计划的来源（其自己的布局、仪表板、工作表区域和报告、图片和日期）不会保存。选择了共享文件夹时，会询问保存到 **My templates**（我的模板）还是共享文件夹。
 4. **Templates**（模板）显示模板库：内置模板、**My templates**（✎ 重命名，✕ 删除）和标为 **Shared**（共享）的 **Shared templates**（共享模板）。点击即可在本计划中据此新建报告包；**New ▾**（新建）中也会列出。共享文件夹是您在 **文件 › 选项 › Shared report templates** 中选择的任意文件夹，例如网络或同步文件夹；无需服务器。其中的模板在这里为只读（以相同名称保存到那里时会先询问是否替换），无法访问的文件夹只显示一条简短提示。
 
-在命令行中，`--template` 也接受已保存的模板（.dpack 文件，或您模板文件夹中的模板名称），`--style` 添加公司样式文件：`datum-cli pack plan.dplan out.pptx --template "Board pack" --style "Example Co.potx"`。
+在命令行中，`--template` 也接受已保存的模板（.dpack 文件，或您模板文件夹中的模板名称），`--style` 添加公司样式文件，`--charts pack` 让图表保留报告包的外观：`datum-cli pack plan.dplan out.pptx --template "Board pack" --style "Example Co.potx"`。
 
 ### 报告选项卡、报告生成器与打印
 
@@ -1130,9 +1130,52 @@ Claude 的每项修改都会立即显示，底部有提示，并且是一个 **U
 - **此处打开的计划**：`claude mcp add --scope user datum-plan -- "…\Datum Plan.exe" --mcp`。AI Link 打开时，Claude Code 与 Claude Desktop 一样处理窗口中的计划。
 - **计划文件，无需此窗口**：`claude mcp add --scope user datum-plan-files -- "…\Datum Plan.exe" --mcp-file`。Claude Code 自行打开 .dplan、Project XML 或 XER 文件（*"打开 C:\Plans\Unit 100.dplan 并列出延误的任务"*）或新建计划，并可使用全部计划工具：任务、资源、日历、进度、基准计划、风险、挣值、工作表和各登记册。在您要求之前不会写入任何文件：保存到计划自身的文件、另存为新的 .dplan（只有在您同意时才会替换已有文件）或导出。在 `--mcp-file` 后加上文件路径，即可在开始时打开该文件。
 
-## 命令行与 AI 助手
+## 命令行
 
-`datum-cli`（在发布页面下载）无需打开窗口即可处理计划：查看计划概况或进度表、修改计划、导出，或运行风险分析。`datum-cli report FILE` 输出 XML、XER 或 .mpp 文件的导入报告（`--strict` 在日期与原文件不一致时报错）；`datum-cli projects FILE` 列出 XER 文件中的项目，`--project ID` 可为任何命令选择其中一个项目。`datum-cli mcp [FILE]` 为 AI 助手提供与上面 `--mcp-file` 相同的计划工具。输入 `datum-cli help` 查看全部命令。
+命令行无需打开窗口，即可通过脚本或计划任务完成计划的日常工作：周期更新、健康与阈值检查、格式转换、基准、资源平衡、比较和报告包。它有两种形式，命令完全相同：**datum-cli.exe**（在发布页面与安装程序放在一起），以及已安装的软件本身 `"Datum Plan.exe" --cli 命令 …`，因此只安装了软件的电脑无需再下载。每个修改都是引擎的一个具名操作，与窗口发送的操作相同。
+
+| 命令 | 作用 |
+|---|---|
+| `update FILE --status-date D` | 无需窗口的 Update Period（周期更新）：从表格读取进度（`--progress`，列与 **Update from Spreadsheet** 相同：Activity ID、Actual start、% complete、Actual finish、Remaining duration…）、工时表工时（`--hours`）、新的状态日期、重新计算进度和阈值检查，使用 `--close` 时关闭周期，全部作为一个操作完成。输出更新前后的完成日期、开始和完成的任务数，以及新增和清除的问题。`--dry-run` 只显示结果，不保存；会清除已记录进度的行需要 `--clear-progress`。 |
+| `check FILE` | 健康分数与各项检查，以及状态日期的阈值规则。`--fail-on high`（默认）、`medium`、`low`、`any` 或 `none`，以及 `--min-health N`，决定退出代码。 |
+| `convert IN OUT` | 按扩展名，把引擎能读取的任何格式（.dplan、.xml、.xer、.pmxml、.mpx、.mpp、.csv、.xlsx、.json）转换为它能写出的任何格式（.dplan、.xml、.xer、.pmxml、.mpx、.csv、.xlsx、.json、.html、.ics）。像导入报告一样，列出读取了什么以及输出格式无法保存的内容。CSV 或工作簿中的任务清单按列标题推断各列。 |
+| `baseline FILE [--n N]` | 把当前日期保存为基准 N（0 到 10）；计划中已有的基准只有加 `--replace` 才会被替换。 |
+| `level FILE` | 进行资源平衡，并说明完成日期移动了多少。 |
+| `compare A B` | 从计划 A 到计划 B 的变更记录：完成日期，然后是日期、工期、链接、进度和关键路径的每项变更。 |
+| `run SCRIPT.json` | 对一个或多个计划执行一批步骤（见下文）。 |
+| `info`、`schedule`、`report`、`projects`、`apply`、`export`、`risk`、`lookahead`、`pack`、`hours`、`hours-import`、`budget`、`issues`、`views`、`new`、`templates`、`ops` | 与以前相同：概况、任务清单、导入报告、操作、导出、风险分析、报告包、工时表、预算、问题登记册和视图。 |
+| `mcp [FILE]` | 为 AI 助手提供与上面 `--mcp-file` 相同的计划工具。 |
+
+每个命令都接受 `--help`（其选项和写出的 JSON 字段，来自命令本身读取的同一张表）、`--quiet`（只输出错误，由退出代码说明结果）和 `--project ID`（含多个项目的 XER 文件中的项目；`projects FILE` 会列出它们）。使用 `--json` 时，`update`、`check`、`convert`、`baseline`、`level`、`compare`、`run`、`budget`、`issues` 和 `views` 写出的 JSON 字段名在各版本之间保持不变。
+
+**未经要求不会覆盖保存。** 修改计划的命令只显示结果，除非 `--save OUT` 指定文件（.dplan 或任意导出格式），或 `--in-place` 覆盖它读取的文件。.dplan 的保存方式与窗口相同：先完整写出再替换到位；若在此期间有人保存了该文件，则拒绝保存。由更新版本的 Datum Plan 保存的计划会被拒绝，提示与窗口中相同。
+
+**退出代码。** `0` 一切正常；`1` 检查发现达到或高于其级别的问题（`check`、`report --strict`、`run` 脚本中的某一步）；`2` 用法、文件或计划错误，消息会说明是哪一种。
+
+**运行脚本。** 脚本列出计划（路径，或 `plans/*.dplan` 这样的模式）和步骤，依次在每个计划上执行：任何作用于计划的命令（其选项去掉 `--`）、带操作的 `apply`、`export` 和 `save`。路径中的 `{name}` 是计划的文件名（不含扩展名）。路径相对于脚本所在的文件夹。第一个失败的步骤会停止运行，除非设置 `"keep_going": true`（此时继续下一个计划）。步骤本身从不保存；由 `save` 步骤保存（`true` 表示计划自己的文件，或给出文件名）。日志按计划和步骤各占一行。
+
+```json
+{
+  "plans": ["plans/*.dplan"],
+  "keep_going": true,
+  "steps": [
+    { "update": { "status_date": "2026-12-11", "progress": "progress/{name}.csv", "close": true } },
+    { "check": { "fail_on": "high" } },
+    { "pack": { "out": "out/{name} weekly.pptx", "template": "weekly" } },
+    { "export": "out/{name}.xlsx" },
+    { "save": true }
+  ]
+}
+```
+
+**每周任务（Windows 任务计划程序）。** 创建基本任务，每周五晚上运行，操作为“启动程序”：程序 `C:\Program Files\Datum Plan\Datum Plan.exe`，参数 `--cli run "D:\Plans\weekly.json" --quiet`，起始于 `D:\Plans`。任务的历史记录显示上次运行结果：0、1（检查发现问题）或 2。在命令提示符窗口中，`start /wait "" "C:\Program Files\Datum Plan\Datum Plan.exe" --cli check plan.dplan` 会等待软件结束，然后 `echo %ERRORLEVEL%` 显示其代码；datum-cli.exe 不需要 `start /wait`。
+
+**CI 关卡。** 在把计划保存在代码库中的流水线里，当计划超出 High 阈值或健康分数下降时让构建失败：
+
+```yaml
+- name: Check the schedule
+  run: datum-cli check plans/unit-100.dplan --fail-on high --min-health 70
+```
 
 ## 软件内的帮助
 

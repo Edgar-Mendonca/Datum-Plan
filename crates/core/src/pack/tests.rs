@@ -411,3 +411,42 @@ fn an_assistant_drafts_a_box_through_the_ai_link() {
     assert!(narr::request(&c, k, n, true).contains("narrative_context"));
     assert!(crate::assist::prompt("draft_narrative", &serde_json::json!({ "pack": "Monthly" })).unwrap().contains("narrative_context"));
 }
+
+#[test]
+fn time_charts_draw_the_status_date_line_unless_turned_off() {
+    let doc = plan();
+    let c = calc(&doc);
+    let mut k = from_template("monthly", "M");
+    k.items = ["scurve", "ev", "perf", "mstrend", "cashflow", "manhours", "phases"].iter().map(|x| it(x)).collect();
+    let deck = build(&c, &k);
+    let charts: Vec<&Chart> = deck.slides.iter().flat_map(|s| &s.blocks).filter_map(|b| if let Block::Chart(ch) = b { Some(ch) } else { None }).collect();
+    let label = format!("Status date {}", deck.status);
+    let s = charts.iter().find(|ch| ch.title.starts_with("Cumulative")).unwrap();
+    assert_eq!(s.status, label);
+    assert!(s.mark.is_some_and(|m| m < s.cats.len()));
+    assert!(charts.iter().any(|ch| ch.kind == "bar" && ch.status.is_empty()), "a chart of phases is not over time: no line");
+    // In the files: one more series with a single point at the top of a fixed axis, an error bar down to its foot, labelled, out of the legend.
+    let check = |x: &str| {
+        let m = s.mark.unwrap();
+        assert!(x.contains(&format!("<c:v>{label}</c:v>")) && x.contains(r#"<c:errBarType val="minus"/><c:errValType val="fixedVal"/>"#) && x.contains(&format!(r#"<c:dLbl><c:idx val="{m}"/>"#)), "{x}");
+        assert!(x.contains(r#"<c:showSerName val="1"/>"#) && x.contains(&format!(r#"<c:legendEntry><c:idx val="{}"/><c:delete val="1"/></c:legendEntry>"#, s.series.len())) && x.contains("<c:max val="));
+    };
+    let one = Deck { slides: deck.slides.iter().filter(|x| x.kind == "scurve").cloned().collect(), ..deck.clone() };
+    let pp = parts(&crate::io::pptx::write(&one).unwrap());
+    let x = pp.iter().find(|p| p.0.starts_with("ppt/charts/chart")).map(|p| String::from_utf8_lossy(&p.1).into_owned()).unwrap();
+    check(&x);
+    let dp = check_docx(&crate::io::docx::write(&one).unwrap());
+    check(&dp.iter().find(|p| p.0.starts_with("word/charts/chart")).map(|p| String::from_utf8_lossy(&p.1).into_owned()).unwrap());
+    // Turned off on the item: no line, no extra series.
+    k.items[0].no_status = true;
+    let off = build(&c, &k);
+    let ch = off.slides.iter().flat_map(|s| &s.blocks).find_map(|b| if let Block::Chart(ch) = b { Some(ch) } else { None }).unwrap();
+    assert!(ch.status.is_empty());
+    let x = crate::io::pptx::chart_xml(ch, look("blue"), None);
+    assert!(!x.contains("errBars") && !x.contains("legendEntry") && !x.contains("<c:max "));
+    // The window's words name the line too.
+    let mut t = deck.clone();
+    t.translate(&[("Status date".to_string(), "状态日期".to_string())].into_iter().collect());
+    assert!(t.slides.iter().flat_map(|s| &s.blocks).any(|b| matches!(b, Block::Chart(ch) if ch.status.starts_with("状态日期 "))));
+    for ch in charts.iter().filter(|ch| ch.kind == "line" || ch.kind == "combo") { assert!(!ch.status.is_empty() || ch.mark.is_none(), "{}", ch.title) }
+}

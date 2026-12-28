@@ -8,7 +8,9 @@ use super::*;
 /// What a company style file gives: what was used, what the built-in look supplies, the look of its
 /// theme and the {placeholders} in its own text.
 #[derive(Serialize, Debug, Clone)]
-pub struct Uses { pub file: String, pub kind: String, pub used: Vec<String>, pub missing: Vec<String> }
+pub struct Uses { pub file: String, pub kind: String, pub used: Vec<String>, pub missing: Vec<String>,
+    /// Item placeholders standing alone in a paragraph of the template's own text (placed there).
+    #[serde(skip_serializing_if = "Vec::is_empty")] pub alone: Vec<String> }
 
 /// The kind of a style file by its name: "pptx" (.pptx, .potx) or "docx" (.docx, .dotx).
 pub fn kind_of(file: &str) -> Option<&'static str> {
@@ -18,12 +20,12 @@ pub fn kind_of(file: &str) -> Option<&'static str> {
 
 /// Reads a style file: what it gives, its look and the placeholders in its own text; an error says why it cannot be used.
 pub fn inspect(kind: &str, file: &str, b: &[u8]) -> Result<(Uses, &'static Look, Vec<String>), String> {
-    let (used, missing, look, names) = match kind {
-        "pptx" => { let c = crate::io::pptx::Company::read(b)?; (c.used, c.missing, c.look, c.names) }
-        "docx" => { let c = crate::io::docx::Company::read(b)?; (c.used, c.missing, c.look, c.names) }
+    let (used, missing, look, names, alone) = match kind {
+        "pptx" => { let c = crate::io::pptx::Company::read(b)?; (c.used, c.missing, c.look, c.names, c.alone) }
+        "docx" => { let c = crate::io::docx::Company::read(b)?; (c.used, c.missing, c.look, c.names, c.alone) }
         _ => return Err("A company style is a presentation (.pptx, .potx) or a document (.docx, .dotx).".into()),
     };
-    Ok((Uses { file: file.into(), kind: kind.into(), used, missing }, look, names))
+    Ok((Uses { file: file.into(), kind: kind.into(), used, missing, alone }, look, names))
 }
 
 /// Fills in the bytes of style files sent without them (the window's copy) from the pack as saved.

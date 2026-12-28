@@ -35,10 +35,30 @@ fn main() {
     wbs_case(&c);
     carry_case(&p);
     let q = p.clone();
+    cli_case(&p);
     edit_cycle(p);
     sheets_case();
     cal_case(q);
     level_case();
+}
+
+/// The command line at size: the plan saved, then `update` (a period with progress for 2,000 tasks from a
+/// CSV, the threshold check and the period closed; a dry run, then saved to another file) and `check`, as
+/// `datum-cli` runs them (`cli::run`, so the times include reading and writing the files).
+fn cli_case(p: &Project) {
+    let dir = std::env::temp_dir().join("datum-bench-cli");
+    let _ = std::fs::create_dir_all(&dir);
+    let f = dir.join("plan.dplan");
+    doc::Doc::new(p.clone()).save(&f).unwrap();
+    let rows: String = p.tasks.iter().filter(|t| t.dur > 0).take(2000).enumerate().map(|(k, t)| format!("{},2026-11-0{},{}\n", t.code, 2 + k % 3, 10 + k % 80)).collect();
+    std::fs::write(dir.join("progress.csv"), format!("Activity ID,Actual start,% complete\n{rows}")).unwrap();
+    let run = |w: &[&str]| { let t = Instant::now(); let r = cli::run(&w.iter().map(|x| x.to_string()).collect::<Vec<_>>(), chrono::NaiveDate::from_ymd_opt(2026, 12, 28).unwrap()); (t.elapsed(), r.map(|d| (d.code, d.text)).unwrap_or_else(|e| (e.code, e.msg))) };
+    let (fs, csv, out) = (f.display().to_string(), dir.join("progress.csv").display().to_string(), dir.join("after.dplan").display().to_string());
+    let (td, d) = run(&["update", &fs, "--status-date", "2026-11-13", "--progress", &csv, "--close", "--dry-run"]);
+    let (tu, u) = run(&["update", &fs, "--status-date", "2026-11-13", "--progress", &csv, "--close", "--save", &out]);
+    let (tc, c) = run(&["check", &out, "--fail-on", "none"]);
+    let (tj, j) = run(&["check", &out, "--json", "--fail-on", "none"]);
+    println!("command line on {} tasks: update --dry-run {td:?} (exit {}), update --save {tu:?} (exit {}; {}), check {tc:?} (exit {}; {}), check --json {tj:?} ({} KB)", p.tasks.len(), d.0, u.0, u.1.lines().skip(1).take(3).collect::<Vec<_>>().join(" | "), c.0, c.1.lines().next().unwrap_or("").chars().take(90).collect::<String>(), j.1.len() / 1024);
 }
 
 /// Calendars at size: a project calendar with ten years of holidays and a yearly shutdown, a day-shift

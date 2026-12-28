@@ -2330,6 +2330,8 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 .pktbl tr.sum td { font-weight: 600; background: var(--pk-band); }
 .pkch { display: flex; flex-direction: column; }
 .pkchart { width: 100%; height: 110px; }
+.pkstatus line { stroke: #C0392B; stroke-width: 1.2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.pkstatus text { fill: #C0392B; font-size: 9px; }
 .pkaxis { stroke: #C9D6E3; }
 .pkleg { display: flex; gap: 8px; color: #6B7785; font-size: 7px; justify-content: center; }
 .pkpic svg { width: 100%; height: auto; max-height: 150px; display: block; }

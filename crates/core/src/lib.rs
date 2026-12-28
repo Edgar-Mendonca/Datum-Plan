@@ -7,6 +7,7 @@ pub mod carry;
 pub mod chartx;
 pub mod ccpm;
 pub mod check;
+pub mod cli;
 pub mod delay;
 pub mod doc;
 pub mod fields;

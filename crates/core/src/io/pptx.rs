@@ -40,7 +40,9 @@ pub(crate) const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2
 
 /// The package being written: its parts, and content types for the parts that need one.
 #[derive(Default)]
-struct Pkg { parts: Vec<(String, Vec<u8>)>, types: Vec<(String, &'static str)>, media: usize, charts: usize, pre: &'static str, g: Geo }
+struct Pkg { parts: Vec<(String, Vec<u8>)>, types: Vec<(String, &'static str)>, media: usize, charts: usize, pre: &'static str, g: Geo,
+    /// The charts' look when it is not the slides' (`chart_look`).
+    cl: Option<(&'static Look, Option<ooxml::ChartLook>)> }
 
 /// A rectangle: x, y, width, height (EMU).
 type R4 = (i64, i64, i64, i64);
@@ -148,7 +150,8 @@ impl Pkg {
         let n = format!("{}{}", self.pre, self.charts);
         let book = workbook(ch)?;
         self.add(format!("ppt/embeddings/Workbook{n}.xlsx"), book);
-        self.add(format!("ppt/charts/chart{n}.xml"), chart_xml(ch, l));
+        let xml = match &self.cl { Some((cl, cs)) => chart_xml(ch, cl, cs.as_ref()), None => chart_xml(ch, l, None) };
+        self.add(format!("ppt/charts/chart{n}.xml"), xml);
         self.add(format!("ppt/charts/_rels/chart{n}.xml.rels"), format!(r#"{XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/package" Target="../embeddings/Workbook{n}.xlsx"/></Relationships>"#));
         self.types.push((format!("/ppt/charts/chart{n}.xml"), "application/vnd.openxmlformats-officedocument.drawingml.chart+xml"));
         let rid = s.rel("chart", format!("../charts/chart{n}.xml"));
@@ -158,7 +161,8 @@ impl Pkg {
     }
 }
 
-/// The chart's data as a workbook: categories in column A, a series per column after it.
+/// The chart's data as a workbook: categories in column A, a series per column after it (and the
+/// status-date line's one value after them).
 pub(crate) fn workbook(ch: &Chart) -> Result<Vec<u8>, String> {
     let er = |x: rust_xlsxwriter::XlsxError| x.to_string();
     let mut wb = rust_xlsxwriter::Workbook::new();
@@ -169,6 +173,11 @@ pub(crate) fn workbook(ch: &Chart) -> Result<Vec<u8>, String> {
         ws.write_string(0, j as u16 + 1, &sr.name).map_err(er)?;
         for (r, v) in sr.vals.iter().enumerate() { if let Some(v) = v { ws.write_number_with_format(r as u32 + 1, j as u16 + 1, *v, &fmt).map_err(er)?; } }
     }
+    if let Some((m, _, hi, _)) = status_line(ch) {
+        let j = ch.series.len() as u16 + 1;
+        ws.write_string(0, j, &ch.status).map_err(er)?;
+        ws.write_number_with_format(m as u32 + 1, j, hi, &fmt).map_err(er)?;
+    }
     for (r, cat) in ch.cats.iter().enumerate() { ws.write_string(r as u32 + 1, 0, cat).map_err(er)?; }
     ws.set_column_width(0, 18).map_err(er)?;
     wb.save_to_buffer().map_err(er)
@@ -176,12 +185,43 @@ pub(crate) fn workbook(ch: &Chart) -> Result<Vec<u8>, String> {
 
 fn col(j: usize) -> String { if j < 26 { ((b'A' + j as u8) as char).to_string() } else { format!("{}{}", (b'A' + (j / 26 - 1) as u8) as char, (b'A' + (j % 26) as u8) as char) } }
 
-/// A series' colour and dash from its role.
-fn colour(l: &Look, role: &str, k: usize) -> (&'static str, bool) {
-    match role { "plan" => (l.series[0], false), "actual" | "earned" => (l.series[2], false), "forecast" => (l.series[1], true), "cost" => (l.series[4], false), _ => (l.series[k % 6], false) }
+/// A series' colour and dash: by its role in the pack's look; in order from the company's chart style
+/// (`cs`: its chart's series colours, then its theme's accents), the forecast still dashed.
+fn colour(l: &Look, cs: Option<&ooxml::ChartLook>, role: &str, k: usize) -> (String, bool) {
+    if let Some(cs) = cs { return (cs.colours.get(k).cloned().unwrap_or_else(|| l.series[k % 6].to_string()), role == "forecast") }
+    let (c, d) = match role { "plan" => (l.series[0], false), "actual" | "earned" => (l.series[2], false), "forecast" => (l.series[1], true), "cost" => (l.series[4], false), _ => (l.series[k % 6], false) };
+    (c.to_string(), d)
 }
 
-pub(crate) fn chart_xml(ch: &Chart, l: &Look) -> String {
+/// A value axis from `lo` to `hi` in round steps (from 0 when `zero` and the values allow).
+fn nice(lo: f64, hi: f64, zero: bool) -> (f64, f64) {
+    let (lo, hi) = if zero { (lo.min(0.0), hi.max(0.0)) } else { (lo, hi) };
+    let raw = ((hi - lo) / 5.0).max(hi.abs().max(1.0) * 1e-6);
+    let mag = 10f64.powf(raw.log10().floor());
+    let step = [1.0, 2.0, 2.5, 5.0, 10.0].iter().map(|m| m * mag).find(|s| *s >= raw * 0.999).unwrap_or(10.0 * mag);
+    let (a, b) = ((lo / step).floor() * step, (hi / step).ceil() * step);
+    (a, if b > a { b } else { a + step })
+}
+
+/// The status-date line of a time-based chart: the category it stands at, the line group's value axis
+/// (fixed so the line spans it) and the series on that axis. None when the chart has no line.
+fn status_line(ch: &Chart) -> Option<(usize, f64, f64, Vec<usize>)> {
+    let m = ch.mark.filter(|&m| !ch.status.is_empty() && m < ch.cats.len())?;
+    let on: Vec<usize> = (0..ch.series.len()).filter(|&j| ch.kind == "line" || (ch.kind == "combo" && ch.series[j].line)).collect();
+    if on.is_empty() { return None }
+    let vals: Vec<f64> = on.iter().flat_map(|&j| ch.series[j].vals.iter().flatten().copied()).filter(|v| v.is_finite()).collect();
+    let (lo, hi) = vals.iter().fold((f64::MAX, f64::MIN), |a, &v| (a.0.min(v), a.1.max(v)));
+    let (lo, hi) = if vals.is_empty() { (0.0, 1.0) } else { (lo, hi) };
+    let (a, b) = nice(lo, hi, !ch.fmt.contains("yy"));
+    Some((m, a, b, on))
+}
+
+/// A chart part. `cs`: the company template's chart style (series colours in order, line widths,
+/// gridlines, legend place); without it the pack's look. A time-based chart gets the status-date
+/// line: one more line series with a single point at the top of its axis and an error bar down to the
+/// axis' foot, labelled with its name and left out of the legend (it draws the same in every program
+/// that reads charts, not only in one).
+pub(crate) fn chart_xml(ch: &Chart, l: &Look, cs: Option<&ooxml::ChartLook>) -> String {
     let n = ch.cats.len();
     let font = l.font;
     let cats = {
@@ -190,12 +230,15 @@ pub(crate) fn chart_xml(ch: &Chart, l: &Look) -> String {
         o + "</c:strCache></c:strRef></c:cat>"
     };
     let fmt = if ch.fmt.is_empty() { "General".to_string() } else { ch.fmt.clone() };
+    let st = status_line(ch);
+    let txt = |sz: i64, c: &str| format!(r#"<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="{sz}"><a:solidFill><a:srgbClr val="{c}"/></a:solidFill><a:latin typeface="{}"/></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>"#, esc(font));
     let ser = |j: usize, line: bool| {
         let s = &ch.series[j];
-        let (c, dash) = colour(l, &s.role, j);
+        let (c, dash) = colour(l, cs, &s.role, j);
         let mut o = format!(r#"<c:ser><c:idx val="{j}"/><c:order val="{j}"/><c:tx><c:strRef><c:f>Sheet1!${}$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>{}</c:v></c:pt></c:strCache></c:strRef></c:tx>"#, col(j + 1), esc(&s.name));
         if line {
-            let _ = write!(o, r#"<c:spPr><a:ln w="28575" cap="rnd"><a:solidFill><a:srgbClr val="{c}"/></a:solidFill>{}<a:round/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>"#, if dash { r#"<a:prstDash val="dash"/>"# } else { "" });
+            let w = cs.and_then(|cs| cs.widths.get(j).or(cs.widths.first()).copied().flatten()).unwrap_or(28575);
+            let _ = write!(o, r#"<c:spPr><a:ln w="{w}" cap="rnd"><a:solidFill><a:srgbClr val="{c}"/></a:solidFill>{}<a:round/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>"#, if dash { r#"<a:prstDash val="dash"/>"# } else { "" });
         } else {
             let _ = write!(o, r#"<c:spPr><a:solidFill><a:srgbClr val="{c}"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr><c:invertIfNegative val="0"/>"#);
         }
@@ -206,13 +249,25 @@ pub(crate) fn chart_xml(ch: &Chart, l: &Look) -> String {
         if line { o += r#"<c:smooth val="0"/>"# }
         o + "</c:ser>"
     };
-    let txt = |sz: i64| format!(r#"<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="{sz}"><a:solidFill><a:srgbClr val="{}"/></a:solidFill><a:latin typeface="{}"/></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>"#, l.text, esc(font));
+    // The status-date line as a series of its own (see above).
+    let status = || {
+        let Some((m, lo, hi, _)) = &st else { return String::new() };
+        let j = ch.series.len();
+        let flag = |v: u8| format!(r#"<c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="{v}"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>"#);
+        format!(r#"<c:ser><c:idx val="{j}"/><c:order val="{j}"/><c:tx><c:strRef><c:f>Sheet1!${c0}$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>{}</c:v></c:pt></c:strCache></c:strRef></c:tx><c:spPr><a:ln><a:noFill/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker><c:dLbls><c:dLbl><c:idx val="{m}"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>{}<c:dLblPos val="r"/>{}</c:dLbl>{}</c:dLbls><c:errBars><c:errDir val="y"/><c:errBarType val="minus"/><c:errValType val="fixedVal"/><c:noEndCap val="1"/><c:val val="{}"/><c:spPr><a:ln w="15875"><a:solidFill><a:srgbClr val="{bad}"/></a:solidFill><a:prstDash val="dash"/></a:ln></c:spPr></c:errBars>{cats}<c:val><c:numRef><c:f>Sheet1!${c0}$2:${c0}${}</c:f><c:numCache><c:formatCode>{}</c:formatCode><c:ptCount val="{n}"/><c:pt idx="{m}"><c:v>{hi}</c:v></c:pt></c:numCache></c:numRef></c:val><c:smooth val="0"/></c:ser>"#,
+            esc(&ch.status), txt(900, l.bad), flag(1), flag(0), hi - lo, n + 1, esc(&fmt), c0 = col(j + 1), bad = l.bad)
+    };
     let grid = format!(r#"<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="{}"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>"#, l.line);
+    let gridl = cs.and_then(|c| c.grid).unwrap_or(true);
     let axl = format!(r#"<c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="{}"/></a:solidFill></a:ln></c:spPr>"#, l.line);
     let cat_ax = |id: u32, cross: u32, pos: &str, del: bool, rev: bool| format!(r#"<c:catAx><c:axId val="{id}"/><c:scaling><c:orientation val="{}"/></c:scaling><c:delete val="{}"/><c:axPos val="{pos}"/><c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="{}"/>{axl}<c:crossAx val="{cross}"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>"#,
         if rev { "maxMin" } else { "minMax" }, del as u8, if rev { "low" } else { "nextTo" });
-    let val_ax = |id: u32, cross: u32, pos: &str, gridl: bool, crosses: &str| format!(r#"<c:valAx><c:axId val="{id}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="{pos}"/>{}<c:numFmt formatCode="{}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr><c:crossAx val="{cross}"/><c:crosses val="{crosses}"/><c:crossBetween val="between"/></c:valAx>"#,
-        if gridl { grid.as_str() } else { "" }, esc(&fmt));
+    // The value axis the status line stands on is fixed (from its foot to its top), so the line spans it.
+    let val_ax = |id: u32, cross: u32, pos: &str, g: bool, crosses: &str, fixed: bool| {
+        let scale = match (&st, fixed) { (Some((_, lo, hi, _)), true) => format!(r#"<c:max val="{hi}"/><c:min val="{lo}"/>"#), _ => String::new() };
+        format!(r#"<c:valAx><c:axId val="{id}"/><c:scaling><c:orientation val="minMax"/>{scale}</c:scaling><c:delete val="0"/><c:axPos val="{pos}"/>{}<c:numFmt formatCode="{}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr><c:crossAx val="{cross}"/><c:crosses val="{crosses}"/><c:crossBetween val="between"/></c:valAx>"#,
+            if g && gridl { grid.as_str() } else { "" }, esc(&fmt))
+    };
     let bars = |js: &[usize], dir: &str, group: &str, a: u32, b: u32| {
         let mut o = format!(r#"<c:barChart><c:barDir val="{dir}"/><c:grouping val="{group}"/><c:varyColors val="0"/>"#);
         for &j in js { o += &ser(j, false) }
@@ -222,23 +277,29 @@ pub(crate) fn chart_xml(ch: &Chart, l: &Look) -> String {
     let lines = |js: &[usize], a: u32, b: u32| {
         let mut o = r#"<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>"#.to_string();
         for &j in js { o += &ser(j, true) }
+        o += &status();
         let _ = write!(o, r#"<c:marker val="1"/><c:axId val="{a}"/><c:axId val="{b}"/></c:lineChart>"#);
         o
     };
     let all: Vec<usize> = (0..ch.series.len()).collect();
     let plot = match ch.kind.as_str() {
-        "bar" | "stacked" => bars(&all, "col", if ch.kind == "stacked" { "stacked" } else { "clustered" }, 1, 2) + &cat_ax(1, 2, "b", false, false) + &val_ax(2, 1, "l", true, "autoZero"),
-        "hbar" => bars(&all, "bar", "clustered", 1, 2) + &cat_ax(1, 2, "l", false, true) + &val_ax(2, 1, "b", true, "autoZero"),
+        "bar" | "stacked" => bars(&all, "col", if ch.kind == "stacked" { "stacked" } else { "clustered" }, 1, 2) + &cat_ax(1, 2, "b", false, false) + &val_ax(2, 1, "l", true, "autoZero", false),
+        "hbar" => bars(&all, "bar", "clustered", 1, 2) + &cat_ax(1, 2, "l", false, true) + &val_ax(2, 1, "b", true, "autoZero", false),
         "combo" => {
             let (b, li): (Vec<usize>, Vec<usize>) = all.iter().partition(|&&j| !ch.series[j].line);
-            bars(&b, "col", "clustered", 1, 2) + &lines(&li, 3, 4) + &cat_ax(1, 2, "b", false, false) + &val_ax(2, 1, "l", true, "autoZero") + &cat_ax(3, 4, "b", true, false) + &val_ax(4, 3, "r", false, "max")
+            bars(&b, "col", "clustered", 1, 2) + &lines(&li, 3, 4) + &cat_ax(1, 2, "b", false, false) + &val_ax(2, 1, "l", true, "autoZero", false) + &cat_ax(3, 4, "b", true, false) + &val_ax(4, 3, "r", false, "max", true)
         }
-        _ => lines(&all, 1, 2) + &cat_ax(1, 2, "b", false, false) + &val_ax(2, 1, "l", true, "autoZero"),
+        _ => lines(&all, 1, 2) + &cat_ax(1, 2, "b", false, false) + &val_ax(2, 1, "l", true, "autoZero", true),
     };
     let head = if ch.title.is_empty() { r#"<c:autoTitleDeleted val="1"/>"#.to_string() } else {
         format!(r#"<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1100" b="0"/></a:pPr><a:r><a:rPr lang="en-US" sz="1100" b="0"><a:solidFill><a:srgbClr val="{}"/></a:solidFill></a:rPr><a:t>{}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>"#, l.muted, esc(&ch.title))
     };
-    format!(r#"{XML}<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="{REL}"><c:date1904 val="0"/><c:roundedCorners val="0"/><c:chart>{head}<c:plotArea><c:layout/>{plot}</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>{}<c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData></c:chartSpace>"#, txt(1000))
+    let pos = cs.and_then(|c| c.legend.clone()).unwrap_or_else(|| "b".into());
+    let legend = if pos == "none" { String::new() } else {
+        let hide = if st.is_some() { format!(r#"<c:legendEntry><c:idx val="{}"/><c:delete val="1"/></c:legendEntry>"#, ch.series.len()) } else { String::new() };
+        format!(r#"<c:legend><c:legendPos val="{pos}"/>{hide}<c:overlay val="0"/></c:legend>"#)
+    };
+    format!(r#"{XML}<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="{REL}"><c:date1904 val="0"/><c:roundedCorners val="0"/><c:chart>{head}<c:plotArea><c:layout/>{plot}</c:plotArea>{legend}<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>{}<c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData></c:chartSpace>"#, txt(1000, l.text))
 }
 
 fn table(s: &mut Sl, t: &Table, l: &Look, x: i64, y: i64, w: i64, h: i64) {
@@ -383,6 +444,7 @@ fn company_slide(pk: &mut Pkg, d: &Deck, sl: &Slide, l: &Look, co: &Company) -> 
                 None => { let (x, y, w, _) = co.title_rect(lay); sp(&mut s, "Subtitle", x, y + co.title_rect(lay).3 + e(0.1), w, e(1.4), "", "", "t", &lines.iter().map(|t| para("l", &run(t, 16.0, false, l.text, l.font), 16.0)).collect::<String>()) }
             }
             for (i, lg) in d.logos.iter().enumerate() { pk.logo(&mut s, lg, e(0.6) + i as i64 * e(2.2), pk.g.h - e(1.3), e(1.8), e(0.8)) }
+            place(pk, d, &mut s, l, co, lay)?;
             Ok(s)
         }
         kind => {
@@ -406,9 +468,20 @@ fn company_slide(pk: &mut Pkg, d: &Deck, sl: &Slide, l: &Look, co: &Company) -> 
             if lay.num.is_none() && lay.ftr.is_none() { footer(&mut s, d, l, &pk.g) }
             if let Some(i) = &lay.ftr { ph_sp(&mut s, "ftr", i, None, &plain(&[&foot_text(d)])) }
             if let Some(i) = &lay.num { ph_sp(&mut s, "sldNum", i, None, r#"<a:p><a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr lang="en-US"/><a:t>‹#›</a:t></a:fld></a:p>"#) }
+            place(pk, d, &mut s, l, co, lay)?;
             Ok(s)
         }
     }
+}
+
+/// The items whose placeholder stands alone in the layout's text boxes, drawn where the box is (else in the body area).
+fn place(pk: &mut Pkg, d: &Deck, s: &mut Sl, l: &Look, co: &Company, lay: &Lay) -> Result<(), String> {
+    for (name, at) in &lay.items {
+        let Some((_, bl)) = d.placed.iter().find(|p| p.0 == *name) else { continue };
+        let (x, y, w, h) = at.unwrap_or_else(|| co.body_rect(lay));
+        body(pk, s, bl, l, x, y, w, h)?;
+    }
+    Ok(())
 }
 
 fn slide(pk: &mut Pkg, d: &Deck, sl: &Slide, l: &Look, co: Option<&Company>) -> Result<Sl, String> {
@@ -470,7 +543,25 @@ fn ph(kind: &str, x: i64, y: i64, w: i64, h: i64) -> String {
 /// One of the company's layouts: its part, its title and body placeholders (position when the
 /// layout or the master gives one), the subtitle placeholder (type, idx), the footer and slide number placeholders.
 #[derive(Clone, Debug, Default)]
-struct Lay { part: String, ty: String, title: Option<R4>, body: Option<R4>, sub: Option<(String, String)>, num: Option<String>, ftr: Option<String> }
+struct Lay { part: String, ty: String, title: Option<R4>, body: Option<R4>, sub: Option<(String, String)>, num: Option<String>, ftr: Option<String>,
+    /// Items whose placeholder ({S-Curve}) is alone in one of the layout's text boxes, with the box's place.
+    items: Vec<(String, Option<R4>)> }
+
+/// The item placeholders that stand alone in a paragraph of a layout's text, each with the place of its shape.
+fn alone_items(xml: &str) -> Vec<(String, Option<R4>)> {
+    let found: Vec<(usize, usize, String)> = ooxml::alone(xml).into_iter().filter(|a| crate::pack::ph::kind_of(&a.2).is_some()).collect();
+    if found.is_empty() { return vec![] }
+    let ts = tags(xml).unwrap_or_default();
+    found.into_iter().map(|(a, b, n)| {
+        let at = ts.iter().enumerate().rfind(|(_, t)| t.name == "p:sp" && t.at < a && t.end >= b).and_then(|(i, _)| {
+            let ins = inside(&ts, i);
+            let num = |x: Option<&str>| x.and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+            let (o, x) = (ins.iter().find(|x| x.name == "a:off")?, ins.iter().find(|x| x.name == "a:ext" && x.attr("cx").is_some())?);
+            Some((num(o.attr("x")), num(o.attr("y")), num(x.attr("cx")), num(x.attr("cy")))).filter(|r| r.2 > 0 && r.3 > 0)
+        });
+        (n, at)
+    }).collect()
+}
 
 /// A company presentation template read for writing: the parts copied from it (master, layouts,
 /// theme, their pictures; never its own slides), the slide size, the layouts the slides go on,
@@ -489,8 +580,11 @@ pub(crate) struct Company {
     pub look: &'static Look,
     pub used: Vec<String>,
     pub missing: Vec<String>,
-    /// The {placeholders} typed in the master's and layouts' own text.
+    /// The {placeholders} typed in the master's and layouts' own text, and the item placeholders alone in a layout's text box.
     pub names: Vec<String>,
+    pub alone: Vec<String>,
+    /// The style of the template's first chart, when it has one.
+    pub chart: Option<ooxml::ChartLook>,
 }
 
 /// The placeholders of a master or layout: type, idx and position (when the part gives one).
@@ -536,7 +630,7 @@ impl Company {
             lays.push(Lay {
                 part: r.target.clone(), title: find(&ph, &["title", "ctrTitle"]), body: find(&ph, &["body", "obj"]),
                 sub: ph.iter().find(|p| p.0 == "subTitle").or_else(|| ph.iter().filter(|p| matches!(p.0.as_str(), "body" | "obj")).max_by_key(|p| p.2.map_or(0, |r| r.2 * r.3))).map(|p| (p.0.clone(), p.1.clone())),
-                num: first(&["sldNum"]), ftr: first(&["ftr"]), ty,
+                num: first(&["sldNum"]), ftr: first(&["ftr"]), items: alone_items(&x), ty,
             });
         }
         let has_title = |l: &&Lay| ph_title(&pkg, l);
@@ -557,7 +651,11 @@ impl Company {
         if art { used.push("logo and artwork".into()) } // i18n
         if title.is_none() { missing.push("no title slide layout, the content layout used".into()) } // i18n
         let names = std::iter::once(&master).chain(lays.iter().map(|l| &l.part)).flat_map(|p| ooxml::xml_names(&pkg.text(p).unwrap_or_default())).collect();
-        Ok(Company { look: crate::pack::own_look(theme.as_ref()), pkg, pres, keep, w, h, master_title, master_body, title, content, section, used, missing, names })
+        let mut alone: Vec<String> = vec![];
+        for l in std::iter::once(&content).chain(title.iter()).chain(section.iter()) { for (n, _) in &l.items { if !alone.contains(n) { alone.push(n.clone()) } } }
+        let chart = ooxml::ChartLook::read(&pkg, theme.as_ref());
+        if chart.is_some() { used.push("chart style".into()) } // i18n
+        Ok(Company { look: crate::pack::own_look(theme.as_ref()), pkg, pres, keep, w, h, master_title, master_body, title, content, section, used, missing, names, alone, chart })
     }
 
     /// The layout as a slide's relationship target.
@@ -608,6 +706,12 @@ pub(crate) fn copy_parts(pkg: &Package, keep: &[String], fill_in: &dyn Fn(&str) 
     }
 }
 
+/// The charts' look with a company template (its look, `own`, and chart style, `cs`): the company's
+/// (theme colours in order, its fonts, its chart part's style) unless the pack asks for its own look.
+pub(crate) fn chart_look(d: &Deck, own: &'static Look, cs: &Option<ooxml::ChartLook>) -> (&'static Look, Option<ooxml::ChartLook>) {
+    if d.chart_own { (own, Some(cs.clone().unwrap_or_default())) } else { (look(&d.look), None) }
+}
+
 /// The deck's {placeholder} values as a lookup for the template's own text.
 pub(crate) fn lookup(d: &Deck) -> impl FnMut(&str) -> Option<String> + '_ { move |n: &str| crate::pack::ph::value_of(&d.vals, n) }
 
@@ -650,7 +754,7 @@ pub fn write(d: &Deck) -> Result<Vec<u8>, String> {
     let co = d.style("pptx").and_then(|b| Company::read(b).ok());
     let l = co.as_ref().map_or_else(|| look(&d.look), |c| c.look);
     let mut pk = Pkg::default();
-    if let Some(c) = &co { pk.pre = free_prefix(&c.pkg, &c.pkg.rels(&c.pres)); pk.g = Geo { w: c.w, h: c.h, foot_y: c.h - 420_000 } }
+    if let Some(c) = &co { pk.pre = free_prefix(&c.pkg, &c.pkg.rels(&c.pres)); pk.g = Geo { w: c.w, h: c.h, foot_y: c.h - 420_000 }; pk.cl = Some(chart_look(d, c.look, &c.chart)) }
     let mut slides = vec![];
     for sl in &d.slides { slides.push(slide(&mut pk, d, sl, l, co.as_ref())?) }
     if slides.is_empty() { return Err("The report pack has nothing to show.".into()) }
@@ -668,6 +772,9 @@ pub fn write(d: &Deck) -> Result<Vec<u8>, String> {
         let mut types = vec![];
         let mut vals = lookup(d);
         copy_parts(&c.pkg, &c.keep, &|k: &str| k.contains("slideMasters/") || k.contains("slideLayouts/"), &mut vals, &mut parts, &mut types);
+        // An item placeholder alone in a layout's text box: the box is left empty, the item drawn on the slides there.
+        let placed: Vec<String> = d.placed.iter().map(|p| p.0.clone()).collect();
+        if !placed.is_empty() { for p in parts.iter_mut().filter(|p| p.0.contains("slideLayouts/") && !p.0.ends_with(".rels")) { p.1 = ooxml::clear_alone(&String::from_utf8_lossy(&p.1), &placed).into_bytes() } }
         let px = c.pkg.text(&c.pres).unwrap_or_default();
         let ts = tags(&px)?;
         let mut cut: Vec<(usize, usize)> = ts.iter().enumerate().filter(|(i, t)| matches!(t.name.as_str(), "p:sldIdLst" | "p:custShowLst") || t.name == "p:ext" && inside(&ts, *i).iter().any(|x| x.is("sectionLst"))).map(|(_, t)| (t.at, t.end)).collect();

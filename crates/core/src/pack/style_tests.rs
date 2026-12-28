@@ -190,3 +190,87 @@ fn a_pack_saved_as_a_template_starts_a_pack_in_any_plan() {
     assert_eq!(tpl::file_name(" a/b:c? "), "a-b-c-.dpack");
     assert!(tpl::read(std::io::Cursor::new(b"junk".to_vec()), true).is_err());
 }
+
+/// A fixture template with some of its parts changed or added (name, new text).
+fn with_parts(b: &[u8], change: &[(&str, String)]) -> Vec<u8> {
+    let mut ps = parts(b);
+    for (n, t) in change {
+        match ps.iter_mut().find(|p| p.0 == *n) { Some(p) => p.1 = t.clone().into_bytes(), None => ps.push((n.to_string(), t.clone().into_bytes())) }
+    }
+    fixtures::zip(&ps.iter().map(|p| (p.0.as_str(), p.1.clone())).collect::<Vec<_>>())
+}
+
+#[test]
+fn an_item_placeholder_alone_in_the_templates_text_becomes_that_item() {
+    let mut doc = plan();
+    // The document's title page: {S-Curve} on a paragraph of its own (split over two runs), {Milestone table} inside a sentence.
+    let dx = fixtures::docx(false);
+    let body = text(&parts(&dx), "word/document.xml").replace("<w:sectPr>", r#"<w:p><w:r><w:t>{S-</w:t></w:r><w:r><w:t>Curve}</w:t></w:r></w:p><w:p><w:r><w:t>See {Milestone table} below.</w:t></w:r></w:p><w:sectPr>"#);
+    let dx = with_parts(&dx, &[("word/document.xml", body)]);
+    // The presentation's title layout: a text box (not a placeholder) holding only {S-Curve}.
+    let px = fixtures::pptx(false);
+    let box_ = r#"<p:sp><p:nvSpPr><p:cNvPr id="7" name="Chart here"/><p:cNvSpPr txBox="1"/><p:nvPr userDrawn="1"/></p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="4800000"/><a:ext cx="4000000" cy="1500000"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>{S-Curve}</a:t></a:r></a:p></p:txBody></p:sp>"#;
+    let lay = text(&parts(&px), "ppt/slideLayouts/slideLayout1.xml").replace("</p:spTree>", &format!("{box_}</p:spTree>"));
+    let px = with_parts(&px, &[("ppt/slideLayouts/slideLayout1.xml", lay)]);
+    doc.apply(Op::Pack { old: None, pack: Some(from_template("weekly", "T")) }, F).unwrap();
+    for (kind, b) in [("docx", &dx), ("pptx", &px)] { doc.apply(Op::PackStyle { pack: "T".into(), kind: kind.into(), file: format!("t.{kind}"), data: b64(b) }, F).unwrap() }
+    let c = calc(&doc);
+    let deck = build(&c, &doc.p.packs[0]);
+    assert_eq!(deck.placed.iter().map(|p| p.0.as_str()).collect::<Vec<_>>(), ["S-Curve"], "placed once for both files");
+    assert!(matches!(deck.placed[0].1.as_slice(), [Block::Chart(ch)] if !ch.status.is_empty()));
+    assert_eq!(deck.unknown, ["Milestone table"], "an item inside a sentence stays and is listed");
+    // The document: a chart where the paragraph was, the sentence kept as typed.
+    let ps = check_docx_company(&crate::io::docx::write(&deck).unwrap());
+    let body = text(&ps, "word/document.xml");
+    let toc = body.find("TOC \\o").unwrap();
+    let chart = body.find("drawingml/2006/chart").unwrap();
+    assert!(chart < toc && !body.contains("{S-") && !body.contains("Curve}") && body.contains("See {Milestone table} below."), "the chart is on the title page");
+    // The presentation: the chart on the title slide in the text box's place, the box left empty.
+    let b = crate::io::pptx::write(&deck).unwrap();
+    assert_eq!(check_pptx(&b), deck.slides.len());
+    let ps = parts(&b);
+    let s1 = text(&ps, "ppt/slides/slide1.xml");
+    assert!(s1.contains("<p:graphicFrame>") && s1.contains(r#"<a:off x="457200" y="4800000"/>"#), "{s1}");
+    assert!(!text(&ps, "ppt/slideLayouts/slideLayout1.xml").contains("{S-Curve}"));
+    assert!(!text(&ps, "ppt/slides/slide2.xml").contains(r#"<a:off x="457200" y="4800000"/>"#), "only on slides of that layout");
+}
+
+#[test]
+fn charts_take_the_templates_chart_style_unless_the_pack_keeps_its_own_look() {
+    let mut doc = plan();
+    // A chart part in the template: an own colour, a theme colour (accent4) and a width, no gridlines, the legend on top.
+    let chart = r#"<?xml version="1.0"?><c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:plotArea><c:lineChart><c:ser><c:idx val="0"/><c:spPr><a:ln w="12700"><a:solidFill><a:srgbClr val="123456"/></a:solidFill></a:ln></c:spPr><c:dPt><c:spPr><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></c:spPr></c:dPt></c:ser><c:ser><c:idx val="1"/><c:spPr><a:ln w="12700"><a:solidFill><a:schemeClr val="accent4"/></a:solidFill></a:ln></c:spPr></c:ser></c:lineChart><c:catAx/><c:valAx><c:axId val="2"/></c:valAx></c:plotArea><c:legend><c:legendPos val="t"/></c:legend></c:chart></c:chartSpace>"#;
+    let px = fixtures::pptx(false);
+    let types = text(&parts(&px), "[Content_Types].xml").replace("</Types>", r#"<Override PartName="/ppt/charts/chart9.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>"#);
+    let px = with_parts(&px, &[("ppt/charts/chart9.xml", chart.to_string()), ("[Content_Types].xml", types)]);
+    let dx = with_parts(&fixtures::docx(false), &[("word/charts/chart1.xml", chart.to_string())]);
+    let mut k = from_template("weekly", "C");
+    k.items.retain(|i| i.kind == "scurve");
+    doc.apply(Op::Pack { old: None, pack: Some(k) }, F).unwrap();
+    for (kind, b) in [("pptx", &px), ("docx", &dx)] { doc.apply(Op::PackStyle { pack: "C".into(), kind: kind.into(), file: format!("c.{kind}"), data: b64(b) }, F).unwrap() }
+    let charts = |deck: &Deck| {
+        let mut v: Vec<String> = parts(&crate::io::pptx::write(deck).unwrap()).into_iter().filter(|p| p.0.contains("/charts/chartdp")).map(|p| String::from_utf8_lossy(&p.1).into_owned()).collect();
+        v.extend(parts(&crate::io::docx::write(deck).unwrap()).into_iter().filter(|p| p.0.contains("/charts/chartdp")).map(|p| String::from_utf8_lossy(&p.1).into_owned()));
+        v
+    };
+    let c = calc(&doc);
+    let deck = build(&c, &doc.p.packs[0]);
+    assert!(deck.chart_own && deck.uses.iter().all(|u| u.used.iter().any(|x| x == "chart style")), "{:?}", deck.uses);
+    let own = charts(&deck);
+    assert_eq!(own.len(), 2);
+    for x in &own {
+        // Planned, actual, forecast take the template's series colours in order (the third its theme's accent3), its widths and legend, no gridlines.
+        let first = x.find("123456").unwrap();
+        assert!(first < x.find("3B5BA5").unwrap() && x.contains("2F6B4F") && x.contains(r#"<a:ln w="12700" cap="rnd">"#) && x.contains(r#"<c:legendPos val="t"/>"#) && !x.contains("majorGridlines"), "{x}");
+        assert!(x.contains("Verdana") && !x.contains("FF0000"), "the theme's font; a data point's colour is not the series'");
+    }
+    // Chart style: the pack's look.
+    let mut k = doc.p.packs[0].clone();
+    k.charts = "pack".into();
+    let deck = build(&c, &k);
+    assert!(!deck.chart_own);
+    for x in charts(&deck) { assert!(!x.contains("123456") && x.contains(look("blue").series[0]) && x.contains("majorGridlines") && x.contains(r#"<c:legendPos val="b"/>"#)) }
+    // The chart part is read with the same caps as the rest: a huge or broken one is passed over.
+    assert_eq!(crate::io::ooxml::ChartLook::of("<c:chartSpace><c:ser>", None), None);
+    assert_eq!(crate::io::ooxml::ChartLook::of(r#"<c:chartSpace xmlns:c="x"><c:chart/></c:chartSpace>"#, None), None, "no series, no style");
+}

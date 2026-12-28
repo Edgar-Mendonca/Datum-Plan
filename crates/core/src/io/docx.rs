@@ -10,7 +10,7 @@
 // Pictures and tables are placed by size, so the helpers take them as arguments.
 #![allow(clippy::too_many_arguments)]
 use super::ooxml::{self, inside, tags, Package, Rel};
-use super::pptx::{chart_xml, content_types, copy_parts, defaults, esc, free_prefix, img_size, lookup, props, rels_xml, svg_size, workbook, zipped, DEFAULTS, REL, XML};
+use super::pptx::{chart_look, chart_xml, content_types, copy_parts, defaults, esc, free_prefix, img_size, lookup, props, rels_xml, svg_size, workbook, zipped, DEFAULTS, REL, XML};
 use crate::pack::{look, Block, Chart, Deck, Figure, Look, Pic, Slide, Table};
 use std::fmt::Write as _;
 
@@ -35,7 +35,9 @@ impl Default for Geo { fn default() -> Self { Geo { pw: PW, ph: PH, top: MG, rig
 
 /// The package being written: its parts, content types, the document's relationships and ids.
 #[derive(Default)]
-struct Pkg { parts: Vec<(String, Vec<u8>)>, types: Vec<(String, String)>, rels: Vec<(String, String)>, media: usize, charts: usize, id: u32, pre: &'static str }
+struct Pkg { parts: Vec<(String, Vec<u8>)>, types: Vec<(String, String)>, rels: Vec<(String, String)>, media: usize, charts: usize, id: u32, pre: &'static str,
+    /// The charts' look when it is not the text's (`chart_look`).
+    cl: Option<(&'static Look, Option<ooxml::ChartLook>)> }
 
 impl Pkg {
     fn add(&mut self, name: impl Into<String>, data: impl Into<Vec<u8>>) { self.parts.push((name.into(), data.into())) }
@@ -72,7 +74,8 @@ impl Pkg {
         self.charts += 1;
         let n = format!("{}{}", self.pre, self.charts);
         self.add(format!("word/embeddings/Workbook{n}.xlsx"), workbook(ch)?);
-        self.add(format!("word/charts/chart{n}.xml"), chart_xml(ch, l));
+        let xml = match &self.cl { Some((cl, cs)) => chart_xml(ch, cl, cs.as_ref()), None => chart_xml(ch, l, None) };
+        self.add(format!("word/charts/chart{n}.xml"), xml);
         self.add(format!("word/charts/_rels/chart{n}.xml.rels"), format!(r#"{XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/package" Target="../embeddings/Workbook{n}.xlsx"/></Relationships>"#));
         self.types.push((format!("word/charts/chart{n}.xml"), "application/vnd.openxmlformats-officedocument.drawingml.chart+xml".into()));
         let rid = self.rel("chart", format!("charts/chart{n}.xml"));
@@ -280,6 +283,9 @@ pub(crate) struct Company {
     pub used: Vec<String>,
     pub missing: Vec<String>,
     pub names: Vec<String>,
+    /// Item placeholders alone in a paragraph of the title page ({S-Curve}), and the template's chart style.
+    pub alone: Vec<String>,
+    pub chart: Option<ooxml::ChartLook>,
 }
 
 impl Company {
@@ -355,7 +361,10 @@ impl Company {
         if has_title { used.push("title page".into()) } // i18n
         let mut names: Vec<String> = ooxml::xml_names(inner);
         for r in rels.iter().filter(|r| matches!(r.kind(), "header" | "footer")) { names.extend(ooxml::xml_names(&pkg.text(&r.target).unwrap_or_default())) }
-        Ok(Company { title: if has_title { inner.to_string() } else { String::new() }, pkg, doc, keep, rels, root, g, ids, styles, has_ftr: ftr, look, used, missing, names })
+        let alone = ooxml::alone(inner).into_iter().map(|a| a.2).filter(|n| crate::pack::ph::kind_of(n).is_some()).collect();
+        let chart = ooxml::ChartLook::read(&pkg, theme.as_ref());
+        if chart.is_some() { used.push("chart style".into()) } // i18n
+        Ok(Company { title: if has_title { inner.to_string() } else { String::new() }, pkg, doc, keep, rels, root, g, ids, styles, has_ftr: ftr, look, used, missing, names, alone, chart })
     }
 
     fn id<'a>(&'a self, ours: &'a str) -> &'a str { self.ids.iter().find(|i| i.0 == ours).map_or(ours, |i| i.1.as_str()) }
@@ -407,7 +416,7 @@ pub fn write(d: &Deck) -> Result<Vec<u8>, String> {
     let mut pk = Pkg::default();
     let mut g = co.as_ref().map_or_else(Geo::default, |c| c.g.clone());
     let has = |k: &str| co.as_ref().is_some_and(|c| c.rels.iter().any(|r| r.kind() == k && !r.external && c.pkg.get(&r.target).is_some()));
-    if let Some(c) = &co { (pk.pre, pk.id) = (free_prefix(&c.pkg, &c.rels), 5000) }
+    if let Some(c) = &co { (pk.pre, pk.id) = (free_prefix(&c.pkg, &c.rels), 5000); pk.cl = Some(chart_look(d, c.look, &c.chart)) }
     for t in ["styles", "settings", "numbering", "fontTable"] { if !has(t) { pk.rel(t, format!("{}{t}.xml", pk.pre)); } }
     let own_ftr = !co.as_ref().is_some_and(|c| c.has_ftr);
     let ftr = if own_ftr { pk.rel("footer", format!("{}footer1.xml", pk.pre)) } else { String::new() };
@@ -443,7 +452,12 @@ pub fn write(d: &Deck) -> Result<Vec<u8>, String> {
     let mut o = String::new();
     let theirs = co.as_ref().is_some_and(|c| !c.title.is_empty());
     if let Some(c) = co.as_ref().filter(|_| theirs) {
-        o += &ooxml::fill_xml(&c.title, &mut lookup(d));
+        // An item placeholder alone in a paragraph of the title page: that item there.
+        let mut t = c.title.clone();
+        for (a, b, n) in ooxml::alone(&c.title).into_iter().rev() {
+            if let Some((_, bl)) = d.placed.iter().find(|p| p.0 == n) { let x = blocks(&mut pk, bl, l, &g, false)?; t.replace_range(a..b, &mapped(c, &x)) }
+        }
+        o += &ooxml::fill_xml(&t, &mut lookup(d));
     } else {
         o += &para("Title", "", &run(&d.project, 0.0, false, false, ""));
         o += &para("Subtitle", "", &run(&d.subtitle, 0.0, false, false, ""));

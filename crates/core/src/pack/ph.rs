@@ -2,7 +2,9 @@
 //! template's own text (a title slide's text box, a document's header). Fields such as {Project},
 //! {Status date}, {Finish} or {SPI} are filled from the engine, in the plan's date and number
 //! formats; a paragraph that is only an item's placeholder ({S-Curve}, {Milestones}, {Look-ahead})
-//! becomes that item there. A placeholder nothing fills stays as typed and the preview lists it.
+//! becomes that item there, in the pack's own text and in the company template's (a paragraph of a
+//! document's title page, a text box of a presentation layout). A placeholder nothing fills stays as
+//! typed and the preview lists it.
 use super::*;
 use crate::io::ooxml;
 
@@ -88,6 +90,15 @@ pub(super) fn fill(c: &Calc, k: &Pack, d: &mut Deck, tpl: Vec<String>, risk: &mu
         }
         d.slides[si].blocks = out;
     }
+    // An item's placeholder alone in a paragraph of the company template's own text: the item, put there by the writers.
+    let alone: Vec<String> = d.uses.iter().flat_map(|u| u.alone.iter().cloned()).collect();
+    for n in &alone {
+        let Some(kind) = kind_of(n) else { continue };
+        if d.placed.iter().any(|p| p.0 == *n) { continue }
+        let it = Item { kind: kind.into(), one: true, ..Item::default() };
+        let blocks = item(c, &k.look, &it, usize::MAX, &mut d.notes, risk).into_iter().next().map_or(vec![], |s| s.blocks);
+        d.placed.push((n.clone(), blocks));
+    }
     let mut strs: Vec<&String> = vec![&d.subtitle];
     for s in &d.slides {
         strs.extend([&s.title, &s.sub]);
@@ -105,6 +116,6 @@ pub(super) fn fill(c: &Calc, k: &Pack, d: &mut Deck, tpl: Vec<String>, risk: &mu
         fl(&mut s.sub);
         for b in &mut s.blocks { if let Block::Text { paras } = b { paras.iter_mut().for_each(&mut fl) } }
     }
-    for n in want { if field_of(&n).is_none() && !d.unknown.contains(&n) { d.unknown.push(n) } }
+    for n in want { if field_of(&n).is_none() && !alone.contains(&n) && !d.unknown.contains(&n) { d.unknown.push(n) } }
     d.vals = vals;
 }

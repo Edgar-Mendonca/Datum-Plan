@@ -50,6 +50,10 @@ pub struct Pack {
     /// The company's own style files (one presentation, one document); the window sees them without their bytes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub styles: Vec<StyleFile>,
+    /// The charts' look with a company style: "company" (its theme and chart style, the default when
+    /// empty) or "pack" (the pack's look).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub charts: String,
 }
 
 /// A company style: a presentation (.pptx, .potx) or document (.docx, .dotx) file, its name and its bytes (base64).
@@ -117,6 +121,9 @@ pub struct Item {
     /// A narrative box's key in the pack (its text per period is in `Pack.narr`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub key: String,
+    /// No status-date line on a time-based chart (it is drawn by default).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_status: bool,
 }
 
 fn is_zero(v: &u8) -> bool { *v == 0 }
@@ -124,7 +131,7 @@ fn is_zero(v: &u8) -> bool { *v == 0 }
 // ---------- the catalogue, the looks and the templates ----------
 
 /// One kind of content: key, group, name, what it shows, and the options it takes
-/// (show, unit, base, range, level, weeks, src:<what>, text, one, pair), and the module it needs.
+/// (show, unit, base, range, level, weeks, src:<what>, text, status (the status-date line), one, pair), and the module it needs.
 #[derive(Serialize, Clone, Debug)]
 pub struct Kind { pub key: &'static str, pub group: &'static str, pub name: &'static str, pub about: &'static str, pub opts: &'static str, pub module: &'static str }
 
@@ -137,13 +144,13 @@ pub const CATALOGUE: [Kind; 39] = [
     k("figures", "Summary", "Key figures", "Forecast finish, finish against baseline, % complete, SPI, CPI, float and the status date", // i18n
         "pair", ""),
     k("scurve", "Progress", "S-curve", "Planned, actual and forecast cumulative progress", // i18n
-        "show,unit,range,pair", ""),
+        "show,unit,range,status,pair", ""),
     k("phases", "Progress", "Progress by phase", "Planned and actual % of each phase at the status date", // i18n
         "show,level,pair", ""),
     k("ev", "Progress", "Earned value", "Planned value, earned value and actual cost over time", // i18n
-        "show,unit,pair", ""),
+        "show,unit,status,pair", ""),
     k("perf", "Progress", "SPI and CPI trend", "The performance indices at each closed period and now", // i18n
-        "show,pair", ""),
+        "show,status,pair", ""),
     k("period", "Progress", "Period result", "This period against the last: progress, finish, completed and slipped work", // i18n
         "unit,one", ""),
     k("milestones", "Milestones", "Milestone table", "Each milestone's forecast, baseline, variance and status", // i18n
@@ -151,7 +158,7 @@ pub const CATALOGUE: [Kind; 39] = [
     k("protect", "Milestones", "Protected dates", "Protected dates the forecast passes, and what drives them", // i18n
         "one,pair", ""),
     k("mstrend", "Milestones", "Milestone trend", "How each milestone's forecast moved from period to period", // i18n
-        "show,pair", ""),
+        "show,status,pair", ""),
     k("gantt", "Schedule", "Gantt chart", "The bars of the whole plan, the critical path or a saved layout", // i18n
         "src:layout,base,range,level,one", ""),
     k("lookahead", "Schedule", "Look-ahead", "The work of the next weeks", // i18n
@@ -167,9 +174,9 @@ pub const CATALOGUE: [Kind; 39] = [
     k("cost", "Cost and resources", "Cost report", "Budget, forecast, actual and variance by phase", // i18n
         "level,one,pair", ""),
     k("cashflow", "Cost and resources", "Cash flow", "Planned and forecast cost per period, and cumulative", // i18n
-        "show,unit,pair", ""),
+        "show,unit,status,pair", ""),
     k("manhours", "Cost and resources", "Man-hours", "Planned and earned man-hours per period", // i18n
-        "show,unit,pair", ""),
+        "show,unit,status,pair", ""),
     k("workload", "Cost and resources", "Workload", "Each person's peak share of capacity, and who is over", // i18n
         "unit,one,pair", ""),
     k("hours", "Cost and resources", "Timesheet hours", "Hours booked by each person in each week", // i18n
@@ -179,7 +186,7 @@ pub const CATALOGUE: [Kind; 39] = [
     k("budgetchanges", "Cost and resources", "Budget changes", "The budget-change log: what each change moved and its decision", // i18n
         "one,pair", ""),
     k("funding", "Cost and resources", "Funding vs spend", "Funds available against planned and forecast spend, cumulative, with the short periods", // i18n
-        "show,unit,pair", ""),
+        "show,unit,status,pair", ""),
     k("riskp", "Risk", "Finish confidence", "P50, P80 and P90 finish from the schedule risk analysis", // i18n
         "pair", ""),
     k("tornado", "Risk", "Tornado", "The tasks that drive the finish most", // i18n
@@ -191,13 +198,13 @@ pub const CATALOGUE: [Kind; 39] = [
     k("issuesperiod", "Risk", "Issues raised and cleared this period", "Issues raised, and cleared or closed, since the last closed period", // i18n
         "one,pair", ""),
     k("procurement", "Registers", "Procurement status", "Orders, forecast delivery, the date needed and float", // i18n
-        "show,one", "procurement"),
+        "show,status,one", "procurement"),
     k("documents", "Registers", "Vendor documents", "Documents by status, and those late", // i18n
-        "show,one", "documents"),
+        "show,status,one", "documents"),
     k("contract", "Registers", "Contract dates", "Contract milestones against the forecast, and delay damages", // i18n
         "one,pair", "contract"),
     k("hse", "Registers", "HSE", "Man-hours, incidents and rates per month", // i18n
-        "show,pair", "hse"),
+        "show,status,pair", "hse"),
     k("dashboard", "Your own", "Dashboard page", "The figures, texts and tables of one of your dashboards", // i18n
         "src:dashboard", ""),
     k("sheet", "Your own", "Sheet range", "A range of one of your sheets as a table", // i18n
@@ -340,6 +347,7 @@ pub fn put(p: &mut Project, old: Option<String>, pack: Option<Pack>) -> Result<(
     k.out = ["pptx", "docx"].iter().filter(|f| k.out.iter().any(|o| o == *f)).map(|f| f.to_string()).collect();
     if k.out.is_empty() { k.out.push("pptx".into()) }
     if !LOOKS.iter().any(|l| l.key == k.look) { k.look = "blue".into() }
+    if !matches!(k.charts.as_str(), "pack" | "company") { k.charts.clear() }
     narr::keys(&mut k);
     let clash = p.packs.iter().position(|x| same(&x.name, &k.name));
     // The narrative text stays as the plan has it (a pack saved from the window never overwrites it), less the boxes taken out.
@@ -399,6 +407,13 @@ pub struct Deck {
     pub vals: Vec<(String, String)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unknown: Vec<String>,
+    /// Items whose placeholder stands alone in a paragraph of the company template's own text
+    /// ({S-Curve} on the title page or a layout's text box): the item's blocks, put there by the writers.
+    #[serde(skip)]
+    pub placed: Vec<(String, Vec<Block>)>,
+    /// Charts in the company template's look (its theme colours in order, fonts and chart style), not the pack's.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub chart_own: bool,
 }
 
 #[derive(Serialize, Debug, Default, Clone)]
@@ -433,8 +448,11 @@ pub struct Table { pub head: Vec<String>, pub rows: Vec<Vec<String>>, pub w: Vec
 
 /// A chart: "line", "bar" (columns), "stacked", "hbar" or "combo" (columns with lines over them).
 /// Values are numbers in `fmt` (a workbook number format); dates are day serials (1900 system).
+/// A time-based chart marks the category that holds the status date (`mark`); `status` is the label
+/// of the status-date line drawn there ("Status date 30-11-2026"; empty: no line).
 #[derive(Serialize, Debug, Default, Clone)]
-pub struct Chart { pub kind: String, pub cats: Vec<String>, pub series: Vec<Series>, pub fmt: String, pub title: String, pub mark: Option<usize> }
+pub struct Chart { pub kind: String, pub cats: Vec<String>, pub series: Vec<Series>, pub fmt: String, pub title: String, pub mark: Option<usize>,
+    #[serde(skip_serializing_if = "String::is_empty")] pub status: String }
 
 /// A series: name, values, and its role for colour ("plan", "actual", "forecast", "earned", "cost", or "" for the look's next colour); `line` draws it as a line in a combo.
 #[derive(Serialize, Debug, Default, Clone)]
@@ -457,7 +475,11 @@ impl Deck {
                 match b {
                     Block::Figures { items } => for f in items { tr(&mut f.label) },
                     Block::Table(t) => t.head.iter_mut().for_each(tr),
-                    Block::Chart(ch) => { tr(&mut ch.title); ch.series.iter_mut().for_each(|s| tr(&mut s.name)) }
+                    Block::Chart(ch) => {
+                        tr(&mut ch.title);
+                        ch.series.iter_mut().for_each(|s| tr(&mut s.name));
+                        if let (Some(w), Some(rest)) = (words.get("Status date"), ch.status.strip_prefix("Status date")) { ch.status = format!("{w}{rest}") }
+                    }
                     _ => {}
                 }
             }
@@ -532,6 +554,7 @@ pub fn build(c: &Calc, k: &Pack) -> Deck {
     if let Some(saved) = p.packs.iter().find(|x| same(&x.name, &k.name)) { k.narr = saved.narr.clone(); style::with_data(&mut k.styles, &saved.styles) }
     let k = &k;
     let tpl = style::load(k, &mut d);
+    d.chart_own = !d.styles.is_empty() && k.charts != "pack";
     // A company style carries the company's own logo: then only the client's, unless the pack names its pictures.
     let own = !d.styles.is_empty();
     d.logos = if k.logos.is_empty() {
@@ -564,8 +587,23 @@ pub fn build(c: &Calc, k: &Pack) -> Deck {
 /// The slides of item `n` of the pack.
 pub(crate) type Risk = Option<Option<crate::risk::SimResult>>;
 
-/// The slides of one item (item `n` of the pack), drawn in look `lk`.
+/// The slides of one item (item `n` of the pack), drawn in look `lk`; its time-based charts get the
+/// status-date line unless the item turns it off.
 pub(crate) fn item(c: &Calc, lk: &str, it: &Item, n: usize, notes: &mut Vec<String>, risk: &mut Risk) -> Vec<Slide> {
+    let mut v = item_of(c, lk, it, n, notes, risk);
+    if !it.no_status {
+        let label = format!("Status date {}", dn(c, c.progress_date())); // i18n
+        for b in v.iter_mut().flat_map(|s| s.blocks.iter_mut()) {
+            if let Block::Chart(ch) = b { if ch.mark.is_some() && matches!(ch.kind.as_str(), "line" | "combo") { ch.status = label.clone() } }
+        }
+    }
+    v
+}
+
+/// The day number (days since 1970) of the status date, as the charts' buckets count.
+fn status_day(c: &Calc) -> i64 { crate::cal::at(c.progress_date()) / DAY }
+
+fn item_of(c: &Calc, lk: &str, it: &Item, n: usize, notes: &mut Vec<String>, risk: &mut Risk) -> Vec<Slide> {
     let Some(kind) = CATALOGUE.iter().find(|x| x.key == it.kind) else { return vec![] };
     let title = if it.title.trim().is_empty() { kind.name.to_string() } else { it.title.trim().to_string() };
     if !kind.module.is_empty() && !c.p.modules.iter().any(|m| m == kind.module) {
@@ -843,7 +881,9 @@ fn perf(c: &Calc, as_table: bool) -> Block {
     let t = crate::controls::perf_trend(c);
     let cats: Vec<String> = t.points.iter().map(|x| if x.now { "Now".into() } else if x.label.is_empty() { dd(c, x.day) } else { x.label.clone() }).collect(); // i18n
     if as_table { return Block::Table(table(&["Period", "SPI", "CPI", "Float (days)"], &[40, 20, 20, 20], &[false, true, true, true], t.points.iter().zip(&cats).map(|(x, l)| vec![l.clone(), x.spi.map_or(String::new(), |v| format!("{v:.2}")), x.cpi.map_or(String::new(), |v| format!("{v:.2}")), x.float.map_or(String::new(), |v| format!("{v:.0}"))]).collect())) } // i18n
-    Block::Chart(chart("line", cats, "0.00", vec![ser("SPI", "actual", t.points.iter().map(|x| x.spi.map(|v| (v * 100.0).round() / 100.0)).collect()), ser("CPI", "cost", t.points.iter().map(|x| x.cpi.map(|v| (v * 100.0).round() / 100.0)).collect())])) // i18n
+    let mut ch = chart("line", cats, "0.00", vec![ser("SPI", "actual", t.points.iter().map(|x| x.spi.map(|v| (v * 100.0).round() / 100.0)).collect()), ser("CPI", "cost", t.points.iter().map(|x| x.cpi.map(|v| (v * 100.0).round() / 100.0)).collect())]); // i18n
+    ch.mark = t.points.iter().position(|x| x.now);
+    Block::Chart(ch)
 }
 
 fn period(c: &Calc, it: &Item, title: &str, n: usize) -> Vec<Slide> {
@@ -893,6 +933,7 @@ fn mstrend(c: &Calc, as_table: bool) -> Block {
     }
     let series = tr.iter().map(|t| Series { name: t.name.clone(), vals: days.iter().map(|&d| t.points.iter().find(|p| p.0 == d).map(|p| serial(p.1))).collect(), role: String::new(), line: false }).collect();
     let mut ch = chart("line", days.iter().map(|&d| dd(c, d)).collect(), "dd-mmm-yy", series);
+    ch.mark = days.iter().position(|&d| d >= status_day(c));
     ch.title = "Forecast finish at each closed period".into(); // i18n
     Block::Chart(ch)
 }
@@ -989,7 +1030,9 @@ fn manhours(c: &Calc, it: &Item, as_table: bool) -> Block {
     if as_table { return Block::Table(table(&["Period", "Planned", "Earned", "Planned, cumulative", "Earned, cumulative"], &[20, 20, 20, 20, 20], &[false, true, true, true, true], (0..cats.len()).map(|j| vec![cats[j].clone(), format!("{:.0}", tot.planned[j]), tot.earned[j].map_or(String::new(), |v| format!("{v:.0}")), format!("{:.0}", tot.planned_cum[j]), tot.earned_cum[j].map_or(String::new(), |v| format!("{v:.0}"))]).collect())) } // i18n
     let r = |v: &[f64]| v.iter().map(|x| Some(x.round())).collect::<Vec<_>>();
     let ro = |v: &[Option<f64>]| v.iter().map(|x| x.map(|x| x.round())).collect::<Vec<_>>();
-    Block::Chart(chart("combo", cats, "#,##0", vec![ser("Planned", "plan", r(&tot.planned)), ser("Earned", "earned", ro(&tot.earned)), Series { line: true, ..ser("Planned, cumulative", "plan", r(&tot.planned_cum)) }, Series { line: true, ..ser("Earned, cumulative", "earned", ro(&tot.earned_cum)) }])) // i18n
+    let mut ch = chart("combo", cats, "#,##0", vec![ser("Planned", "plan", r(&tot.planned)), ser("Earned", "earned", ro(&tot.earned)), Series { line: true, ..ser("Planned, cumulative", "plan", r(&tot.planned_cum)) }, Series { line: true, ..ser("Earned, cumulative", "earned", ro(&tot.earned_cum)) }]); // i18n
+    ch.mark = m.buckets.iter().position(|&b| b >= m.status_day);
+    Block::Chart(ch)
 }
 
 fn riskp(c: &Calc, r: &crate::risk::SimResult) -> Vec<Block> {

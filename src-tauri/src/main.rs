@@ -2955,11 +2955,42 @@ async fn install_update(app: AppHandle, url: String, sums: Option<String>) -> R<
     tauri::async_runtime::spawn_blocking(move || update::install(&app, &url, sums.as_deref())).await.map_err(|e| e.to_string())?
 }
 
+/// The console of the program that started us (a Command Prompt, PowerShell, a scheduled task), so
+/// the command line's output and exit code reach it: a Windows app has no console of its own. Output
+/// already sent elsewhere (a file, a pipe) stays there.
+#[cfg(windows)]
+fn console() {
+    use std::os::windows::io::IntoRawHandle;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn AttachConsole(pid: u32) -> i32;
+        fn GetStdHandle(which: u32) -> isize;
+        fn SetStdHandle(which: u32, h: isize) -> i32;
+    }
+    const OUT: u32 = -11i32 as u32;
+    const ERR: u32 = -12i32 as u32;
+    // SAFETY: plain Win32 calls with constant arguments; a handle we set is a console file we opened and keep.
+    unsafe {
+        let none = |w: u32| { let h = GetStdHandle(w); h == 0 || h == -1 };
+        if !(none(OUT) || none(ERR)) || AttachConsole(u32::MAX) == 0 { return }
+        for w in [OUT, ERR] {
+            if none(w) { if let Ok(f) = std::fs::OpenOptions::new().write(true).open("CONOUT$") { SetStdHandle(w, f.into_raw_handle() as isize); } }
+        }
+    }
+}
+#[cfg(not(windows))]
+fn console() {}
+
 fn main() {
     // Started by Claude as `Datum Plan.exe --mcp`: be the bridge to the open window, no window of our own.
     if std::env::args().any(|a| a == "--mcp") { ai::bridge(); return }
     // `Datum Plan.exe --mcp-file [FILE]`: the plan tools on files, no window (Claude Code and other assistants).
     let args: Vec<String> = std::env::args().collect();
+    // `Datum Plan.exe --cli COMMAND …`: the command line (the same commands as datum-cli), no window.
+    if let Some(k) = args.iter().position(|a| a == "--cli") {
+        console();
+        std::process::exit(datum_core::cli::main(args[k + 1..].to_vec()));
+    }
     if let Some(k) = args.iter().position(|a| a == "--mcp-file") {
         datum_core::mcpfile::serve(std::io::stdin().lock(), std::io::stdout().lock(), args.get(k + 1).map(String::as_str), chrono::Local::now().date_naive());
         return;

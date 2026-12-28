@@ -124,8 +124,9 @@ pub struct Checks { pub future: Vec<Flag>, pub wipes: Vec<Flag>, pub late: Vec<F
 
 pub fn check(p: &Project, u: &PeriodUpdate) -> Result<Checks, String> {
     let mut c = Checks { keep: p.opts.keep_unstarted, ..Default::default() };
+    let at = index(p);
     for e in &u.rows {
-        let i = p.idx(e.uid).ok_or("A task in the update is no longer in the plan.")?;
+        let i = at(e.uid).ok_or("A task in the update is no longer in the plan.")?;
         let t = &p.tasks[i];
         let flag = |date| Flag { uid: t.uid, name: t.name.clone(), date };
         match e.state.as_str() {
@@ -137,13 +138,22 @@ pub fn check(p: &Project, u: &PeriodUpdate) -> Result<Checks, String> {
     let mut q = p.clone();
     entries(&mut q, &Project { status: None, ..p.clone() }, u)?;
     let next = u.date.succ_opt().ok_or("Date out of range.")?;
-    for i in doc::reschedule_due(&q, u.date)? {
+    let due = doc::reschedule_due(&q, u.date)?;
+    // Their planned starts, from one schedule of the plan without a status date.
+    let planned = if due.is_empty() { None } else { sched::schedule(&Project { status: None, ..q.clone() }).ok() };
+    for i in due {
         let t = &q.tasks[i];
-        let es = sched::schedule(&Project { status: None, ..q.clone() }).ok().map(|s| date_of(s.es[i]));
+        let es = planned.as_ref().map(|s| date_of(s.es[i]));
         c.late.push(Flag { uid: t.uid, name: t.name.clone(), date: es });
         if !doc::can_hold(t) { c.keeps += 1 } else if !(t.constraint == Constraint::SNET && t.cdate.is_some_and(|d| d >= next)) { c.adds += 1 }
     }
     Ok(c)
+}
+
+/// Task index by uid (one map for all the update's rows, not a search per row).
+fn index(p: &Project) -> impl Fn(u32) -> Option<usize> {
+    let map: std::collections::HashMap<u32, usize> = p.tasks.iter().enumerate().map(|(i, t)| (t.uid, i)).collect();
+    move |uid| map.get(&uid).copied()
 }
 
 /// The latest of `dates` after the status date `date`: an actual date in the future.
@@ -165,9 +175,10 @@ pub fn future_actuals(p: &Project, cells: &[(u32, String, String)], fmt: &str) -
 fn entries(p: &mut Project, planned: &Project, u: &PeriodUpdate) -> Result<(), String> {
     if u.rows.is_empty() { return Ok(()) }
     let s = sched::schedule(planned)?;
+    let at = index(p);
     let cap = |d: NaiveDate| if u.future == "keep" { d } else { d.min(u.date) };
     for e in &u.rows {
-        let i = p.idx(e.uid).ok_or("A task in the update is no longer in the plan.")?;
+        let i = at(e.uid).ok_or("A task in the update is no longer in the plan.")?;
         if s.summary[i] { return Err(format!("“{}” is a summary: its progress rolls up from its tasks.", p.tasks[i].name)) }
         if let Some(x) = sched::mirrored(&p.tasks[i]).and(p.tasks[i].ext.first()) { return Err(format!("This task's progress comes from “{}” in {}: update it there, then Project › Update Links.", x.name, x.plan)) }
         let es = if p.tasks[i].dur > 0 { s.cals[s.ci[i]].next_start(s.es[i]) } else { s.es[i] };
@@ -262,8 +273,9 @@ pub fn result(before: &Project, after: &Project, fmt: &str) -> Result<PeriodResu
     snaps.sort_by_key(|s| s.date);
     let last = snaps.last().map(|s| Closed { date: s.date, label: s.label.clone(), finish: s.finish, pct: s.pct, spi: s.spi, cpi: s.cpi });
     let (mut started, mut finished) = (0, 0);
+    let was: std::collections::HashMap<u32, &Task> = before.tasks.iter().map(|t| (t.uid, t)).collect();
     for t in &after.tasks {
-        let b = before.idx(t.uid).map(|k| &before.tasks[k]);
+        let b = was.get(&t.uid);
         started += usize::from(t.act_start.is_some() && b.is_some_and(|b| b.act_start.is_none()));
         finished += usize::from(t.act_finish.is_some() && b.is_some_and(|b| b.act_finish.is_none()));
     }

@@ -472,7 +472,7 @@ A **report pack** is what you report every period, in order: key figures, the S-
 
 1. **Available:** everything a pack can hold, by group (Summary, Progress, Milestones, Schedule, Changes, Cost and resources, Risk, Registers when their module is on, Your own, Text). Drag an item into the pack, or press **+**.
 2. **In this pack:** the items in order. Drag them, or use **↑** and **↓**; **✕** takes one out.
-3. **Options** of the item you click, where they apply: a **Slide title**, **Show as** a chart or a table, the **Periods** (weekly or monthly), the **Baseline**, a date range, a **Source** (a saved layout for the Gantt chart, a dashboard, a sheet range such as Sheet1!A1:F20, or a Report Builder report), the text of a heading or text slide, **Keep to one slide** (a long table is cut and says how many rows were left out; otherwise it goes on as many slides as it needs), and **Share a slide with the next item** (two per slide).
+3. **Options** of the item you click, where they apply: a **Slide title**, **Show as** a chart or a table, the **Periods** (weekly or monthly), the **Baseline**, a date range, a **Source** (a saved layout for the Gantt chart, a dashboard, a sheet range such as Sheet1!A1:F20, or a Report Builder report), the text of a heading or text slide, **Status-date line** (on a chart over time: the S-curve, earned value, the SPI and CPI trend, the milestone trend, cash flow, man-hours, funding, the registers' progress and HSE; a dashed line at the status date, labelled with the date, in the files and in the preview; on unless you untick it), **Keep to one slide** (a long table is cut and says how many rows were left out; otherwise it goes on as many slides as it needs), and **Share a slide with the next item** (two per slide).
 4. **Preview:** the slides as the file will lay them out. Every figure comes from the same engine as the Dashboard and the printed reports.
 5. **Presentation (.pptx)** writes the file (the button follows **Output**: **Presentation (.pptx)**, **Document (.docx)** or **Both**). Charts are real charts you can edit, with their data in the file; tables are real tables; the Gantt chart, the WBS map and the network are sharp pictures. The title page has the project's name, the status date and the logos from **Project › Pictures** (your company's and the client's); every slide has a footer with the page number. Choose a **Look**: Datum blue, black and white, or neutral grey.
 
@@ -493,12 +493,12 @@ On the command line, `datum-cli pack plan.dplan out.docx --template monthly` wri
 
 ![A pack with a company style, a placeholder and the template gallery.](img/packs-templates.png)
 
-1. **Company style:** once the pack is saved, **Presentation template…** takes your company's own presentation (.pptx or .potx) and **Document template…** its document (.docx or .dotx). The slides go on the company's slide master and layouts: its title slide, its title placeholders, its colours, fonts, background and logo, with the pack's content in the layout's body area. The document takes its styles (Heading 1 and 2, Normal, Title and its table style), theme, page size and margins, header and footer with their logo, and its title page when it has one. The files are kept in the plan, so the pack exports the same on any computer. The preview says what was used, for example "Using your template Example Co.pptx: slide master, 2 layouts, theme fonts, theme colours; no title slide layout, the content layout used"; the **Look** fills in what the template lacks. A file that cannot be read is refused with the reason, and **✕** takes a company style off again.
-2. **Placeholders:** type `{Project}`, `{Code}`, `{Client}`, `{Company}`, `{Status date}`, `{Period}`, `{Finish}`, `{Baseline finish}`, `{Variance}`, `{SPI}`, `{CPI}`, `{% complete}`, `{Float}`, `{P80}` and others in any slide title, heading, text item or narrative box, or in the company template's own text (a text box on its master, a document's header). They are filled from the plan when the pack is written, in the plan's date and number formats. `{S-Curve}`, `{Milestones}`, `{Look-ahead}` or any other item's name on a line of its own puts that item there. **{ } Insert placeholder** (in the item's options) lists them and puts the one you pick where you are typing. A placeholder nothing fills stays as typed and the preview lists it.
+1. **Company style:** once the pack is saved, **Presentation template…** takes your company's own presentation (.pptx or .potx) and **Document template…** its document (.docx or .dotx). The slides go on the company's slide master and layouts: its title slide, its title placeholders, its colours, fonts, background and logo, with the pack's content in the layout's body area. The document takes its styles (Heading 1 and 2, Normal, Title and its table style), theme, page size and margins, header and footer with their logo, and its title page when it has one. The files are kept in the plan, so the pack exports the same on any computer. The preview says what was used, for example "Using your template Example Co.pptx: slide master, 2 layouts, theme fonts, theme colours; no title slide layout, the content layout used"; the **Look** fills in what the template lacks. A file that cannot be read is refused with the reason, and **✕** takes a company style off again. **Chart style** (beside the files) gives the charts the template's look, **Company template** (the default): its theme colours for the series in order, its fonts, and, when the template holds a chart of its own, that chart's series colours, line widths, gridlines and legend position (the preview then lists "chart style"). **Pack look** keeps the **Look**'s colours for the charts.
+2. **Placeholders:** type `{Project}`, `{Code}`, `{Client}`, `{Company}`, `{Status date}`, `{Period}`, `{Finish}`, `{Baseline finish}`, `{Variance}`, `{SPI}`, `{CPI}`, `{% complete}`, `{Float}`, `{P80}` and others in any slide title, heading, text item or narrative box, or in the company template's own text (a text box on its master, a document's header). They are filled from the plan when the pack is written, in the plan's date and number formats. `{S-Curve}`, `{Milestones}`, `{Look-ahead}` or any other item's name on a line of its own puts that item there, in the pack's own text and in the company template's: a paragraph of the document's title page, or a text box on one of the presentation's layouts (the item goes where the box is, on the slides on that layout; the preview lists the items placed so). Inside a sentence it stays as typed and is listed. **{ } Insert placeholder** (in the item's options) lists them and puts the one you pick where you are typing. A placeholder nothing fills stays as typed and the preview lists it.
 3. **Save as Template** keeps the saved pack as a template for every plan: its items in order, their options, the narrative boxes (where they are and what they are about, never their text), the outputs and the company style. Sources that belong to this plan only (its own layouts, dashboards, sheet ranges and reports, its pictures and dates) are left out. With a shared folder chosen, it asks whether to save in **My templates** or in the shared folder.
 4. **Templates** shows the gallery: the built-in templates, **My templates** (✎ renames, ✕ deletes) and **Shared templates**, marked **Shared**. A click starts a new pack in this plan from it; **New ▾** lists them too. The shared folder is any folder you choose in **File › Options › Shared report templates**, such as a network or synced folder; there is no server. Its templates are read-only here (saving one there under the same name asks before it replaces it), and a folder that cannot be reached only shows a short note.
 
-On the command line, `--template` also takes a saved template, by its .dpack file or by its name in your template folder, and `--style` adds a company style file: `datum-cli pack plan.dplan out.pptx --template "Board pack" --style "Example Co.potx"`.
+On the command line, `--template` also takes a saved template, by its .dpack file or by its name in your template folder, `--style` adds a company style file and `--charts pack` keeps the pack's look for the charts: `datum-cli pack plan.dplan out.pptx --template "Board pack" --style "Example Co.potx"`.
 
 ### Report tab, Report Builder and printing
 
@@ -1130,9 +1130,52 @@ Each change Claude makes shows at once, with a note at the bottom, and is one **
 - **The plan open here**: `claude mcp add --scope user datum-plan -- "…\Datum Plan.exe" --mcp`. With the AI Link on, Claude Code works on the plan in the window, as Claude Desktop does.
 - **Plan files, without this window**: `claude mcp add --scope user datum-plan-files -- "…\Datum Plan.exe" --mcp-file`. Claude Code opens a .dplan, Project XML or XER file itself (*"Open C:\Plans\Unit 100.dplan and list the late tasks"*) or starts a new plan, and has every plan tool: tasks, resources, calendars, progress, baselines, risk, earned value, sheets and the registers. Nothing is written until you ask: it saves to the plan's own file, saves as a new .dplan (an existing file is replaced only when you agree) or exports. Add a file after `--mcp-file` to open it at the start.
 
-## Command line and AI assistants
+## Command line
 
-`datum-cli` (on the Releases page) works with plans without the window: show a plan's facts or schedule, change it, export it, or run the risk analysis. `datum-cli report FILE` prints the import report of an XML, XER or .mpp file (`--strict` fails when the dates differ from the file); `datum-cli projects FILE` lists the projects of an XER file, and `--project ID` chooses one for any command. `datum-cli mcp [FILE]` gives an AI assistant the same plan tools as `--mcp-file` above. Type `datum-cli help` for the commands.
+The command line runs a plan's routine work from a script or a scheduled job, with no window: the period update, the health and threshold checks, conversions, baselines, levelling, comparisons and report packs. It comes two ways, with the same commands: **datum-cli.exe** (on the Releases page, beside the installer), and the installed app itself, `"Datum Plan.exe" --cli COMMAND …`, so a computer with only the app needs no second download. Every change is one of the engine's named operations, the same ones the window sends.
+
+| Command | What it does |
+|---|---|
+| `update FILE --status-date D` | Update Period without the window: progress from a sheet (`--progress`, in the columns of **Update from Spreadsheet**: Activity ID, Actual start, % complete, Actual finish, Remaining duration…), timesheet hours (`--hours`), the new status date, the reschedule and the threshold check, and the period closed with `--close`, all as one operation. It prints the finish before and after, tasks started and finished, and issues raised and cleared. `--dry-run` shows the result and saves nothing; a row that would clear progress already recorded needs `--clear-progress`. |
+| `check FILE` | The health score and checks, and the threshold rules at the status date. `--fail-on high` (the default), `medium`, `low`, `any` or `none`, and `--min-health N`, decide the exit code. |
+| `convert IN OUT` | Any format the engine reads (.dplan, .xml, .xer, .pmxml, .mpx, .mpp, .csv, .xlsx, .json) to any it writes (.dplan, .xml, .xer, .pmxml, .mpx, .csv, .xlsx, .json, .html, .ics), by extension. It lists what was read and what the output cannot hold, as the import report does. A task list in CSV or a workbook has its columns guessed from their headings. |
+| `baseline FILE [--n N]` | Saves the current dates as baseline N (0 to 10); one the plan has already is replaced only with `--replace`. |
+| `level FILE` | Levels resources and says how far the finish moved. |
+| `compare A B` | The change record from plan A to plan B: the finish, then each change of dates, durations, links, progress and the critical path. |
+| `run SCRIPT.json` | A batch of steps over one or more plans (see below). |
+| `info`, `schedule`, `report`, `projects`, `apply`, `export`, `risk`, `lookahead`, `pack`, `hours`, `hours-import`, `budget`, `issues`, `views`, `new`, `templates`, `ops` | As before: facts, the task list, an import report, operations, exports, the risk analysis, report packs, timesheets, the budget, the issues register and the views. |
+| `mcp [FILE]` | Gives an AI assistant the same plan tools as `--mcp-file` above. |
+
+Every command takes `--help` (its options and the JSON fields it writes, from the same table the command reads), `--quiet` (nothing but errors; the exit code tells the result) and `--project ID` (the project of an XER file that holds several; `projects FILE` lists them). With `--json`, `update`, `check`, `convert`, `baseline`, `level`, `compare`, `run`, `budget`, `issues` and `views` write JSON whose field names stay the same from release to release.
+
+**Nothing is saved over unasked.** A command that changes a plan only shows the result unless `--save OUT` names a file (a .dplan, or any export format) or `--in-place` writes over the file it read. A .dplan is saved as the window saves it: written whole, then put in place, and refused when someone else saved the file in the meantime. A plan from a newer version of Datum Plan is refused with the same message as in the window.
+
+**Exit codes.** `0` all is well; `1` a check found something at or above its level (`check`, `report --strict`, a step of a `run` script); `2` a usage, file or plan error, with a message saying which.
+
+**Run scripts.** A script names the plans (a path, or a pattern such as `plans/*.dplan`) and the steps, taken in turn on each plan: any command that works on a plan (with its options without the `--`), `apply` with operations, `export` and `save`. `{name}` in a path is the plan's file name without its extension. Paths are read from the script's folder. The first step that fails stops the run, unless `"keep_going": true` (then the next plan goes on). Steps never save by themselves; a `save` step does (`true` for the plan's own file, or a file name). The log has a line per plan and per step.
+
+```json
+{
+  "plans": ["plans/*.dplan"],
+  "keep_going": true,
+  "steps": [
+    { "update": { "status_date": "2026-12-11", "progress": "progress/{name}.csv", "close": true } },
+    { "check": { "fail_on": "high" } },
+    { "pack": { "out": "out/{name} weekly.pptx", "template": "weekly" } },
+    { "export": "out/{name}.xlsx" },
+    { "save": true }
+  ]
+}
+```
+
+**A weekly job (Windows Task Scheduler).** Create a basic task, weekly on Friday evening, with the action *Start a program*: program `C:\Program Files\Datum Plan\Datum Plan.exe`, arguments `--cli run "D:\Plans\weekly.json" --quiet`, start in `D:\Plans`. The task's history shows the last run result: 0, 1 (a check found something) or 2. In a Command Prompt window, `start /wait "" "C:\Program Files\Datum Plan\Datum Plan.exe" --cli check plan.dplan` waits for the app and then `echo %ERRORLEVEL%` shows its code; datum-cli.exe needs no `start /wait`.
+
+**A CI gate.** In a pipeline that keeps plans in a repository, fail the build when a plan breaches a High threshold or its health drops:
+
+```yaml
+- name: Check the schedule
+  run: datum-cli check plans/unit-100.dplan --fail-on high --min-health 70
+```
 
 ## Help in the app
 

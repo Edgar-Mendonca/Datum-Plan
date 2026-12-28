@@ -14,9 +14,9 @@ import { askText, askYes, Icon } from "./ui";
 import { aiOn, aiLink } from "./ai";
 import { tx, t, tl } from "./i18n";
 
-export type PItem = { kind: string; title?: string; show?: string; unit?: string; base?: number; from?: string | null; to?: string | null; level?: number; src?: string; text?: string; one?: boolean; pair?: boolean; key?: string };
-export type Pack = { name: string; template?: string; look: string; out: string[]; title?: string; logos?: number[]; items: PItem[]; narr?: { key: string; period: string; text: string; draft?: boolean }[]; styles?: { kind: string; file: string }[] };
-type Uses = { file: string; kind: string; used: string[]; missing: string[] };
+export type PItem = { kind: string; title?: string; show?: string; unit?: string; base?: number; from?: string | null; to?: string | null; level?: number; src?: string; text?: string; one?: boolean; pair?: boolean; key?: string; no_status?: boolean };
+export type Pack = { name: string; template?: string; look: string; out: string[]; title?: string; logos?: number[]; items: PItem[]; narr?: { key: string; period: string; text: string; draft?: boolean }[]; styles?: { kind: string; file: string }[]; charts?: string };
+type Uses = { file: string; kind: string; used: string[]; missing: string[]; alone?: string[] };
 type Entry = { path: string; name: string; about: string; look: string; items: number; styles: string[]; shared: boolean };
 type Gallery = { mine: Entry[]; shared: Entry[]; shared_dir: string; note: string };
 type NBox = { item: number; key: string; topic: string; hint: string; period: string; label: string; draft: boolean; prev: string | null; prev_label: string };
@@ -25,10 +25,10 @@ type Look = { key: string; name: string; accent: string; dark: string; band: str
 type Template = { key: string; name: string; about: string; look: string; items: PItem[] };
 type Figure = { label: string; value: string; note: string; st: string };
 type Table = { head: string[]; rows: string[][]; w: number[]; num: boolean[]; marks: string[]; more: number };
-type Chart = { kind: string; cats: string[]; series: { name: string; vals: (number | null)[]; role: string; line: boolean }[]; fmt: string; title: string };
+type Chart = { kind: string; cats: string[]; series: { name: string; vals: (number | null)[]; role: string; line: boolean }[]; fmt: string; title: string; mark?: number | null; status?: string };
 type Block = { t: "Figures"; items: Figure[] } | ({ t: "Table" } & Table) | ({ t: "Chart" } & Chart) | { t: "Picture"; svg: string; w: number; h: number } | { t: "Text"; paras: string[] };
 type Slide = { item: number; kind: string; title: string; sub: string; blocks: Block[] };
-export type Deck = { title: string; subtitle: string; project: string; status: string; look: string; logos: string[]; slides: Slide[]; notes: string[]; boxes?: NBox[]; uses?: Uses[]; own?: Look; unknown?: string[] };
+export type Deck = { title: string; subtitle: string; project: string; status: string; look: string; logos: string[]; slides: Slide[]; notes: string[]; boxes?: NBox[]; uses?: Uses[]; own?: Look; unknown?: string[]; chart_own?: boolean };
 
 export const packs = () => (P()?.packs ?? []) as Pack[];
 const [cat] = createResource(() => call<{ kinds: Kind[]; looks: Look[]; templates: Template[]; topics: [string, string][]; fields: [string, string][] }>("pack_catalogue"));
@@ -107,7 +107,7 @@ const insert = (name: string) => {
 /** The placeholders: figures and names filled where typed, and items that take a paragraph of their own. */
 const phMenu = (e: MouseEvent) => openMenu(e, [
   { label: tl("Figures and names"), sub: (cat()?.fields ?? []).map(([n]): MItem => ({ label: `{${n}}`, run: () => insert(n) })) },
-  { label: tl("Items (on a line of their own)"), sub: (cat()?.kinds ?? []).filter(k => !["title", "heading", "text", "narrative", "dashboard", "sheet", "report"].includes(k.key)).map((k): MItem => ({ label: `{${tx(k.name)}}`, run: () => insert(k.name) })) },
+  { label: tl("Items (on a line of their own, here or in your template's text)"), sub: (cat()?.kinds ?? []).filter(k => !["title", "heading", "text", "narrative", "dashboard", "sheet", "report"].includes(k.key)).map((k): MItem => ({ label: `{${tx(k.name)}}`, run: () => insert(k.name) })) },
 ]);
 
 /** Chooses (or removes) the saved pack's company style of a kind: a presentation or a document file. */
@@ -158,16 +158,19 @@ const GalleryView = () => <div class="pkgallery">
 </div>;
 
 const SHOW: [string, string][] = [["", tl("Chart")], ["table", tl("Table")]];
+const CHART_STYLES: [string, string][] = [["", tl("Company template")], ["pack", tl("Pack look")]];
 const UNITS: [string, string][] = [["", tl("The plan's periods")], ["week", tl("Weekly")], ["month", tl("Monthly")]];
 
-/** A small chart for the preview (the file has the real, editable chart). */
+/** A small chart for the preview (the file has the real, editable chart): in the company template's
+ *  chart look (its colours in order) or the pack's, with the status-date line where the engine puts it. */
 const MiniChart = (p: { c: Chart; d: Deck }) => {
-  const look = () => p.d.own ?? cat()?.looks.find(l => l.key === p.d.look) ?? cat()?.looks[0];
+  const look = () => (p.d.chart_own ? p.d.own : undefined) ?? cat()?.looks.find(l => l.key === p.d.look) ?? cat()?.looks[0];
   const W = 320, H = 150, vals = () => p.c.series.flatMap(s => s.vals.filter((v): v is number => v !== null));
   const lo = () => Math.min(0, ...vals()), hi = () => Math.max(1, ...vals());
   const n = () => Math.max(1, p.c.cats.length);
   const y = (v: number) => H - 14 - ((v - lo()) / (hi() - lo() || 1)) * (H - 24);
-  const col = (role: string, k: number) => { const s = look()?.series ?? ["0B5CAD"]; return "#" + ({ plan: s[0], actual: s[2], earned: s[2], forecast: s[1], cost: s[4] }[role] ?? s[k % s.length]); };
+  const col = (role: string, k: number) => { const s = look()?.series ?? ["0B5CAD"]; return "#" + ((p.d.chart_own ? undefined : { plan: s[0], actual: s[2], earned: s[2], forecast: s[1], cost: s[4] }[role]) ?? s[k % s.length]); };
+  const sx = () => (((p.c.mark ?? 0) + 0.5) * W) / n();
   const bars = () => p.c.series.map((s, k) => [s, k] as const).filter(([s]) => p.c.kind !== "line" && !s.line);
   return <svg class="pkchart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
     <line x1="0" x2={W} y1={y(0)} y2={y(0)} class="pkaxis" />
@@ -177,6 +180,7 @@ const MiniChart = (p: { c: Chart; d: Deck }) => {
     </>}>
       <For each={p.c.series[0]?.vals ?? []}>{(v, i) => <rect x="0" y={(i() * H) / n() + 2} height={H / n() - 4} width={((v ?? 0) / hi()) * W} fill={col(p.c.series[0].role, 0)} />}</For>
     </Show>
+    <Show when={p.c.status && p.c.mark != null}><g class="pkstatus"><line x1={sx()} x2={sx()} y1="4" y2={H - 14} /><text x={sx() + 3} y="11">{t("Status date {0}", p.c.status!.replace(/^Status date /, ""))}</text></g></Show>
   </svg>;
 };
 
@@ -212,7 +216,7 @@ export const PackSlides = () => {
   const [deck] = createResource(() => { const k = draft(); return k && [tick(), JSON.stringify(k)] as const; }, () => call<Deck>("pack_build", { pack: draft() }));
   createEffect(() => setShown(deck() ?? null));
   return <Show when={deck()}>{d => <>
-    <Show when={d().uses?.length}><div class="pkuses"><For each={d().uses}>{u => <div>{t("Using your template {0}: {1}", u.file, u.used.map(tx).join(", "))}{u.missing.length ? "; " + u.missing.map(tx).join("; ") : ""}</div>}</For></div></Show>
+    <Show when={d().uses?.length}><div class="pkuses"><For each={d().uses}>{u => <div>{t("Using your template {0}: {1}", u.file, u.used.map(tx).join(", "))}{u.missing.length ? "; " + u.missing.map(tx).join("; ") : ""}{u.alone?.length ? "; " + t("items placed in its text: {0}", u.alone.map(n => `{${n}}`).join(" ")) : ""}</div>}</For></div></Show>
     <Show when={d().notes.length}><div class="dwarn"><For each={d().notes}>{n => <div>{tx(n)}</div>}</For></div></Show>
     <Show when={d().unknown?.length}><div class="dwarn">{t("Placeholders nothing fills (left as typed): {0}", d().unknown!.map(n => `{${n}}`).join(" "))}</div></Show>
     <div class="pkslides"><For each={d().slides}>{(s, i) => <SlideView s={s} d={d()} n={i() + 1} />}</For></div>
@@ -289,6 +293,7 @@ const Options = () => {
       <Show when={has("text")}><label class="wide">Text<textarea rows="5" value={it().text ?? ""} onChange={e => set({ text: e.currentTarget.value })} /></label></Show>
       <Show when={has("hint")}><label class="wide">What to write here<input value={it().text ?? ""} placeholder={tx("A note for you and your assistant, not printed")} onChange={e => set({ text: e.currentTarget.value })} /></label></Show>
       <Show when={has("one")}><label class="chk"><input type="checkbox" checked={!!it().one} onChange={e => set({ one: e.currentTarget.checked })} />Keep to one slide</label></Show>
+      <Show when={has("status")}><label class="chk" title="A dashed line at the status date, labelled with the date, on the chart in the files and here"><input type="checkbox" class="pkstat" checked={!it().no_status} onChange={e => set({ no_status: !e.currentTarget.checked || undefined })} />Status-date line</label></Show>
       <Show when={has("pair")}><label class="chk"><input type="checkbox" checked={!!it().pair} onChange={e => set({ pair: e.currentTarget.checked })} />Share a slide with the next item</label></Show>
       <Show when={it().kind === "narrative"}><Narrative it={it()} n={i()} /></Show>
     </div>
@@ -337,7 +342,8 @@ export const PacksView = () => {
               <label>Output<select class="pkout" onChange={e => setK({ out: e.currentTarget.value.split(",") })}><For each={OUTS}>{([v, l]) => <option value={v} selected={(k()!.out ?? ["pptx"]).join(",") === v}>{tx(l)}</option>}</For></select></label></div>
             <div class="pkstyle"><span title="Your company's own presentation (.pptx, .potx) and document (.docx, .dotx): their master, layouts, styles, fonts, colours, header, footer and logo; the look above fills in what they lack">Company style</span>
               <For each={["pptx", "docx"]}>{kind => { const f = () => k()!.styles?.find(x => x.kind === kind); return <Show when={f()} fallback={<button class="btn sm" disabled={!saved() || dirty()} title={!saved() || dirty() ? tx("Save the pack first") : kind === "pptx" ? tx("Choose a presentation (.pptx or .potx) as this pack's style") : tx("Choose a document (.docx or .dotx) as this pack's style")} onClick={() => pickStyle(kind)}>{kind === "pptx" ? tx("Presentation template…") : tx("Document template…")}</button>}>
-                <span class="pkfile" title={kind === "pptx" ? tx("Presentation style") : tx("Document style")}>{f()!.file}<button class="ib" title="Remove this company style" disabled={dirty()} onClick={() => pickStyle(kind, true)}>✕</button></span></Show>; }}</For></div>
+                <span class="pkfile" title={kind === "pptx" ? tx("Presentation style") : tx("Document style")}>{f()!.file}<button class="ib" title="Remove this company style" disabled={dirty()} onClick={() => pickStyle(kind, true)}>✕</button></span></Show>; }}</For>
+              <Show when={k()!.styles?.length}><label title="Charts in your template's theme colours (in order), fonts and the style of its first chart, or in the pack's look">Chart style<select class="pkcharts" onChange={e => setK({ charts: e.currentTarget.value || undefined })}><For each={CHART_STYLES}>{([v, l]) => <option value={v} selected={(k()!.charts ?? "") === v}>{tx(l)}</option>}</For></select></label></Show></div>
             <div class="pkcols">
               <div class="pkavail"><h4>Available</h4><For each={groups()}>{([g, ks]) => <div class="pkgroup"><h5>{tx(g)}</h5><For each={ks}>{x => <div class="pkav" draggable={modOn(x.module)} classList={{ off: !modOn(x.module) }} title={tx(x.about) + (modOn(x.module) ? "" : "\n" + tx("Switch its module on first (Project › Modules)."))} onDragStart={() => setDrag({ kind: x.key })} onDblClick={() => modOn(x.module) && add(x.key)}>
                 <span>{tx(x.name)}</span><button class="ib" disabled={!modOn(x.module)} title="Add to the pack" onClick={() => add(x.key)}>+</button></div>}</For></div>}</For></div>

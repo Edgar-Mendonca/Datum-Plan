@@ -19,7 +19,8 @@ fn progress(c: &Calc, it: &Item, pts: &[(NaiveDate, f64, Option<f64>)], earned: 
         Figure { label: "Variance".into(), value: format!("{:+.1} pts", earned - planned), note: String::new(), st: String::new() }, // i18n
     ];
     if it.show == "table" || pts.is_empty() { return vec![Block::Figures { items }] }
-    let ch = chart("line", pts.iter().map(|p| dn(c, p.0)).collect(), "0\"%\"", vec![ser("Planned", "plan", pts.iter().map(|p| Some((p.1 * 10.0).round() / 10.0)).collect()), ser("Actual", "actual", pts.iter().map(|p| p.2.map(|v| (v * 10.0).round() / 10.0)).collect())]); // i18n
+    let mut ch = chart("line", pts.iter().map(|p| dn(c, p.0)).collect(), "0\"%\"", vec![ser("Planned", "plan", pts.iter().map(|p| Some((p.1 * 10.0).round() / 10.0)).collect()), ser("Actual", "actual", pts.iter().map(|p| p.2.map(|v| (v * 10.0).round() / 10.0)).collect())]); // i18n
+    ch.mark = pts.iter().position(|p| p.0 >= c.progress_date());
     vec![Block::Figures { items }, Block::Chart(ch)]
 }
 
@@ -63,5 +64,7 @@ pub(super) fn hse(c: &Calc, as_table: bool) -> Block {
     }
     let mut ch = chart("combo", h.rows.iter().map(|r| r.month.clone()).collect(), "#,##0", vec![ser("Man-hours", "plan", h.rows.iter().map(|r| Some(r.hours.round())).collect()), Series { line: true, ..ser("Recordable incidents", "forecast", h.rows.iter().map(|r| Some(r.recordable as f64)).collect()) }]); // i18n
     ch.title = format!("LTIFR {:.2} · TRIR {:.2}", h.ltifr, h.trir);
+    let month = c.progress_date().format("%Y-%m").to_string();
+    ch.mark = h.rows.iter().position(|r| r.month >= month);
     Block::Chart(ch)
 }

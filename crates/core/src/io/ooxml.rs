@@ -283,6 +283,80 @@ pub fn fill_xml(xml: &str, f: &mut dyn FnMut(&str) -> Option<String>) -> String 
     o
 }
 
+/// The paragraphs (`a:p`, `w:p`) whose whole text is one {placeholder}: the paragraph's byte span
+/// and the name. A paragraph holding another (a text box in a paragraph) is not one.
+pub fn alone(xml: &str) -> Vec<(usize, usize, String)> {
+    if !xml.contains('{') { return vec![] }
+    let Ok(ts) = tags(xml) else { return vec![] };
+    let mut out = vec![];
+    for (i, t) in ts.iter().enumerate().filter(|(_, t)| t.name == "a:p" || t.name == "w:p") {
+        let ins = inside(&ts, i);
+        if ins.iter().any(|x| x.name == "a:p" || x.name == "w:p") { continue }
+        let text: String = ins.iter().filter(|x| (x.name == "a:t" || x.name == "w:t") && x.end > x.head + x.name.len() + 3).map(|x| &xml[x.head..x.end - x.name.len() - 3]).collect();
+        let text = text.trim();
+        if let Some((n, e)) = ph_at(text, 0).filter(|_| text.starts_with('{')) { if e == text.len() { out.push((t.at, t.end, n.trim().to_string())) } }
+    }
+    out
+}
+
+/// `xml` with the paragraphs that are only one of the placeholders `names` left empty (the item goes there instead).
+pub fn clear_alone(xml: &str, names: &[String]) -> String {
+    let mut o = xml.to_string();
+    for (a, b, n) in alone(xml).into_iter().rev() { if names.iter().any(|x| x == &n) { o.replace_range(a..b, if xml[a..].starts_with("<w:") { "<w:p/>" } else { "<a:p/>" }) } }
+    o
+}
+
+/// The largest chart part read for its style.
+const MAX_CHART: usize = 4 << 20;
+
+/// A company template's chart style, from its first chart part: each series' colour (hex) and line
+/// width (EMU) in order, whether the value axis has gridlines, and the legend's place ("b", "t", "r",
+/// "l", "tr", or "none" when the chart has no legend).
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct ChartLook { pub colours: Vec<String>, pub widths: Vec<Option<i64>>, pub grid: Option<bool>, pub legend: Option<String> }
+
+impl ChartLook {
+    /// The style of the first chart part with series (at most 20 chart parts are looked at); theme colours resolved by `theme`.
+    pub fn read(pkg: &Package, theme: Option<&Theme>) -> Option<ChartLook> {
+        let mut charts: Vec<&str> = pkg.parts.iter().map(|p| p.0.as_str()).filter(|n| pkg.content_type(n).is_some_and(|t| t.ends_with("drawingml.chart+xml")) || (n.contains("charts/chart") && n.ends_with(".xml") && !n.contains("_rels"))).collect();
+        charts.sort();
+        charts.into_iter().take(20).find_map(|n| pkg.get(n).filter(|b| b.len() <= MAX_CHART).and_then(|_| pkg.text(n)).and_then(|x| Self::of(&x, theme)))
+    }
+
+    /// The style of one chart part (None when it has no series).
+    pub fn of(xml: &str, theme: Option<&Theme>) -> Option<ChartLook> {
+        let ts = tags(xml).ok()?;
+        let scheme = |v: &str| -> Option<String> {
+            let k = match v { "tx1" => "dk1", "tx2" => "dk2", "bg1" => "lt1", "bg2" => "lt2", k => k };
+            theme?.colour(k).map(str::to_string)
+        };
+        let mut cl = ChartLook::default();
+        for i in (0..ts.len()).filter(|&i| ts[i].is("ser")) {
+            let ins = inside(&ts, i);
+            // The series' own shape properties (not those of a data point, label or trendline inside it).
+            let Some(k) = ins.iter().position(|x| x.is("spPr")) else { cl.colours.push(String::new()); cl.widths.push(None); continue };
+            let sp = &ins[k];
+            let within: Vec<&Tag> = ins.iter().filter(|x| x.at > sp.at && x.at < sp.end).collect();
+            let col = within.iter().find_map(|x| if x.is("srgbClr") { x.attr("val").filter(|v| v.len() == 6 && v.chars().all(|c| c.is_ascii_hexdigit())).map(|v| v.to_ascii_uppercase()) } else if x.is("schemeClr") { x.attr("val").and_then(scheme) } else { None });
+            cl.colours.push(col.unwrap_or_default());
+            cl.widths.push(within.iter().find(|x| x.is("ln")).and_then(|x| x.attr("w")).and_then(|w| w.parse::<i64>().ok()).filter(|w| (0..=203_200).contains(w)));
+        }
+        if cl.colours.is_empty() { return None }
+        if cl.colours.iter().all(String::is_empty) { cl.colours.clear() } else {
+            // A series without its own colour takes the theme's accent of its place.
+            let fill: Vec<String> = cl.colours.iter().enumerate().map(|(j, c)| if c.is_empty() { scheme(&format!("accent{}", j % 6 + 1)).unwrap_or_else(|| "777777".into()) } else { c.clone() }).collect();
+            cl.colours = fill;
+        }
+        let axes: Vec<usize> = ts.iter().enumerate().filter(|(_, t)| t.is("valAx")).map(|(i, _)| i).collect();
+        if !axes.is_empty() { cl.grid = Some(axes.iter().any(|&i| inside(&ts, i).iter().any(|x| x.is("majorGridlines")))) }
+        cl.legend = Some(match ts.iter().position(|t| t.is("legend")) {
+            Some(i) => inside(&ts, i).iter().find(|x| x.is("legendPos")).and_then(|x| x.attr("val")).filter(|v| matches!(*v, "b" | "t" | "r" | "l" | "tr")).unwrap_or("r").to_string(),
+            None => "none".into(),
+        });
+        Some(cl)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

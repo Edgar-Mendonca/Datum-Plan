@@ -3440,6 +3440,17 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     await p.selectOption(".pkopts label:has-text('Show as') select", "table"); await p.waitForTimeout(400);
     const req2 = await p.evaluate(() => window.__calls.filter(c => c[0] === "pack_build").map(c => c[1].pack).pop());
     check("…changing an option asks the engine for the slides again", req2.items[3].show === "table" && (await p.evaluate(() => window.__calls.length)) > ops0);
+    // 0.14.13: the status-date line: on by default for a time-based chart, drawn in the preview, turned off per item.
+    const stBox = await p.$(".pkopts label.chk:has-text('Status-date line') input.pkstat");
+    check("…a time-based item offers the status-date line, ticked by default; the preview draws it with the date", !!stBox && (await stBox.isChecked()) && !!(await p.$(".pkslide .pkstatus line")) && ((await p.textContent(".pkslide .pkstatus text").catch(() => "")) ?? "").includes(fix.pack_build.status), JSON.stringify([!!stBox, await p.textContent(".pkslide .pkstatus text").catch(() => null)]));
+    if (stBox) { await stBox.uncheck(); await p.waitForTimeout(400); }
+    const req3 = await p.evaluate(() => window.__calls.filter(c => c[0] === "pack_build").map(c => c[1].pack).pop());
+    if (stBox) { await stBox.check(); await p.waitForTimeout(400); }
+    const req4 = await p.evaluate(() => window.__calls.filter(c => c[0] === "pack_build").map(c => c[1].pack).pop());
+    check("…unticking it sends the item without the line; ticking it again leaves the option out", req3?.items[3].no_status === true && req4?.items[3].no_status === undefined, JSON.stringify([req3?.items[3], req4?.items[3]]));
+    await p.click(".pkin .pkit:nth-of-type(5)"); await p.waitForTimeout(150);
+    check("…an item that is not over time has no status-date line option", !(await p.$(".pkopts input.pkstat")), await p.textContent(".pkin .pkit:nth-of-type(5)"));
+    await p.click(".pkin .pkit:nth-of-type(4)"); await p.waitForTimeout(150);
     // Save, export, the ribbon's menu.
     await p.evaluate(() => { window.__calls = []; });
     await p.click(".ptools button:text-is('Save')"); await p.waitForTimeout(300);
@@ -3479,6 +3490,18 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     if (styleBtn) { await styleBtn.click(); await p.waitForTimeout(250); }
     const sf = await p.evaluate(() => window.__calls.filter(c => c[0] === "pack_style_file").map(c => c[1]).pop());
     check("…choosing one asks the engine for the file, for this saved pack", !!sf && sf.kind === "pptx" && sf.pack === tpl.name && sf.remove === false, JSON.stringify(sf));
+    // 0.14.13: with a company style, Chart style chooses the template's chart look (the default) or the pack's.
+    await p.evaluate(() => { const h = window.__apply; window.__apply = (c, a, f) => {
+      if (c === "pack_style_file") { const l = window.__packs.map(k => (k.name === a.pack ? { ...k, styles: [{ kind: a.kind, file: "Example Co.pptx" }] } : k)); window.__packs = l; f.state = { ...f.state, rev: f.state.rev + 1, project: { ...f.state.project, packs: l } }; return f.state; }
+      return h ? h(c, a, f) : undefined; }; });
+    check("…no Chart style before the pack has a company style", !(await p.$(".pkstyle select.pkcharts")));
+    const styleBtn2 = await p.$(".pkstyle button:has-text('Presentation template')"); if (styleBtn2) { await styleBtn2.click(); await p.waitForTimeout(400); }
+    const csOpts = await p.$$eval(".pkstyle select.pkcharts option", os => os.map(o => [o.value, o.textContent, o.selected]));
+    check("…then Chart style offers Company template (chosen) and Pack look", JSON.stringify(csOpts) === JSON.stringify([["", "Company template", true], ["pack", "Pack look", false]]), JSON.stringify(csOpts));
+    await p.selectOption(".pkstyle select.pkcharts", "pack").catch(() => {}); await p.waitForTimeout(400);
+    const req5 = await p.evaluate(() => window.__calls.filter(c => c[0] === "pack_build").map(c => c[1].pack).pop());
+    check("…choosing Pack look sends it with the pack", req5?.charts === "pack", JSON.stringify(req5?.charts));
+    await p.selectOption(".pkstyle select.pkcharts", "").catch(() => {}); await p.waitForTimeout(300);
     await p.evaluate(fx => { window.__styledDeck = fx; }, fix.pack_build);
     await p.selectOption(".pkhead label:has-text('Look') select", "grey").catch(() => {}); await p.waitForTimeout(400);
     check("…the preview says what the company template gives and which placeholders nothing fills", /Using your template Example Co\.pptx: slide master, 2 layouts, theme fonts; no title slide layout/.test((await p.textContent(".pkuses").catch(() => "")) ?? "") && ((await p.textContent(".pkprev").catch(() => "")) ?? "").includes("{Budget owner}"));
@@ -3487,7 +3510,7 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     await p.click(".pkopts label:has-text('Slide title') input"); await p.click(".pkopts .pkph"); await p.waitForTimeout(150);
     await p.hover(".menu button:has-text('Figures and names')"); await p.waitForTimeout(150);
     const phs = await p.$$eval(".menu button", bs => bs.map(b => b.textContent));
-    check("…Insert placeholder lists the figures and names and the items", phs.some(x => x.includes("Items (on a line of their own)")) && ["{Project}", "{Status date}", "{SPI}", "{P80}"].every(n => phs.some(x => x.includes(n))), JSON.stringify(phs.slice(0, 6)));
+    check("…Insert placeholder lists the figures and names and the items", phs.some(x => x.includes("Items (on a line of their own, here or in your template's text)")) && ["{Project}", "{Status date}", "{SPI}", "{P80}"].every(n => phs.some(x => x.includes(n))), JSON.stringify(phs.slice(0, 6)));
     const sd = await p.$$(".menu button:has-text('{Status date}')"); if (sd.length) { await sd[sd.length - 1].click(); await p.waitForTimeout(300); }
     check("…and puts the one chosen where you type (the slide title)", ((await p.inputValue(".pkopts label:has-text('Slide title') input").catch(() => "")) ?? "").includes("{Status date}"));
     await p.click(".ptools button:text-is('Save')"); await p.waitForTimeout(300);
