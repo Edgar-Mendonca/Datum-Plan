@@ -16,7 +16,7 @@ const SECTIONS: [string, SideView[]][] = [
   [tl("Resources"), [["ressheet", "v-res", "Resources"], ["resusage", "v-rusage", "Res. Usage"], ["workload", "v-wload", "Workload"], ["manpower", "v-mpower", "Manpower"], ["team", "v-team", "Team"]]],
   [tl("Cost"), [["budget", "v-budget", "Budget"]]],
   [tl("Reports"), [["dashboard", "v-dash", "Dashboard"], ["progress", "v-prog", "Progress"], ["scurve", "v-scurve", "S-Curves"], ["reports", "v-reports", "Reports"], ["builder", "v-builder", "Builder"], ["packs", "v-packs", "Report Packs"], ["portfolio", "v-portfolio", "Portfolio"]]],
-  [tl("Risk & quality"), [["checks", "v-checks", "Checks"], ["delay", "v-delay", "Delay"], ["risks", "v-risks", "Risks"], ["simrisk", "v-simrisk", "Sched. Risk"], ["ccpm", "v-buffers", "Buffers"]]],
+  [tl("Risk & quality"), [["checks", "v-checks", "Checks"], ["issues", "v-issues", "Issues"], ["delay", "v-delay", "Delay"], ["risks", "v-risks", "Risks"], ["simrisk", "v-simrisk", "Sched. Risk"], ["ccpm", "v-buffers", "Buffers"]]],
 ];
 const [sideShut, setSideShut] = kept<string[]>("side-closed", []);
 /** The sidebar's sections, with Registers when the plan has a module switched on. */

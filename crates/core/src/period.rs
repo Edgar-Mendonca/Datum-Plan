@@ -107,6 +107,9 @@ pub struct PeriodUpdate {
     /// The timesheet's hours up to the date become the actual work of the tasks in the update that have hours.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hours: bool,
+    /// Check the threshold rules at the new status date (see `issues`), before the period is closed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub issues: bool,
 }
 
 /// A task a check names, with the date in question.
@@ -207,6 +210,7 @@ pub(crate) fn apply(p: &mut Project, u: PeriodUpdate, fmt: &str) -> Result<(), S
             if doc::can_hold(t) && !(t.constraint == Constraint::SNET && t.cdate.is_some_and(|c| c >= next)) { (t.constraint, t.cdate) = (Constraint::SNET, Some(next)) }
         }
     }
+    if u.issues { crate::issues::check(p, fmt, Some(u.date))?; }
     if let Some(label) = u.close { doc::exec(p, Op::Snapshot { label, comment: String::new() }, fmt)? }
     Ok(())
 }
@@ -274,14 +278,16 @@ pub fn result(before: &Project, after: &Project, fmt: &str) -> Result<PeriodResu
 
 /// The checks and the result of an update, before it is made; nothing is changed.
 #[derive(Serialize, Debug, Clone, PartialEq)]
-pub struct Preview { pub checks: Checks, pub result: PeriodResult }
+pub struct Preview { pub checks: Checks, pub result: PeriodResult, pub issues: crate::issues::Preview }
 
 pub fn preview(p: &Project, u: &PeriodUpdate, fmt: &str) -> Result<Preview, String> {
     let checks = check(p, u)?;
     let mut q = p.clone();
-    apply(&mut q, u.clone(), fmt)?;
+    apply(&mut q, PeriodUpdate { issues: false, ..u.clone() }, fmt)?;
     q.normalize();
-    Ok(Preview { checks, result: result(p, &q, fmt)? })
+    // What checking the thresholds at the new status date would raise and clear.
+    let issues = crate::issues::preview(&crate::fields::Calc::new(&q, fmt, u.date), Some(u.date));
+    Ok(Preview { checks, result: result(p, &q, fmt)?, issues })
 }
 
 #[cfg(test)]
@@ -298,7 +304,7 @@ mod tests {
         for (t, &(_, pr)) in p.tasks.iter_mut().zip(rows) { t.preds = parse::preds(pr, &ids, 480).unwrap() }
         p
     }
-    fn upd(date: NaiveDate, rows: Vec<Entry>) -> PeriodUpdate { PeriodUpdate { date, rows, future: "cap".into(), late: "leave".into(), close: None, hours: false } }
+    fn upd(date: NaiveDate, rows: Vec<Entry>) -> PeriodUpdate { PeriodUpdate { date, rows, future: "cap".into(), late: "leave".into(), close: None, hours: false, issues: false } }
     fn e(uid: u32, state: &str, start: Option<NaiveDate>, finish: Option<NaiveDate>, pct: Option<f64>) -> Entry { Entry { uid, state: state.into(), start, finish, pct } }
 
     #[test]

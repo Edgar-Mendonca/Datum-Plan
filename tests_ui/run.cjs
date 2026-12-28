@@ -3116,6 +3116,10 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     await p.click(".dlg footer button.pri"); await p.waitForTimeout(250);
     const still = /lose their actual dates/.test((await p.textContent(".dlg").catch(() => "")) ?? "") && !(await p.$(".dlg .pres"));
     await p.click(".dlg .pchecks label.chk:has-text('Clear their progress') input"); await p.click(".dlg footer button.pri"); await p.waitForTimeout(300);
+    // 0.14.11: the Thresholds step: what checking the rules at the new status date would raise and clear, ticked.
+    const th = (await p.textContent(".dlg .pthr").catch(() => "")) ?? "", thOn = await p.isChecked(".dlg .pthr label.chk input").catch(() => false), ipv = fix.period_preview.issues;
+    check("…then the Thresholds step: the engine's preview (new, cleared, back) and Check thresholds ticked", thOn && th.includes(`${ipv.new.length} new, ${ipv.cleared.length} cleared, ${ipv.back.length} back`) && (!ipv.cleared.length || th.includes(ipv.cleared[0][1])) && !(await p.$(".dlg .pres")), th.slice(0, 200));
+    await p.click(".dlg footer button.pri"); await p.waitForTimeout(300);
     check("…clearing a task's progress waits for “Clear their progress”", still && !!(await p.$(".dlg .pres")), String(still));
     await p.evaluate(() => { window.__TAURI__.core.invoke = window.__inv1312; });
     if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace(".png", "-period4.png") });
@@ -3125,7 +3129,7 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     await p.click(".dlg footer button.pri"); await p.waitForTimeout(400);
     const ops = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").map(c => c[1].op));
     const op = ops.find(o => o.UpdatePeriod)?.UpdatePeriod;
-    check("…Update is one operation (one Undo step) with the date, the entries, the answers and the period's close", ops.length === 1 && op?.date === "2026-11-13" && op.rows.length === 2 && op.close === "Week ending 13-Nov-26" && op.future === "cap" && !(await p.$(".dlg")) && /Period updated/.test((await p.textContent("#toast")) ?? ""), JSON.stringify(ops)); }
+    check("…Update is one operation (one Undo step) with the date, the entries, the answers and the period's close", ops.length === 1 && op?.date === "2026-11-13" && op.rows.length === 2 && op.close === "Week ending 13-Nov-26" && op.future === "cap" && op.issues === true && !(await p.$(".dlg")) && /Period updated/.test((await p.textContent("#toast")) ?? ""), JSON.stringify(ops)); }
 
   // 0.13.2: nothing moves without telling: Status Date and Keep Dates say what would move first; after a
   // change the status bar says what moved and lights the Start and Finish cells; the import report keeps Keep Dates on a row.
@@ -3661,6 +3665,84 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     check("Tell Me finds the Budget (contingency)", tm.some(x => /Budget/.test(x)), JSON.stringify(tm.slice(0, 3)));
     await p.keyboard.press("Escape"); await p.waitForTimeout(100);
     await p.click(".ptools .seg button:text-is('Budget')"); await p.waitForTimeout(100);
+    await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
+
+  // 0.14.11: Issues raised by thresholds. A view in the sidebar's Risk & quality section and one button on the
+  // Report tab; the engine's register drawn with its filters (open by default); the rules with their breaches
+  // now, a change sending the whole list once; Check Now previews and sends one IssueCheck; New Issue adds one
+  // by hand; Notes adds a note or moves the status; the subject leads to its task; Tell Me finds it.
+  { const iv = fix.issues;
+    const rq = await p.$$eval(".side .sec", ss => { const s = ss.find(x => x.querySelector(".sech span")?.textContent === "Risk & quality"); return s ? [...s.querySelectorAll("button.sv")].map(b => b.title) : []; });
+    check("Issues is a view in the sidebar's Risk & quality section", rq.includes("Issues"), JSON.stringify(rq));
+    await p.click(".tabs > button:text-is('Report')"); await p.waitForTimeout(150);
+    check("…and a button on the Report tab", !!(await p.$(".ribbon button:has(span:text-is('Issues'))")));
+    await p.evaluate(() => { window.__calls = []; localStorage.removeItem("issues-status"); });
+    await p.click('.side button[title="Issues"]'); await p.waitForTimeout(500);
+    const ops = () => p.evaluate(() => window.__calls.filter(c => c[0] === "apply").map(c => c[1].op));
+    const open = iv.issues.filter(x => x.status === "Open" || x.status === "In progress");
+    const nrows = await p.$$eval(".tbl.issues tbody tr", rs => rs.length);
+    check("…it asks the engine for the register and lists the open issues first (newest on top)", await p.evaluate(() => window.__calls.some(c => c[0] === "issues")) && open.length > 0 && nrows === open.length && (await p.textContent(".tbl.issues tbody tr:first-child td:first-child")) === open[open.length - 1].number, JSON.stringify([nrows, open.length]));
+    const kpi = (await p.textContent(".kpis").catch(() => "")) ?? "";
+    check("…the key figures: open issues, high severity, overdue, breaches now and what a check would do", kpi.includes(String(iv.counts[0] + iv.counts[1])) && kpi.includes("open, high severity") && kpi.includes("a check now: new / cleared"), kpi.slice(0, 160));
+    await p.selectOption(".ifilt select >> nth=0", ""); await p.waitForTimeout(150);
+    check("…All statuses shows every issue, a cleared one says so", (await p.$$(".tbl.issues tbody tr")).length === iv.issues.length && (!iv.issues.some(x => x.cleared) || /Cleared by the plan/.test(await p.textContent(".tbl.issues"))));
+    await p.selectOption(".ifilt select >> nth=1", "High"); await p.waitForTimeout(150);
+    check("…and severity filters", (await p.$$(".tbl.issues tbody tr")).length === iv.issues.filter(x => x.severity === "High").length);
+    await p.selectOption(".ifilt select >> nth=1", ""); await p.selectOption(".ifilt select >> nth=0", "open"); await p.waitForTimeout(150);
+    check("…a breached issue shows its value now in red, against the value when raised and the limit", (await p.$$(".tbl.issues td.bvar.bad")).length === open.filter(x => x.breached).length);
+    // Notes: a note, then a status move, each one op.
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(".tbl.issues tbody tr:first-child button:has-text('Notes')"); await p.waitForTimeout(250);
+    const first = open[open.length - 1];
+    const nd = (await p.textContent(".ov:last-child .dlg").catch(() => "")) ?? "";
+    check("…Notes lists the issue's history, what the plan wrote included", nd.includes(first.number) && (await p.$$(".ov:last-child .tbl.inotes tbody tr")).length === first.notes.length, nd.slice(0, 160));
+    await p.fill(".ov:last-child .dlg .form input >> nth=0", "Asked the vendor"); await p.fill(".ov:last-child .dlg .form input >> nth=1", "Planner");
+    await p.click(".ov:last-child .dlg .inline button:text-is('Resolved')"); await p.waitForTimeout(300);
+    const o1 = (await ops()).pop();
+    check("…a status move is one IssueStatus with who, when and the note", o1?.IssueStatus?.id === first.id && o1.IssueStatus.status === "Resolved" && o1.IssueStatus.by === "Planner" && o1.IssueStatus.note === "Asked the vendor" && !!o1.IssueStatus.on, JSON.stringify(o1));
+    await p.fill(".ov:last-child .dlg .form input >> nth=0", "Second crew booked"); await p.click(".ov:last-child .dlg footer .btn.pri"); await p.waitForTimeout(300);
+    const o2 = (await ops()).pop();
+    check("…Add Note is one IssueNote", o2?.IssueNote?.id === first.id && o2.IssueNote.text === "Second crew booked", JSON.stringify(o2));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+    // New Issue by hand.
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(".ptools button:text-is('New Issue…')"); await p.waitForTimeout(250);
+    const inputs = await p.$$(".ov:last-child .dlg .form input:not([type=date])");
+    await inputs[1].fill("Access road flooded"); await inputs[3].fill("Site manager"); await p.waitForTimeout(50);
+    await p.click(".ov:last-child .dlg .btn.pri"); await p.waitForTimeout(300);
+    const o3 = (await ops()).pop();
+    check("…New Issue adds one by hand (id 0) with its title, severity and owner", o3?.IssuePut?.issue?.id === 0 && o3.IssuePut.issue.title === "Access road flooded" && o3.IssuePut.issue.severity === "Medium" && o3.IssuePut.issue.owner === "Site manager", JSON.stringify(o3));
+    // Check Now: the preview first, then one IssueCheck.
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(".ptools button:text-is('Check Now…')"); await p.waitForTimeout(250);
+    const cd = (await p.textContent(".ov:last-child .dlg").catch(() => "")) ?? "";
+    check("…Check Now says what a check would do and sends nothing yet", cd.includes(`${iv.preview.new.length} new, ${iv.preview.cleared.length} cleared, ${iv.preview.back.length} back`) && (await ops()).length === 0, cd.slice(0, 160));
+    await p.click(".ov:last-child .dlg .btn.pri"); await p.waitForTimeout(300);
+    const o4 = (await ops()).pop();
+    check("…Raise Issues sends one IssueCheck", iv.preview.new.length + iv.preview.cleared.length + iv.preview.back.length === 0 ? !o4 : !!o4?.IssueCheck, JSON.stringify(o4));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+    // Rules: each with its breaches now; a change sends the whole list once.
+    await p.click(".ptools .seg button:text-is('Rules')"); await p.waitForTimeout(250);
+    const rr = await p.$$(".tbl.irules tbody tr");
+    const cnt = await p.$$eval(".tbl.irules tbody tr td:nth-child(8)", ts => ts.map(t => +t.textContent));
+    check("…Rules lists every rule with its breaches now", rr.length === iv.rules.length && JSON.stringify(cnt) === JSON.stringify(iv.rules.map(r => r.breaches)), JSON.stringify(cnt));
+    await p.evaluate(() => { window.__calls = []; });
+    const off = iv.rules.findIndex(r => !r.on);
+    await p.click(`.tbl.irules tbody tr >> nth=${off} >> input[type=checkbox]`); await p.waitForTimeout(300);
+    const o5 = (await ops()).pop();
+    check("…switching a rule on sends one IssueRules with the whole list, that rule on", o5?.IssueRules?.rules?.length === iv.rules.length && o5.IssueRules.rules[off].on === true && o5.IssueRules.rules.filter((r, k) => k !== off).every((r, k) => r.on === iv.rules.filter((_, j) => j !== off)[k].on), JSON.stringify(o5).slice(0, 200));
+    await p.evaluate(() => { window.__calls = []; });
+    await p.selectOption(".ifilt select.badd", "slip"); await p.waitForTimeout(300);
+    const o6 = (await ops()).pop();
+    check("…Add Rule adds one of your own (id 0) from a metric", o6?.IssueRules?.rules?.length === iv.rules.length + 1 && o6.IssueRules.rules.at(-1).id === 0 && o6.IssueRules.rules.at(-1).metric === "slip", JSON.stringify(o6).slice(0, 200));
+    await p.click(".ptools .seg button:has-text('Issues')"); await p.waitForTimeout(250);
+    const lnk = await p.$(".tbl.issues tbody button.lnk");
+    if (lnk) { await lnk.click(); await p.waitForTimeout(300); }
+    check("…the subject leads to its task in the Gantt chart", !!lnk && (await p.$('.side button.sv.on[title="Gantt"]')) !== null);
+    await p.keyboard.press("Control+k"); await p.waitForTimeout(150); await p.fill(".pal input", "threshold"); await p.waitForTimeout(150);
+    const tm = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    check("Tell Me finds the Issues (threshold)", tm.some(x => /Issues|Check thresholds/.test(x)), JSON.stringify(tm.slice(0, 3)));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
     await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
 
   // 6. Every view opens without script errors.

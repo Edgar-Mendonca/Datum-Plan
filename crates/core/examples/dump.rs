@@ -67,7 +67,36 @@ fn guide_plan() -> (Project, NaiveDate) {
     doc.p.sheets.push(SheetData { name: "Weekly report".into(), cells: cells.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(), fmt: fmt.into_iter().collect(), widths: [(0, 230), (4, 170), (5, 150), (6, 160)].into_iter().collect(), style, ..Default::default() });
     // Timesheet hours for the last three weeks: the planned hours, with a long day of overtime.
     let p = with_hours(doc.p, &[d(11, 18), d(11, 25), d(12, 2)]);
-    (with_budget(p, d(11, 2)), d(12, 4))
+    (with_issues(with_budget(p, d(11, 2)), d(12, 4)), d(12, 4))
+}
+
+/// The issues register: owners on some rules, a near-critical rule of the plan's own, a check at the
+/// status date, a rule tightened so one issue clears, two issues added by hand (one closed), notes.
+fn with_issues(p: Project, on: NaiveDate) -> Project {
+    use datum_core::issues::{rules, Issue, Note, Rule};
+    let mut doc = Doc::new(p);
+    let f = "%Y-%m-%d";
+    let mut rs = rules(&doc.p);
+    for r in rs.iter_mut() {
+        match r.metric.as_str() { "float" | "protected" | "milestone" => r.owner = "Planner".into(), "spi" | "cpi" => r.owner = "Project controls".into(), "eac" | "funding" => r.owner = "Cost engineer".into(), "noprogress" => { r.on = true; r.owner = "Planner".into() } "health" => { r.on = true; r.limit = 101.0 } _ => {} }
+    }
+    rs.push(Rule { metric: "float".into(), name: "Near-critical float".into(), op: "<".into(), limit: 5.0, severity: "Low".into(), owner: "Planner".into(), on: true, ..Default::default() });
+    doc.apply(Op::IssueRules { rules: rs.clone() }, f).unwrap_or_else(|e| panic!("{e}"));
+    doc.apply(Op::IssueCheck { on: Some(on - chrono::Days::new(7)) }, f).unwrap_or_else(|e| panic!("{e}"));
+    let mut rs = rules(&doc.p);
+    if let Some(r) = rs.iter_mut().find(|r| r.metric == "health") { r.limit = 1.0 }
+    doc.apply(Op::IssueRules { rules: rs }, f).unwrap_or_else(|e| panic!("{e}"));
+    doc.apply(Op::IssueCheck { on: Some(on) }, f).unwrap_or_else(|e| panic!("{e}"));
+    let t = doc.p.tasks.iter().find(|t| t.level > 0 && t.dur > 0).map_or(0, |t| t.uid);
+    for (title, sev, owner, note) in [("Crane access to the site not agreed", "High", "Site manager", "Raised at the site meeting"), ("Client comments on the layout drawings late", "Medium", "Engineering lead", "Two weeks over the review period")] {
+        let x = Issue { title: title.into(), severity: sev.into(), owner: owner.into(), subject: format!("t:{t}"), due: Some(on + chrono::Days::new(10)), notes: vec![Note { text: note.into(), by: "Project manager".into(), ..Default::default() }], ..Default::default() };
+        doc.apply(Op::IssuePut { issue: x, on: Some(on - chrono::Days::new(3)) }, f).unwrap_or_else(|e| panic!("{e}"));
+    }
+    let n = doc.p.issues.items.len() as u32;
+    doc.apply(Op::IssueStatus { id: n, status: "Closed".into(), by: "Project manager".into(), on: Some(on), note: "Comments received".into() }, f).unwrap_or_else(|e| panic!("{e}"));
+    doc.apply(Op::IssueStatus { id: 1, status: "In progress".into(), by: "Planner".into(), on: Some(on), note: "Recovery plan in hand".into() }, f).unwrap_or_else(|e| panic!("{e}"));
+    doc.apply(Op::IssueNote { id: 1, text: "Second crew from Monday".into(), by: "Planner".into(), on: Some(on) }, f).unwrap_or_else(|e| panic!("{e}"));
+    doc.p
 }
 
 /// Books the planned hours of everyone in the weeks holding `weeks`, then makes the last day booked a long one.
@@ -180,7 +209,8 @@ fn main() {
         let fmt = [("B2", "flag"), ("B3", "flag")];
         p.sheets.push(SheetData { name: "Vendors".into(), cells: cells.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(), fmt: fmt.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(), ..Default::default() });
         let p = with_hours(p, &[NaiveDate::from_ymd_opt(2026, 10, 28).unwrap()]);
-        (with_budget(p, NaiveDate::from_ymd_opt(2026, 10, 26).unwrap()), NaiveDate::from_ymd_opt(2026, 10, 24).unwrap())
+        let p = with_budget(p, NaiveDate::from_ymd_opt(2026, 10, 26).unwrap());
+        (with_issues(p, NaiveDate::from_ymd_opt(2026, 11, 13).unwrap()), NaiveDate::from_ymd_opt(2026, 10, 24).unwrap())
     };
     let v = fixture(&p, today, arg == "guide" || arg == "tutorial");
     println!("{v}");
@@ -269,7 +299,7 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
     let pstart = period::start(&p, today, Some("week"), Some(pd)).ok();
     let ppv = pstart.as_ref().and_then(|s| {
         let rows = s.tasks.first().map(|r| period::Entry { uid: r.uid, state: "done".into(), start: Some(r.start), finish: NaiveDate::from_ymd_opt(2026, 11, 20), pct: None });
-        period::preview(&p, &period::PeriodUpdate { date: pd, rows: rows.into_iter().collect(), future: "cap".into(), late: "move".into(), close: Some("Week ending 13-Nov-26".into()), hours: false }, "%d-%b-%y").ok()
+        period::preview(&p, &period::PeriodUpdate { date: pd, rows: rows.into_iter().collect(), future: "cap".into(), late: "move".into(), close: Some("Week ending 13-Nov-26".into()), hours: false, issues: true }, "%d-%b-%y").ok()
     });
     // A master's combined view: a subplan's row and one of its tasks after the plan's rows.
     let query_subs = if p.tasks.is_empty() { serde_json::Value::Null } else {
@@ -325,6 +355,8 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
     // The Budget view: the accounts and log, the funding per month, and an import of original budgets.
     v["budget"] = serde_json::to_value(budget::view(&c)).unwrap();
     v["budget_funding"] = serde_json::to_value(budget::funding_view(&c, "month")).unwrap();
+    // The Issues view: the register, the rules with their breaches now, and what Check Now would do.
+    v["issues"] = serde_json::to_value(issues::view(&c)).unwrap();
     v["budget_import"] = serde_json::json!(["budget.xlsx", { "set": p.budget.accounts.iter().take(1).map(|a| budget::Account { original: a.original + 500.0, ..a.clone() }).collect::<Vec<_>>(), "changes": p.budget.accounts.iter().take(1).map(|a| (budget::line_name(&p, a.task), a.original, a.original + 500.0)).collect::<Vec<_>>(), "lines": 4, "same": 3, "total": 1000.0, "unknown": ["9.9 Old item"], "problems": [] }]);
     (v["period_start"], v["period_preview"]) = (serde_json::to_value(pstart).unwrap(), serde_json::to_value(ppv).unwrap());
     for (k, x) in [("perf_trend", serde_json::to_value(controls::perf_trend(&c))), ("dash_figures", serde_json::to_value(controls::dash_figures(&c, "week"))), ("period_delta", serde_json::to_value(controls::period_delta(&c))), ("wbs_variance", serde_json::to_value(controls::wbs_variance(&c, 1))), ("progress_heat", serde_json::to_value(controls::progress_heat(&c, "week", 1, 8)))] { v[k] = x.unwrap() }

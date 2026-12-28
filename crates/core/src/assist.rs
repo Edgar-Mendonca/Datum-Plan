@@ -175,10 +175,17 @@ pub fn tools() -> Value {
         { "name": "list_budget_changes", "description": "The budget-change log: number, date, title, reason, from and to account, amount, status (Draft, Submitted, Approved, Rejected), who raised and decided it, and each account's budget after it. status filters.", "inputSchema": obj(json!({ "status": { "type": "string" } }), &[]) },
         { "name": "add_budget_change", "description": "Add a budget change as a Draft (the user submits and approves it in the window). to: the account it is for, and from: the account it comes from for a transfer (contingency or reserve to draw them down); each an Activity ID, a WBS number, a WBS item's name, a task uid, \"contingency\" or \"reserve\". amount: + or − for an increase or decrease (positive for a transfer). Optional number (default BC-001…), date (YYYY-MM-DD), reason, by, tasks (uids), variation (a Contract Register variation id). One Undo step.", "inputSchema": obj(json!({ "title": { "type": "string" }, "amount": { "type": "number" }, "to": { "type": "string" }, "from": { "type": "string" }, "reason": { "type": "string" }, "number": { "type": "string" }, "date": { "type": "string" }, "by": { "type": "string" }, "tasks": uids(), "variation": { "type": "integer" } }), &["title", "amount", "to"]) },
     ]);
+    // The issues register and its threshold rules (0.14.11).
+    let issues = json!([
+        { "name": "list_issues", "description": "The issues register: number (IS-001…), title, subject (task, budget account, document, order, check or the plan), the rule that raised it (or added by hand), severity, owner, status (Open, In progress, Resolved, Closed), raised and due dates, the value against the limit when raised and now, whether the plan has cleared it, and its notes; with the threshold rules and how many breaches each finds now. status, severity and owner filter.", "inputSchema": obj(json!({ "status": { "type": "string" }, "severity": { "type": "string", "enum": ["Low", "Medium", "High"] }, "owner": { "type": "string" } }), &[]) },
+        { "name": "check_thresholds", "description": "What checking the threshold rules at the status date would do, without doing it: the new breaches it would raise as issues, the issues the plan has cleared, those that come back, and how many stay breached. The user checks in the window (Issues › Check Now, or Update Period).", "inputSchema": none() },
+        { "name": "add_issue", "description": "Add an issue by hand (Open, numbered IS-001… unless number is given). Optional uid (the task it is about), severity (Low, Medium, High; default Medium), owner, due (YYYY-MM-DD), note (a first note). One Undo step.", "inputSchema": obj(json!({ "title": { "type": "string" }, "uid": { "type": "integer" }, "severity": { "type": "string", "enum": ["Low", "Medium", "High"] }, "owner": { "type": "string" }, "due": { "type": "string" }, "number": { "type": "string" }, "note": { "type": "string" } }), &["title"]) },
+        { "name": "add_issue_note", "description": "Add a note (an action, a decision, what was done) to an issue, by its id or number. One Undo step.", "inputSchema": obj(json!({ "issue": { "type": "string", "description": "Issue id or number (IS-001)" }, "text": { "type": "string" }, "by": { "type": "string" } }), &["issue", "text"]) },
+    ]);
     // The window: what it shows, and its plans (0.9.10). The window runs these (src-tauri/src/ai.rs).
     let window = json!([
         { "name": "get_view", "description": "What the user is looking at in Datum Plan: the view, table, filter, grouping, sort, outline level and the selected tasks.", "inputSchema": none() },
-        { "name": "show_view", "description": "Show a view: gantt, tracking, network, calendar, timeline, taskusage, relations, sheets, ressheet, resusage, resgraph, team, dashboard, progress, scurve, reports, builder, checks, risks, simrisk, delay, lookahead, manpower, portfolio, contract, documents, procurement, budget, update, setup.", "inputSchema": obj(json!({ "view": { "type": "string" } }), &["view"]) },
+        { "name": "show_view", "description": "Show a view: gantt, tracking, network, calendar, timeline, taskusage, relations, sheets, ressheet, resusage, resgraph, team, dashboard, progress, scurve, reports, builder, checks, risks, simrisk, delay, lookahead, manpower, portfolio, contract, documents, procurement, budget, issues, update, setup.", "inputSchema": obj(json!({ "view": { "type": "string" } }), &["view"]) },
         { "name": "use_table", "description": "Show a table (set of columns) in the task sheet: Entry, Schedule, Tracking, Cost, Work, Variance, Earned Value, Summary, Baseline, or one saved with the plan.", "inputSchema": obj(json!({ "table": { "type": "string" } }), &["table"]) },
         { "name": "filter_view", "description": "Filter the task sheet and Gantt in the window: a filter name from list_filters, or rules like filter_tasks; highlight shows matches without hiding the rest; clear shows all tasks.", "inputSchema": obj(json!({ "name": { "type": "string" }, "rules": { "type": "array", "items": { "type": "object" } }, "highlight": { "type": "boolean" }, "clear": { "type": "boolean" } }), &[]) },
         { "name": "group_view", "description": "Group the task sheet by fields (outermost first), e.g. [\"code:Area\",\"res\"]; an empty list removes the grouping.", "inputSchema": obj(json!({ "fields": { "type": "array", "items": { "type": "string" } } }), &["fields"]) },
@@ -280,7 +287,7 @@ pub fn tools() -> Value {
         { "name": "show_report", "description": "Show a Report Builder report (by name) in the window.", "inputSchema": obj(json!({ "name": { "type": "string" } }), &["name"]) },
         { "name": "save_view_pdf", "description": "Save a view as a PDF in the user's Downloads folder, laid out with the plan's page setup, exactly as File › Print › Save as PDF: the view shown, or view (gantt, tracking, network, calendar, sheets, dashboard, progress, scurve, reports, …), or report (a Report Builder report's name). Windows only. Returns the file's path.", "inputSchema": obj(json!({ "view": { "type": "string" }, "report": { "type": "string" } }), &[]) },
     ]);
-    let mut all: Vec<Value> = [base, more, third, fourth, fifth, hours, budget, window, setup, sheets, many, print].into_iter().flat_map(|v| match v { Value::Array(v) => v, _ => vec![] }).collect();
+    let mut all: Vec<Value> = [base, more, third, fourth, fifth, hours, budget, issues, window, setup, sheets, many, print].into_iter().flat_map(|v| match v { Value::Array(v) => v, _ => vec![] }).collect();
     // How Claude may treat each tool: reading only, or changing something it cannot easily get back.
     for t in &mut all {
         let n = t["name"].as_str().unwrap_or("").to_string();
@@ -461,7 +468,7 @@ pub fn changes(name: &str) -> bool {
         | "hide_rows_columns" | "set_sheet_tab" | "set_row_heights" | "sort_range" | "remove_duplicates" | "place_picture"
         | "set_page_setup" | "set_report" | "delete_report" | "set_chart" | "delete_chart" | "draft_narrative"
         | "set_contract" | "set_contract_date" | "set_payment" | "set_vendor_document" | "log_submission" | "set_order" | "log_expediting" | "clear_baseline"
-        | "move_card" | "set_board" | "move_work" | "book_hours" | "add_budget_change" | "assign_role" | "set_variation" | "set_notice" | "set_guarantee" | "set_invoice" | "set_obligation" | "log_submissions" | "log_returns" | "record_milestone" | "set_register_settings"
+        | "move_card" | "set_board" | "move_work" | "book_hours" | "add_budget_change" | "add_issue" | "add_issue_note" | "assign_role" | "set_variation" | "set_notice" | "set_guarantee" | "set_invoice" | "set_obligation" | "log_submissions" | "log_returns" | "record_milestone" | "set_register_settings"
         | "add_sheet" | "rename_sheet" | "delete_sheet" | "format_sheet_cells" | "set_number_format" | "define_name" | "format_tasks" | "add_dashboard" | "delete_dashboard"
         | "set_project_info" | "add_recurring_task" | "apply_credit_rule" | "set_task_steps" | "mark_step_done" | "undo" | "redo")
 }
@@ -577,6 +584,9 @@ pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -
         // A budget change is approved or rejected by the user in the window.
         let decides = |o: &Op| matches!(o, Op::BudgetStatus { status, .. } if ["approved", "rejected"].contains(&status.trim().to_lowercase().as_str()));
         if decides(&op) || matches!(&op, Op::Batch(v) if v.iter().any(decides)) { return Err("Approving or rejecting a budget change is for the user, in the window (Report › Budget › Changes).".into()) } // i18n
+        // Closing an issue is a person's decision.
+        let closes = |o: &Op| matches!(o, Op::IssueStatus { status, .. } if status.trim().eq_ignore_ascii_case("closed"));
+        if closes(&op) || matches!(&op, Op::Batch(v) if v.iter().any(closes)) { return Err("Closing an issue is for the user, in the window (Issues).".into()) } // i18n
         doc.apply(op, fmt)
     };
     match name {
@@ -1795,6 +1805,29 @@ pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -
             let log = crate::budget::log(&doc.p);
             let v: Vec<&crate::budget::ChangeRow> = if name == "add_budget_change" { log.last().into_iter().collect() } else { log.iter().filter(|x| want.as_ref().is_none_or(|w| x.c.status.to_lowercase() == *w)).collect() };
             Ok(json!(v))
+        }
+        "list_issues" => {
+            let v = crate::issues::view(&Calc::new(&doc.p, fmt, today));
+            let f = |k: &str| s(a, k).map(str::to_lowercase);
+            let (st, sv, ow) = (f("status"), f("severity"), f("owner"));
+            let items: Vec<&crate::issues::IssueRow> = v.issues.iter().filter(|r| st.as_ref().is_none_or(|w| r.issue.status.to_lowercase() == *w) && sv.as_ref().is_none_or(|w| r.issue.severity.to_lowercase() == *w) && ow.as_ref().is_none_or(|w| r.issue.owner.to_lowercase() == *w)).collect();
+            Ok(json!({ "day": v.day, "counts": { "open": v.counts[0], "in_progress": v.counts[1], "resolved": v.counts[2], "closed": v.counts[3] }, "open_by_severity": { "high": v.open_by[2], "medium": v.open_by[1], "low": v.open_by[0] }, "issues": items,
+                "rules": v.rules.iter().map(|r| json!({ "id": r.rule.id, "name": r.title, "metric": r.rule.metric, "op": r.rule.op, "limit": r.rule.limit, "unit": r.unit, "on": r.rule.on, "severity": r.rule.severity, "owner": r.rule.owner, "wbs": r.wbs_name, "filter": r.rule.filter, "breaches": r.breaches, "problem": r.problem })).collect::<Vec<_>>() }))
+        }
+        "check_thresholds" => Ok(json!(crate::issues::preview(&Calc::new(&doc.p, fmt, today), Some(today)))),
+        "add_issue" | "add_issue_note" => {
+            if name == "add_issue" {
+                let uid = a["uid"].as_u64().map(|u| u as u32);
+                let x = crate::issues::Issue { title: s(a, "title").ok_or("title is needed.")?.into(), number: s(a, "number").unwrap_or("").into(), severity: s(a, "severity").unwrap_or("Medium").into(), owner: s(a, "owner").unwrap_or("").into(),
+                    due: s(a, "due").map(|x| parse::date_in(x, fmt)).transpose()?, subject: uid.map_or(String::new(), |u| format!("t:{u}")),
+                    notes: s(a, "note").map(|t| vec![crate::issues::Note { text: t.into(), ..Default::default() }]).unwrap_or_default(), ..Default::default() };
+                apply(doc, Op::IssuePut { issue: x, on: Some(doc.p.status.unwrap_or(today)) })?;
+                return Ok(json!(doc.p.issues.items.last()));
+            }
+            let k = s(a, "issue").or_else(|| a["issue"].as_u64().map(|_| "")).ok_or("issue is needed.")?;
+            let id = a["issue"].as_u64().map(|x| x as u32).or_else(|| k.parse::<u32>().ok()).or_else(|| doc.p.issues.items.iter().find(|x| x.number.eq_ignore_ascii_case(k.trim())).map(|x| x.id)).ok_or_else(|| format!("No issue {k}."))?;
+            apply(doc, Op::IssueNote { id, text: s(a, "text").ok_or("text is needed.")?.into(), by: s(a, "by").unwrap_or("AI assistant").into(), on: Some(today) })?;
+            Ok(json!(doc.p.issues.get(id)))
         }
         "role_candidates" | "assign_role" => {
             let ids: Vec<u32> = a["uids"].as_array().map(|v| v.iter().filter_map(|x| x.as_u64().map(|x| x as u32)).collect()).unwrap_or_default();

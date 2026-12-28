@@ -2390,3 +2390,11 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 .bnum { width: 110px; text-align: right; } .bcode { width: 76px; }
 .tbl.fper tr.short td { background: color-mix(in srgb, var(--crit) 10%, transparent); }
 .bacts { margin: 4px 0 8px; gap: 8px; } .bact .btn { margin-right: 4px; }
+/* Issues (0.14.11) */
+.tbl.issues td, .tbl.irules td { vertical-align: top; } .tbl.issues tr.done td { color: var(--text2); } .tbl.issues td.late { color: var(--crit); font-weight: 600; }
+.tbl.irules tr.off td { color: var(--text2); } .tbl.irules .muted { font-size: 11px; max-width: 360px; } .tbl.irules b.bad { color: var(--crit); }
+.ilim { width: 70px; } .ifil { width: 120px; margin-left: 4px; } .iown { width: 110px; } .ifilt { margin: 4px 0 8px; gap: 8px; } .icl { font-size: 11px; }
+.tbl.inotes tr.auto td { color: var(--text2); font-style: italic; } .tbl.inotes tr.stat td { font-weight: 600; } .ipv ul { margin: 4px 0 0 18px; padding: 0; } .ipv li { margin: 2px 0; }
+button.lnk { border: 0; background: none; padding: 0; color: var(--blue); cursor: pointer; text-decoration: underline; font: inherit; }
+.ibars { display: flex; flex-direction: column; gap: 6px; padding: 6px 10px; } .ibar { display: grid; grid-template-columns: 44px 70px 1fr; align-items: center; gap: 6px; } .ibar b { font-size: 20px; text-align: right; }
+.ibar i { height: 12px; display: block; border-radius: 2px; background: var(--text2); } .ibar.high i { background: var(--crit); } .ibar.med i { background: var(--amber); }

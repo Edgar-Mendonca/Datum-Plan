@@ -47,6 +47,7 @@ pub mod portfolio;
 pub mod procure;
 pub mod hse;
 pub mod impact;
+pub mod issues;
 pub mod setupshare;
 pub mod sheetedit;
 pub mod sheetlive;

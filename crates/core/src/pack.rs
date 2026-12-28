@@ -131,7 +131,7 @@ pub struct Kind { pub key: &'static str, pub group: &'static str, pub name: &'st
 const fn k(key: &'static str, group: &'static str, name: &'static str, about: &'static str, opts: &'static str, module: &'static str) -> Kind { Kind { key, group, name, about, opts, module } }
 
 /// Everything a pack can hold, in the order the picker lists it.
-pub const CATALOGUE: [Kind; 37] = [
+pub const CATALOGUE: [Kind; 39] = [
     k("title", "Summary", "Title page", "Project name, status date, the pack's title and logos", // i18n
         "", ""),
     k("figures", "Summary", "Key figures", "Forecast finish, finish against baseline, % complete, SPI, CPI, float and the status date", // i18n
@@ -185,6 +185,10 @@ pub const CATALOGUE: [Kind; 37] = [
     k("tornado", "Risk", "Tornado", "The tasks that drive the finish most", // i18n
         "pair", ""),
     k("riskreg", "Risk", "Risk register", "Open risks with score, owner and response", // i18n
+        "one,pair", ""),
+    k("issues", "Risk", "Open issues", "The issues register's open issues: severity, owner, due date and the measure against its limit", // i18n
+        "one,pair", ""),
+    k("issuesperiod", "Risk", "Issues raised and cleared this period", "Issues raised, and cleared or closed, since the last closed period", // i18n
         "one,pair", ""),
     k("procurement", "Registers", "Procurement status", "Orders, forecast delivery, the date needed and float", // i18n
         "show,one", "procurement"),
@@ -493,7 +497,7 @@ fn unit(c: &Calc, i: &Item) -> &'static str {
 }
 
 /// A filter by name: a built-in one, one the plan saved, or a layout's.
-fn filter_named(p: &Project, name: &str) -> Option<crate::query::Filter> {
+pub(crate) fn filter_named(p: &Project, name: &str) -> Option<crate::query::Filter> {
     crate::query::builtin_filters().into_iter().find(|f| same(&f.name, name))
         .or_else(|| p.ui.get("filters").and_then(|v| serde_json::from_value::<Vec<crate::query::Filter>>(v.clone()).ok()).and_then(|l| l.into_iter().find(|f| same(&f.name, name))))
         .or_else(|| crate::layouts::find(p, name).map(|l| l.filter))
@@ -727,6 +731,29 @@ pub(crate) fn item(c: &Calc, lk: &str, it: &Item, n: usize, notes: &mut Vec<Stri
                 rs.iter().map(|r| vec![r.name.clone(), (r.prob as u32 * r.impact as u32).to_string(), r.owner.clone(), r.response.clone(), r.status.clone()]).collect());
             t.marks = rs.iter().map(|r| { let s = r.prob as u32 * r.impact as u32; if s >= 15 { "behind" } else if s >= 8 { "watch" } else { "" }.to_string() }).collect();
             tables(t, "")
+        }
+        "issues" | "issuesperiod" => {
+            use crate::issues::{num, Issue};
+            let row = |x: &Issue| vec![x.number.clone(), x.title.clone(), x.severity.clone(), x.owner.clone(), x.status.clone(), od(c, x.raised), od(c, x.due), x.last.or(x.value).map_or(String::new(), |v| format!("{} / {}", num(v, &x.unit), x.limit.map_or(String::new(), |l| num(l, &x.unit))))];
+            let mark = |x: &Issue| if x.severity == "High" { "behind" } else if x.severity == "Medium" { "watch" } else { "" }.to_string();
+            let head = ["Issue", "Title", "Severity", "Owner", "Status", "Raised", "Due", "Value / limit"]; // i18n
+            let (w, nums) = ([8, 34, 8, 12, 10, 9, 9, 10], [false, false, false, false, false, false, false, true]);
+            if it.kind == "issues" {
+                let mut xs: Vec<&Issue> = c.p.issues.items.iter().filter(|x| x.open()).collect();
+                if xs.is_empty() { return one(vec![Block::Text { paras: vec!["No open issues.".into()] }]) } // i18n
+                xs.sort_by_key(|x| (std::cmp::Reverse(crate::issues::SEVERITIES.iter().position(|s| *s == x.severity)), x.due, x.id));
+                let mut t = table(&head, &w, &nums, xs.iter().map(|x| row(x)).collect());
+                t.marks = xs.iter().map(|x| mark(x)).collect();
+                let n = |s: &str| xs.iter().filter(|x| x.severity == s).count();
+                return tables(t, &format!("{} open: {} high, {} medium, {} low", xs.len(), n("High"), n("Medium"), n("Low"))) // i18n
+            }
+            let (from, to) = crate::issues::period(c);
+            let (raised, cleared) = crate::issues::in_period(c.p, from, to);
+            if raised.is_empty() && cleared.is_empty() { return one(vec![Block::Text { paras: vec!["No issues raised or cleared this period.".into()] }]) } // i18n
+            let xs: Vec<&Issue> = raised.iter().chain(cleared.iter().filter(|x| !raised.iter().any(|r| r.id == x.id))).copied().collect();
+            let mut t = table(&head, &w, &nums, xs.iter().map(|x| row(x)).collect());
+            t.marks = xs.iter().map(|x| mark(x)).collect();
+            tables(t, &format!("{} – {}: {} raised, {} cleared or closed", od(c, from), dn(c, to), raised.len(), cleared.len())) // i18n
         }
         "procurement" => registers::procurement(c, it, &title, n, as_table),
         "documents" => registers::documents(c, it, &title, n, as_table),

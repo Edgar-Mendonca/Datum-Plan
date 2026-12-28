@@ -116,8 +116,10 @@ fn extras(base: &Project, ours: &Project, theirs: &Project) -> Vec<Change> {
     for k in keys {
         let (b0, o0, t0) = (bb.get(k), ob.get(k), tb.get(k));
         let (kind, name) = budget_label(k, o0.or(t0).or(b0));
-        if k.starts_with("g:c:") && b0.is_none() && o0.is_some() && t0.is_some() && o0 != t0 {
-            one(format!("g:n:{}", &k[4..]), kind, 0, name, "", None, None, t0);
+        // Two issues raised for the same breach are one issue, asked about like any other.
+        let same = k.starts_with("g:i:") && o0.zip(t0).is_some_and(|(o, t)| o["key"].as_str().is_some_and(|x| !x.is_empty() && Some(x) == t["key"].as_str()));
+        if (k.starts_with("g:c:") || k.starts_with("g:i:")) && !same && b0.is_none() && o0.is_some() && t0.is_some() && o0 != t0 {
+            one(format!("{}{}", if k.starts_with("g:c:") { "g:n:" } else { "g:j:" }, &k[4..]), kind, 0, name, "", None, None, t0);
             continue
         }
         one(k.clone(), kind, 0, name, "", b0, o0, t0)
@@ -134,11 +136,13 @@ fn extras(base: &Project, ours: &Project, theirs: &Project) -> Vec<Change> {
     out
 }
 
-/// The budget's accounts ("g:a:<line>"), changes ("g:c:<id>") and funding sources ("g:f:<id>") as values.
+/// The budget's accounts ("g:a:<line>"), changes ("g:c:<id>") and funding sources ("g:f:<id>"), and the
+/// issues register's rules ("g:r:<id>") and issues ("g:i:<id>"), as values.
 fn budget_items(p: &Project) -> BTreeMap<String, Value> {
     let b = &p.budget;
     fn js<T: Serialize>(x: &T) -> Value { serde_json::to_value(x).unwrap_or_default() }
-    b.accounts.iter().map(|a| (format!("g:a:{}", a.task), js(a))).chain(b.changes.iter().map(|c| (format!("g:c:{}", c.id), js(c)))).chain(b.funds.iter().map(|f| (format!("g:f:{}", f.id), js(f)))).collect()
+    b.accounts.iter().map(|a| (format!("g:a:{}", a.task), js(a))).chain(b.changes.iter().map(|c| (format!("g:c:{}", c.id), js(c)))).chain(b.funds.iter().map(|f| (format!("g:f:{}", f.id), js(f))))
+        .chain(p.issues.rules.iter().map(|r| (format!("g:r:{}", r.id), js(r)))).chain(p.issues.items.iter().map(|x| (format!("g:i:{}", x.id), js(x)))).collect()
 }
 
 /// What a budget item is called in the review.
@@ -148,6 +152,8 @@ fn budget_label(k: &str, v: Option<&Value>) -> (&'static str, String) {
     match &k[..4] {
         "g:a:" => ("Budget account", format!("{} {}", t("code"), v["task"]).trim().to_string()), // i18n
         "g:c:" => ("Budget change", format!("{} {}", t("number"), t("title")).trim().to_string()), // i18n
+        "g:r:" => ("Threshold rule", format!("{} {}", t("metric"), t("name")).trim().to_string()), // i18n
+        "g:i:" => ("Issue", format!("{} {}", t("number"), t("title")).trim().to_string()), // i18n
         _ => ("Funding source", t("name")), // i18n
     }
 }
@@ -161,6 +167,8 @@ fn take_budget(q: &mut Project, theirs: &Project, keys: &[&str]) {
             "g:a:" => { q.budget.accounts.retain(|a| a.task != id); q.budget.accounts.extend(tb.accounts.iter().filter(|a| a.task == id).cloned()) }
             "g:c:" => { q.budget.changes.retain(|c| c.id != id); q.budget.changes.extend(tb.changes.iter().filter(|c| c.id == id).cloned()) }
             "g:f:" => { q.budget.funds.retain(|f| f.id != id); q.budget.funds.extend(tb.funds.iter().filter(|f| f.id == id).cloned()) }
+            "g:r:" => { q.issues.rules.retain(|r| r.id != id); q.issues.rules.extend(theirs.issues.rules.iter().filter(|r| r.id == id).cloned()) }
+            "g:i:" => { q.issues.items.retain(|x| x.id != id); q.issues.items.extend(theirs.issues.items.iter().filter(|x| x.id == id).cloned()) }
             _ => {}
         }
     }
@@ -172,8 +180,18 @@ fn take_budget(q: &mut Project, theirs: &Project, keys: &[&str]) {
         if q.budget.changes.iter().any(|x| x.number.eq_ignore_ascii_case(&c.number)) { c.number = format!("{} ({})", c.number, c.id) }
         q.budget.changes.push(c);
     }
+    // Their issues added under an id ours used: a new id, and a new number when ours has theirs.
+    for k in keys.iter().filter(|k| k.starts_with("g:j:")) {
+        let Some(x) = k[4..].parse::<u32>().ok().and_then(|id| theirs.issues.items.iter().find(|x| x.id == id)) else { continue };
+        let mut x = x.clone();
+        x.id = q.issues.items.iter().map(|x| x.id).max().unwrap_or(0) + 1;
+        if q.issues.items.iter().any(|y| y.number.eq_ignore_ascii_case(&x.number)) { x.number = format!("{} ({})", x.number, x.id) }
+        q.issues.items.push(x);
+    }
     q.budget.accounts.sort_by_key(|a| a.task);
     q.budget.changes.sort_by_key(|c| c.id);
+    q.issues.items.sort_by_key(|x| x.id);
+    q.issues.rules.sort_by_key(|r| r.id);
 }
 
 fn count(s: &mut ChangeSet) {
@@ -494,6 +512,35 @@ mod t {
         crate::budget::status(&mut t2, 2, "Rejected", "Sponsor", None).unwrap();
         let s = changes(&doc.p, &o2, &t2, F);
         assert!(s.conflicts == 1 && s.changes.iter().any(|c| c.key == "g:c:2" && c.conflict), "{:?}", s.changes);
+    }
+
+    #[test]
+    fn issues_merge_issue_by_issue_and_none_is_lost() {
+        use crate::issues::Issue;
+        let base = plan();
+        let (mut ours, mut theirs) = (base.clone(), base.clone());
+        // Both add an issue by hand (each gets id 1 and IS-001 on its side); ours changes a rule, theirs adds a note later.
+        crate::issues::put(&mut ours, Issue { title: "Ours: crane access".into(), ..Default::default() }, None).unwrap();
+        crate::issues::put(&mut theirs, Issue { title: "Theirs: late permit".into(), ..Default::default() }, None).unwrap();
+        let mut rs = crate::issues::rules(&ours);
+        rs[1].on = true;
+        crate::issues::set_rules(&mut ours, rs).unwrap();
+        let s = changes(&base, &ours, &theirs, F);
+        assert_eq!(s.conflicts, 0, "{:?}", s.changes);
+        let Save::Merge(pick) = decide(&Disk::Changed(Box::new(theirs.clone())), true, Some(&s)) else { panic!("merges by itself") };
+        let mut doc = Doc::new(ours.clone());
+        doc.apply(Op::Revision(Box::new(merge::Take { base: base.clone(), theirs: theirs.clone(), map: vec![], pick, source: String::new(), date: None, keep: false, extra: true })), F).unwrap();
+        let r = &doc.p.issues;
+        assert_eq!(r.items.iter().map(|x| (x.id, x.title.as_str(), x.number.as_str())).collect::<Vec<_>>(), [(1, "Ours: crane access", "IS-001"), (2, "Theirs: late permit", "IS-001 (2)")]);
+        assert_eq!(r.rules.iter().map(|x| x.id).collect::<Vec<_>>(), [2]);
+        // A note added on their side is taken; the same issue closed and noted differently is asked.
+        let (mut o2, mut t2) = (doc.p.clone(), doc.p.clone());
+        crate::issues::note(&mut t2, 2, "Chased the council", "PM", None).unwrap();
+        let s = changes(&doc.p, &o2, &t2, F);
+        assert!(s.conflicts == 0 && s.changes.iter().any(|c| c.key == "g:i:2" && c.by == "theirs"), "{:?}", s.changes);
+        crate::issues::status(&mut o2, 2, "Closed", "PM", None, "").unwrap();
+        let s = changes(&doc.p, &o2, &t2, F);
+        assert!(s.conflicts == 1 && s.changes.iter().any(|c| c.key == "g:i:2" && c.conflict), "{:?}", s.changes);
     }
 
     #[test]

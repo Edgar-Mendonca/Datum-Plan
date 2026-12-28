@@ -65,6 +65,12 @@ pub const BUDGET_TABLES: [RegTable; 3] = [
     ("Funding", "Funds available against planned and forecast spend, cumulative, per reporting period", &[("d:end", "Period end"), ("funds", "Funds available"), ("planned", "Planned spend"), ("forecast", "Forecast spend"), ("short", "Short")]),
 ];
 
+/// The issues register (once it has an issue): one row per issue (Issues[…], table id 15).
+pub const ISSUE_TABLES: [RegTable; 1] = [
+    ("Issues", "Every issue of the issues register", &[("number", "Issue"), ("title", "Title"), ("subject", "Subject"), ("rule", "Rule"), ("severity", "Severity"), ("owner", "Owner"), ("status", "Status"),
+        ("d:raised", "Raised"), ("d:due", "Due"), ("value", "Value raised"), ("limit", "Limit"), ("now", "Value at the last check"), ("d:cleared", "Cleared by the plan"), ("notes", "Notes"), ("overdue", "Overdue")]),
+];
+
 fn date(d: Option<NaiveDate>) -> Value {
     d.map_or(Value::Empty, |d| Value::number((d - NaiveDate::from_ymd_opt(1970, 1, 1).unwrap_or_default()).num_days() as f64 + EPOCH))
 }
@@ -243,6 +249,7 @@ pub fn add_tables(c: &Calc, wb: &mut Workbook) {
         }
     }
     if !p.budget.is_empty() { budget_tables(c, wb) }
+    if !p.issues.items.is_empty() { issue_tables(c, wb) }
     if !p.documents.docs.is_empty() {
         let o = crate::docreg::status(c);
         let t = doc_rows(c, &o, true);
@@ -300,6 +307,20 @@ fn budget_tables(c: &Calc, wb: &mut Workbook) {
         sh.tables.push(table(12 + k as u32, t.0, r.names.clone(), r.rows.len() as u32));
         wb.sheets.push(Arc::new(sh));
     }
+}
+
+fn issue_tables(c: &Calc, wb: &mut Workbook) {
+    // From the register as the last check left it (no rule is evaluated here): the value at that check.
+    let (rs, day) = (crate::issues::rules(c.p), c.as_of());
+    let o = |x: Option<f64>| x.map_or(Value::Empty, Value::number);
+    let rows: Vec<Vec<Value>> = c.p.issues.items.iter().map(|x| { let rule = rs.iter().find(|r| r.id == x.rule && x.rule != 0).map_or("Added by hand".to_string(), crate::issues::rule_name); // i18n
+        vec![text(&x.number), text(&x.title), text(&x.subject_name), text(&rule), text(&x.severity), text(&x.owner), text(&x.status),
+        date(x.raised), date(x.due), o(x.value), o(x.limit), o(if x.cleared.is_none() { x.last } else { None }), date(x.cleared), Value::number(x.notes.len() as f64), Value::Bool(x.open() && x.due.is_some_and(|d| d < day))] }).collect();
+    let t = &ISSUE_TABLES[0];
+    let r = Rows { names: t.2.iter().map(|x| x.1.to_string()).collect(), dates: vec![], rows };
+    let mut sh = sheet(&r, &format!("_{}", t.0));
+    sh.tables.push(table(15, t.0, r.names.clone(), r.rows.len() as u32));
+    wb.sheets.push(Arc::new(sh));
 }
 
 /// Tidies what both registers share: lists named, without repeats and holding every value the rows
@@ -391,6 +412,23 @@ mod tests {
         let v = crate::sheet::sheet_view(&c, p.sheets.len() - 1).unwrap();
         let at = |a: &str| v.cells.iter().find(|x| x.0 == a).map(|x| x.2.clone()).unwrap_or_default();
         assert_eq!((at("A1"), at("A2"), at("A3"), at("A4"), at("A5")), ("440".into(), "200".into(), "1".into(), "30".into(), "TRUE".into()));
+    }
+
+    /// Issues[…] in sheet formulas: count the open ones by severity.
+    #[test]
+    fn the_issues_in_sheet_formulas() {
+        use crate::issues::Issue;
+        let mut p = Project::new("I", NaiveDate::from_ymd_opt(2026, 11, 2).unwrap());
+        for (t, sev) in [("A", "High"), ("B", "High"), ("C", "Low")] { crate::issues::put(&mut p, Issue { title: t.into(), severity: sev.into(), due: NaiveDate::from_ymd_opt(2026, 11, 10), ..Default::default() }, NaiveDate::from_ymd_opt(2026, 11, 3)).unwrap(); }
+        crate::issues::status(&mut p, 2, "Closed", "PM", None, "").unwrap();
+        let mut sd = SheetData { name: "S".into(), ..Default::default() };
+        for (a, f) in [("A1", "=COUNTIFS(Issues[Severity],\"High\",Issues[Status],\"Open\")"), ("A2", "=ROWS(Issues[Issue])"), ("A3", "=COUNTIF(Issues[Overdue],TRUE)"), ("A4", "=INDEX(Issues[Issue],3)")] { sd.cells.insert(a.into(), f.into()); }
+        p.sheets.push(sd);
+        let c = Calc::new(&p, "%Y-%m-%d", NaiveDate::from_ymd_opt(2026, 11, 20).unwrap());
+        let v = crate::sheet::sheet_view(&c, p.sheets.len() - 1).unwrap();
+        let at = |a: &str| v.cells.iter().find(|x| x.0 == a).map(|x| x.2.clone()).unwrap_or_default();
+        assert_eq!((at("A1"), at("A2"), at("A3"), at("A4")), ("1".into(), "3".into(), "2".into(), "IS-003".into()));
+        assert!(crate::sheetedit::reads_plan("=COUNT(Issues[Value raised])"));
     }
 
     /// Orders[…] / Expediting[…] in sheet formulas.

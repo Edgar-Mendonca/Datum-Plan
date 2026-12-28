@@ -75,7 +75,7 @@ When you start a new plan, **Project Setup** walks you through the basics. You c
 
 1. **File and the ribbon tabs.** **File** opens the File page. The tabs are **Home**, **Schedule**, **Progress**, **Resource**, **Report**, **Project**, **View**, **Gantt Format** and **Help**. Each command is on one tab only, and pointing at a tab says in one line what it holds.
 2. **The ribbon.** The buttons of the chosen tab, in named groups. Each group has a **?**. **Home** holds the everyday scheduling commands, in large named groups: Clipboard, Tasks (New Task, Summary, Milestone, Delete), Links, Outline, Scheduling (Manually Schedule, Auto Schedule, Constraint), Properties (Information, Notes), Progress (0 % to 100 %, Mark on Track), Paths (Critical Path) and Editing (Find, Spelling, AI Link). The font and alignment of the task sheet's cells are on **Gantt Format**; on the Sheets, Home holds the sheet's own tools. **Editing › Spelling** ([[F7]]) checks the spelling of task names, notes, text custom fields and the text in every sheet, in English (UK or US, chosen at the bottom of the dialog). It shows each unknown word in its text and selects the task; **Change** or **Change All** writes the word you pick (Undo takes it back), **Ignore** and **Ignore All** pass it over, and **Add to Dictionary** keeps it as a word of yours on this computer. Acronyms (HAZOP), codes with digits (PX-200B) and web or e-mail addresses are left alone. **Schedule** holds the paths, Check Schedule, the task tools (Global Change, Split, Inactivate, Recurring, Move Up and Down, Add to Timeline), **Schedule Options** (a large button), scenarios and critical chain. **Gantt Format** (Gantt Chart Tools) and **Sheet Format** (Sheet Tools) are always on the ribbon; each opens the view it works on. A button's tooltip says in one line what it does.
-3. **The sidebar.** One click to each view, in sections: **Plan** (Setup, Gantt, Network, Logic, Location, Calendar, Task Usage, Sheets), **Progress** (Update, Tracking, Board, Milestones, Look-ahead), **Resources** (Resources, Res. Usage, Workload, Manpower, Team), **Cost** (Budget), **Reports** (Dashboard, Progress, S-Curves, Reports, Builder, Portfolio), **Risk & quality** (Checks, Delay, Risks, Sched. Risk, Buffers) and **Registers** when the plan has modules. Click a section's name to fold it away or show it again; Datum Plan remembers which are folded, and a folded section still shows the view you are in.
+3. **The sidebar.** One click to each view, in sections: **Plan** (Setup, Gantt, Network, Logic, Location, Calendar, Task Usage, Sheets), **Progress** (Update, Tracking, Board, Milestones, Look-ahead), **Resources** (Resources, Res. Usage, Workload, Manpower, Team), **Cost** (Budget), **Reports** (Dashboard, Progress, S-Curves, Reports, Builder, Portfolio), **Risk & quality** (Checks, Issues, Delay, Risks, Sched. Risk, Buffers) and **Registers** when the plan has modules. Click a section's name to fold it away or show it again; Datum Plan remembers which are folded, and a folded section still shows the view you are in.
 4. **The timeline.** The whole project on one line. Drag the blue box to scroll the Gantt chart; right-click a task and choose **Add to Timeline** to show it here: tasks show their names in their bars, milestones their names under the band, and the amber TODAY flag marks today. Drag the strip's lower edge (or right-click it: Compact, Normal, Tall) to make it shorter or taller. (Gantt Format › Show/Hide › **Project Summary Task** adds a top row for the whole plan; rename it there to rename the plan.)
 5. **The task sheet.** Works like a spreadsheet: type in the cells, select ranges, copy and paste with other spreadsheets, fill down.
 6. **The Gantt chart.** Bars on a timescale. Blue bars are normal tasks, red bars are critical, black bars are summaries, diamonds are milestones. Drag a bar to move it (this sets a **Start No Earlier Than** constraint, as the tip says while you drag), drag its end to change its duration.
@@ -302,12 +302,13 @@ The status date is the day your progress is measured to, for example the last Fr
 
 ### Update a period, step by step
 
-**Progress › Update Period** ([[Ctrl+Alt+U]]) is the main way to update the plan each week or month. It takes you through four steps on one page, and nothing changes until you click **Update** at the end:
+**Progress › Update Period** ([[Ctrl+Alt+U]]) is the main way to update the plan each week or month. It takes you through five steps on one page, and nothing changes until you click **Update** at the end:
 
 1. **Status date.** Datum Plan proposes the next period end after the last one (the day your weeks or months end is set in **Reporting Periods**; **Weekly** or **Monthly** picks the length). Below it you see what the new date moves ("14 tasks move · finish 07-Jun-27 → 26-Jul-27") and, in plain words, what happens to unfinished work when the status date passes it (Keep Dates).
 2. **What happened.** The tasks due or under way by the new date: planned to start by then, or started and not finished. For each, choose **Not started**, **Started** (with its start and % complete) or **Finished** (with its start and finish). Tick several tasks and click a state to set them all at once; the dates proposed are the planned ones, never after the status date. When the plan has timesheet hours, **Take % from the timesheet** sets each task with hours to Started from its first booked day, with hours booked ÷ planned hours as its % complete, and **Record the timesheet's hours as actual work** keeps the hours as its actual work.
 3. **Checks.** Datum Plan says what needs a decision first: an actual date after the status date (**Use the status date** or **Keep them**, or **Change them**); a task set back to Not started, which loses its actual dates and progress (tick **Clear their progress** to go on); and tasks that should have started and have not. With Keep Dates on you choose to **Move to the status date** (it says how many tasks take a Start No Earlier Than and how many keep a constraint of their own, which is never replaced) or **Leave them** on their planned dates, shown late; with Keep Dates off they move after the status date by themselves and no constraint is added.
-4. **Result.** The new finish and its change, % complete, SPI and CPI beside the last closed period's, and the tasks that move with why (after which task, their actual dates, their constraint or the status date). **Close Period** is ticked, with a name such as *Week ending 13-Nov-26*: it stores the period's figures for the trend reports.
+4. **Thresholds.** What checking the threshold rules at the new status date would do (see *Issues raised by thresholds*): the new issues, those the plan has cleared and those back again. **Check thresholds and update the issues register** is ticked; untick it to leave the register as it is.
+5. **Result.** The new finish and its change, % complete, SPI and CPI beside the last closed period's, and the tasks that move with why (after which task, their actual dates, their constraint or the status date). **Close Period** is ticked, with a name such as *Week ending 13-Nov-26*: it stores the period's figures for the trend reports.
 
 **Update** makes the whole update one step: one Undo ([[Ctrl+Z]]) takes it all back. Typing an **Actual Start** or **Actual Finish** after the status date in the task sheet asks the same question: **Use the status date**, **Keep it**, or Cancel. **Mark on Track** without a status date sends you to this first step.
 
@@ -486,7 +487,7 @@ On the command line, `--template` also takes a saved template, by its .dpack fil
 ![The Report tab.](img/report-tab.png)
 
 1. **View Reports:** Dashboard, Progress Report, S-Curves, Manpower, **Report Builder** (your own report from ready-made sections, with templates such as weekly management, monthly client, schedule health and cost) and **Reports** (ready-made reports).
-2. **Risk & Delay:** **Risks**, **Schedule Risk**, **Delay Analysis** and **Milestone Trend**.
+2. **Risk & Delay:** **Risks**, **Schedule Risk**, **Delay Analysis**, **Milestone Trend** and **Issues** (see *Issues raised by thresholds*).
 3. **Portfolio:** **Portfolio**, **Compare Projects** and **Bring in a Revision**.
 4. **Cost:** **Budget** (see *Budget, budget changes and funding*).
 5. **Report Packs:** opens **Report Packs** (below); its **▾** lists the plan's packs, and one click exports a pack in its outputs: a presentation (.pptx), a document (.docx) or both.
@@ -561,6 +562,37 @@ For work along a route (a pipeline, a road, a piping run), **Location** in the s
 **Risks** lists threats and opportunities with their probability and impact (1 to 5); the score is their product, coloured green, amber or red, and the matrix on the right shows where they sit. Link a risk to tasks in the task's **Risks** tab.
 
 1. **Delay (days)** is how many working days the risk adds to each linked task if it happens (an opportunity takes them off). Schedule Risk uses it.
+
+### Issues raised by thresholds
+
+![The Issues view: the register, each issue against its rule's limit, and what a check would do.](img/issues.png)
+
+**Report › Issues** (also in the sidebar, under **Risk & quality**) is the plan's **issues register**, fed by **threshold rules**. A rule watches a figure the plan already works out and raises an issue when it passes a limit you set:
+
+| Rule | Raises an issue when | On at first |
+| --- | --- | --- |
+| Total float | an unfinished task's total float is below the limit (0 days: negative float; a higher limit for near-critical work) | Yes |
+| Finish slip against baseline | an unfinished task finishes later than its baseline by more than the limit (working days) | No |
+| Protected date at risk | a milestone's forecast passes its protected (contract) date | Yes |
+| Milestone slip | an unfinished milestone is forecast later than its baseline by more than the limit (5 days) | Yes |
+| SPI, CPI | the scope's schedule or cost performance index is below the limit (0.90) | SPI yes, CPI no |
+| Forecast over budget | a budget account's forecast at completion passes its current budget | Yes |
+| Funding shortfall | the forecast spend passes the funds available in some period | Yes |
+| Document overdue | a document is not sent, or kept in review, past its date | No |
+| Order late for its need date | an order is forecast to arrive after the plan needs it | No |
+| HSE incident rate | the TRIR of the last 12 months is over the limit | No |
+| Health score, Health check failing | the schedule's health score is below the limit, or a check fails its own limit | No |
+| No progress past its start | a task with no progress was to start (its baseline start) before the status date | No |
+
+1. **The key figures.** Open issues, those of high severity, those past their due date, the breaches the rules find now, and what a check now would do (new / cleared).
+2. **The register.** Each issue with its number (IS-001…), title, the rule that raised it (or *Added by hand*) and its subject: click the subject to go to the task in the Gantt chart. **Raised / limit** is the measure when the issue was raised against the rule's limit; **Now** is the measure now while the rule still finds the breach. Filter by status (open and in progress by default), severity and owner.
+3. **Cleared by the plan.** When the plan no longer breaks the rule, the issue says so with the date and is resolved; closing it stays your decision.
+
+**Rules.** Switch each rule on or off and set its comparison (<, ≤, >, ≥), limit, scope (the whole plan, a WBS branch, and the tasks passing a filter you name), severity and owner. Each rule shows how many breaches it finds now, on or off, so you see what a limit would raise before you switch it on. **Add Rule…** makes one of your own from a metric, for example near-critical float under 10 days with Low severity.
+
+**Check Now…** shows what a check at the status date would do first: **N new, M cleared, K back**. **Raise Issues** makes it, as one Undo step. A new breach raises an **Open** issue with its owner and a due date (7 days for High, 14 for Medium, 28 for Low); a breach the plan has cleared marks its issue **Cleared by the plan**; a breach that comes back reopens the **same** issue with a note: each breach is kept by its rule and subject, so checking again never makes a second issue. **Update Period** checks the thresholds at its **Thresholds** step. **New Issue…** adds one by hand. **Notes** holds each issue's history: add actions and decisions, and move it to **In progress**, **Resolved** or **Closed**; notes and status steps are only ever added, never rewritten.
+
+**Export…** writes the register as a workbook or CSV. Report packs can hold **Open issues** and **Issues raised and cleared this period**; a dashboard can show **Open issues by severity**; in Sheets, `Issues[…]` holds the register (`=COUNTIFS(Issues[Severity],"High",Issues[Status],"Open")`). In a shared plan issues merge issue by issue: one added on both sides is kept twice, never lost. AI assistants can list the issues, preview a check, add an issue and add notes; closing an issue stays with you.
 
 ### Schedule Risk
 

@@ -33,6 +33,10 @@ const HELP: &str = "datum-cli: Datum Plan on the command line
   datum-cli budget FILE [--unit week|month] [--json]
                                           the budget by account against baseline, forecast, actual and
                                           committed cost, the change log's counts and the funding check
+  datum-cli issues FILE [--check [--save OUT.dplan]] [--json]
+                                          the issues register and its threshold rules; --check shows what
+                                          checking the rules at the status date would raise and clear
+                                          (and does it with --save)
   datum-cli new NAME START [TEMPLATE]     start a plan (START like 2026-11-02; templates: see `datum-cli templates`)
   datum-cli templates                     the plan templates
   datum-cli mcp [FILE]                    serve every plan tool to an AI assistant (Model Context Protocol, stdio),
@@ -176,6 +180,20 @@ fn run(args: &[String]) -> Result<String, String> {
             let (o, f) = (datum_core::budget::view(&c), datum_core::budget::funding_view(&c, flag(args, "--unit").unwrap_or("month")));
             if args.iter().any(|a| a == "--json") { return Ok(serde_json::to_string_pretty(&serde_json::json!({ "budget": o, "funding": f })).unwrap_or_default()) }
             Ok(datum_core::budget::text(&p, &o, Some(&f)))
+        }
+        Some("issues") => {
+            let mut d = Doc::new(load(file()?, args)?);
+            let check = args.iter().any(|a| a == "--check");
+            let pv = check.then(|| datum_core::issues::preview(&Calc::new(&d.p, FMT, today()), Some(today())));
+            let mut saved = String::new();
+            if let (true, Some(out)) = (check, flag(args, "--save")) {
+                d.apply(datum_core::doc::Op::IssueCheck { on: Some(today()) }, FMT)?;
+                save(&mut d, out)?;
+                saved = format!("Saved {out}\n");
+            }
+            let v = datum_core::issues::view(&Calc::new(&d.p, FMT, today()));
+            if args.iter().any(|a| a == "--json") { return Ok(serde_json::to_string_pretty(&serde_json::json!({ "issues": v.issues, "rules": v.rules, "counts": v.counts, "check": pv })).unwrap_or_default()) }
+            Ok(format!("{}{saved}", datum_core::issues::text(&d.p, &v, pv.as_ref())))
         }
         Some("new") => {
             let mut d = Doc::new(new_plan(args.get(1).ok_or("Give a name.")?, args.get(2).ok_or("Give a start date.")?, args.get(3).map(String::as_str))?);
@@ -348,6 +366,13 @@ mod tests {
         assert!(a(&["apply", &f, "--op", r#"{"BudgetSet":{"set":[{"task":1,"original":125000},{"task":4294967295,"original":5000}]}}"#, "--save", &bp]).is_ok());
         assert!(a(&["budget", &bp]).is_ok_and(|x| x.contains("$130,000.00 authorised") && x.contains("Contingency")), "{:?}", a(&["budget", &bp]));
         assert!(a(&["budget", &bp, "--json"]).is_ok_and(|x| x.contains("\"authorised\": 130000.0")));
+        // the issues register: one added by hand, a rule that always breaks, checked and saved
+        let ip = dir.join("i.dplan").display().to_string();
+        assert!(a(&["apply", &f, "--op", r#"{"Batch":[{"IssuePut":{"issue":{"id":0,"title":"Crane access","severity":"High"}}},{"IssueRules":{"rules":[{"id":12,"metric":"health","op":"<","limit":101,"severity":"Low","on":true}]}}]}"#, "--save", &ip]).is_ok());
+        assert!(a(&["issues", &ip]).is_ok_and(|x| x.contains("1 open") && x.contains("IS-001") && x.contains("Crane access")), "{:?}", a(&["issues", &ip]));
+        assert!(a(&["issues", &ip, "--check"]).is_ok_and(|x| x.contains(": 1 new") && x.contains("new: Health score")), "{:?}", a(&["issues", &ip, "--check"]));
+        assert!(a(&["issues", &ip, "--check", "--save", &ip]).is_ok());
+        assert!(a(&["issues", &ip, "--json"]).is_ok_and(|x| x.contains("\"number\": \"IS-002\"") && x.contains("\"breaches\": 1")), "{:?}", a(&["issues", &ip, "--json"]));
         // the import report of a file Datum Plan wrote: everything read, the dates the same
         assert!(a(&["report", &dir.join("u.xer").display().to_string(), "--strict"]).is_ok_and(|t| t.contains("\"dates_match\": true") && t.contains("Read ")));
         let _ = std::fs::remove_dir_all(&dir);

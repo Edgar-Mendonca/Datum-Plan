@@ -1,6 +1,6 @@
-// Update Period (Progress › Update Period): the reporting period's update in four steps on one page:
+// Update Period (Progress › Update Period): the reporting period's update in five steps on one page:
 // the status date (proposed from Reporting Periods, with what it moves), what happened to the tasks due
-// or under way, the checks before applying, and the result. The engine (period.rs) proposes the date,
+// or under way, the checks before applying, the threshold rules (what a check would raise and clear), and the result. The engine (period.rs) proposes the date,
 // lists the tasks, checks and works out the result; applying is one Undo step.
 import { For, Show, createSignal, createEffect, createMemo, onCleanup } from "solid-js";
 import { t, tx } from "./i18n";
@@ -10,6 +10,7 @@ import { Moved, Warn, fmtAt, fmtDate, dateDay } from "./api";
 import { ProtectLines } from "./revision";
 import { Impact } from "./moved";
 import { keepState } from "./dialogs";
+import { PreviewLines, type IPreview } from "./issues";
 
 type Row0 = { uid: number; id: string; name: string; start: string; finish: string; astart: string | null; afinish: string | null; pct: number; plan_pct: number; state: string; hours?: [number, string, number] };
 type Start = { date: string; kind: string; last: string | null; status: string | null; keep: boolean; count: number; tasks: Row0[] };
@@ -18,7 +19,7 @@ type Flag = { uid: number; name: string; date: string | null };
 type Checks = { future: Flag[]; wipes: Flag[]; late: Flag[]; adds: number; keeps: number; keep: boolean };
 type Closed = { date: string | null; label: string; finish: number; pct: number; spi: number | null; cpi: number | null };
 type Result = { date: string | null; prev: string | null; finish: number; new_finish: number; days: number; pct: number; spi: number | null; cpi: number | null; last: Closed | null; started: number; finished: number; moved: Moved; why: { uid: number; kind: string; by: string }[]; closed: boolean; protect?: Warn[] };
-type Preview = { checks: Checks; result: Result };
+type Preview = { checks: Checks; result: Result; issues?: IPreview };
 
 /** A yyyy-mm-dd date in the app's date format. */
 const fd = (s: string | null | undefined) => { if (!s) return "–"; const [y, m, d] = s.split("-").map(Number); return fmtDate(dateDay(new Date(y, m - 1, d))); };
@@ -43,7 +44,7 @@ export const futureActuals = async (cells: [number, string, string][]): Promise<
 };
 const days = (d: number) => `${d > 0 ? "+" : d < 0 ? "−" : "±"}${Math.abs(d)}d`;
 const idx = (v: number | null | undefined) => (v == null ? "–" : v.toFixed(2));
-const STEPS = ["Status date", "What happened", "Checks", "Result"];
+const STEPS = ["Status date", "What happened", "Checks", "Thresholds", "Result"];
 const STATES: [string, string][] = [["none", "Not started"], ["started", "Started"], ["done", "Finished"]];
 
 /** Opens Update Period, at its first step. */
@@ -60,6 +61,8 @@ export const updatePeriod = async () => {
     const [pv, setPv] = createSignal<Preview | null>(null), [err, setErr] = createSignal("");
     // The timesheet's hours: % from hours ÷ planned hours, and the hours kept as actual work.
     const [hours, setHours] = createSignal(false);
+    // Check the threshold rules at the new status date in the same step (the Issues register).
+    const [thr, setThr] = createSignal(true);
     const withHours = () => st().tasks.filter(r => r.hours);
     const takeHours = () => { for (const r of withHours()) { const [, from, pct] = r.hours!; if (r.state !== "done") put(r, { state: "started", start: entry(r).start ?? from, finish: null, pct: Math.min(99, pct) }); } setHours(true); };
     // A new period length proposes a new date; a new date lists that period's tasks (entries for tasks still listed stay).
@@ -71,7 +74,7 @@ export const updatePeriod = async () => {
       put(r, s === "none" ? { state: s, start: null, finish: null, pct: 0 } : s === "started" ? { state: s, start: e.start ?? r.start, finish: null, pct: Math.min(99, Math.max(e.pct ?? 0, Math.round(r.plan_pct))) } : { state: s, start: e.start ?? r.start, finish: e.finish ?? r.finish, pct: 100 }); };
     const rows = () => st().tasks;
     const changed = createMemo(() => rows().filter(r => { const e = ed()[r.uid]; return e && (e.state !== r.state || e.start !== r.astart || e.finish !== r.afinish || (e.state === "started" && e.pct !== r.pct)); }).map(r => ed()[r.uid]!));
-    const update = () => ({ date: date(), rows: changed(), future: future(), late: late(), close: close() ? name() : null, hours: hours() });
+    const update = () => ({ date: date(), rows: changed(), future: future(), late: late(), close: close() ? name() : null, hours: hours(), issues: thr() });
     let n = 0;
     createEffect(() => { if (step() < 2) return; const u = update(), k = ++n; setPv(null); setErr(""); call<Preview>("period_preview", { u }).then(r => { if (k === n) r ? setPv(r) : setErr(tx("The update cannot be made as it stands: go back and check the dates and % complete.")); }); });
     const toggle = (uid: number, on: boolean) => { const s = new Set(sel()); if (on) s.add(uid); else s.delete(uid); setSel(s); };
@@ -79,14 +82,14 @@ export const updatePeriod = async () => {
     const next = async () => {
       if (step() === 0 && date() !== st().date) await reload(undefined, date());
       if (step() === 2 && pv()?.checks.wipes.length && !wipe()) { toast("Tick “Clear their progress” first, or go back and leave those tasks as they were."); return false; }
-      if (step() < 3) { setStep(step() + 1); return false; }
+      if (step() < 4) { setStep(step() + 1); return false; }
       const p = pv();
       if (!p || !(await act({ UpdatePeriod: update() }))) return false;
-      toast(t("Period updated to {0}: {1} started, {2} finished, finish {3}.", fd(date()), p.result.started, p.result.finished, days(p.result.days)) + (p.result.closed ? " " + tx("Period closed.") : "") + " " + tx("Undo (Ctrl+Z) takes it back."), true);
+      toast(t("Period updated to {0}: {1} started, {2} finished, finish {3}.", fd(date()), p.result.started, p.result.finished, days(p.result.days)) + (p.result.closed ? " " + tx("Period closed.") : "") + (thr() && p.issues ? " " + t("Thresholds: {0} new issues, {1} cleared.", p.issues.new.length, p.issues.cleared.length) : "") + " " + tx("Undo (Ctrl+Z) takes it back."), true);
     };
     const why = (k: { kind: string; by: string } | undefined) => !k ? "" : k.kind === "pred" ? t("After {0}", k.by) : tx({ actual: "Its actual dates", constraint: "Its constraint", status: "The status date", "": "" }[k.kind] ?? "");
     return (
-      <Dialog title="Update Period" help="update" wide ok={next} okText={step() < 3 ? "Next" : "Update"}
+      <Dialog title="Update Period" help="update" wide ok={next} okText={step() < 4 ? "Next" : "Update"}
         extra={<Show when={step() > 0}><button class="btn" onClick={() => setStep(step() - 1)}>Back</button></Show>}>
         <ol class="psteps"><For each={STEPS}>{(s, k) => <li classList={{ on: k() === step(), done: k() < step() }}><button onClick={() => k() < step() && setStep(k())}>{k() + 1}. {tx(s)}</button></li>}</For></ol>
         <Show when={step() === 0}>
@@ -130,6 +133,13 @@ export const updatePeriod = async () => {
           </div>; }}</Show>
         </Show>
         <Show when={step() === 3}>
+          <Show when={pv()} fallback={<p class="muted">{err() || tx("Checking…")}</p>}>{x => <div class="pthr">
+            <div class="form"><Row label=""><Check label="Check thresholds and update the issues register" value={thr()} set={setThr} /></Row></div>
+            <Show when={x().issues}>{i => <PreviewLines pv={i()} />}</Show>
+            <p class="muted">{tx("The threshold rules (Issues › Rules) are checked at the new status date: each new breach raises an issue, breaches the plan has cleared mark their issue cleared, and those back reopen it. Nothing changes until Update.")}</p>
+          </div>}</Show>
+        </Show>
+        <Show when={step() === 4}>
           <Show when={pv()} fallback={<p class="muted">{err() || tx("Working out the result…")}</p>}>{x => { const r = () => x().result; return <>
             <div class="kpis pres">
               <div class="kpi"><div class="v">{fd(r().prev)} → {fd(r().date)}</div><div class="l">Status date</div></div>

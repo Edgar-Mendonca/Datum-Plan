@@ -71,7 +71,7 @@ const srv = http.createServer((q, r) => {
   if (README) await p.addStyleTag({ content: ".toast, .toasts { display: none !important }" });
   const shot = async (name, marks = [], clip) => {
     if (README && !README[name]) return;
-    // ONLY=budget,report-tab takes just those pictures (the rest of the guide's stay as they are).
+    // ONLY=issues,report-tab takes just those pictures (the rest of the guide's stay as they are).
     if (process.env.ONLY && !process.env.ONLY.split(",").includes(name)) return;
     if (README) { marks = []; name = README[name]; }
     await mark(marks); await wait(150);
@@ -105,6 +105,12 @@ const srv = http.createServer((q, r) => {
   await side("WBS Map"); await shot("wbsmap", [[".wlevels", 1], [".wbsmap .wbox.top", 2, 0, "right"], [".wfold", 3, 0, "right"]]);
   await side("Update"); await shot("update");
   await side("Budget"); await wait(500); await shot("budget", [[".kpis .kpi", 1], [".tbl.budget tbody tr:not(.tot):not(.bline) td.bvar.bad", 2, 0, "right"], [".tbl.budget tr.bline", 3, 0, "in"]]);
+  await side("Issues"); await wait(500); await p.selectOption(".ifilt select >> nth=0", ""); await wait(300);
+  // The issue the plan cleared in view, and a breached one near it with its measure against the limit.
+  await p.evaluate(() => document.querySelector(".tbl.issues .icl")?.scrollIntoView({ block: "center" })); await wait(200);
+  const measured = await p.evaluate(() => { const tr = document.querySelector(".tbl.issues .icl")?.closest("tr"); const r = [tr?.nextElementSibling, tr?.previousElementSibling].find(x => x?.children[7]?.textContent.trim()); const b = r?.children[7].getBoundingClientRect(); return b ? { x: b.x, y: b.y, width: b.width, height: b.height } : ".tbl.issues thead th:nth-child(8)"; });
+  await shot("issues", [[".kpis .kpi", 1], [measured, 2, 0, "right"], [".tbl.issues .icl", 3, 0, "right"]]);
+  await p.selectOption(".ifilt select >> nth=0", "open"); await wait(200);
   await side("Timesheet"); await wait(400); await shot("timesheet", [[".tsperson", 1, 0, "below"], [".tsweek", 2, 0, "below"], [".ts .tssum td.over", 3, 0, "right"], ["text:Apply to Progress…", 4, 0, "below"]]);
   await side("Report Packs"); await p.click(".pkcards .pkcard"); await wait(700); await p.click(".pkin .pkit:nth-of-type(4)"); await wait(500);
   await shot("packs", [[".pkavail", 1, 0, "in"], [".pkin", 2, 0, "in"], [".pkopts", 3, 0, "in"], [".pkslides", 4, 0, "in"], [".ptools .pkexport", 5]]);

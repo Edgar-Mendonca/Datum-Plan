@@ -242,6 +242,7 @@ fn edit_cycle(p: Project) {
     }
     timesheet_cycle(&mut d);
     budget_cycle(&mut d);
+    issues_cycle(&mut d);
     let dir = std::env::temp_dir().join("datum-bench.dplan");
     let t = Instant::now();
     d.save(&dir).unwrap();
@@ -276,6 +277,45 @@ fn budget_cycle(d: &mut doc::Doc) {
     let t = Instant::now();
     let fu = datum_core::budget::funding_view(&c, "month");
     println!("budget: {} accounts, {} changes; add a change {tc:?}; a task edit with the budget {te:?}; the Budget view {tv:?} ({} rows); the funding check {:?} ({} months)", d.p.budget.accounts.len(), d.p.budget.changes.len(), o.rows.len(), t.elapsed(), fu.ends.len());
+}
+
+/// The threshold rules at size: every built-in rule on (the budget above in the plan; every task breaking
+/// the float rule), worked out at
+/// the status date, a check that raises the issues (one edit), a task edit with the register in the plan,
+/// a second check (nothing new), and the Issues view.
+fn issues_cycle(d: &mut doc::Doc) {
+    let f = "%d-%b-%y";
+    let mut rs = datum_core::issues::rules(&d.p);
+    // Every rule on; the float rule set so every unfinished task breaks it (the worst case: capped per rule).
+    for r in rs.iter_mut() {
+        r.on = true;
+        match r.metric.as_str() { "health" => r.limit = 101.0, "float" => r.limit = 1e6, _ => {} }
+    }
+    d.apply(doc::Op::IssueRules { rules: rs.clone() }, f).unwrap();
+    let c = Calc::new(&d.p, f, d.p.start);
+    let t = Instant::now();
+    let found = datum_core::issues::evaluate(&c, &rs, false);
+    let te = t.elapsed();
+    let mut per: Vec<(String, std::time::Duration)> = vec![];
+    for r in &rs { let one = [r.clone()]; let t = Instant::now(); let _ = datum_core::issues::evaluate(&c, &one, false); per.push((r.metric.clone(), t.elapsed())); }
+    per.sort_by_key(|x| std::cmp::Reverse(x.1));
+    drop(c);
+    let t = Instant::now();
+    d.apply(doc::Op::IssueCheck { on: Some(d.p.start) }, f).unwrap();
+    let tc = t.elapsed();
+    let uid = d.p.tasks[d.p.tasks.len() / 2 + 3].uid;
+    let t = Instant::now();
+    d.apply(doc::Op::Set { uid, field: "dur".into(), value: "3d".into() }, f).unwrap();
+    let ted = t.elapsed();
+    let t = Instant::now();
+    d.apply(doc::Op::IssueCheck { on: Some(d.p.start) }, f).unwrap();
+    let tc2 = t.elapsed();
+    let c = Calc::new(&d.p, f, d.p.start);
+    let t = Instant::now();
+    let v = datum_core::issues::view(&c);
+    println!("issues: {} rules on, {} breaches (at most {} a rule); evaluated in {te:?} (slowest: {}); a check (an edit) {tc:?}, again {tc2:?}; a task edit with {} issues in the plan {ted:?}; the Issues view {:?}",
+        rs.len(), found.breaches.len(), datum_core::issues::MAX_BREACHES, per.iter().take(3).map(|(k, t)| format!("{k} {t:?}")).collect::<Vec<_>>().join(", "), d.p.issues.items.len(), t.elapsed());
+    let _ = v;
 }
 
 /// The timesheet at size: 200 people with hours over a year (50 tasks each, a month of hours on each),

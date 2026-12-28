@@ -301,8 +301,8 @@ fn serve(s: TcpStream, k: &str, run: &impl Fn(&str, &Value) -> Result<Value, Str
 static VIEW: Mutex<Option<Value>> = Mutex::new(None);
 pub fn view_state(v: Value) { if let Ok(mut g) = VIEW.lock() { *g = Some(v) } }
 
-const VIEWS: [&str; 30] = ["setup", "gantt", "tracking", "network", "calendar", "taskusage", "ressheet", "resusage", "resgraph", "team", "dashboard", "reports", "portfolio", "risks", "simrisk", "checks",
-    "lookahead", "manpower", "timeline", "progress", "scurve", "sheets", "update", "relations", "builder", "contract", "documents", "procurement", "delay", "budget"];
+const VIEWS: [&str; 31] = ["setup", "gantt", "tracking", "network", "calendar", "taskusage", "ressheet", "resusage", "resgraph", "team", "dashboard", "reports", "portfolio", "risks", "simrisk", "checks",
+    "lookahead", "manpower", "timeline", "progress", "scurve", "sheets", "update", "relations", "builder", "contract", "documents", "procurement", "delay", "budget", "issues"];
 const TABLES: [&str; 10] = ["Entry", "Schedule", "Tracking", "Cost", "Work", "Variance", "Earned Value", "Summary", "Baseline", "Activities"];
 const PANES: [&str; 13] = ["general", "status", "resources", "predecessors", "successors", "codes", "steps", "notebook", "expenses", "docs", "custom", "risks", "notes"];
 

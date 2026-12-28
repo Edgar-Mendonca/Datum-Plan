@@ -92,6 +92,16 @@ pub enum Op {
     BudgetDelete { id: u32 },
     /// The funding sources, replaced whole.
     Funding { funds: Vec<crate::budget::Fund> },
+    /// The threshold rules (see `issues`): the built-in ones as changed and the plan's own (id 0 adds one).
+    IssueRules { rules: Vec<crate::issues::Rule> },
+    /// Checks the rules at the status date (else `on`) and updates the issues register.
+    IssueCheck { #[serde(default)] on: Option<NaiveDate> },
+    /// Adds an issue by hand (id 0) or edits one's title, subject, severity, owner and due date.
+    IssuePut { issue: crate::issues::Issue, #[serde(default)] on: Option<NaiveDate> },
+    /// Moves an issue to Open, In progress, Resolved or Closed, with who, when and a note.
+    IssueStatus { id: u32, status: String, #[serde(default)] by: String, #[serde(default)] on: Option<NaiveDate>, #[serde(default)] note: String },
+    /// Adds a note (an action, a decision) to an issue.
+    IssueNote { id: u32, text: String, #[serde(default)] by: String, #[serde(default)] on: Option<NaiveDate> },
     /// Gives a role's work on tasks `uids` (all its tasks when empty) to a named person.
     RoleAssign { role: u32, person: u32, uids: Vec<u32> },
     /// Takes the pool's resources (same names): rates, units, availability, calendars; `add` brings the others too.
@@ -700,6 +710,11 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::BudgetStatus { status, .. } => match status.to_lowercase().as_str() { "approved" => "Approve budget change", "rejected" => "Reject budget change", "submitted" => "Submit budget change", _ => "Budget change back to draft" }.into(), // i18n
         Op::BudgetDelete { .. } => "Delete budget change".into(), // i18n
         Op::Funding { .. } => "Funding".into(), // i18n
+        Op::IssueRules { .. } => "Threshold rules".into(), // i18n
+        Op::IssueCheck { .. } => "Check thresholds".into(), // i18n
+        Op::IssuePut { issue, .. } => if issue.id == 0 { "Add issue" } else { "Edit issue" }.into(), // i18n
+        Op::IssueStatus { status, .. } => match status.to_lowercase().as_str() { "closed" => "Close issue", "resolved" => "Resolve issue", "in progress" => "Issue in progress", _ => "Reopen issue" }.into(), // i18n
+        Op::IssueNote { .. } => "Add issue note".into(), // i18n
         Op::KeepDates { keep } => if *keep { "Keep work on its planned dates".into() } else { "Move unfinished work after the status date".into() },
         Op::UpdateProject { reschedule, .. } => if *reschedule { "Reschedule uncompleted work".into() } else { "Update work as complete".into() },
         Op::Baseline { clear, .. } => if *clear { "Clear baseline".into() } else { "Set baseline".into() },
@@ -1439,6 +1454,11 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
         Op::BudgetStatus { id, status, by, on } => crate::budget::status(p, id, &status, &by, on)?,
         Op::BudgetDelete { id } => crate::budget::delete(p, id)?,
         Op::Funding { funds } => crate::budget::funding(p, funds)?,
+        Op::IssueRules { rules } => crate::issues::set_rules(p, rules)?,
+        Op::IssueCheck { on } => { crate::issues::check(p, fmt, on)?; }
+        Op::IssuePut { issue, on } => { crate::issues::put(p, issue, on)?; }
+        Op::IssueStatus { id, status, by, on, note } => crate::issues::status(p, id, &status, &by, on, &note)?,
+        Op::IssueNote { id, text, by, on } => crate::issues::note(p, id, &text, &by, on)?,
         Op::KeepDates { keep } => (p.opts.keep_unstarted, p.opts.keep_started) = (keep, keep),
         Op::UpdateProject { through, reschedule } => {
             let d = parse::date_in(&through, fmt)?;
