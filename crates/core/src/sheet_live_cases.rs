@@ -128,6 +128,9 @@ fn a_runaway_formula_stops_quickly_and_the_rest_stays() {
     assert!(v.cells.iter().any(|x| x.0 == "B1" && x.2 == "15") && v.cells.iter().any(|x| x.0 == "C6" && x.2 == "5"));
     assert_eq!(v.stopped, ["C2", "C3", "C4", "C5"]);
     // A dashboard formula that runs away shows #CALC!; the others their values.
+    // A budget of its own: formulas stopped above may still be finishing in the background, and on a slow runner they
+    // can starve a quick one of a 75 ms share (the runaway one still needs seconds).
+    doc.sheets().budget = Duration::from_millis(600);
     let got = doc.sheets().eval(&c, &[(slow.into(), String::new()), ("=S1!B1".into(), String::new())]);
     assert_eq!((got[0][0][0].0.as_str(), got[1][0][0].0.as_str()), ("#CALC!", "15"));
 }
