@@ -48,6 +48,7 @@ pub mod procure;
 pub mod hse;
 pub mod impact;
 pub mod issues;
+pub mod viewlib;
 pub mod setupshare;
 pub mod sheetedit;
 pub mod sheetlive;

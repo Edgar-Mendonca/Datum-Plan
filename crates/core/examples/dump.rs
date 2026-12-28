@@ -271,6 +271,49 @@ fn manhours(p: &Project, today: NaiveDate) -> progress::ManHours {
     progress::manhours(&[(ps[0].name.clone(), &c)], "week", 48.0)
 }
 
+/// A views library made from a copy of the plan with a few views of its own (a look-ahead layout using a
+/// trade table, a critical filter and a group by trade; a cost table; a bar style), its Entry table, and a
+/// shared folder's two items; against the plan as it is (its Entry columns changed in the copy: Differs).
+fn views_fixture(p: &Project) -> (serde_json::Value, viewlib::Done, viewlib::Done) {
+    use viewlib::{Clash, Item};
+    let now = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap().and_hms_opt(9, 0, 0).unwrap();
+    let mut q = p.clone();
+    if !q.codes.iter().any(|c| c.name == "Trade") { q.codes.push(model::CodeDef { name: "Trade".into(), ..Default::default() }) }
+    q.ui = serde_json::json!({
+        "tables": { "By trade": [["name", 240], ["code:Trade", 90], ["dur", 70], ["start", 92], ["finish", 92], ["tf", 66]], "Cost check": [["name", 240], ["cost", 100], ["b0cost", 100], ["vcost", 90], ["acost", 92]] },
+        "filters": [{ "name": "Critical by trade", "rules": [{ "field": "critical", "test": "equals", "value": "Yes" }, { "field": "code:Trade", "test": "equals", "value": "Civil" }], "summaries": true }],
+        "groups": [{ "name": "By trade", "fields": ["code:Trade"] }],
+        "gantt": { "name": "Site look", "fill": "#9FD3E8", "edge": "#0072B2", "cfill": "#F5C2A0", "crit": "#D55E00", "sum": "#123A54", "grid": true },
+    });
+    let f: query::Filter = serde_json::from_value(q.ui["filters"][0].clone()).unwrap();
+    layouts::put(&mut q, None, Some(layouts::Layout { name: "Look-ahead 3 weeks".into(), view: "gantt".into(), table: "By trade".into(), filter: f, group: vec!["code:Trade".into()], level: 3, zoom: 40.0, ..Default::default() })).unwrap();
+    layouts::put(&mut q, None, Some(layouts::Layout { name: "Site meeting".into(), view: "gantt".into(), table: "Entry".into(), level: 2, zoom: 14.0, sort: vec![("start".into(), false)], ..Default::default() })).unwrap();
+    let mut lib = viewlib::Library::default();
+    viewlib::save(&mut lib, p, &[("table".into(), "Entry".into())], Clash::Ask, now).unwrap();
+    let saved = viewlib::save(&mut lib, &q, &[("layout".into(), "Look-ahead 3 weeks".into()), ("layout".into(), "Site meeting".into()), ("table".into(), "Cost check".into()), ("bars".into(), "Site look".into())], Clash::Ask, now).unwrap();
+    if let Some(e) = lib.items.iter_mut().find(|i| i.kind == "table" && i.name == "Entry") { e.body["cols"].as_array_mut().unwrap().truncate(4) }
+    viewlib::tidy(&mut lib);
+    let la = lib.items.iter().find(|i| i.name == "Look-ahead 3 weeks").map(|i| i.id.clone()).unwrap();
+    viewlib::set_default(&mut lib, &la, true);
+    let shared = vec![
+        Item { id: "team-standard".into(), kind: "layout".into(), name: "Company standard".into(), about: "The layout every report starts from".into(), body: serde_json::json!({ "view": "gantt", "table": "Schedule", "level": 2, "zoom": 14.0 }), shared: true, ..Default::default() },
+        Item { id: "team-ms".into(), kind: "filter".into(), name: "Milestones only".into(), body: serde_json::json!({ "rules": [{ "field": "milestone", "test": "equals", "value": "Yes" }], "summaries": false }), shared: true, ..Default::default() },
+    ];
+    let mut sh = viewlib::Library { items: shared, ..Default::default() };
+    viewlib::tidy(&mut sh);
+    let shared: Vec<Item> = sh.items.into_iter().map(|i| Item { shared: true, ..i }).collect();
+    let view = viewlib::view(p, &lib, &shared);
+    // Using the look-ahead in a plan with its own (different) "Critical by trade" and no Trade code.
+    let mut r = p.clone();
+    r.codes.retain(|c| c.name != "Trade");
+    r.ui = serde_json::json!({ "filters": [{ "name": "Critical by trade", "rules": [{ "field": "critical", "test": "equals", "value": "Yes" }] }] });
+    let ids = vec![la, lib.items.iter().find(|i| i.name == "Critical by trade").map(|i| i.id.clone()).unwrap()];
+    let (items, with) = viewlib::pick(&lib.items, &ids);
+    let used = viewlib::preview(&r, &items, &with).unwrap();
+    let v = serde_json::json!({ "mine": view.mine, "shared": view.shared, "plan": view.plan, "file": "C:/Users/me/AppData/Roaming/Datum Plan/views.json", "shared_dir": "S:/Planning/Views", "note": "" });
+    (v, saved, used)
+}
+
 fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
     let p = p.clone();
     let c = Calc::new(&p, "%d-%b-%y", today);
@@ -357,6 +400,10 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
     v["budget_funding"] = serde_json::to_value(budget::funding_view(&c, "month")).unwrap();
     // The Issues view: the register, the rules with their breaches now, and what Check Now would do.
     v["issues"] = serde_json::to_value(issues::view(&c)).unwrap();
+    // The Views Library: own and shared items against this plan, a save, and a use that meets a clash.
+    let (lib, save, used) = views_fixture(&p);
+    (v["views_library"], v["views_save"], v["views_use"]) = (lib.clone(), serde_json::json!([save, lib]), serde_json::json!([used, v["state"].clone()]));
+    (v["views_edit"], v["views_default"], v["views_import"], v["views_export"]) = (lib.clone(), lib.clone(), serde_json::json!([viewlib::Done { added: vec![viewlib::Ref { kind: "filter".into(), name: "Milestones only".into(), to: String::new() }], ..Default::default() }, lib]), "C:/Plans/Views.dviews".into());
     v["budget_import"] = serde_json::json!(["budget.xlsx", { "set": p.budget.accounts.iter().take(1).map(|a| budget::Account { original: a.original + 500.0, ..a.clone() }).collect::<Vec<_>>(), "changes": p.budget.accounts.iter().take(1).map(|a| (budget::line_name(&p, a.task), a.original, a.original + 500.0)).collect::<Vec<_>>(), "lines": 4, "same": 3, "total": 1000.0, "unknown": ["9.9 Old item"], "problems": [] }]);
     (v["period_start"], v["period_preview"]) = (serde_json::to_value(pstart).unwrap(), serde_json::to_value(ppv).unwrap());
     for (k, x) in [("perf_trend", serde_json::to_value(controls::perf_trend(&c))), ("dash_figures", serde_json::to_value(controls::dash_figures(&c, "week"))), ("period_delta", serde_json::to_value(controls::period_delta(&c))), ("wbs_variance", serde_json::to_value(controls::wbs_variance(&c, 1))), ("progress_heat", serde_json::to_value(controls::progress_heat(&c, "week", 1, 8)))] { v[k] = x.unwrap() }

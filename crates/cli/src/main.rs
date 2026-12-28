@@ -37,6 +37,9 @@ const HELP: &str = "datum-cli: Datum Plan on the command line
                                           the issues register and its threshold rules; --check shows what
                                           checking the rules at the status date would raise and clear
                                           (and does it with --save)
+  datum-cli views FILE [--library PATH] [--json]
+                                          the plan's layouts, tables, filters, groups and bar style; with
+                                          --library (a views library or .dviews file), whether each is in it
   datum-cli new NAME START [TEMPLATE]     start a plan (START like 2026-11-02; templates: see `datum-cli templates`)
   datum-cli templates                     the plan templates
   datum-cli mcp [FILE]                    serve every plan tool to an AI assistant (Model Context Protocol, stdio),
@@ -194,6 +197,13 @@ fn run(args: &[String]) -> Result<String, String> {
             let v = datum_core::issues::view(&Calc::new(&d.p, FMT, today()));
             if args.iter().any(|a| a == "--json") { return Ok(serde_json::to_string_pretty(&serde_json::json!({ "issues": v.issues, "rules": v.rules, "counts": v.counts, "check": pv })).unwrap_or_default()) }
             Ok(format!("{}{saved}", datum_core::issues::text(&d.p, &v, pv.as_ref())))
+        }
+        Some("views") => {
+            let p = load(file()?, args)?;
+            let lib = flag(args, "--library").map(|f| std::fs::read_to_string(f).map_err(|e| format!("Could not read {f}: {e}")).and_then(|t| datum_core::viewlib::read(&t))).transpose()?;
+            let v = lib.as_ref().map(|l| datum_core::viewlib::view(&p, l, &[]));
+            if args.iter().any(|a| a == "--json") { return Ok(serde_json::to_string_pretty(&serde_json::json!({ "views": datum_core::viewlib::plan_views(&p), "library": v })).unwrap_or_default()) }
+            Ok(datum_core::viewlib::text(&p, v.as_ref()))
         }
         Some("new") => {
             let mut d = Doc::new(new_plan(args.get(1).ok_or("Give a name.")?, args.get(2).ok_or("Give a start date.")?, args.get(3).map(String::as_str))?);
@@ -373,6 +383,14 @@ mod tests {
         assert!(a(&["issues", &ip, "--check"]).is_ok_and(|x| x.contains(": 1 new") && x.contains("new: Health score")), "{:?}", a(&["issues", &ip, "--check"]));
         assert!(a(&["issues", &ip, "--check", "--save", &ip]).is_ok());
         assert!(a(&["issues", &ip, "--json"]).is_ok_and(|x| x.contains("\"number\": \"IS-002\"") && x.contains("\"breaches\": 1")), "{:?}", a(&["issues", &ip, "--json"]));
+        // the plan's views, and with a library whether each is in it
+        let lp = dir.join("v.dplan").display().to_string();
+        assert!(a(&["apply", &f, "--op", r#"{"Layout":{"old":null,"layout":{"name":"Site meeting","view":"gantt","table":"Entry","level":2}}}"#, "--save", &lp]).is_ok());
+        let lf = dir.join("lib.dviews");
+        std::fs::write(&lf, r#"{"format":1,"items":[{"id":"a","kind":"layout","name":"Site meeting","body":{"view":"gantt","table":"Entry","level":2}},{"id":"b","kind":"group","name":"By resource","body":{"fields":["res"]}}]}"#).unwrap();
+        assert!(a(&["views", &lp]).is_ok_and(|x| x.contains("Site meeting") && x.contains("Layout")), "{:?}", a(&["views", &lp]));
+        assert!(a(&["views", &lp, "--library", &lf.display().to_string()]).is_ok_and(|x| x.contains("Site meeting") && x.contains("in the library") && x.contains("2 items (0 shared): 1 in this plan, 0 differ, 1 not in this plan")), "{:?}", a(&["views", &lp, "--library", &lf.display().to_string()]));
+        assert!(a(&["views", &lp, "--library", &lf.display().to_string(), "--json"]).is_ok_and(|x| x.contains("\"status\": \"in\"")));
         // the import report of a file Datum Plan wrote: everything read, the dates the same
         assert!(a(&["report", &dir.join("u.xer").display().to_string(), "--strict"]).is_ok_and(|t| t.contains("\"dates_match\": true") && t.contains("Read ")));
         let _ = std::fs::remove_dir_all(&dir);

@@ -476,7 +476,7 @@ fn run(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
                     Some(id) => datum_core::templates::build(datum_core::templates::TEMPLATES.iter().find(|t| t.id.eq_ignore_ascii_case(id)).ok_or("No such template; see list_templates.")?, super::next_monday()),
                     None => datum_core::Project::new("Project1", today()),
                 };
-                let p = fresh(&ap, p);
+                let p = super::views::seed(&ap, fresh(&ap, p));
                 add_tab(&mut ap, Doc::new(p));
                 Ok(json!({ "opened": ap.doc.p.name, "tab": ap.cur }))
             }
@@ -534,6 +534,7 @@ fn run(app: &AppHandle, name: &str, a: &Value) -> Result<Value, String> {
                 ap.doc.save(&p)?;
                 Ok(json!({ "saved": p.display().to_string() }))
             }
+            "list_view_library" | "use_library_item" => { let r = super::views::ai(&mut ap, name, a); if r.is_ok() && name == "use_library_item" { regroup(&mut ap) } r }
             n if assist::MANY_PLANS.contains(&n) => many(app, &mut ap, n, a),
             _ => {
                 let fmt = ap.opts.date_fmt.clone();

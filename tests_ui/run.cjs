@@ -3745,6 +3745,83 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     await p.keyboard.press("Escape"); await p.waitForTimeout(100);
     await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
 
+  // 0.14.12: the Views Library. Reached from View › Layouts ▾ (no new ribbon button); the engine's lists drawn
+  // as they come (Mine, Shared marked shared, This plan) with each item's status; kind and search filters; Save to
+  // Library sends the plan's picks and asks first; Use in Plan previews, a clash asks Replace / Keep Both / Skip,
+  // then one call; fields the plan lacks are said; Add to new plans, Delete, Export; Tell Me; Save group.
+  { const vl = fix.views_library;
+    await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200);
+    await p.click(".tabs > button:text-is('View')"); await p.waitForTimeout(150);
+    const nLay = (await p.$$(".ribbon .rbw[data-l='Layouts']")).length, nLib = (await p.$$(".ribbon [data-l*='Library']")).length;
+    await p.click(".ribbon .rbw[data-l='Layouts'] button"); await p.waitForTimeout(250);
+    const mi = await p.$$eval(".menu button", b => b.map(x => x.textContent.trim()));
+    check("Views Library… is in View › Layouts ▾ (one Layouts button, no new ribbon command)", nLay === 1 && nLib === 0 && mi.some(t => t.startsWith("Views Library…")), JSON.stringify([nLay, nLib, mi.slice(-4)]));
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(".menu button:has-text('Views Library…')"); await p.waitForTimeout(400);
+    const calls = () => p.evaluate(() => window.__calls.filter(c => c[0].startsWith("views_")));
+    const dlg = ".dlg:has(.vltools)", rows = () => p.$$(`${dlg} .tbl.vl tbody tr`);
+    check("…it asks the engine for the library and lists Mine first, every item", (await calls()).some(c => c[0] === "views_library") && (await rows()).length === vl.mine.length, String((await rows()).length));
+    const st = await p.$$eval(`${dlg} .tbl.vl tbody tr td:nth-child(5)`, t => t.map(x => x.textContent));
+    const want = { in: "In this plan", differs: "Differs", not: "Not in this plan" };
+    check("…each with its status in this plan (In this plan / Differs / Not in this plan), as the engine says", JSON.stringify(st) === JSON.stringify(vl.mine.map(r => want[r.status])), JSON.stringify(st));
+    const lacks = await p.$$eval(`${dlg} .tbl.vl .vllacks`, t => t.length);
+    check("…the fields this plan lacks are shown on the items that name them", lacks === vl.mine.filter(r => r.lacks.length).length);
+    const defs = await p.$$eval(`${dlg} .tbl.vl input.vldef`, t => t.map(x => x.checked));
+    check("…and Add to new plans ticked where the library says", JSON.stringify(defs) === JSON.stringify(vl.mine.map(r => r.default)));
+    await p.selectOption(`${dlg} .vltools select`, "layout"); await p.waitForTimeout(100);
+    check("…the kind filter", (await rows()).length === vl.mine.filter(r => r.kind === "layout").length);
+    await p.selectOption(`${dlg} .vltools select`, ""); await p.fill(`${dlg} .vlfind`, "trade"); await p.waitForTimeout(100);
+    check("…and search", (await rows()).length === vl.mine.filter(r => r.name.toLowerCase().includes("trade")).length);
+    await p.fill(`${dlg} .vlfind`, ""); await p.waitForTimeout(80);
+    await p.click(`${dlg} .vltools .seg button:has-text('Shared')`); await p.waitForTimeout(120);
+    check("…Shared lists the team folder's items, marked shared, with its folder", (await rows()).length === vl.shared.length && (await p.$$(`${dlg} .tbl.vl .pill:text-is('Shared')`)).length === vl.shared.length && (await p.textContent(dlg)).includes(vl.shared_dir));
+    // Use in Plan: the preview, the clash question, then one call with the answer.
+    await p.click(`${dlg} .vltools .seg button:has-text('Mine')`); await p.waitForTimeout(120);
+    const la = vl.mine.findIndex(r => r.kind === "layout"), cf = vl.mine.findIndex(r => r.kind === "filter");
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(`${dlg} .tbl.vl tbody tr >> nth=${la} >> input[type=checkbox] >> nth=0`); await p.click(`${dlg} .tbl.vl tbody tr >> nth=${cf} >> input[type=checkbox] >> nth=0`);
+    await p.click(`${dlg} .vlacts button:text-is('Use in Plan')`); await p.waitForTimeout(300);
+    const ask = (await p.textContent(".ov:last-child .dlg").catch(() => "")) ?? "";
+    const c1 = await calls();
+    check("…Use in Plan asks the engine first (a preview) and a name clash asks Replace, Keep Both or Skip", c1.length === 1 && c1[0][0] === "views_use" && c1[0][1].preview === true && JSON.stringify(c1[0][1].ids) === JSON.stringify([vl.mine[la].id, vl.mine[cf].id]) && ask.includes("Name Already Used") && fix.views_use[0].clashes.every(x => ask.includes(x.name)) && !!(await p.$(".ov:last-child .dlg footer button:text-is('Keep Both')")), ask.slice(0, 160) + JSON.stringify(c1));
+    await p.click(".ov:last-child .dlg footer button:text-is('Keep Both')"); await p.waitForTimeout(300);
+    const c2 = (await calls()).filter(c => c[0] === "views_use").pop();
+    const note = (await p.textContent(`${dlg} .vldone`).catch(() => "")) ?? "";
+    check("…Keep Both sends one views_use with on_clash both, and the note names what the plan lacks", c2?.[0] === "views_use" && c2[1].preview === false && c2[1].onClash === "both" && note.includes("Left out") && note.includes(fix.views_use[0].missing[0].name), JSON.stringify(c2) + note);
+    // Add to new plans, and Delete (asks first).
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(`${dlg} .tbl.vl tbody tr >> nth=0 >> input.vldef`); await p.waitForTimeout(200);
+    const c3 = (await calls()).pop();
+    check("…Add to new plans is one views_default for that item", c3?.[0] === "views_default" && c3[1].id === vl.mine[0].id && c3[1].on === !vl.mine[0].default, JSON.stringify(c3));
+    await p.click(`${dlg} .tbl.vl tbody tr >> nth=0 >> input[type=checkbox] >> nth=0`); await p.click(`${dlg} .vlacts button:text-is('Delete')`); await p.waitForTimeout(200);
+    const asked = /Delete from Library/.test((await p.textContent(".ov:last-child .dlg header")) ?? "") && (await calls()).every(c => c[0] !== "views_edit");
+    await p.click(".ov:last-child .dlg footer .btn.pri"); await p.waitForTimeout(250);
+    const c4 = (await calls()).pop();
+    check("…Delete asks first, then removes the item from the library only (views_edit, no name)", asked && c4?.[0] === "views_edit" && c4[1].name === null, JSON.stringify(c4));
+    // This plan: Save to Library sends the picks, asking about clashes.
+    await p.click(`${dlg} .vltools .seg button:has-text('This plan')`); await p.waitForTimeout(150);
+    check("…This plan lists the plan's own views with their library status", (await rows()).length === vl.plan.length && (await p.textContent(`${dlg} .tbl.vl tbody`)).includes(vl.plan[0].name));
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(`${dlg} .tbl.vl tbody tr >> nth=0 >> input[type=checkbox]`); await p.click(`${dlg} .vlacts button:text-is('Save to Library')`); await p.waitForTimeout(300);
+    const c5 = (await calls()).pop();
+    check("…Save to Library sends the plan's picks (kind, name) and asks before replacing", c5?.[0] === "views_save" && JSON.stringify(c5[1].picks) === JSON.stringify([[vl.plan[0].kind, vl.plan[0].name]]) && c5[1].onClash === "ask", JSON.stringify(c5));
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(`${dlg} footer button:text-is('Export…')`); await p.waitForTimeout(200);
+    check("…Export… writes a .dviews file", (await calls()).some(c => c[0] === "views_export") && /Views\.dviews/.test((await p.textContent("#toast")) ?? ""));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    await p.keyboard.press("Control+k"); await p.waitForTimeout(150); await p.fill(".pal input", "saved views"); await p.waitForTimeout(150);
+    const tm = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    check("Tell Me finds the Views library (saved views)", tm.some(x => /Views library/.test(x)), JSON.stringify(tm.slice(0, 3)));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+    // Group Definition can save a named group in the plan (a library kind).
+    await p.evaluate(() => { window.__calls = []; });
+    await p.keyboard.press("Control+k"); await p.waitForTimeout(150); await p.fill(".pal input", "Group by"); await p.waitForTimeout(150);
+    await p.click(".pl > button:has-text('Group by')"); await p.waitForTimeout(250);
+    await p.fill(".ov:last-child .dlg .form input", "By criticality"); await p.click(".ov:last-child .dlg footer button:text-is('Save group')"); await p.waitForTimeout(250);
+    const g = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.Ui?.key === "groups").pop()?.[1].op.Ui.value);
+    check("Group Definition › Save group keeps a named group in the plan", Array.isArray(g) && g.some(x => x.name === "By criticality" && x.fields.length > 0), JSON.stringify(g));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100); }
+
   // 6. Every view opens without script errors.
   for (const v of await p.$$eval(".side button.sv", bs => bs.map(x => x.title))) {
     await p.click(`.side button[title="${v}"]`);

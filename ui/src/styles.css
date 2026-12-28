@@ -2398,3 +2398,8 @@ html:is([lang="fr"], [lang="es"]) .side { width: 96px; }
 button.lnk { border: 0; background: none; padding: 0; color: var(--blue); cursor: pointer; text-decoration: underline; font: inherit; }
 .ibars { display: flex; flex-direction: column; gap: 6px; padding: 6px 10px; } .ibar { display: grid; grid-template-columns: 44px 70px 1fr; align-items: center; gap: 6px; } .ibar b { font-size: 20px; text-align: right; }
 .ibar i { height: 12px; display: block; border-radius: 2px; background: var(--text2); } .ibar.high i { background: var(--crit); } .ibar.med i { background: var(--amber); }
+/* Views library (0.14.12) */
+.vltools { gap: 8px; } .vltools .vlfind { width: 180px; }
+.vllist { max-height: 52vh; min-height: 220px; overflow: auto; border: 1px solid var(--line); margin: 6px 0; }
+.tbl.vl td { vertical-align: top; } .tbl.vl tr.sel td { background: var(--sel); } .tbl.vl .vllacks { color: var(--warn-fg); }
+.vlacts { gap: 6px; } .vldone { font-size: 12px; color: var(--text2); margin: 4px 0 0; } .vlclash { margin: 6px 0 8px 18px; }

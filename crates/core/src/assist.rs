@@ -182,6 +182,11 @@ pub fn tools() -> Value {
         { "name": "add_issue", "description": "Add an issue by hand (Open, numbered IS-001… unless number is given). Optional uid (the task it is about), severity (Low, Medium, High; default Medium), owner, due (YYYY-MM-DD), note (a first note). One Undo step.", "inputSchema": obj(json!({ "title": { "type": "string" }, "uid": { "type": "integer" }, "severity": { "type": "string", "enum": ["Low", "Medium", "High"] }, "owner": { "type": "string" }, "due": { "type": "string" }, "number": { "type": "string" }, "note": { "type": "string" } }), &["title"]) },
         { "name": "add_issue_note", "description": "Add a note (an action, a decision, what was done) to an issue, by its id or number. One Undo step.", "inputSchema": obj(json!({ "issue": { "type": "string", "description": "Issue id or number (IS-001)" }, "text": { "type": "string" }, "by": { "type": "string" } }), &["issue", "text"]) },
     ]);
+    // The views library on this computer (0.14.12): the window reads the library file.
+    let views = json!([
+        { "name": "list_view_library", "description": "The views library on this computer (outside any plan, for every plan): saved layouts, tables, filters, groups and bar styles, the user's own and the shared team folder's (read-only), each with its id, kind, name, what it holds, the custom fields and activity codes it names, whether new plans get it, and its status in this plan: in (the plan has it, the same), differs (the plan's copy is not the same) or not (not in this plan). Also the plan's own views and whether each is in the library. kind and search filter.", "inputSchema": obj(json!({ "kind": { "type": "string", "enum": crate::viewlib::KINDS }, "search": { "type": "string" } }), &[]) },
+        { "name": "use_library_item", "description": "Copy library items (ids from list_view_library) into this plan, in one Undo step. A layout brings the table, filter and group it uses where the plan lacks them. on_clash, for a name the plan already uses for something different: replace, both (keeps both: \"Name (2)\") or skip; without it a clash is refused and named, so ask the user. Fields the plan lacks (custom fields, activity codes) are left out and listed. Library items are never changed or deleted here.", "inputSchema": obj(json!({ "ids": { "type": "array", "items": { "type": "string" } }, "on_clash": { "type": "string", "enum": ["replace", "both", "skip"] } }), &["ids"]) },
+    ]);
     // The window: what it shows, and its plans (0.9.10). The window runs these (src-tauri/src/ai.rs).
     let window = json!([
         { "name": "get_view", "description": "What the user is looking at in Datum Plan: the view, table, filter, grouping, sort, outline level and the selected tasks.", "inputSchema": none() },
@@ -287,7 +292,7 @@ pub fn tools() -> Value {
         { "name": "show_report", "description": "Show a Report Builder report (by name) in the window.", "inputSchema": obj(json!({ "name": { "type": "string" } }), &["name"]) },
         { "name": "save_view_pdf", "description": "Save a view as a PDF in the user's Downloads folder, laid out with the plan's page setup, exactly as File › Print › Save as PDF: the view shown, or view (gantt, tracking, network, calendar, sheets, dashboard, progress, scurve, reports, …), or report (a Report Builder report's name). Windows only. Returns the file's path.", "inputSchema": obj(json!({ "view": { "type": "string" }, "report": { "type": "string" } }), &[]) },
     ]);
-    let mut all: Vec<Value> = [base, more, third, fourth, fifth, hours, budget, issues, window, setup, sheets, many, print].into_iter().flat_map(|v| match v { Value::Array(v) => v, _ => vec![] }).collect();
+    let mut all: Vec<Value> = [base, more, third, fourth, fifth, hours, budget, issues, views, window, setup, sheets, many, print].into_iter().flat_map(|v| match v { Value::Array(v) => v, _ => vec![] }).collect();
     // How Claude may treat each tool: reading only, or changing something it cannot easily get back.
     for t in &mut all {
         let n = t["name"].as_str().unwrap_or("").to_string();
@@ -298,7 +303,7 @@ pub fn tools() -> Value {
 }
 
 /// The tools the window runs itself (its tabs, files and what it shows); `call` does not know them.
-pub const WINDOW_TOOLS: [&str; 24] = ["show_report", "save_view_pdf", "list_plans", "switch_plan", "save_plan", "export_plan", "export_register", "get_view", "show_view", "use_table", "filter_view", "group_view", "sort_view",
+pub const WINDOW_TOOLS: [&str; 26] = ["list_view_library", "use_library_item", "show_report", "save_view_pdf", "list_plans", "switch_plan", "save_plan", "export_plan", "export_register", "get_view", "show_view", "use_table", "filter_view", "group_view", "sort_view",
     "outline_view", "select_task", "zoom_view", "gantt_options", "task_path_view", "show_panes", "list_templates", "new_plan", "open_plan", "save_plan_as", "close_plan"];
 
 /// Many plans: the window runs these (they read and write other plan files), and those that change something.
@@ -454,6 +459,35 @@ pub fn ccpm_info(p: &Project) -> Value {
         "warnings": c.warnings, "focused_finish": c.focused_finish.map(|d| d.to_string()), "committed_finish": c.committed.map(|d| d.to_string()), "buffers": bufs })
 }
 
+/// list_view_library: the library (own items and `shared`) against the plan, filtered by kind and search.
+pub fn view_library(p: &Project, lib: &crate::viewlib::Library, shared: &[crate::viewlib::Item], a: &Value) -> Value {
+    let v = crate::viewlib::view(p, lib, shared);
+    let (kind, find) = (s(a, "kind"), s(a, "search").map(str::to_lowercase));
+    let rows: Vec<Value> = v.mine.iter().chain(&v.shared).filter(|r| kind.is_none_or(|k| r.item.kind == k) && find.as_ref().is_none_or(|f| r.item.name.to_lowercase().contains(f))).map(|r| json!({
+        "id": r.item.id, "kind": r.item.kind, "name": r.item.name, "about": r.item.about, "holds": crate::viewlib::summary(&r.item.kind, &r.item.body), "shared": r.item.shared, "new_plans": r.default,
+        "status": r.status, "in_plan_as": r.in_plan, "changed_on": r.side, "names_fields": r.item.needs, "plan_lacks": r.lacks, "uses": r.item.uses })).collect();
+    json!({ "items": rows, "plan_views": v.plan })
+}
+
+/// use_library_item: copies items `ids` (with what their layouts use) into the plan as one operation.
+pub fn use_library(doc: &mut Doc, fmt: &str, lib: &crate::viewlib::Library, shared: &[crate::viewlib::Item], a: &Value) -> Result<Value, String> {
+    use crate::viewlib::{pick, preview, Clash};
+    let ids: Vec<String> = a["ids"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
+    if ids.is_empty() { return Err("ids is needed: item ids from list_view_library.".into()) }
+    let all: Vec<_> = lib.items.iter().chain(shared).cloned().collect();
+    if let Some(x) = ids.iter().find(|i| !all.iter().any(|t| &t.id == *i)) { return Err(format!("{x} is not in the views library (see list_view_library).")) }
+    let on: Clash = serde_json::from_value(a["on_clash"].clone()).unwrap_or_default();
+    let (items, with) = pick(&all, &ids);
+    let pv = preview(&doc.p, &items, &with)?;
+    if on == Clash::Ask && !pv.clashes.is_empty() {
+        return Err(format!("The plan already has {}: ask the user whether to replace, keep both or skip, and give on_clash.", pv.clashes.iter().map(|c| format!("the {} {}", crate::viewlib::kind_name(&c.kind).to_lowercase(), c.name)).collect::<Vec<_>>().join(", ")))
+    }
+    let mut q = doc.p.clone();
+    let done = crate::viewlib::use_items(&mut q, &items, &with, on)?;
+    doc.apply(Op::LibraryUse { items, with, on_clash: on }, fmt)?;
+    Ok(json!(done))
+}
+
 /// Does a tool change the plan?
 pub fn changes(name: &str) -> bool {
     matches!(name, "add_tasks" | "set_task_fields" | "link_tasks" | "unlink_tasks" | "delete_tasks" | "update_progress" | "set_status_date" | "set_baseline" | "set_sheet_cells" | "apply_operation"
@@ -468,7 +502,7 @@ pub fn changes(name: &str) -> bool {
         | "hide_rows_columns" | "set_sheet_tab" | "set_row_heights" | "sort_range" | "remove_duplicates" | "place_picture"
         | "set_page_setup" | "set_report" | "delete_report" | "set_chart" | "delete_chart" | "draft_narrative"
         | "set_contract" | "set_contract_date" | "set_payment" | "set_vendor_document" | "log_submission" | "set_order" | "log_expediting" | "clear_baseline"
-        | "move_card" | "set_board" | "move_work" | "book_hours" | "add_budget_change" | "add_issue" | "add_issue_note" | "assign_role" | "set_variation" | "set_notice" | "set_guarantee" | "set_invoice" | "set_obligation" | "log_submissions" | "log_returns" | "record_milestone" | "set_register_settings"
+        | "move_card" | "set_board" | "move_work" | "book_hours" | "add_budget_change" | "add_issue" | "add_issue_note" | "use_library_item" | "assign_role" | "set_variation" | "set_notice" | "set_guarantee" | "set_invoice" | "set_obligation" | "log_submissions" | "log_returns" | "record_milestone" | "set_register_settings"
         | "add_sheet" | "rename_sheet" | "delete_sheet" | "format_sheet_cells" | "set_number_format" | "define_name" | "format_tasks" | "add_dashboard" | "delete_dashboard"
         | "set_project_info" | "add_recurring_task" | "apply_credit_rule" | "set_task_steps" | "mark_step_done" | "undo" | "redo")
 }
@@ -2613,5 +2647,31 @@ mod tests {
         assert!(run(&mut doc, "define_code", json!({ "name": "Zone", "remove": true })).is_ok() && doc.p.codes.is_empty());
         run(&mut doc, "delete_custom_field", json!({ "key": "text1" })).unwrap();
         assert!(doc.p.tasks.iter().all(|t| !t.custom.contains_key("text1")));
+    }
+    #[test]
+    fn assistants_list_the_views_library_and_use_items_but_never_delete_them() {
+        use crate::viewlib::{Item, Library};
+        let mut doc = plan();
+        let it = |id: &str, kind: &str, name: &str, body: Value| Item { id: id.into(), kind: kind.into(), name: name.into(), body, ..Default::default() };
+        let mut lib = Library { items: vec![it("f1", "filter", "Critical, not started", json!({ "rules": [{ "field": "critical", "test": "equals", "value": "Yes" }] })), it("g1", "group", "By trade", json!({ "fields": ["code:Trade"] }))], ..Default::default() };
+        crate::viewlib::tidy(&mut lib);
+        let shared = [Item { shared: true, ..it("t1", "table", "Short", json!({ "cols": [["name", 200], ["start", 90]] })) }];
+        let v = view_library(&doc.p, &lib, &shared, &json!({}));
+        assert_eq!(v["items"].as_array().map(Vec::len), Some(3));
+        assert_eq!((v["items"][0]["status"].as_str(), v["items"][2]["shared"].as_bool()), (Some("not"), Some(true)));
+        assert_eq!(view_library(&doc.p, &lib, &shared, &json!({ "kind": "group" }))["items"][0]["holds"], "code:Trade");
+        let n = doc.history_names(99).0.len();
+        let r = use_library(&mut doc, "%d-%b-%y", &lib, &shared, &json!({ "ids": ["f1", "t1"] })).unwrap();
+        assert_eq!((r["added"].as_array().map(Vec::len), doc.history_names(99).0.len()), (Some(2), n + 1), "one Undo step");
+        assert_eq!(view_library(&doc.p, &lib, &shared, &json!({ "search": "critical" }))["items"][0]["status"], "in");
+        // The same name, something different: refused without on_clash; with it, kept both.
+        lib.items[0].body["rules"][0]["value"] = json!("No");
+        crate::viewlib::tidy(&mut lib);
+        assert!(use_library(&mut doc, "%d-%b-%y", &lib, &shared, &json!({ "ids": ["f1"] })).is_err_and(|e| e.contains("on_clash")));
+        use_library(&mut doc, "%d-%b-%y", &lib, &shared, &json!({ "ids": ["f1"], "on_clash": "both" })).unwrap();
+        assert_eq!(doc.p.ui["filters"][1]["name"], "Critical, not started (2)");
+        assert!(use_library(&mut doc, "%d-%b-%y", &lib, &shared, &json!({ "ids": ["nope"] })).is_err());
+        assert_eq!(lib.items.len(), 2, "nothing here deletes library items");
+        assert!(!tools().as_array().unwrap().iter().any(|t| t["name"].as_str().is_some_and(|n| n.contains("library") && (n.starts_with("delete") || n.starts_with("remove")))));
     }
 }

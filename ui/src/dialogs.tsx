@@ -551,8 +551,12 @@ export const filterEditor = (field?: string) => openDialog(() => {
 });
 export const groupEditor = () => openDialog(() => {
   const [g, setG] = createSignal<string[]>(group().length ? [...group()] : lastGroup().length ? [...lastGroup()] : ["critical"]);
+  const saved = () => (P().ui?.groups ?? []) as { name: string; fields: string[] }[];
+  const [name, setName] = createSignal(saved().find(x => x.fields.join() === g().join())?.name ?? "Custom group");
   return (
-    <Dialog title="Group Definition" ok={() => { setLastGroup(g().filter(Boolean)); setGroup(g().filter(Boolean)); }} okText="Apply">
+    <Dialog title="Group Definition" ok={() => { setLastGroup(g().filter(Boolean)); setGroup(g().filter(Boolean)); }} okText="Apply"
+      extra={<button class="btn" disabled={!name().trim() || !g().some(Boolean)} onClick={() => act({ Ui: { key: "groups", value: [...saved().filter(x => x.name.toLowerCase() !== name().trim().toLowerCase()), { name: name().trim(), fields: g().filter(Boolean) }] } }).then(() => toast("Group saved with the plan.", true))}>Save group</button>}>
+      <div class="form"><Row label="Name"><Text value={name()} set={setName} /></Row></div>
       <For each={g()}>{(k, j) => <div class="ptools">{j() ? "Then by" : "Group by"} <Pick value={k} set={x => setG(g().map((y, i) => (i === j() ? x : y)))} options={fieldOpts()} /><button class="x" onClick={() => setG(g().filter((_, i) => i !== j()))}>×</button></div>}</For>
       <button class="btn sm" onClick={() => setG([...g(), "res"])}>+ Then by</button>
     </Dialog>

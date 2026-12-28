@@ -243,12 +243,53 @@ fn edit_cycle(p: Project) {
     timesheet_cycle(&mut d);
     budget_cycle(&mut d);
     issues_cycle(&mut d);
+    viewlib_cycle(&mut d);
     let dir = std::env::temp_dir().join("datum-bench.dplan");
     let t = Instant::now();
     d.save(&dir).unwrap();
     let t1 = Instant::now();
     let e = doc::Doc::open(&dir).unwrap();
     println!("save {:?} ({} KB), open {:?} ({} tasks)", t1 - t, std::fs::metadata(&dir).map(|m| m.len() / 1024).unwrap_or(0), t1.elapsed(), e.p.tasks.len());
+}
+
+/// The views library at size: a plan with 100 layouts (each with columns, a filter, a group and a sort)
+/// and 50 saved filters; a library of 50 items (25 of the plan's layouts changed, 25 new filters) used
+/// in the plan as one operation (Replace), a task edit with 100 layouts and their origins in the plan,
+/// saving 100 views to the library, and the status of every item.
+fn viewlib_cycle(d: &mut doc::Doc) {
+    use datum_core::{layouts::Layout, query::{Filter, Rule}, viewlib};
+    let f = "%d-%b-%y";
+    let rule = |k: usize| Rule { field: "critical".into(), test: "equals".into(), value: if k % 2 == 0 { "Yes".into() } else { "No".into() }, ..Rule::default() };
+    let filt = |k: usize| Filter { name: format!("Filter {k}"), rules: vec![rule(k), Rule { field: "pct".into(), test: "is less than".into(), value: format!("{}", k % 100), ..Rule::default() }], summaries: true, highlight: false };
+    let lay = |k: usize, zoom: f64| Layout { name: format!("Layout {k:03}"), view: "gantt".into(), table: "Entry".into(), cols: d.p.columns.clone(), filter: filt(k), group: vec!["res".into()], sort: vec![("start".into(), false)], level: 2, zoom };
+    d.p.layouts.list = (0..100).map(|k| lay(k, 14.0)).collect();
+    d.p.ui["filters"] = serde_json::to_value((0..50).map(filt).collect::<Vec<_>>()).unwrap();
+    let uid = d.p.tasks[d.p.tasks.len() / 2 + 5].uid;
+    let mut tb = vec![];
+    for k in 0..3 { let t = Instant::now(); d.apply(doc::Op::Set { uid, field: "dur".into(), value: format!("{}d", 7 + k) }, f).unwrap(); tb.push(t.elapsed()); }
+    let mut lib = viewlib::Library::default();
+    let t = Instant::now();
+    viewlib::save(&mut lib, &d.p, &(0..100).map(|k| ("layout".to_string(), format!("Layout {k:03}"))).collect::<Vec<_>>(), viewlib::Clash::Replace, chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap().and_hms_opt(9, 0, 0).unwrap()).unwrap();
+    let ts = t.elapsed();
+    let saved = lib.items.len();
+    // 50 items: 25 of the layouts with another zoom (clashes, replaced), 25 filters the plan lacks.
+    let mut items: Vec<viewlib::Item> = lib.items.iter().filter(|i| i.kind == "layout").take(25).cloned().map(|mut i| { i.body["zoom"] = serde_json::json!(40.0); i }).collect();
+    items.extend((100..125).map(|k| viewlib::Item { id: format!("f{k}"), kind: "filter".into(), name: format!("Filter {k}"), body: serde_json::to_value(filt(k)).unwrap(), ..Default::default() }));
+    let mut l2 = viewlib::Library { items: items.clone(), ..Default::default() };
+    viewlib::tidy(&mut l2);
+    let t = Instant::now();
+    let pv = viewlib::preview(&d.p, &l2.items, &[]).unwrap();
+    let tp = t.elapsed();
+    let t = Instant::now();
+    d.apply(doc::Op::LibraryUse { items: l2.items.clone(), with: vec![], on_clash: viewlib::Clash::Replace }, f).unwrap();
+    let tu = t.elapsed();
+    let mut te = vec![];
+    for k in 0..3 { let t = Instant::now(); d.apply(doc::Op::Set { uid, field: "dur".into(), value: format!("{}d", 4 + k) }, f).unwrap(); te.push(t.elapsed()); }
+    let t = Instant::now();
+    let v = viewlib::view(&d.p, &l2, &[]);
+    let tv = t.elapsed();
+    println!("views library: save 100 layouts with what they use {ts:?} ({saved} items); 50 items into a plan with 100 layouts: preview {tp:?} ({} clashes), use (one edit) {tu:?}; task edits with 100 layouts before {tb:?}, after the use (with {} layouts and {} origins) {te:?}; status of {} items {tv:?} ({} in this plan)",
+        pv.clashes.len(), d.p.layouts.list.len(), d.p.library.len(), v.mine.len(), v.mine.iter().filter(|r| r.status == "in").count());
 }
 
 /// The budget at size: an account on every WBS summary, contingency and reserve, 2,000 approved

@@ -4,6 +4,7 @@ mod ai;
 mod clip;
 mod pdf;
 mod update;
+mod views;
 
 use datum_core::{carry, check, doc::{self, Doc, Op}, fields::{self, Calc}, io, links, merge, network, query::{self, Query}, record, report, shared, templates, Project, Task};
 use serde::{Deserialize, Serialize};
@@ -79,11 +80,13 @@ struct Options {
     planners: std::collections::BTreeMap<String, String>,
     /// A folder of report templates shared with others (a network or synced folder); "" none.
     pack_shared: String,
+    /// The shared views library folder (read-only `.dviews` files of the team).
+    views_shared: String,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { date_fmt: "%d-%b-%y".into(), autosave: 5, auto_save: false, beta: false, currency: Default::default(), company: String::new(), logo: String::new(), workspace: String::new(), pool: String::new(), setup_panel: true, theme: "auto".into(), colour_safe: false, open_last: false, start_view: "gantt".into(), manual_default: false, week_end: 4, month_end: 0, paper: "A4".into(), landscape: true, spell_lang: "en-GB".into(), dictionary: vec![], ai_link: false, chart_styles: serde_json::json!({}), doc_templates: serde_json::json!({}), proc_templates: serde_json::json!({}), alt_cal: String::new(), pct_style: "bar".into(), neg_red: String::new(), lang: "en".into(), lang_terms: false, lang_dates: false, lang_asked: false, tips: vec![], who: String::new(), planners: Default::default(), pack_shared: String::new() }
+        Self { date_fmt: "%d-%b-%y".into(), autosave: 5, auto_save: false, beta: false, currency: Default::default(), company: String::new(), logo: String::new(), workspace: String::new(), pool: String::new(), setup_panel: true, theme: "auto".into(), colour_safe: false, open_last: false, start_view: "gantt".into(), manual_default: false, week_end: 4, month_end: 0, paper: "A4".into(), landscape: true, spell_lang: "en-GB".into(), dictionary: vec![], ai_link: false, chart_styles: serde_json::json!({}), doc_templates: serde_json::json!({}), proc_templates: serde_json::json!({}), alt_cal: String::new(), pct_style: "bar".into(), neg_red: String::new(), lang: "en".into(), lang_terms: false, lang_dates: false, lang_asked: false, tips: vec![], who: String::new(), planners: Default::default(), pack_shared: String::new(), views_shared: String::new() }
     }
 }
 
@@ -517,7 +520,7 @@ fn new_plan(st: State<St>, template: Option<String>) -> Out {
         None => Project::new("Project1", today()),
     };
     let mut a = st.lock();
-    let p = fresh(&a, p);
+    let p = views::seed(&a, fresh(&a, p));
     add_tab(&mut a, Doc::new(p));
     out(&a)
 }
@@ -2977,6 +2980,7 @@ fn main() {
                     default(info);
                 }));
             }
+            views::init(app.handle());
             let opts = options_file(app.handle()).and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
             let opts: Options = opts;
             let link = opts.ai_link;
@@ -2998,7 +3002,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, revision_open, revision_apply, disk_check, disk_compare, disk_merge, disk_reload, disk_keep, team_set, team_who, team_entry, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
-            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, wbs_map, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, timesheet, timesheet_preview, timesheet_export, timesheet_import, budget, budget_funding, budget_export, budget_import, issues, issues_export, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, import_new, linked_example, tutorial_example, open_in_plot, pack_catalogue, pack_build, pack_export, pack_request, pack_templates, pack_template_save, pack_template_use, pack_template_edit, pack_style_file, pack_shared_folder, scurve, periods, period_report,
+            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, wbs_map, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, timesheet, timesheet_preview, timesheet_export, timesheet_import, budget, budget_funding, budget_export, budget_import, issues, issues_export, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, import_new, linked_example, tutorial_example, open_in_plot, pack_catalogue, pack_build, pack_export, pack_request, pack_templates, pack_template_save, pack_template_use, pack_template_edit, pack_style_file, pack_shared_folder, views::views_library, views::views_save, views::views_use, views::views_edit, views::views_default, views::views_export, views::views_import, views::views_shared_folder, scurve, periods, period_report,
             options, set_options, step_cell, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
         .run(tauri::generate_context!())

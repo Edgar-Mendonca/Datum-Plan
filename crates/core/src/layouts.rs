@@ -67,7 +67,7 @@ pub fn find(p: &Project, name: &str) -> Option<Layout> {
     p.layouts.list.iter().find(|l| same(&l.name, name)).cloned().or_else(|| builtins().into_iter().find(|l| same(&l.name, name)))
 }
 
-fn check(l: &Layout) -> Result<(), String> {
+pub(crate) fn check(l: &Layout) -> Result<(), String> {
     let n = l.name.trim();
     if n.is_empty() || n.chars().count() > 60 { return Err("A layout's name has 1 to 60 characters.".into()) }
     if builtins().iter().any(|b| same(&b.name, n)) { return Err(format!("{n} is a built-in layout: choose another name.")) }
@@ -98,7 +98,10 @@ pub fn put(p: &mut Project, old: Option<String>, layout: Option<Layout>) -> Resu
             match me {
                 Some(k) => {
                     if same(&ls.default, &ls.list[k].name) { ls.default = l.name.clone() }
+                    let (was, now) = (ls.list[k].name.clone(), l.name.clone());
                     ls.list[k] = l;
+                    // A renamed copy of a views library item keeps its item.
+                    for o in p.library.iter_mut().filter(|o| o.kind == "layout" && same(&o.name, &was)) { o.name = now.clone() }
                 }
                 None if ls.list.len() >= MAX_LAYOUTS => return Err(format!("A plan keeps at most {MAX_LAYOUTS} layouts: delete one first.")),
                 None => ls.list.push(l),

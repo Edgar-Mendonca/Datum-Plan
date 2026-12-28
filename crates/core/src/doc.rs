@@ -136,6 +136,10 @@ pub enum Op {
     Layout { old: Option<String>, layout: Option<crate::layouts::Layout> },
     /// The layout the plan opens with (a saved or built-in name; empty for none).
     LayoutDefault { name: String },
+    /// Copies views library items into the plan (see `viewlib`): `with` holds the tables, filters and
+    /// groups its layouts use (taken only where the plan lacks them); a name taken by something
+    /// different is replaced, kept both ("Name (2)") or skipped, as `on_clash` says.
+    LibraryUse { items: Vec<crate::viewlib::Item>, #[serde(default)] with: Vec<crate::viewlib::Item>, #[serde(default)] on_clash: crate::viewlib::Clash },
     /// Saves a report pack (replacing one of the same name), changes or renames `old`, or deletes `old` (pack None). See `pack`.
     Pack { old: Option<String>, pack: Option<crate::pack::Pack> },
     /// Writes the text of a report pack's narrative box for one period (its last day); empty text
@@ -733,6 +737,7 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         }.into(),
         Op::Layout { old, layout } => match (old, layout) { (_, None) => "Delete layout", (Some(o), Some(l)) if o != &l.name => "Rename layout", _ => "Save layout" }.into(),
         Op::LayoutDefault { .. } => "Default layout".into(),
+        Op::LibraryUse { .. } => "Use from views library".into(), // i18n
         Op::Pack { old, pack } => match (old, pack) { (_, None) => "Delete report pack", (Some(o), Some(k)) if o != &k.name => "Rename report pack", _ => "Save report pack" }.into(), // i18n
         Op::Narrative { draft, .. } => if *draft { "Draft report text" } else { "Write report text" }.into(), // i18n
         Op::PackStyle { data, .. } => if data.is_empty() { "Remove company style" } else { "Set company style" }.into(), // i18n
@@ -1666,6 +1671,7 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
         }
         Op::Layout { old, layout } => crate::layouts::put(p, old, layout)?,
         Op::LayoutDefault { name } => crate::layouts::set_default(p, &name)?,
+        Op::LibraryUse { items, with, on_clash } => crate::viewlib::apply(p, items, with, on_clash)?,
         Op::Pack { old, pack } => crate::pack::put(p, old, pack)?,
         Op::Narrative { pack, key, period, text, draft } => crate::pack::narr::write(p, &pack, &key, period, &text, draft)?,
         Op::PackStyle { pack, kind, file, data } => crate::pack::style::set(p, &pack, &kind, &file, &data)?,

@@ -82,6 +82,7 @@ export const layoutItems = (n: string): Item[] => {
     { label: "Delete…", off: !own, run: () => deleteLayout(n) },
     "-",
     { label: same(defaultLayout(), n) ? "Clear Plan's Default" : "Set as Plan's Default", on: same(defaultLayout(), n), run: () => defaultTo(n) },
+    { label: "Save to Views Library", off: !own, run: () => import("./viewlib").then(m => m.saveViews([["layout", n]])) },
     { label: "Copy to Another Plan", off: !own || !others.length, sub: own && others.length ? others.map(([k, t]) => ({ label: t, run: () => copyLayout(n, k) })) : undefined },
   ];
 };
@@ -91,7 +92,7 @@ export const layoutsMenu = (e: MouseEvent) => {
   const n = active() && findLayout(active()) ? findLayout(active())!.name : "";
   openMenu(e, [
     ...builtins().map(l => entry(l, true)), ...(saved().length ? ["-" as const, ...saved().map(l => entry(l, false))] : []),
-    "-", { label: "Save Layout…", icon: "layouts", run: saveLayout },
+    "-", { label: "Save Layout…", icon: "layouts", run: saveLayout }, { label: "Views Library…", icon: "viewlib", run: () => import("./viewlib").then(m => m.viewsLibrary()) },
     ...(n ? [{ label: `${isBuiltin(n) ? tx(n) : n}: Layout Commands`, sub: layoutItems(n).filter(x => x === "-" || x.label !== "Apply") }] : []),
   ]);
 };

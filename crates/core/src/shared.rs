@@ -42,7 +42,7 @@ pub const KEEP_LOG: usize = 1000;
 const KEEP_ITEMS: usize = 200;
 
 /// Window parts of the plan (columns, views): each copy keeps its own, never asked about.
-const VIEW: [&str; 3] = ["ui", "columns", "layouts"];
+const VIEW: [&str; 4] = ["ui", "columns", "layouts", "library"];
 /// Plan parts handled elsewhere: the tasks (by `merge`), the identity, the next unique ID (the larger
 /// one), the team (histories joined) and the parts kept of an imported file (ours stay).
 const SKIP: [&str; 6] = ["tasks", "id", "format", "next_uid", "team", "carry"];
@@ -429,11 +429,13 @@ mod t {
         theirs.resources.push(Resource { uid: 9, name: "Welder".into(), ..Default::default() });
         theirs.tasks[2].codes.insert("Area".into(), "North".into());
         ours.ui = serde_json::json!({ "zoom": 3 });
+        // Where each copy's views came from in the views library: a window part too, each copy keeps its own.
+        theirs.library.push(crate::viewlib::Origin { kind: "filter".into(), name: "Late".into(), id: "v1".into(), hash: "00ff".into() });
         let s = changes(&base, &ours, &theirs, F);
         assert!(s.conflicts == 0 && s.protected == 0, "{:#?}", s.changes);
         assert!(s.changes.iter().any(|c| c.key == "p:resources" && c.by == "theirs" && c.name == "Resources"));
         assert!(s.changes.iter().any(|c| c.key.ends_with(":x:codes") && c.by == "theirs"));
-        assert!(!s.changes.iter().any(|c| c.key == "p:ui"), "view settings are never asked about");
+        assert!(!s.changes.iter().any(|c| c.key == "p:ui" || c.key == "p:library"), "view settings and library origins are never asked about");
         let Save::Merge(pick) = decide(&Disk::Changed(Box::new(theirs.clone())), true, Some(&s)) else { panic!("merges by itself") };
         assert_eq!(decide(&Disk::Changed(Box::new(theirs.clone())), false, Some(&s)), Save::Ask, "a plan not shared asks");
         // Merged as one Undo step: both sides' work is there.
