@@ -19,7 +19,11 @@ const FMT: &str = "%Y-%m-%d";
 /// FNV-1a 64 of a file's bytes, as "fnv1a64:<hex>" (an integrity check of the input, not a signature).
 pub fn checksum(bytes: &[u8]) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in bytes { h = (h ^ *b as u64).wrapping_mul(0x100_0000_01b3) }
+    // CRLF read as LF, so a checkout on Windows (or an edit there) is the same input
+    for (i, b) in bytes.iter().enumerate() {
+        if *b == b'\r' && bytes.get(i + 1) == Some(&b'\n') { continue }
+        h = (h ^ *b as u64).wrapping_mul(0x100_0000_01b3)
+    }
     format!("fnv1a64:{h:016x}")
 }
 

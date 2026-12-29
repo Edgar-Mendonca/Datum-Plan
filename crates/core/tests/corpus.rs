@@ -75,3 +75,9 @@ fn every_output_shows_the_same_figures() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+#[test]
+fn a_windows_checkout_with_crlf_lines_is_the_same_input() {
+    assert_eq!(verify::checksum(b"{\r\n \"a\": 1\r\n}\r\n"), verify::checksum(b"{\n \"a\": 1\n}\n"));
+    assert_ne!(verify::checksum(b"a\rb"), verify::checksum(b"ab"), "a lone CR is still a byte");
+}
