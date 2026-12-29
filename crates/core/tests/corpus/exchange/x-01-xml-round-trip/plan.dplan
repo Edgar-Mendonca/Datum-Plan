@@ -1,0 +1,129 @@
+{
+ "format": 3,
+ "name": "Exchange",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "Design",
+   "dur": 2400
+  },
+  {
+   "uid": 2,
+   "name": "Order",
+   "dur": 1440,
+   "preds": [
+    {
+     "pred": 1,
+     "kind": "FS"
+    }
+   ]
+  },
+  {
+   "uid": 3,
+   "name": "Build",
+   "dur": 1920,
+   "preds": [
+    {
+     "pred": 1,
+     "kind": "SS",
+     "lag": 960
+    }
+   ]
+  },
+  {
+   "uid": 4,
+   "name": "Test",
+   "dur": 960,
+   "preds": [
+    {
+     "pred": 2,
+     "kind": "FS"
+    },
+    {
+     "pred": 3,
+     "kind": "FF"
+    }
+   ]
+  },
+  {
+   "uid": 5,
+   "name": "Handover",
+   "dur": 0,
+   "preds": [
+    {
+     "pred": 4,
+     "kind": "FS"
+    }
+   ]
+  }
+ ],
+ "calendars": [
+  {
+   "name": "Standard",
+   "week": [
+    [
+     [
+      480,
+      720
+     ],
+     [
+      780,
+      1020
+     ]
+    ],
+    [
+     [
+      480,
+      720
+     ],
+     [
+      780,
+      1020
+     ]
+    ],
+    [
+     [
+      480,
+      720
+     ],
+     [
+      780,
+      1020
+     ]
+    ],
+    [
+     [
+      480,
+      720
+     ],
+     [
+      780,
+      1020
+     ]
+    ],
+    [
+     [
+      480,
+      720
+     ],
+     [
+      780,
+      1020
+     ]
+    ],
+    [],
+    []
+   ],
+   "exceptions": [
+    {
+     "name": "Holiday",
+     "from": "2026-11-11",
+     "to": "2026-11-11",
+     "hours": []
+    }
+   ]
+  }
+ ],
+ "calendar": "Standard"
+}

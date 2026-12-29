@@ -1,0 +1,25 @@
+{
+ "format": 3,
+ "name": "SNET",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "A",
+   "dur": 960,
+   "constraint": "SNET",
+   "cdate": "2026-11-04"
+  },
+  {
+   "uid": 2,
+   "name": "B",
+   "dur": 480,
+   "preds": [
+    {
+     "pred": 1,
+     "kind": "FS"
+    }
+   ]
+  }
+ ]
+}

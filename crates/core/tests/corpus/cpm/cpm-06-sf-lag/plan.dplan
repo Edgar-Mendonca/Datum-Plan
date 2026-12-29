@@ -1,0 +1,24 @@
+{
+ "format": 3,
+ "name": "SF",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "A",
+   "dur": 480
+  },
+  {
+   "uid": 2,
+   "name": "B",
+   "dur": 480,
+   "preds": [
+    {
+     "pred": 1,
+     "kind": "SF",
+     "lag": 1440
+    }
+   ]
+  }
+ ]
+}

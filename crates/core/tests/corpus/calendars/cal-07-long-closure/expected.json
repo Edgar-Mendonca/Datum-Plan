@@ -1,0 +1,24 @@
+{
+ "values": [
+  {
+   "what": "A ef",
+   "probe": {
+    "task": "A",
+    "f": "ef"
+   },
+   "expect": "2027-01-08 17:00",
+   "why": "Mon 14 to Fri 18 Dec (5 days), closed 19 Dec to 3 Jan, then Mon 4 to Fri 8 Jan (5 days)."
+  },
+  {
+   "what": "Working minutes across the closure",
+   "probe": {
+    "cal": "Standard",
+    "op": "between",
+    "at": "2026-12-14 00:00",
+    "to": "2027-01-09 00:00"
+   },
+   "expect": 4800,
+   "why": "10 working days × 480; the 16 closed days add nothing."
+  }
+ ]
+}

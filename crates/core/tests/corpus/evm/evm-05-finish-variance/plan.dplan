@@ -1,0 +1,20 @@
+{
+ "format": 3,
+ "name": "Variance",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "A",
+   "dur": 3360,
+   "bls": {
+    "0": {
+     "start": 29893440,
+     "finish": 29899740,
+     "dur": 2400,
+     "cost": 0.0
+    }
+   }
+  }
+ ]
+}

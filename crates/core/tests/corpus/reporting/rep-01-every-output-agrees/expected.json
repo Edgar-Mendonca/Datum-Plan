@@ -1,0 +1,84 @@
+{
+ "values": [
+  {
+   "what": "finish in every output",
+   "probe": {
+    "parity": "finish"
+   },
+   "expect": "2026-11-23",
+   "why": "A: 6 days left after Fri 6, Mon 9 to Mon 16; B 5 days Tue 17 to Mon 23."
+  },
+  {
+   "what": "bl_finish in every output",
+   "probe": {
+    "parity": "bl_finish"
+   },
+   "expect": "2026-11-20",
+   "why": "Baseline of B ends Fri 20."
+  },
+  {
+   "what": "variance in every output",
+   "probe": {
+    "parity": "variance"
+   },
+   "expect": "+1.0 days",
+   "why": "Mon 23 against Fri 20: one working day later."
+  },
+  {
+   "what": "pct in every output",
+   "probe": {
+    "parity": "pct"
+   },
+   "expect": "26.7%",
+   "why": "(10 × 40 %) ÷ 15 days."
+  },
+  {
+   "what": "spi in every output",
+   "probe": {
+    "parity": "spi"
+   },
+   "expect": "0.80",
+   "why": "EV 400 ÷ PV 500 (half of A's 1,000 planned by Fri 6)."
+  },
+  {
+   "what": "cpi in every output",
+   "probe": {
+    "parity": "cpi"
+   },
+   "expect": "1.00",
+   "why": "Prorated fixed cost: AC follows % complete, 400."
+  },
+  {
+   "what": "eac in every output",
+   "probe": {
+    "parity": "eac"
+   },
+   "expect": "$1,500.00",
+   "why": "BAC 1,500 ÷ CPI 1.00."
+  },
+  {
+   "what": "float in every output",
+   "probe": {
+    "parity": "float"
+   },
+   "expect": "0.0 days",
+   "why": "A and B are the only path."
+  },
+  {
+   "what": "bac in every output",
+   "probe": {
+    "parity": "bac"
+   },
+   "expect": "$1,500.00",
+   "why": "1,000 + 500 at the baseline."
+  },
+  {
+   "what": "planned in every output",
+   "probe": {
+    "parity": "planned"
+   },
+   "expect": "33.3%",
+   "why": "Baseline: 5 of A's 10 days planned by Fri 6, of 15 days."
+  }
+ ]
+}

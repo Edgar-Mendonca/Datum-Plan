@@ -1,0 +1,18 @@
+{
+ "id": "cal-09-resource-calendar",
+ "suite": "calendars",
+ "title": "A task without its own calendar runs on its person's calendar",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "day": "8 h",
+  "start": "Monday 2 Nov 2026",
+  "calendar": "Project: Standard; person: Night (22:00-06:00)",
+  "options": "Resource calendars on (Schedule options)"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:53076f67bbb5364d"
+}

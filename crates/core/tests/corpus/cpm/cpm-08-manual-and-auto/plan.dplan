@@ -1,0 +1,25 @@
+{
+ "format": 3,
+ "name": "Manual",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "Manual",
+   "dur": 960,
+   "manual": true,
+   "mstart": "2026-11-04"
+  },
+  {
+   "uid": 2,
+   "name": "Auto",
+   "dur": 480,
+   "preds": [
+    {
+     "pred": 1,
+     "kind": "FS"
+    }
+   ]
+  }
+ ]
+}

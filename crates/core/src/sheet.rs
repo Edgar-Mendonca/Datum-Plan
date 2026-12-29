@@ -288,18 +288,16 @@ pub fn project_names(c: &Calc) -> Vec<(&'static str, Value, &'static str)> {
     // Days, as the task sheet shows them (a finish at midnight is the day before).
     let serial = day;
     let opt = |v: Option<f64>| v.map_or(Value::Empty, Value::number);
-    let bl = p.tasks.iter().filter_map(|t| t.bls.get(&0).map(|b| b.finish)).max();
+    let bl = crate::figures::bl_finish(p);
     let top: Vec<usize> = (0..p.tasks.len()).filter(|&i| p.tasks[i].level == 0 && !s.off[i]).collect();
     let tot = |v: &[f64]| top.iter().map(|&i| v[i]).sum::<f64>();
-    let pc = p.calendars.iter().position(|k| k.name == p.calendar).unwrap_or(0);
-    let days = |a: i64, b: i64| { let m = if b >= a { s.cals[pc].between(a, b) } else { -s.cals[pc].between(b, a) }; m as f64 / p.day_min.max(1) as f64 };
     vec![
         ("ProjectName", Value::text(p.name.as_str()), "The plan's name"),
         ("ProjectStart", serial(s.start), "The plan's start date"),
         ("ProjectFinish", serial((s.finish - 1).max(s.start)), "The plan's finish date"),
         ("StatusDate", p.status.map_or(Value::Empty, |d| serial(crate::cal::at(d))), "The status date (empty when not set)"),
         ("BaselineFinish", bl.map_or(Value::Empty, |b| serial(b - 1)), "The baseline finish date"),
-        ("FinishVariance", bl.map_or(Value::Empty, |b| Value::number(days(b, s.finish))), "Finish variance in working days (later is positive)"),
+        ("FinishVariance", opt(crate::figures::variance(c)), "Finish variance in working days (later is positive)"),
         ("PercentComplete", Value::number(sm.pct), "Duration-weighted % complete (0–100, like the task sheet)"),
         ("PlannedPercent", Value::number(planned_pct(c)), "Where the baseline says the plan should be at the status date (0–100, duration-weighted)"),
         ("TotalCost", Value::number(tot(&c.l.cost)), "Total cost"),

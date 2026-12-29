@@ -1,0 +1,16 @@
+{
+ "id": "risk-02-uniform-mean",
+ "suite": "risk",
+ "title": "One task, uniform durations: the analytical mean finish day",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "simulation": "Schedule Risk (Monte Carlo); fixed seed",
+  "calendar": "Clock: every day 00:00-24:00, 1 day = 24 h"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:fe58dc87fa44f25c"
+}

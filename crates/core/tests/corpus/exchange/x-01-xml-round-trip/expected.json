@@ -1,0 +1,21 @@
+{
+ "values": [
+  {
+   "what": "Round trip through Project XML",
+   "probe": {
+    "roundtrip": "xml"
+   },
+   "expect": "equal",
+   "why": "Every task's start, finish, duration and links read back unchanged."
+  },
+  {
+   "what": "Test ef",
+   "probe": {
+    "task": "Test",
+    "f": "ef"
+   },
+   "expect": "2026-11-16 17:00",
+   "why": "Order (3 days) runs Mon 9, Tue 10, (Wed 11 holiday), Thu 12; Build (SS +2 days) runs Wed 4 to Mon 9, so FF holds Test's finish no earlier than Mon 9; the FS from Order drives: Test starts Fri 13, 2 days end Mon 16 17:00."
+  }
+ ]
+}

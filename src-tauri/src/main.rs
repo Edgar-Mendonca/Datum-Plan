@@ -1187,6 +1187,50 @@ async fn issues_export(app: AppHandle, st: State<'_, St>) -> R<Option<String>> {
     Ok(Some(path.display().to_string()))
 }
 
+/// The plan's headline figures, as every output shows them (figures.rs).
+#[tauri::command]
+fn figures(st: State<St>) -> datum_core::figures::Figures { datum_core::figures::of(&calc(&st.lock())) }
+
+/// The closed periods and the change ledger of period `n` (the last when none).
+#[tauri::command]
+fn closed_periods(st: State<St>, n: Option<usize>) -> Vec<datum_core::ledger::Period> {
+    let a = st.lock();
+    datum_core::ledger::view(&a.doc.p, n, &a.opts.date_fmt, 2000)
+}
+
+/// The change ledger of a closed period as a workbook or CSV.
+#[tauri::command]
+async fn ledger_export(app: AppHandle, st: State<'_, St>, n: usize) -> R<Option<String>> {
+    let (name, p, fmt) = { let a = st.lock(); (a.doc.p.name.clone(), a.doc.p.clone(), a.opts.date_fmt.clone()) };
+    let label = p.snapshots.get(n).map(|s| s.label.clone()).unwrap_or_default();
+    let Some(path) = app.dialog().file().add_filter("Workbook", &["xlsx"]).add_filter("Comma-separated values", &["csv"]).add_filter("OpenDocument spreadsheet", &["ods"]).set_file_name(format!("{name} - Change ledger {}.xlsx", label.replace(['/', '\\', ':'], "-"))).blocking_save_file().and_then(|f| f.into_path().ok()) else { return Ok(None) };
+    guard(|| datum_core::ledger::write(&path, &p, n, &fmt))?;
+    Ok(Some(path.display().to_string()))
+}
+
+/// Quality benchmark: this plan with its subplans (a master's or a subplan's project), or the plans of a folder picked.
+#[tauri::command]
+async fn quality_bench(app: AppHandle, st: State<'_, St>, folder: bool) -> R<Option<datum_core::quality::Bench>> {
+    let plans = if folder {
+        let Some(d) = app.dialog().file().blocking_pick_folder().and_then(|f| f.into_path().ok()) else { return Ok(None) };
+        datum_core::cli::quality_plans(&[d.display().to_string()], None, today()).map_err(|e| e.msg)?
+    } else {
+        let a = st.lock();
+        let tabs = tab_list(&a);
+        let m = match tabs[a.cur].role { "master" => Some(a.cur), "sub" if tabs[a.cur].group >= 0 => Some(tabs[a.cur].group as usize), _ => None };
+        let ds = docs(&a);
+        let me = m.map_or(&a.doc, |m| ds[m]);
+        let mut v = vec![(me.p.name.clone(), me.path.as_ref().map(|p| p.display().to_string()).unwrap_or_default(), Ok(me.p.clone()))];
+        for sp in m.map_or(&[][..], |_| &me.p.subplans[..]) {
+            // A subplan that cannot be opened is listed, not left out.
+            let p = match tab_of(&a, &sp.file) { Some(k) => Ok(ds[k].p.clone()), None => sub_path(me.path.as_deref(), &sp.file).ok_or_else(|| "Not found next to the master.".to_string()).and_then(|p| Doc::open(&p).map(|d| d.p)) };
+            v.push((if sp.name.is_empty() { sp.file.clone() } else { sp.name.clone() }, sp.file.clone(), p));
+        }
+        v
+    };
+    Ok(Some(datum_core::quality::bench(&plans, today())))
+}
+
 /// Actual dates typed in the task sheet that fall after the status date (the window asks before the edit).
 #[tauri::command]
 fn future_actuals(st: State<St>, cells: Vec<(u32, String, String)>) -> Vec<datum_core::period::Flag> {
@@ -1970,6 +2014,7 @@ fn sheet_catalog(st: State<St>) -> SheetCatalog {
             // The budget's tables, once the plan has a budget.
             if !a.doc.p.budget.is_empty() { v.extend(datum_core::regtable::BUDGET_TABLES.iter().map(|(n, about, cols)| (*n, *about, cols.iter().map(|x| x.1).collect()))) }
             if !a.doc.p.issues.items.is_empty() { v.extend(datum_core::regtable::ISSUE_TABLES.iter().map(|(n, about, cols)| (*n, *about, cols.iter().map(|x| x.1).collect()))) }
+            v.extend(datum_core::regtable::FIGURE_TABLES.iter().map(|(n, about, cols)| (*n, *about, cols.iter().map(|x| x.1).collect())));
             v },
     }
 }
@@ -3033,7 +3078,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, revision_open, revision_apply, disk_check, disk_compare, disk_merge, disk_reload, disk_keep, team_set, team_who, team_entry, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
-            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, wbs_map, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, timesheet, timesheet_preview, timesheet_export, timesheet_import, budget, budget_funding, budget_export, budget_import, issues, issues_export, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, import_new, linked_example, tutorial_example, open_in_plot, pack_catalogue, pack_build, pack_export, pack_request, pack_templates, pack_template_save, pack_template_use, pack_template_edit, pack_style_file, pack_shared_folder, views::views_library, views::views_save, views::views_use, views::views_edit, views::views_default, views::views_export, views::views_import, views::views_shared_folder, scurve, periods, period_report,
+            query, resources, field_list, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, wbs_map, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, timesheet, timesheet_preview, timesheet_export, timesheet_import, budget, budget_funding, budget_export, budget_import, issues, issues_export, figures, closed_periods, ledger_export, quality_bench, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, import_new, linked_example, tutorial_example, open_in_plot, pack_catalogue, pack_build, pack_export, pack_request, pack_templates, pack_template_save, pack_template_use, pack_template_edit, pack_style_file, pack_shared_folder, views::views_library, views::views_save, views::views_use, views::views_edit, views::views_default, views::views_export, views::views_import, views::views_shared_folder, scurve, periods, period_report,
             options, set_options, step_cell, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
         .run(tauri::generate_context!())

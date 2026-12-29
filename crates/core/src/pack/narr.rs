@@ -107,7 +107,7 @@ pub fn context(c: &Calc, k: &Pack, n: usize) -> Value {
     let it = &k.items[n];
     let per = period(c, it);
     let u = unit(c, it);
-    let figs = figures(c);
+    let figs = figures(c, &Item::default());
     let (items, paras) = match (&figs[0], &figs[1]) { (Block::Figures { items }, Block::Text { paras }) => (items.clone(), paras.clone()), _ => (vec![], vec![]) };
     let r = crate::report::period_report(c, u, None);
     let rows = |l: &[crate::report::PRow]| l.iter().take(15).map(|x| json!({ "id": x.code, "task": x.name, "finish": x.finish, "pct": x.pct })).collect::<Vec<_>>();

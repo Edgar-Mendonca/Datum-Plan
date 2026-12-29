@@ -281,11 +281,10 @@ pub fn dash_figures(c: &Calc, unit: &str) -> DashFigures {
     let pc = &s.cals[p.calendars.iter().position(|k| k.name == p.calendar).unwrap_or(0)];
     let dm = p.day_min.max(1) as f64;
     let wd = |a: i64, b: i64| if b >= a { pc.between(a, b) as f64 / dm } else { -(pc.between(b, a) as f64) / dm };
-    let bl_end = p.tasks.iter().filter_map(|t| t.bls.get(&0).map(|b| b.finish)).max();
-    let finish_days = bl_end.map(|b| wd(b, s.finish));
+    let finish_days = crate::figures::variance(c);
     let top = |v: &[f64]| (0..p.tasks.len()).filter(|&i| p.tasks[i].level == 0 && !s.off[i]).map(|i| v[i]).sum::<f64>();
     let bac = Some(top(&c.ev.bac)).filter(|v| *v > 0.0);
-    let eac = bac.zip(sm.cpi).filter(|(_, k)| *k > 0.0).map(|(b, k)| b / k);
+    let eac = crate::figures::eac(c);
     let leaves: Vec<usize> = (0..p.tasks.len()).filter(|&i| leaf(c, i)).collect();
     let rule = |f: &str, t: &str, v: &str, v2: &str| Rule { field: f.into(), test: t.into(), value: v.into(), value2: v2.into(), or: false };
     let filter = |name: &str, rules: Vec<Rule>| Filter { name: name.into(), rules, summaries: true, highlight: false };

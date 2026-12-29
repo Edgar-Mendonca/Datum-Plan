@@ -54,6 +54,10 @@ pub struct Pack {
     /// empty) or "pack" (the pack's look).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub charts: String,
+    /// A closed period (1 the first) the pack reports: its key figures and change ledger are the
+    /// period's as stored at the close, the status date is the period's (none: the plan as it is now).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub period: Option<u32>,
 }
 
 /// A company style: a presentation (.pptx, .potx) or document (.docx, .dotx) file, its name and its bytes (base64).
@@ -138,7 +142,7 @@ pub struct Kind { pub key: &'static str, pub group: &'static str, pub name: &'st
 const fn k(key: &'static str, group: &'static str, name: &'static str, about: &'static str, opts: &'static str, module: &'static str) -> Kind { Kind { key, group, name, about, opts, module } }
 
 /// Everything a pack can hold, in the order the picker lists it.
-pub const CATALOGUE: [Kind; 39] = [
+pub const CATALOGUE: [Kind; 40] = [
     k("title", "Summary", "Title page", "Project name, status date, the pack's title and logos", // i18n
         "", ""),
     k("figures", "Summary", "Key figures", "Forecast finish, finish against baseline, % complete, SPI, CPI, float and the status date", // i18n
@@ -169,6 +173,8 @@ pub const CATALOGUE: [Kind; 39] = [
         "src:network", ""),
     k("changes", "Changes", "Change record", "What changed since the last closed period or the baseline", // i18n
         "src:changes,one,pair", ""),
+    k("ledger", "Changes", "Change ledger", "The tasks whose dates moved in a closed period: before and after, what drove them, the revision they came from", // i18n
+        "one", ""),
     k("revisions", "Changes", "Accepted revisions", "Revisions brought in, and the changes taken and left", // i18n
         "one,pair", ""),
     k("cost", "Cost and resources", "Cost report", "Budget, forecast, actual and variance by phase", // i18n
@@ -501,7 +507,6 @@ fn dn(c: &Calc, d: NaiveDate) -> String { d.format(&c.fmt).to_string() }
 fn dd(c: &Calc, day: i64) -> String { dn(c, date_of(day * DAY)) }
 fn od(c: &Calc, d: Option<NaiveDate>) -> String { d.map_or(String::new(), |d| dn(c, d)) }
 fn pc(v: f64) -> String { format!("{v:.1}%") }
-fn sgn(v: f64, unit: &str) -> String { format!("{}{:.0} {unit}", if v > 0.05 { "+" } else { "" }, v) }
 fn money(c: &Calc, v: f64) -> String { crate::fields::money(v, &c.p.currency) }
 /// A date as the day serial workbooks and charts read (days since 30 Dec 1899).
 fn serial(day: i64) -> f64 { (day + 25569) as f64 }
@@ -551,6 +556,13 @@ pub fn build(c: &Calc, k: &Pack) -> Deck {
     };
     // The narrative text and the style files are the plan's own (the pack the window sends may hold an older copy, without the files' bytes).
     let mut k = k.clone();
+    // A past period: its figures and ledger as stored, its status date.
+    if let Some(sn) = k.period.and_then(|n| p.snapshots.get((n as usize).wrapping_sub(1))) {
+        let n = k.period.unwrap_or(1);
+        for it in k.items.iter_mut().filter(|x| matches!(x.kind.as_str(), "figures" | "ledger") && x.src.is_empty()) { it.src = format!("#{n}") }
+        if let Some(day) = sn.date { d.status = dn(c, day) }
+        d.notes.push(format!("Reported for closed period {n} ({}): its key figures and change ledger are those stored at the close; other items show the plan as it is now.", if sn.label.is_empty() { d.status.clone() } else { sn.label.clone() })); // i18n
+    } else if k.period.is_some() { d.notes.push("The pack's closed period no longer exists: the plan is reported as it is now.".into()) } // i18n
     if let Some(saved) = p.packs.iter().find(|x| same(&x.name, &k.name)) { k.narr = saved.narr.clone(); style::with_data(&mut k.styles, &saved.styles) }
     let k = &k;
     let tpl = style::load(k, &mut d);
@@ -621,7 +633,8 @@ fn item_of(c: &Calc, lk: &str, it: &Item, n: usize, notes: &mut Vec<String>, ris
         "title" => one(vec![]),
         "heading" => vec![Slide { item: n, kind: "heading".into(), title: if it.title.trim().is_empty() && !it.text.trim().is_empty() { it.text.trim().into() } else { title.clone() }, sub: if it.title.trim().is_empty() { String::new() } else { it.text.trim().into() }, blocks: vec![] }],
         "text" => one(vec![Block::Text { paras: it.text.lines().map(|l| l.trim_end().to_string()).collect() }]),
-        "figures" => one(figures(c)),
+        "figures" => one(figures(c, it)),
+        "ledger" => ledger(c, it, &title, n),
         "scurve" => one(vec![scurve(c, it, as_table)]),
         "phases" => one(vec![phases(c, it, as_table)]),
         "ev" => one(vec![ev(c, it, as_table)]),
@@ -804,25 +817,68 @@ fn item_of(c: &Calc, lk: &str, it: &Item, n: usize, notes: &mut Vec<String>, ris
     }
 }
 
-fn figures(c: &Calc) -> Vec<Block> {
-    let f = crate::controls::dash_figures(c, if crate::period::kind_of(c.p) == "month" { "month" } else { "week" });
-    let sm = c.summary();
-    let (p, s) = (c.p, &c.s);
-    let dm = p.day_min.max(1) as f64;
-    let float = (0..p.tasks.len()).filter(|&i| !s.summary[i] && !s.off[i] && c.pct[i] < 100).map(|i| s.tf[i]).min().map(|m| m as f64 / dm);
-    let ix = |v: Option<f64>| v.map_or("—".into(), |v| format!("{v:.2}"));
+/// The closed period an item reads: "#N" (the pack's period) or, for the ledger, the last closed one.
+fn snap_of<'a>(c: &'a Calc, it: &Item, last: bool) -> Option<(usize, &'a crate::model::Snapshot)> {
+    let p = c.p;
+    match it.src.strip_prefix('#').and_then(|n| n.parse::<usize>().ok()) {
+        Some(n) => p.snapshots.get(n.wrapping_sub(1)).map(|s| (n - 1, s)),
+        None if last => p.snapshots.iter().enumerate().filter(|(_, s)| s.date.is_some()).max_by_key(|(_, s)| s.date),
+        None => None,
+    }
+}
+
+/// The key figures: the plan's now (figures.rs), or a closed period's as stored at the close (with
+/// its corrections, unless the item shows the original figures).
+fn figures(c: &Calc, it: &Item) -> Vec<Block> {
+    let p = c.p;
+    let sn = snap_of(c, it, false);
+    let f = match sn {
+        Some((_, s)) => crate::figures::Figures { as_of: s.date, figs: crate::ledger::figs(s, it.show != "original", &c.fmt, &p.currency), notes: s.notes.clone() },
+        None => crate::figures::of(c),
+    };
+    let l = &p.limits;
+    let v = |k: &str| f.get(k);
+    let finish_st = v("variance").map_or(String::new(), |d| crate::controls::rag(-d, -l.days.0, -l.days.1));
+    let pr = v("progress").or(v("pct"));
     let items = vec![
-        Figure { label: "Forecast finish".into(), value: sm.finish.clone(), note: if sm.bl_finish.is_empty() { String::new() } else { format!("Baseline {}", sm.bl_finish) }, st: f.finish_st.clone() }, // i18n
-        Figure { label: "Finish against baseline".into(), value: f.finish_days.map_or("—".into(), |d| sgn(d, "days")), note: "working days, + later".into(), st: f.finish_st.clone() }, // i18n
-        Figure { label: "% complete".into(), value: pc(f.actual), note: format!("Planned {}", pc(f.planned)), st: f.progress_st.clone() }, // i18n
-        Figure { label: "SPI".into(), value: ix(sm.spi), note: if sm.spi_progress { "from % complete".into() } else { "earned ÷ planned value".into() }, st: f.spi_st.clone() }, // i18n
-        Figure { label: "CPI".into(), value: ix(sm.cpi), note: f.eac.map_or(String::new(), |e| format!("EAC {}", money(c, e))), st: f.cpi_st.clone() }, // i18n
-        Figure { label: "Float of the critical path".into(), value: float.map_or("—".into(), |v| format!("{v:.0} days")), note: format!("{} critical tasks", sm.critical), st: match float { Some(v) if v < 0.0 => "behind", Some(v) if v < p.limits.near => "watch", Some(_) => "ok", None => "" }.into() }, // i18n
+        Figure { label: "Forecast finish".into(), value: f.text("finish"), note: if v("bl_finish").is_none() { String::new() } else { format!("Baseline {}", f.text("bl_finish")) }, st: finish_st.clone() }, // i18n
+        Figure { label: "Finish against baseline".into(), value: f.text("variance"), note: "working days, + later".into(), st: finish_st }, // i18n
+        Figure { label: "% complete".into(), value: if v("progress").is_some() { f.text("progress") } else { f.text("pct") }, note: v("planned").map_or(String::new(), |_| format!("Planned {}", f.text("planned"))), // i18n
+            st: match (pr, v("planned")) { (Some(a), Some(b)) => crate::controls::rag(a - b, -l.pts.0, -l.pts.1), _ => String::new() } },
+        Figure { label: "SPI".into(), value: f.text("spi"), note: if sn.is_none() && crate::figures::indices(c).1 { "from % complete".into() } else { "earned ÷ planned value".into() }, st: v("spi").map_or(String::new(), |x| crate::controls::rag(x, l.idx.0, l.idx.1)) }, // i18n
+        Figure { label: "CPI".into(), value: f.text("cpi"), note: v("eac").map_or(String::new(), |_| format!("EAC {}", f.text("eac"))), st: v("cpi").map_or(String::new(), |x| crate::controls::rag(x, l.idx.0, l.idx.1)) }, // i18n
+        Figure { label: "Float of the critical path".into(), value: f.text("float"), note: if sn.is_none() { format!("{} critical tasks", c.summary().critical) } else { String::new() }, st: match v("float") { Some(x) if x < 0.0 => "behind", Some(x) if x < l.near => "watch", Some(_) => "ok", None => "" }.into() }, // i18n
     ];
-    let mut paras = vec![format!("{} {}{}.", "Status date", c.p.status.map_or_else(|| dn(c, c.progress_date()), |d| dn(c, d)), if c.p.status.is_none() { " (no status date set: progress as recorded)" } else { "" })]; // i18n
-    paras.push(format!("{} of {} tasks complete, {} late, {} critical.", sm.done, sm.tasks, sm.late, sm.critical)); // i18n
-    if !f.protect.is_empty() { paras.push(format!("{} protected dates are passed by the forecast.", f.protect.len())) } // i18n
+    let mut paras = vec![];
+    match sn {
+        Some((n, s)) => {
+            paras.push(format!("Closed period {}: {}, status date {}{}.", n + 1, if s.label.is_empty() { "" } else { s.label.as_str() }, od(c, s.date), if s.hash.is_empty() { String::new() } else { format!(", source {}", s.hash) })); // i18n
+            if it.show != "original" { for x in &s.corrections { paras.push(format!("Corrected {} by {}: {}", od(c, x.on), x.by, x.reason)) } } // i18n
+        }
+        None => {
+            let sm = c.summary();
+            paras.push(format!("{} {}{}.", "Status date", c.p.status.map_or_else(|| dn(c, c.progress_date()), |d| dn(c, d)), if c.p.status.is_none() { " (no status date set: progress as recorded)" } else { "" })); // i18n
+            paras.push(format!("{} of {} tasks complete, {} late, {} critical.", sm.done, sm.tasks, sm.late, sm.critical)); // i18n
+            let w = crate::protect::warnings(c);
+            if !w.is_empty() { paras.push(format!("{} protected dates are passed by the forecast.", w.len())) } // i18n
+        }
+    }
+    paras.extend(f.notes.iter().cloned());
     vec![Block::Figures { items }, Block::Text { paras }]
+}
+
+/// The change ledger of a closed period (the pack's, else the last).
+fn ledger(c: &Calc, it: &Item, title: &str, n: usize) -> Vec<Slide> {
+    let one = |sub: String, b: Block| vec![Slide { item: n, kind: it.kind.clone(), title: title.into(), sub, blocks: vec![b] }];
+    let Some((k, s)) = snap_of(c, it, true) else { return one(String::new(), Block::Text { paras: vec!["No closed period yet: close one at each update (Progress › Close Period).".into()] }) }; // i18n
+    let sub = format!("{} · {} tasks moved{}", if s.label.is_empty() { format!("Period {}", k + 1) } else { s.label.clone() }, s.moved, if s.since.is_empty() { String::new() } else { format!(" since {}", s.since) }); // i18n
+    if s.ledger.is_empty() { return one(sub, Block::Text { paras: vec![if s.hash.is_empty() { "This period was closed before change ledgers were kept.".into() } else { "No task moved in this period.".into() }] }) } // i18n
+    let mut t = table(&["ID", "Task", "Finish before", "Finish after", "Days", "Driver", "Source"], &[8, 24, 12, 12, 6, 24, 14], &[false, false, false, false, true, false, false], // i18n
+        s.ledger.iter().map(|l| vec![l.id.clone(), if l.scope.is_empty() { l.name.clone() } else { format!("{} ({})", l.name, l.scope) }, l.finish[0].clone(), l.finish[1].clone(), if l.days == 0 { String::new() } else { format!("{:+}", l.days) }, l.driver.clone(), [l.source.as_str(), l.by.as_str()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join(", ")]).collect());
+    t.marks = s.ledger.iter().map(|l| if l.crit { "crit" } else if l.days > 0 { "late" } else { "" }.to_string()).collect();
+    let ps = pages(t, it.one);
+    let m = ps.len();
+    ps.into_iter().enumerate().map(|(j, t)| Slide { item: n, kind: it.kind.clone(), title: title.into(), sub: if m > 1 { format!("{sub} · {} / {m}", j + 1) } else { sub.clone() }, blocks: vec![Block::Table(t)] }).collect()
 }
 
 fn scurve(c: &Calc, it: &Item, as_table: bool) -> Block {

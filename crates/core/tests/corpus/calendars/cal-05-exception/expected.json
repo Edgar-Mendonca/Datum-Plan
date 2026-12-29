@@ -1,0 +1,24 @@
+{
+ "values": [
+  {
+   "what": "A ef",
+   "probe": {
+    "task": "A",
+    "f": "ef"
+   },
+   "expect": "2026-11-05 17:00",
+   "why": "3 days: Mon 2, Tue 3, (Wed 4 holiday), Thu 5."
+  },
+  {
+   "what": "Working minutes Monday to Friday",
+   "probe": {
+    "cal": "Standard",
+    "op": "between",
+    "at": "2026-11-02 00:00",
+    "to": "2026-11-07 00:00"
+   },
+   "expect": 1920,
+   "why": "4 working days × 480."
+  }
+ ]
+}

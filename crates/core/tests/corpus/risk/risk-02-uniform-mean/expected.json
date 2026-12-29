@@ -1,0 +1,18 @@
+{
+ "values": [
+  {
+   "what": "Mean finishing day after the start",
+   "probe": {
+    "risk": "mean_day",
+    "runs": 4000,
+    "low": 20,
+    "high": 20,
+    "dist": "uniform",
+    "seed": 7
+   },
+   "expect": 9.5,
+   "why": "Round-the-clock calendar, 10 days ± 20 % uniform: the finish is uniform over 8 to 12 days after the start, so its day index (a whole day, rounded down) averages 9.5. Standard error about 1.15 ÷ √4000 = 0.02; the tolerance, set before the run, is 0.1.",
+   "tol": 0.1
+  }
+ ]
+}

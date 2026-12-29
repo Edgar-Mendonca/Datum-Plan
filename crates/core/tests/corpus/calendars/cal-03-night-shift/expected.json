@@ -1,0 +1,45 @@
+{
+ "values": [
+  {
+   "what": "Next start after Monday 08:00",
+   "probe": {
+    "cal": "Night",
+    "op": "next",
+    "at": "2026-11-02 08:00"
+   },
+   "expect": "2026-11-02 22:00",
+   "why": "Monday's shift begins at 22:00."
+  },
+  {
+   "what": "8 hours from Monday 22:00",
+   "probe": {
+    "cal": "Night",
+    "op": "add",
+    "at": "2026-11-02 22:00",
+    "min": 480
+   },
+   "expect": "2026-11-03 06:00",
+   "why": "22:00-24:00 Monday (2 h) and 00:00-06:00 Tuesday (6 h): one shift ends Tuesday 06:00."
+  },
+  {
+   "what": "Minutes in the Monday night shift",
+   "probe": {
+    "cal": "Night",
+    "op": "between",
+    "at": "2026-11-02 12:00",
+    "to": "2026-11-03 12:00"
+   },
+   "expect": 480,
+   "why": "2 h before midnight + 6 h after: 480 minutes, nothing made up."
+  },
+  {
+   "what": "A ef",
+   "probe": {
+    "task": "A",
+    "f": "ef"
+   },
+   "expect": "2026-11-04 06:00",
+   "why": "2 shifts: Mon 22:00 to Tue 06:00, Tue 22:00 to Wed 06:00."
+  }
+ ]
+}

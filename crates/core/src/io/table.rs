@@ -500,6 +500,20 @@ fn write_book(c: &Calc, cols: &[String], path: &Path, sheets_only: bool) -> Resu
         }
     }
     ws.set_freeze_panes(1, 0).map_err(e)?;
+    // The headline figures, as every output shows them (figures.rs): key, name, value, text.
+    let ws = wb.add_worksheet();
+    ws.set_name("Figures").map_err(e)?;
+    for (k, h) in ["Key", "Figure", "Value", "Text"].iter().enumerate() { ws.write_string_with_format(0, k as u16, *h, &head_fmt).map_err(e)?; } // i18n
+    ws.set_column_width(1, 30.0).map_err(e)?;
+    ws.set_column_width(3, 20.0).map_err(e)?;
+    for (r, f) in crate::figures::of(c).figs.iter().enumerate() {
+        let r = r as u32 + 1;
+        let (name, unit, _) = crate::figures::def(&f.key).unwrap_or(("", "", 0));
+        ws.write_string(r, 0, &f.key).map_err(e)?;
+        ws.write_string(r, 1, name).map_err(e)?;
+        match (f.value, unit) { (Some(v), "date") => { ws.write_number_with_format(r, 2, v + 25569.0, &date_fmt).map_err(e)?; } (Some(v), _) => { ws.write_number(r, 2, v).map_err(e)?; } _ => {} }
+        ws.write_string(r, 3, &f.text).map_err(e)?;
+    }
     }
     // The sheet tabs: values as the plan shows them (real numbers and dates), formulas with their last
     // results, number formats, styles, merges, sizes, frozen panes, tab colours, page setup, pictures.
@@ -817,7 +831,7 @@ fn write_book(c: &Calc, cols: &[String], path: &Path, sheets_only: bool) -> Resu
 /// The names the tabs get in a workbook: as a workbook allows them (31 characters, none of []:*?/\\,
 /// no apostrophe at either end), unique, and not the name of a sheet the export adds.
 fn xl_names(sheets: &[crate::model::SheetData], full: bool) -> Vec<String> {
-    let mut taken: Vec<String> = ["plan", "resources", "datumplan"].into_iter().chain(full.then_some("tasks")).map(String::from).collect();
+    let mut taken: Vec<String> = ["plan", "resources", "datumplan"].into_iter().chain(full.then_some("tasks")).chain(full.then_some("figures")).map(String::from).collect();
     sheets.iter().map(|s| {
         let base = s.name.chars().filter(|ch| !"[]:*?/\\".contains(*ch)).collect::<String>().trim().trim_matches('\'').to_string();
         let base = if base.is_empty() { "Sheet".to_string() } else { base };

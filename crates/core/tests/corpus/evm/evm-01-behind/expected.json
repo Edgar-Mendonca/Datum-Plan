@@ -1,0 +1,55 @@
+{
+ "values": [
+  {
+   "what": "PV",
+   "probe": {
+    "task": "A",
+    "f": "pv"
+   },
+   "expect": 500,
+   "why": "Baseline 10 days Mon 2 to Fri 13; by the status date Fri 6, 5 of 10 days: 1,000 × 50 % = 500."
+  },
+  {
+   "what": "EV",
+   "probe": {
+    "task": "A",
+    "f": "ev"
+   },
+   "expect": 400,
+   "why": "1,000 × 40 % complete = 400."
+  },
+  {
+   "what": "SPI",
+   "probe": {
+    "fig": "spi"
+   },
+   "expect": 0.8,
+   "why": "EV ÷ PV = 400 ÷ 500."
+  },
+  {
+   "what": "AC",
+   "probe": {
+    "task": "A",
+    "f": "ac"
+   },
+   "expect": 400,
+   "why": "Prorated fixed cost: actual cost follows % complete, 1,000 × 40 %."
+  },
+  {
+   "what": "CPI",
+   "probe": {
+    "fig": "cpi"
+   },
+   "expect": 1.0,
+   "why": "EV ÷ AC = 400 ÷ 400."
+  },
+  {
+   "what": "EAC",
+   "probe": {
+    "fig": "eac"
+   },
+   "expect": 1000,
+   "why": "BAC ÷ CPI = 1,000 ÷ 1."
+  }
+ ]
+}

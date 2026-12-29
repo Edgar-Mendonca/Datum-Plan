@@ -84,6 +84,7 @@ pub fn tools() -> Value {
         { "name": "add_fragnet", "description": "Put a delay event's new activities into the plan, linked as the event says.", "inputSchema": obj(json!({ "id": { "type": "integer" } }), &["id"]) },
         { "name": "delay_analysis", "description": "Delay analysis on the plan's data: available (what the plan holds and which methods can run), apab (as-planned against as-built), windows (between snapshots), tia (time impact), iap (impacted as-planned), cab (collapsed as-built). It measures; it does not say who is responsible.", "inputSchema": obj(json!({ "method": { "type": "string", "enum": ["available", "apab", "windows", "tia", "iap", "cab"] } }), &["method"]) },
         { "name": "list_snapshots", "description": "The snapshots (period records): date, label, comment, finish, % complete, cost and health score.", "inputSchema": none() },
+        { "name": "get_period_ledger", "description": "Read only: the closed periods (label, date, Closed or Corrected, source hash, report-template version) and the change ledger of one: its figures as closed and as corrected, what was missing or stale at its status date, and each task whose dates moved, with its start and finish before and after, what drove it (the driving predecessor and link, or a tie), its calendar, status and remaining-work changes, scope (added or deleted) and the revision, author and acceptance. period: 1 the first (default: the last).", "inputSchema": obj(json!({ "period": { "type": "integer" }, "max": { "type": "integer" } }), &[]) },
         { "name": "take_snapshot", "description": "Record the plan as it stands at the status date (closes a reporting period), with a label and comment.", "inputSchema": obj(json!({ "label": { "type": "string" }, "comment": { "type": "string" } }), &[]) },
         { "name": "period_report", "description": "The progress report for a week or month (the latest at the status date, or the one ending on a date): planned and actual %, finish and its variance, SPI, CPI, tasks completed, started, slipped and coming up, milestones, progress by WBS.", "inputSchema": obj(json!({ "period": { "type": "string", "enum": ["week", "month"] }, "end": { "type": "string" } }), &[]) },
         { "name": "milestone_trend", "description": "Each milestone's forecast over the snapshots and today, against its baseline: which milestones keep slipping.", "inputSchema": none() },
@@ -1520,6 +1521,10 @@ pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -
         }
         "list_snapshots" => Ok(json!(doc.p.snapshots.iter().map(|x| json!({ "date": x.date.map(|d| d.to_string()), "label": x.label, "comment": x.comment, "finish": inst(x.finish),
             "complete_pct": (x.pct * 100.0).round() / 100.0, "cost": x.cost, "health": x.health })).collect::<Vec<_>>())),
+        "get_period_ledger" => {
+            let n = match a["period"].as_u64() { Some(n) if n >= 1 && (n as usize) <= doc.p.snapshots.len() => Some(n as usize - 1), Some(_) => return Err(format!("period is a closed period from 1 to {}.", doc.p.snapshots.len())), None => None };
+            Ok(json!({ "periods": crate::ledger::view(&doc.p, n, fmt, a["max"].as_u64().unwrap_or(200).min(2000) as usize) }))
+        }
         "take_snapshot" => {
             if doc.p.status.is_none() { return Err("Set the status date first (set_status_date).".into()) }
             apply(doc, Op::Snapshot { label: s(a, "label").unwrap_or("").into(), comment: s(a, "comment").unwrap_or("").into() })?;
@@ -2541,6 +2546,11 @@ mod tests {
         run(&mut doc, "mark_on_track", json!({ "uids": [a] })).unwrap();
         run(&mut doc, "take_snapshot", json!({ "label": "Week 3" })).unwrap();
         assert_eq!(run(&mut doc, "list_snapshots", json!({})).unwrap()[0]["label"], "Week 3");
+        let before = doc.p.clone();
+        let l = run(&mut doc, "get_period_ledger", json!({ "period": 1 })).unwrap();
+        assert_eq!((l["periods"][0]["label"].as_str(), l["periods"][0]["state"].as_str(), l["periods"][0]["since"].as_str()), (Some("Week 3"), Some("Closed"), Some("Baseline")));
+        assert!(run(&mut doc, "get_period_ledger", json!({ "period": 9 })).is_err());
+        assert_eq!(doc.p, before, "read only");
         let pr = run(&mut doc, "period_report", json!({ "period": "week" })).unwrap();
         assert!(pr["from"].as_str().unwrap().starts_with("2026-"), "{}", pr["from"]);
         assert!(run(&mut doc, "milestone_trend", json!({})).unwrap().is_array());

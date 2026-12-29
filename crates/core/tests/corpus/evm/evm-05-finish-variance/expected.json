@@ -1,0 +1,21 @@
+{
+ "values": [
+  {
+   "what": "Finish variance",
+   "probe": {
+    "fig": "variance"
+   },
+   "expect": 2,
+   "why": "Forecast Tue 10 Nov 17:00 against the baseline Fri 6 17:00: 2 working days later."
+  },
+  {
+   "what": "Variance text",
+   "probe": {
+    "fig": "variance",
+    "text": true
+   },
+   "expect": "+2.0 days",
+   "why": "Later is positive, one decimal."
+  }
+ ]
+}

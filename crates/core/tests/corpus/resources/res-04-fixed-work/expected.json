@@ -1,0 +1,31 @@
+{
+ "values": [
+  {
+   "what": "A work",
+   "probe": {
+    "task": "A",
+    "f": "work"
+   },
+   "expect": 32,
+   "why": "32 h of work are fixed (4 days × 8 h at the start)."
+  },
+  {
+   "what": "A dur",
+   "probe": {
+    "task": "A",
+    "f": "dur"
+   },
+   "expect": "2 days",
+   "why": "Two people at 100 %: 32 h ÷ 16 h a day = 2 days."
+  },
+  {
+   "what": "A ef",
+   "probe": {
+    "task": "A",
+    "f": "ef"
+   },
+   "expect": "2026-11-03 17:00",
+   "why": "Mon 2 and Tue 3."
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+{
+ "id": "x-03-xer-loss-list",
+ "suite": "exchange",
+ "title": "What XER cannot hold is listed, not dropped silently",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "round trip": "the plan written by Datum Plan and read back by Datum Plan"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:ef9d69f8cb732574"
+}

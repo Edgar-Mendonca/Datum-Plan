@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// The kinds of change, in the order one task's changes are listed.
-pub const KINDS: [&str; 18] = ["Added", "Deleted", "Critical path", "Start", "Finish", "Duration", "Name", "Link added", "Link deleted", "Link changed", "Constraint", "Calendar", "Deadline", "Actual start", "Actual finish", "% complete", "Resources", "Cost"]; // i18n
+pub const KINDS: [&str; 19] = ["Added", "Deleted", "Critical path", "Start", "Finish", "Duration", "Name", "Link added", "Link deleted", "Link changed", "Constraint", "Calendar", "Deadline", "Actual start", "Actual finish", "% complete", "Remaining duration", "Resources", "Cost"]; // i18n
 
 /// The version a plan is compared with: another plan (scheduled), one of its baselines, or one of its
 /// closed periods (snapshots).
@@ -39,7 +39,9 @@ pub struct Record {
 }
 
 /// One task of the version compared with: what that version knows of it.
-struct Old { uid: u32, j: Option<usize>, name: String, id: String, wbs: String, es: i64, ef: i64, dur: Option<i64>, pct: Option<f64>, cost: Option<f64>, crit: Option<bool>, leaf: bool }
+/// A closed period's own calendar, remaining duration and state (0 not started, 1 started, 2
+/// finished) are known for periods closed since 0.14.14.
+struct Old { uid: u32, j: Option<usize>, name: String, id: String, wbs: String, es: i64, ef: i64, dur: Option<i64>, pct: Option<f64>, cost: Option<f64>, crit: Option<bool>, leaf: bool, more: Option<(String, i64, u8)> }
 
 /// A task's ID as the window shows it: its activity ID, else its row number.
 fn id_of(c: &Calc, i: usize) -> String { let t = &c.p.tasks[i]; if t.code.is_empty() { c.text(i, "id") } else { t.code.clone() } }
@@ -56,11 +58,13 @@ pub fn record(was: Was, now: &Calc) -> Record {
     let n = p.tasks.len();
     // The version compared with, task by task.
     let olds: Vec<Old> = match &was {
-        Was::Plan(o) => (0..o.p.tasks.len()).map(|j| { let t = &o.p.tasks[j]; Old { uid: t.uid, j: Some(j), name: t.name.clone(), id: id_of(o, j), wbs: o.wbs[j].clone(), es: o.s.es[j], ef: o.s.ef[j], dur: Some(t.dur), pct: Some(t.pct), cost: Some(o.l.cost[j]), crit: Some(o.s.critical(o.p, j)), leaf: !o.s.summary[j] } }).collect(),
-        Was::Baseline(b) => (0..n).filter_map(|i| { let t = &p.tasks[i]; let x = t.bls.get(b)?; Some(Old { uid: t.uid, j: None, name: t.name.clone(), id: id_of(now, i), wbs: String::new(), es: x.start, ef: x.finish, dur: Some(x.dur), pct: None, cost: Some(x.cost), crit: None, leaf: !s.summary[i] }) }).collect(),
+        Was::Plan(o) => (0..o.p.tasks.len()).map(|j| { let t = &o.p.tasks[j]; Old { uid: t.uid, j: Some(j), name: t.name.clone(), id: id_of(o, j), wbs: o.wbs[j].clone(), es: o.s.es[j], ef: o.s.ef[j], dur: Some(t.dur), pct: Some(t.pct), cost: Some(o.l.cost[j]), crit: Some(o.s.critical(o.p, j)), leaf: !o.s.summary[j], more: None } }).collect(),
+        Was::Baseline(b) => (0..n).filter_map(|i| { let t = &p.tasks[i]; let x = t.bls.get(b)?; Some(Old { uid: t.uid, j: None, name: t.name.clone(), id: id_of(now, i), wbs: String::new(), es: x.start, ef: x.finish, dur: Some(x.dur), pct: None, cost: Some(x.cost), crit: None, leaf: !s.summary[i], more: None }) }).collect(),
         Was::Period(sn) => {
             let known = sn.rows.iter().any(|r| r.crit);
-            sn.rows.iter().map(|r| { let k = p.idx(r.uid); Old { uid: r.uid, j: None, name: k.map_or(format!("#{}", r.uid), |k| p.tasks[k].name.clone()), id: k.map_or(String::new(), |k| id_of(now, k)), wbs: String::new(), es: r.start, ef: r.finish, dur: None, pct: Some(r.pct), cost: Some(r.cost), crit: known.then_some(r.crit), leaf: k.is_none_or(|k| !s.summary[k]) } }).collect()
+            let full = !sn.hash.is_empty();
+            let at = |uid: u32| now.id_of.get(&uid).map(|k| k - 1);
+            sn.rows.iter().map(|r| { let k = at(r.uid); Old { more: full.then(|| (r.cal.clone(), r.rem, r.st)), uid: r.uid, j: None, name: k.map_or(format!("#{}", r.uid), |k| p.tasks[k].name.clone()), id: k.map_or(String::new(), |k| id_of(now, k)), wbs: String::new(), es: r.start, ef: r.finish, dur: None, pct: Some(r.pct), cost: Some(r.cost), crit: known.then_some(r.crit), leaf: k.is_none_or(|k| !s.summary[k]) } }).collect()
         }
     };
     let old_plan = match &was { Was::Plan(o) => Some(*o), _ => None };
@@ -84,6 +88,7 @@ pub fn record(was: Was, now: &Calc) -> Record {
     // An old task's uid as the plan has it now (for links).
     let remap: HashMap<u32, u32> = (0..n).filter_map(|i| of[i].map(|k| (olds[k].uid, p.tasks[i].uid))).collect();
     let hold = p.status.map_or(i64::MAX, |d| at(d) + DAY);
+    let drv = std::cell::OnceCell::new();
     let money = |i: usize, v: f64| now.format(i, "cost", &F::Num(v));
     let link_text = |c: &Calc, l: &Link, pred: Option<usize>| {
         let who = pred.map_or(format!("#{}", l.pred), |k| format!("{} {}", id_of(c, k), c.p.tasks[k].name));
@@ -138,6 +143,15 @@ pub fn record(was: Was, now: &Calc) -> Record {
             if leaf && a != b { es.push(("Resources", a, b)) }
         }
         if leaf && o.pct.is_some_and(|x| (x - t.pct).abs() > 1e-9) { es.push(("% complete", format!("{}%", o.pct.unwrap_or(0.0)), format!("{}%", t.pct))) }
+        if let (Some((cal, rem, st)), true) = (&o.more, leaf) {
+            let mine = t.cal.clone().unwrap_or_default();
+            if *cal != mine { es.push(("Calendar", if cal.is_empty() { p.calendar.clone() } else { cal.clone() }, now.text(i, "cal"))) }
+            let r = remaining(now, i);
+            if *rem != r { es.push(("Remaining duration", parse::fmt_dur(*rem, Unit::D, p.day_min), parse::fmt_dur(r, Unit::D, p.day_min))) }
+            if *st == 0 && t.act_start.is_some() { es.push(("Actual start", String::new(), now.text(i, "astart"))) }
+            if *st < 2 && t.act_finish.is_some() { es.push(("Actual finish", String::new(), now.text(i, "afinish"))) }
+            if *st > 0 && t.act_start.is_none() { es.push(("Actual start", "Started".into(), String::new())) } // i18n
+        }
         if leaf && o.cost.is_some_and(|x| (x - now.l.cost[i]).abs() >= 0.005) { es.push(("Cost", money(i, o.cost.unwrap_or(0.0)), money(i, now.l.cost[i]))) }
         let cp = match o.crit { Some(c) if leaf && c != crit => if crit { 1 } else { -1 }, _ => 0 };
         if cp != 0 { es.push(("Critical path", (if cp > 0 { "Not critical" } else { "Critical" }).into(), (if cp > 0 { "Critical" } else { "Not critical" }).into())) } // i18n
@@ -146,7 +160,7 @@ pub fn record(was: Was, now: &Calc) -> Record {
         left += usize::from(cp < 0);
         let has = |k: &str| es.iter().any(|e| e.0 == k);
         let (why, by) = if !dates { ("", String::new()) } else if has("Duration") { ("duration", String::new()) } else if has("Constraint") { ("constraint", String::new()) }
-            else if has("Link added") || has("Link changed") || has("Link deleted") { ("links", String::new()) } else { period::why(p, s, i, hold) };
+            else if has("Link added") || has("Link changed") || has("Link deleted") { ("links", String::new()) } else { period::why_by(p, s, i, hold, drv.get_or_init(|| period::driving(s))) };
         if dates {
             moved += 1;
             ghost.push((t.uid, o.es as f64 / DAY as f64, o.ef as f64 / DAY as f64));
@@ -180,6 +194,12 @@ pub fn record(was: Was, now: &Calc) -> Record {
     Record { finish: [date_of(a - 1).to_string(), date_of(b - 1).to_string()], finish_var: parse::fmt_dur(var, Unit::D, p.day_min), days: fday(b) - fday(a),
         tasks, moved, added, deleted: deleted.len(), entered, left, counts, items, ghost, marks, protect: crate::protect::warnings(now) }
 }
+
+/// A task's remaining duration, working minutes (as the Remaining Duration column).
+pub fn remaining(c: &Calc, i: usize) -> i64 { match c.val(i, "rem") { F::Num(n) => n as i64, _ => 0 } }
+
+/// A task's state: 0 not started, 1 started, 2 finished.
+pub fn state(t: &Task) -> u8 { if t.act_finish.is_some() { 2 } else { u8::from(t.act_start.is_some()) } }
 
 /// Why a task's dates moved, in words (for a sheet or a workbook).
 pub fn why_text(e: &Entry) -> String {
@@ -336,7 +356,8 @@ mod tests {
         let w = record(Was::Period(&doc.p.snapshots[0]), &c);
         assert_eq!(w.deleted, 1);
         assert!(w.items.iter().any(|e| e.uid == u[1] && e.kind == "Deleted" && e.name == "#".to_string() + &u[1].to_string()));
-        assert_eq!(kinds(&w, u[0]), ["Finish"]);
+        // its remaining work grew with its duration (periods closed since 0.14.14 keep it)
+        assert_eq!(kinds(&w, u[0]), ["Finish", "Remaining duration"]);
         assert_eq!(w.finish[0], "2026-11-11");
     }
 

@@ -1,0 +1,26 @@
+{
+ "format": 3,
+ "name": "Progress",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "A",
+   "dur": 4800,
+   "act_start": "2026-11-02",
+   "pct": 40.0
+  },
+  {
+   "uid": 2,
+   "name": "B",
+   "dur": 960,
+   "preds": [
+    {
+     "pred": 1,
+     "kind": "FS"
+    }
+   ]
+  }
+ ],
+ "status": "2026-11-06"
+}

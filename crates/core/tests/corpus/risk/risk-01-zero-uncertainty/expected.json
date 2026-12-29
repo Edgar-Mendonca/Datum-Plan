@@ -1,0 +1,37 @@
+{
+ "values": [
+  {
+   "what": "P10",
+   "probe": {
+    "risk": "p10",
+    "runs": 200,
+    "low": 0,
+    "high": 0
+   },
+   "expect": "2026-11-11 17:00",
+   "why": "Ranges of 0 %: every run is the CPM finish, Wed 11 17:00."
+  },
+  {
+   "what": "P90",
+   "probe": {
+    "risk": "p90",
+    "runs": 200,
+    "low": 0,
+    "high": 0
+   },
+   "expect": "2026-11-11 17:00",
+   "why": "The same: no spread."
+  },
+  {
+   "what": "Planned",
+   "probe": {
+    "risk": "planned",
+    "runs": 200,
+    "low": 0,
+    "high": 0
+   },
+   "expect": "2026-11-11 17:00",
+   "why": "The plan's own finish."
+  }
+ ]
+}

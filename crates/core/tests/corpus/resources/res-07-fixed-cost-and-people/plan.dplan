@@ -1,0 +1,28 @@
+{
+ "format": 3,
+ "name": "Mixed",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "A",
+   "dur": 960,
+   "fixed_cost": 1000.0,
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    }
+   ]
+  }
+ ],
+ "resources": [
+  {
+   "uid": 1,
+   "name": "Engineer",
+   "kind": "Work",
+   "max": 1.0,
+   "rate": 100.0
+  }
+ ]
+}

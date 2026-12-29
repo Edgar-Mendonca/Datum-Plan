@@ -1,0 +1,22 @@
+{
+ "values": [
+  {
+   "what": "B ef",
+   "probe": {
+    "task": "B",
+    "f": "ef"
+   },
+   "expect": "2026-11-04 17:00",
+   "why": "FF: B finishes no earlier than A, Wed 4 17:00 (A: Mon 2 to Wed 4)."
+  },
+  {
+   "what": "B es",
+   "probe": {
+    "task": "B",
+    "f": "es"
+   },
+   "expect": "2026-11-03 08:00",
+   "why": "2 days back from Wed 4 17:00: Tue 3 08:00."
+  }
+ ]
+}

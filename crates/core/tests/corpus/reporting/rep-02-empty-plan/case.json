@@ -1,0 +1,15 @@
+{
+ "id": "rep-02-empty-plan",
+ "suite": "reporting",
+ "title": "An empty plan: every output shows the same dash",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "outputs": "the window's figures, the per-edit summary, a sheet formula on Figures[...], the exported workbook read back, the report pack's key figures and placeholders, and datum-cli info --json"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:2aa19fc981b3fc93"
+}

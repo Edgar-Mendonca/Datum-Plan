@@ -1,0 +1,16 @@
+{
+ "values": [
+  {
+   "what": "Notes stored with the closed period",
+   "probe": {
+    "period": 1,
+    "of": "notes"
+   },
+   "expect": [
+    "Document Register: no data at the status date 2026-12-18; its progress is not counted (not taken as 0).",
+    "Procurement Register: stale, the last entry is 2026-10-01 (78 days before the status date)."
+   ],
+   "why": "Documents switched on with none recorded: missing. The only procurement entry is 1 Oct, 78 days before Fri 18 Dec, more than two weekly periods: stale."
+  }
+ ]
+}

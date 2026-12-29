@@ -48,8 +48,11 @@ pub enum Op {
     UpdatePeriod(crate::period::PeriodUpdate),
     /// When the status date passes unfinished work: keep it on its planned dates (true) or move it after the date.
     KeepDates { keep: bool },
-    /// Freezes the plan at the status date (period performance).
+    /// Closes the period: freezes the plan at the status date with its figures and change ledger (ledger.rs).
     Snapshot { label: String, comment: String },
+    /// Corrects closed period `period` (0 the first): the corrected figures beside the original ones,
+    /// with the reason, who made it and when; the only way to reopen a closed period.
+    PeriodCorrect { period: usize, reason: String, by: String, on: NaiveDate, values: Vec<(String, Option<f64>)> },
     /// Check Schedule settings: limits and weights of the health score.
     Health { h: crate::check::Health },
     /// Sets a project-level value (setup, currency, branding, options) from JSON.
@@ -322,8 +325,10 @@ impl Doc {
         let mut q = self.p.clone();
         let name = op_name(&op, &self.p);
         let confirmed = matches!(op, Op::Confirm(_));
+        let correcting = if let Op::PeriodCorrect { period, .. } = op { Some(period) } else { None };
         exec(&mut q, op, fmt)?;
         q.normalize();
+        crate::ledger::kept(&self.p, &q, correcting)?;
         if !confirmed { crate::protect::check(&self.p, &q, fmt)? }
         let s = sched::schedule(&q)?;
         if q == self.p {
@@ -744,6 +749,7 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::Level { .. } => "Level resources".into(),
         Op::Split { .. } => "Split task".into(),
         Op::Snapshot { .. } => "Close period".into(),
+        Op::PeriodCorrect { .. } => "Correct closed period".into(), // i18n
         Op::MarkOnTrack { .. } => "Mark on track".into(),
         Op::BaselineLock { unlocked } => if *unlocked { "Unlock baseline".into() } else { "Lock baseline".into() },
         Op::ResInsert { .. } => "Add resource".into(),
@@ -1492,21 +1498,8 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
                 }
             }
         }
-        Op::Snapshot { label, comment } => {
-            let s = sched::schedule(p)?;
-            let cost = load::compute(p, &s).cost;
-            let rows = p.tasks.iter().enumerate().map(|(i, t)| SnapRow { uid: t.uid, start: s.es[i], finish: s.ef[i], pct: t.pct, cost: cost[i], crit: s.critical(p, i), tf: s.tf[i] }).collect();
-            let leaf: Vec<usize> = (0..p.tasks.len()).filter(|&i| !s.summary[i] && !s.off[i]).collect();
-            let w: i64 = leaf.iter().map(|&i| p.tasks[i].dur).sum();
-            let pct = if w > 0 { leaf.iter().map(|&i| p.tasks[i].dur * p.tasks[i].pct as i64).sum::<i64>() as f64 / w as f64 } else { 0.0 };
-            let total = leaf.iter().map(|&i| cost[i]).sum();
-            let day = p.status.unwrap_or_else(|| date_of(s.start));
-            // The health score and the performance indices at the status date, for the trend charts.
-            let c = crate::fields::Calc::new(p, "%Y-%m-%d", day);
-            let (health, sm, es) = (Some(crate::check::health(&c)).filter(|h| !h.grade.is_empty()).map(|h| h.score), c.summary(), crate::progress::earned_schedule(&c));
-            let (spi, cpi, spi_t) = (sm.spi, sm.cpi, es.map(|e| e.spi_t).filter(|v| v.is_finite()));
-            p.snapshots.push(Snapshot { date: Some(day), label, comment, finish: s.finish, pct, cost: total, rows, health, spi, cpi, spi_t });
-        }
+        Op::Snapshot { label, comment } => { let sn = crate::ledger::close(p, label, comment, fmt)?; p.snapshots.push(sn) }
+        Op::PeriodCorrect { period, reason, by, on, values } => crate::ledger::correct(p, period, &reason, &by, on, &values, fmt)?,
         Op::Health { h } => {
             let l = &h.limits;
             if ![l.pct, l.high_float, l.high_dur, l.long_lag, l.index].iter().all(|x| x.is_finite() && (0.0..=10_000.0).contains(x)) || h.weights.values().any(|w| !w.is_finite() || !(0.0..=100.0).contains(w)) {

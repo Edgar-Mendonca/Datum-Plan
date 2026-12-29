@@ -1,0 +1,27 @@
+{
+ "format": 3,
+ "name": "One",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "A",
+   "dur": 2400,
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    }
+   ]
+  }
+ ],
+ "resources": [
+  {
+   "uid": 1,
+   "name": "Fitter",
+   "kind": "Work",
+   "max": 1.0,
+   "rate": 50.0
+  }
+ ]
+}

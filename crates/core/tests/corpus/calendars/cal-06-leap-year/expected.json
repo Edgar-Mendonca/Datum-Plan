@@ -1,0 +1,33 @@
+{
+ "values": [
+  {
+   "what": "A es",
+   "probe": {
+    "task": "A",
+    "f": "es"
+   },
+   "expect": "2028-02-28 08:00",
+   "why": "Monday 28 Feb 2028."
+  },
+  {
+   "what": "A ef",
+   "probe": {
+    "task": "A",
+    "f": "ef"
+   },
+   "expect": "2028-03-01 17:00",
+   "why": "3 days: Mon 28 Feb, Tue 29 Feb (leap day), Wed 1 Mar."
+  },
+  {
+   "what": "5 days back from Friday 3 March",
+   "probe": {
+    "cal": "Standard",
+    "op": "sub",
+    "at": "2028-03-03 17:00",
+    "min": 2400
+   },
+   "expect": "2028-02-28 08:00",
+   "why": "Fri 3, Thu 2, Wed 1, Tue 29 Feb, Mon 28 Feb."
+  }
+ ]
+}

@@ -313,9 +313,10 @@ impl<'a> Calc<'a> {
         at(self.p.status.unwrap_or(self.today)) + DAY
     }
 
-    /// The end of the day progress reports (Dashboard, period reports, S-curves) are measured at.
+    /// The end of the day progress reports (Dashboard, period reports, S-curves) are measured at
+    /// (worked out once: reports ask per task, and without a status date it reads every task).
     pub fn progress_at(&self) -> i64 {
-        at(self.progress_date()) + DAY
+        at(self.as_of()) + DAY
     }
 
     /// The day progress is measured at: the status date, or without one the later of today and the

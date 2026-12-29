@@ -1,0 +1,44 @@
+{
+ "format": 3,
+ "name": "Reporting",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "A",
+   "dur": 4800,
+   "fixed_cost": 1000.0,
+   "act_start": "2026-11-02",
+   "pct": 40.0,
+   "bls": {
+    "0": {
+     "start": 29893440,
+     "finish": 29909820,
+     "dur": 4800,
+     "cost": 1000.0
+    }
+   }
+  },
+  {
+   "uid": 2,
+   "name": "B",
+   "dur": 2400,
+   "preds": [
+    {
+     "pred": 1,
+     "kind": "FS"
+    }
+   ],
+   "fixed_cost": 500.0,
+   "bls": {
+    "0": {
+     "start": 29913600,
+     "finish": 29919900,
+     "dur": 2400,
+     "cost": 500.0
+    }
+   }
+  }
+ ],
+ "status": "2026-11-06"
+}

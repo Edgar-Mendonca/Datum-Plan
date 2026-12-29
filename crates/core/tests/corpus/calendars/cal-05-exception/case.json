@@ -1,0 +1,17 @@
+{
+ "id": "cal-05-exception",
+ "suite": "calendars",
+ "title": "A holiday is skipped",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "day": "8 h",
+  "start": "Monday 2 Nov 2026",
+  "exceptions": "Wednesday 4 Nov 2026 not working"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:559e20e4d6a1edff"
+}

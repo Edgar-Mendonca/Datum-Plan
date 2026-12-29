@@ -1,0 +1,17 @@
+{
+ "id": "mp-01-master-and-four-packages",
+ "suite": "multiplan",
+ "title": "Master and four packages: unique inclusion and exact man-hour totals",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "plans": "a master and four synthetic equipment packages (engineering review, procurement, manufacturing, FAT, packing, delivery FCA); p2 and p3 share a display name; p2 is listed twice in the master",
+  "status date": "Friday 6 Nov 2026",
+  "man-hours": "planned from baseline work; earned = planned hours × progress made by the status date"
+ },
+ "input": "master.dplan",
+ "checksum": "fnv1a64:a62a15614f6e1334"
+}

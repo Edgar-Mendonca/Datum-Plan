@@ -1,0 +1,40 @@
+{
+ "values": [
+  {
+   "what": "A ef",
+   "probe": {
+    "task": "A",
+    "f": "ef"
+   },
+   "expect": "2026-11-03 17:00",
+   "why": "2 days: Mon 2 and Tue 3."
+  },
+  {
+   "what": "Cure es",
+   "probe": {
+    "task": "Cure",
+    "f": "es"
+   },
+   "expect": "2026-11-09 08:00",
+   "why": "An elapsed lag of 3 days is 72 clock hours: Tue 3 17:00 + 72 h = Fri 6 17:00; the next working minute is Mon 9 08:00."
+  },
+  {
+   "what": "Watch es",
+   "probe": {
+    "task": "Watch",
+    "f": "es"
+   },
+   "expect": "2026-11-02 08:00",
+   "why": "Watch starts with the project."
+  },
+  {
+   "what": "Watch ef",
+   "probe": {
+    "task": "Watch",
+    "f": "ef"
+   },
+   "expect": "2026-11-04 08:00",
+   "why": "2 elapsed days are 48 clock hours: Mon 2 08:00 + 48 h = Wed 4 08:00."
+  }
+ ]
+}

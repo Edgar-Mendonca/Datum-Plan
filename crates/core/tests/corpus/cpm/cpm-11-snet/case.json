@@ -1,0 +1,17 @@
+{
+ "id": "cpm-11-snet",
+ "suite": "cpm",
+ "title": "A Start No Earlier Than constraint holds a task",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "calendar": "Standard: Monday to Friday 08:00-12:00 and 13:00-17:00 (8 h a day)",
+  "start": "Monday 2 Nov 2026",
+  "rules": "early dates by the forward pass, late dates by the backward pass from the latest early finish"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:d1a85928f82a2a20"
+}

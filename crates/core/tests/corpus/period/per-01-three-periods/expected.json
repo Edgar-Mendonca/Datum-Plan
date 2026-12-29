@@ -1,0 +1,124 @@
+{
+ "values": [
+  {
+   "what": "W45 % complete",
+   "probe": {
+    "period": 1,
+    "pfig": "pct"
+   },
+   "expect": 33.3,
+   "why": "T1 done (5 of 15 days): 33.3 %."
+  },
+  {
+   "what": "W46 % complete as closed",
+   "probe": {
+    "period": 2,
+    "pfig": "pct"
+   },
+   "expect": 46.7,
+   "why": "T1 5 days + 40 % of T2's 5 days = 7 of 15: 46.7 %."
+  },
+  {
+   "what": "W46 % complete corrected",
+   "probe": {
+    "period": 2,
+    "pfig": "pct",
+    "corrected": true
+   },
+   "expect": 50.0,
+   "why": "The correction's value, kept beside the original."
+  },
+  {
+   "what": "W46 state",
+   "probe": {
+    "period": 2,
+    "of": "state"
+   },
+   "expect": "Corrected",
+   "why": "Reopened only by the correction."
+  },
+  {
+   "what": "W47 % complete, unchanged by the later edit",
+   "probe": {
+    "period": 3,
+    "pfig": "pct"
+   },
+   "expect": 62.4,
+   "why": "T1 5 + 80 % of T2's 7 days (5.6) = 10.6 of 17 days: 62.35 %, kept although T3 changed afterwards."
+  },
+  {
+   "what": "W46 ledger: T2 moved by its actual dates",
+   "probe": {
+    "period": 2,
+    "line": "T2",
+    "f": "driver"
+   },
+   "expect": "Its actual dates",
+   "why": "T2 started Mon 9; its remaining 3 days moved after the status date Fri 13."
+  },
+  {
+   "what": "W46 ledger: T2 finish before and after",
+   "probe": {
+    "period": 2,
+    "line": "T2",
+    "f": "finish"
+   },
+   "expect": [
+    "2026-11-13",
+    "2026-11-18"
+   ],
+   "why": "Planned Mon 9 to Fri 13; 60 % of 5 days left after Fri 13: Mon 16 to Wed 18."
+  },
+  {
+   "what": "W46 ledger: T3 driven by T2",
+   "probe": {
+    "period": 2,
+    "line": "T3",
+    "f": "driver"
+   },
+   "expect": "After T2 (FS)",
+   "why": "T3's only predecessor, finish to start."
+  },
+  {
+   "what": "W47 ledger: T2 remaining work",
+   "probe": {
+    "period": 3,
+    "line": "T2",
+    "f": "rem"
+   },
+   "expect": [
+    "3 days",
+    "1.4 days"
+   ],
+   "why": "40 % of 5 days left 3 days; 80 % of 7 days leaves 1.4 days."
+  },
+  {
+   "what": "W47 ledger: T2 status",
+   "probe": {
+    "period": 3,
+    "line": "T2",
+    "f": "status"
+   },
+   "expect": null,
+   "why": "Started in both periods: no status change is recorded."
+  },
+  {
+   "what": "W47 compared with",
+   "probe": {
+    "period": 3,
+    "of": "since"
+   },
+   "expect": "Closed period W46",
+   "why": "The previous closed period."
+  },
+  {
+   "what": "W45 compared with",
+   "probe": {
+    "period": 1,
+    "of": "since"
+   },
+   "expect": "Baseline",
+   "why": "The first period is compared with the baseline."
+  }
+ ]
+}

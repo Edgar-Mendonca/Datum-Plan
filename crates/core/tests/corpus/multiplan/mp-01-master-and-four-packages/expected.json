@@ -1,0 +1,71 @@
+{
+ "values": [
+  {
+   "what": "Packages counted",
+   "probe": {
+    "mh": "packages"
+   },
+   "expect": [
+    "Steam turbine package",
+    "Motor and drive package",
+    "Motor and drive package (2)",
+    "Transformer package"
+   ],
+   "why": "Four packages, each once: p2 listed twice is included once; p3 has the same display name as p2 and is told apart by its plan ID, shown as \"(2)\"."
+  },
+  {
+   "what": "Planned man-hours, all packages",
+   "probe": {
+    "mh": "planned"
+   },
+   "expect": 264,
+   "why": "Each package: review 40 h (5 days, one engineer) + FAT 16 h (one day, two people) + packing 8 h = 64 h; the transformer packs with two people, 72 h. 3 × 64 + 72 = 264."
+  },
+  {
+   "what": "Earned man-hours, all packages",
+   "probe": {
+    "mh": "earned"
+   },
+   "expect": 80,
+   "why": "Only the review has progress: 50 % of 40 h = 20 h in each of the four packages."
+  },
+  {
+   "what": "Planned man-hours of the second motor package",
+   "probe": {
+    "mh": "planned",
+    "package": "Motor and drive package (2)"
+   },
+   "expect": 64,
+   "why": "Its own 64 h, not added into the first one's."
+  },
+  {
+   "what": "Steam turbine delivery forecast",
+   "probe": {
+    "plan": "p1.dplan",
+    "task": "Delivery FCA",
+    "f": "ef"
+   },
+   "expect": "2026-12-25 12:00",
+   "why": "Review 50 % done: 2.5 days left after Fri 6, to Wed 11 12:00; procurement 10 days to Wed 25 Nov 12:00; manufacturing 20 days to Wed 23 Dec 12:00; FAT to Thu 24 12:00; packing to Fri 25 12:00."
+  },
+  {
+   "what": "Steam turbine contract FCA",
+   "probe": {
+    "plan": "p1.dplan",
+    "task": "Delivery FCA",
+    "f": "deadline"
+   },
+   "expect": "2026-12-22",
+   "why": "The contract date stays as agreed while the forecast slips."
+  },
+  {
+   "what": "Site installation in the master starts after the turbine's delivery",
+   "probe": {
+    "task": "Site installation",
+    "f": "es"
+   },
+   "expect": "2026-12-25 13:00",
+   "why": "The link from p1's Delivery FCA (Fri 25 Dec 12:00); the next working minute is 13:00."
+  }
+ ]
+}

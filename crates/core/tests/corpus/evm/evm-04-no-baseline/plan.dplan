@@ -1,0 +1,12 @@
+{
+ "format": 3,
+ "name": "No baseline",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "A",
+   "dur": 2400
+  }
+ ]
+}

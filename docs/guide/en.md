@@ -215,6 +215,14 @@ Add the **Indicators** column (**View › Indicators › Add the Indicators colu
 
 The **health score** (0 to 100: Good, Fair or Poor) is the weighted share of the checks passed; a failed check keeps part of its weight by how near its limit it is. **Weights…** sets how much each check counts (0 leaves it out); the limits and weights are saved with the plan. Each closed period keeps the score of its day, and the chart shows the trend. A plan with nothing to check yet (no tasks) is **Not assessed** and gets no score or grade; when some checks have nothing to look at (no baseline, no status date or no links) the score is shown as **Partly assessed**.
 
+### Quality benchmark
+
+**Schedule › Check › Quality Benchmark** puts the schedule-quality figures of several plans side by side: this plan with its subplans (in a master or a subplan), or with **A folder…** every plan in a folder. For each plan: the health score, the tasks, logic density (links per task), missing logic, high float, negative float, constraints (hard and soft), open issues by severity and the checks failing; **With every check** adds each check's share or index. A plan that cannot be read is listed as *not read* with the reason, and one whose status date lags the newest one by more than two weeks as *stale*: neither is left out. Below the table, each plan's figures over its own closed periods show the trend (periods closed before 0.14.14 kept only the health score).
+
+![The quality benchmark: three plans side by side, one stale and one not read.](img/quality-bench.png)
+
+`datum-cli quality plans/ --md quality.md` writes the same benchmark from the command line (`--json` for a script).
+
 **Report › Compare Projects** opens the change record. First choose what to compare with: **the last saved version of this file**, **the plan as it was opened** (changes since opened, also in the command search), **a baseline**, **a closed period** or **another plan file** (.dplan, XML, XER or .mpp). The record opens under the Gantt with one line on top, such as "Finish 07-Jun-27 → 26-Jul-27 (+49 d, 35 days) · 14 tasks moved · 3 added · 1 deleted · 2 joined the critical path". It lists tasks added and deleted and every change of start, finish, duration, links, constraints, calendars, deadlines, actual dates, % complete, resources and cost, with the old and new value, how far the task's finish moved and **Why** it moved: its duration, its constraint or links, its actual dates, a predecessor (after which task) or the status date. Tasks that joined or left the critical path are marked; critical tasks come first, then the tasks whose finish moved most. Tasks are matched by unique ID, then by WBS and name, so a file saved by another program compares too. Click a kind of change or search to narrow the list, and click a change to select its task. **Show changes on the Gantt** marks each changed task at the left edge (green added, red later, blue earlier, amber changed in place) and draws its old dates as ghost bars. **To a sheet** puts the changes shown in a new sheet as a table (one Undo step); **Export…** saves them as a workbook; **Refresh** works the record out again after more edits. The Weekly / Monthly Progress report prints the record (or, with none open, the changes since the last closed period) as a section.
 
 **Copy as Picture** (in the ⋯ menu at the top right of any chart) copies it drawn for a document: page-wide, with larger text, light colours and its title, sharp enough to read when pasted 16 cm wide. **Save as PNG** saves the same picture.
@@ -329,6 +337,16 @@ The status date is the day your progress is measured to, for example the last Fr
 5. **Result.** The new finish and its change, % complete, SPI and CPI beside the last closed period's, and the tasks that move with why (after which task, their actual dates, their constraint or the status date). **Close Period** is ticked, with a name such as *Week ending 13-Nov-26*: it stores the period's figures for the trend reports.
 
 **Update** makes the whole update one step: one Undo ([[Ctrl+Z]]) takes it all back. Typing an **Actual Start** or **Actual Finish** after the status date in the task sheet asks the same question: **Use the status date**, **Keep it**, or Cancel. **Mark on Track** without a status date sends you to this first step.
+
+### Closed periods and the change ledger
+
+Closing a period (the last step of **Update Period**, or **Progress › Close Period**) keeps a record that later edits never change: the period's figures as every report shows them (finish, baseline finish, variance, % complete by duration, work and physical, progress against plan, SPI, CPI, EAC, float, costs, open issues, man-hours, the health score), the plan's source hash at the close, the report-template version, what was missing or stale at the status date (a Document or Procurement Register switched on with nothing in it, or with nothing recorded for more than two periods: said, never counted as 0) and the **change ledger**.
+
+**Progress › Closed Periods** lists every closed period with its state (*Closed* or *Corrected*) and what it is compared with: the previous closed period, or the baseline for the first. Pick one to see its figures and its ledger: each task whose dates moved, with its start and finish before and after, how far the finish moved, the **driver** (the driving predecessor and its link, such as *After A1090 3D CAD model (FS)*, a *Tie* when two or more drive it, its constraint, its actual dates or the status date), calendar, status and remaining-work changes, tasks added or deleted, and the revision it came from (a shared plan's save or a revision brought in) with its author and acceptance. **Export…** writes the ledger and the period's figures as a workbook or CSV; a closed period in the trend report has **Ledger…**.
+
+![Closed Periods: the second period's figures and its change ledger, with the driver of each task.](img/closed-periods.png)
+
+**Correct…** is the only way to reopen a closed period: type the corrected figures (— for one that cannot be worked out), the reason and your name. The original figures stay; the corrected ones are kept beside them with the reason, author and date, and the period reads *Corrected*. In **Report Packs**, **Period** reports a past closed period: its key figures (corrected, or the original ones with *show original*) and the **Change ledger** item come from the record, with the period's status date, so the pack comes out the same each time. `datum-cli ledger plan.dplan --period 2` shows the same from the command line, and an AI assistant reads it with `get_period_ledger`.
 
 ### Update progress each week
 
@@ -1143,10 +1161,13 @@ The command line runs a plan's routine work from a script or a scheduled job, wi
 | `level FILE` | Levels resources and says how far the finish moved. |
 | `compare A B` | The change record from plan A to plan B: the finish, then each change of dates, durations, links, progress and the critical path. |
 | `run SCRIPT.json` | A batch of steps over one or more plans (see below). |
-| `info`, `schedule`, `report`, `projects`, `apply`, `export`, `risk`, `lookahead`, `pack`, `hours`, `hours-import`, `budget`, `issues`, `views`, `new`, `templates`, `ops` | As before: facts, the task list, an import report, operations, exports, the risk analysis, report packs, timesheets, the budget, the issues register and the views. |
+| `ledger FILE [--period N]` | The closed periods and the change ledger of one (the last by default): its figures as closed and corrected, what was missing or stale, and the tasks that moved with their drivers; `--export OUT` writes it as .xlsx, .ods or .csv. |
+| `quality FILES\|DIR` | The quality benchmark of several plans (a folder's, or a master with its subplans) side by side, with each plan's trend; `--md OUT` writes it as Markdown. |
+| `verify [DIR]` | Runs the reference corpus (see *Quality and verification*); exit 1 when a value fails. |
+| `info`, `schedule`, `report`, `projects`, `apply`, `export`, `risk`, `lookahead`, `pack` (`--period N` for a closed period), `hours`, `hours-import`, `budget`, `issues`, `views`, `new`, `templates`, `ops` | As before: facts, the task list, an import report, operations, exports, the risk analysis, report packs, timesheets, the budget, the issues register and the views. |
 | `mcp [FILE]` | Gives an AI assistant the same plan tools as `--mcp-file` above. |
 
-Every command takes `--help` (its options and the JSON fields it writes, from the same table the command reads), `--quiet` (nothing but errors; the exit code tells the result) and `--project ID` (the project of an XER file that holds several; `projects FILE` lists them). With `--json`, `update`, `check`, `convert`, `baseline`, `level`, `compare`, `run`, `budget`, `issues` and `views` write JSON whose field names stay the same from release to release.
+Every command takes `--help` (its options and the JSON fields it writes, from the same table the command reads), `--quiet` (nothing but errors; the exit code tells the result) and `--project ID` (the project of an XER file that holds several; `projects FILE` lists them). With `--json`, `update`, `check`, `convert`, `baseline`, `level`, `compare`, `run`, `budget`, `issues`, `views`, `ledger`, `quality` and `verify` write JSON whose field names stay the same from release to release.
 
 **Nothing is saved over unasked.** A command that changes a plan only shows the result unless `--save OUT` names a file (a .dplan, or any export format) or `--in-place` writes over the file it read. A .dplan is saved as the window saves it: written whole, then put in place, and refused when someone else saved the file in the meantime. A plan from a newer version of Datum Plan is refused with the same message as in the window.
 
@@ -1176,6 +1197,14 @@ Every command takes `--help` (its options and the JSON fields it writes, from th
 - name: Check the schedule
   run: datum-cli check plans/unit-100.dplan --fail-on high --min-health 70
 ```
+
+## Quality and verification
+
+Datum Plan's numbers are checked against a **reference corpus**: small plans whose dates, floats, work, costs, earned value, man-hours and period records were worked out by hand, each value with the arithmetic that gives it. The corpus is in the source (`crates/core/tests/corpus`), one folder per case, in nine suites: critical path and date math, calendars, resources and work, baseline and earned value, several plans, exchange (XML and XER out and back), schedule risk, closed periods and the ledger, and reporting (the same figure in every output). Every build runs it.
+
+`datum-cli verify` runs it on your computer (`--suite cpm` for one suite, `--json`, `--md RESULTS.md`): each case passes or fails value by value, with its source. Cases written by the project and cases supplied by someone else are counted apart and never added together, and a value whose reference has not been supplied is reported *not run*, never *pass*. The latest results, the benchmark times at 1,000, 10,000 and 100,000 tasks and how to submit a case of your own (an anonymised plan exported from another tool, with the values that tool gives) are published in the source under `docs/quality/`.
+
+**One figure, the same everywhere.** The finish, baseline finish, variance, % complete, SPI, CPI, EAC, float, costs, open issues and man-hours come from one place in the engine, at a stated precision (dates as days, variance and float to 0.1 day, percentages to 0.1 %, indices to 0.01, money to the currency's decimals). The window, Sheets (`=INDEX(Figures[Text],MATCH("spi",Figures[Key],0))`, or names such as `=SPI`), the exported workbook (its *Figures* sheet), the report packs and `datum-cli info` show the same text; a figure that cannot be worked out (no baseline, no costs, an empty plan, nothing assessed) shows — in every one of them.
 
 ## Help in the app
 

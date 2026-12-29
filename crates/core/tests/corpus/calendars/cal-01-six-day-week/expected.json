@@ -1,0 +1,24 @@
+{
+ "values": [
+  {
+   "what": "A ef",
+   "probe": {
+    "task": "A",
+    "f": "ef"
+   },
+   "expect": "2026-11-07 17:00",
+   "why": "6 days on Monday to Saturday: Mon 2 to Sat 7."
+  },
+  {
+   "what": "Working minutes in a week",
+   "probe": {
+    "cal": "Six",
+    "op": "between",
+    "at": "2026-11-02 00:00",
+    "to": "2026-11-09 00:00"
+   },
+   "expect": 2880,
+   "why": "6 days × 480 minutes."
+  }
+ ]
+}

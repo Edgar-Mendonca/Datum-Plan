@@ -1,0 +1,31 @@
+{
+ "values": [
+  {
+   "what": "Manual es",
+   "probe": {
+    "task": "Manual",
+    "f": "es"
+   },
+   "expect": "2026-11-04 08:00",
+   "why": "Manual: its typed start, Wed 4, whatever the logic."
+  },
+  {
+   "what": "Manual ef",
+   "probe": {
+    "task": "Manual",
+    "f": "ef"
+   },
+   "expect": "2026-11-05 17:00",
+   "why": "2 days: Wed 4 and Thu 5."
+  },
+  {
+   "what": "Auto es",
+   "probe": {
+    "task": "Auto",
+    "f": "es"
+   },
+   "expect": "2026-11-06 08:00",
+   "why": "After the manual task's finish: Fri 6 08:00."
+  }
+ ]
+}

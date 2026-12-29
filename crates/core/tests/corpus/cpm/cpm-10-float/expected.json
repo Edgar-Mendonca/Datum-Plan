@@ -1,0 +1,58 @@
+{
+ "values": [
+  {
+   "what": "Merge es",
+   "probe": {
+    "task": "Merge",
+    "f": "es"
+   },
+   "expect": "2026-11-09 08:00",
+   "why": "Merge waits for the later of Long (Fri 6 17:00) and Short (Tue 3 17:00)."
+  },
+  {
+   "what": "Short ls",
+   "probe": {
+    "task": "Short",
+    "f": "ls"
+   },
+   "expect": "2026-11-05 08:00",
+   "why": "Late start of Short: Merge's late start Mon 9 08:00 less 2 days = Thu 5 08:00."
+  },
+  {
+   "what": "Short lf",
+   "probe": {
+    "task": "Short",
+    "f": "lf"
+   },
+   "expect": "2026-11-06 17:00",
+   "why": "Late finish: just before Merge's late start, Fri 6 17:00."
+  },
+  {
+   "what": "Short tf",
+   "probe": {
+    "task": "Short",
+    "f": "tf"
+   },
+   "expect": 3,
+   "why": "Late finish Fri 6 17:00 less early finish Tue 3 17:00 = 3 working days."
+  },
+  {
+   "what": "Short ff",
+   "probe": {
+    "task": "Short",
+    "f": "ff"
+   },
+   "expect": 3,
+   "why": "Free float: Merge's early start Mon 9 08:00 is 3 working days after Short's early finish."
+  },
+  {
+   "what": "Long tf",
+   "probe": {
+    "task": "Long",
+    "f": "tf"
+   },
+   "expect": 0,
+   "why": "Long drives Merge: no float."
+  }
+ ]
+}

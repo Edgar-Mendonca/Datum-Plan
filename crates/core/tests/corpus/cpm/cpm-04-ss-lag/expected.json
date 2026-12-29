@@ -1,0 +1,49 @@
+{
+ "values": [
+  {
+   "what": "B es",
+   "probe": {
+    "task": "B",
+    "f": "es"
+   },
+   "expect": "2026-11-03 08:00",
+   "why": "SS +1 day: one working day after A's start Mon 2 08:00 is Tue 3 08:00."
+  },
+  {
+   "what": "B ef",
+   "probe": {
+    "task": "B",
+    "f": "ef"
+   },
+   "expect": "2026-11-04 17:00",
+   "why": "2 days: Tue 3 and Wed 4."
+  },
+  {
+   "what": "A ef",
+   "probe": {
+    "task": "A",
+    "f": "ef"
+   },
+   "expect": "2026-11-05 17:00",
+   "why": "A: Mon 2 to Thu 5; it sets the project finish."
+  },
+  {
+   "what": "B lf",
+   "probe": {
+    "task": "B",
+    "f": "lf"
+   },
+   "expect": "2026-11-05 17:00",
+   "why": "B has no successor: its late finish is the project finish, Thu 5 17:00."
+  },
+  {
+   "what": "B tf",
+   "probe": {
+    "task": "B",
+    "f": "tf"
+   },
+   "expect": 1,
+   "why": "Late finish Thu 5 17:00 less early finish Wed 4 17:00 = 1 working day."
+  }
+ ]
+}

@@ -1,0 +1,31 @@
+{
+ "format": 3,
+ "name": "Elapsed",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "A",
+   "dur": 960
+  },
+  {
+   "uid": 2,
+   "name": "Cure",
+   "dur": 480,
+   "preds": [
+    {
+     "pred": 1,
+     "kind": "FS",
+     "lag": 4320,
+     "elapsed": true
+    }
+   ]
+  },
+  {
+   "uid": 3,
+   "name": "Watch",
+   "dur": 2880,
+   "elapsed": true
+  }
+ ]
+}

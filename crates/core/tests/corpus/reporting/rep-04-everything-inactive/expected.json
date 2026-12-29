@@ -1,0 +1,28 @@
+{
+ "values": [
+  {
+   "what": "pct in every output",
+   "probe": {
+    "parity": "pct"
+   },
+   "expect": "—",
+   "why": "No active task."
+  },
+  {
+   "what": "finish in every output",
+   "probe": {
+    "parity": "finish"
+   },
+   "expect": "—",
+   "why": "No active task."
+  },
+  {
+   "what": "cost in every output",
+   "probe": {
+    "parity": "cost"
+   },
+   "expect": "—",
+   "why": "Inactive tasks cost nothing and leave no figure."
+  }
+ ]
+}

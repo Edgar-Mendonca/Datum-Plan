@@ -99,8 +99,8 @@ pub fn windows(c: &Calc) -> Vec<Window> {
     // Today's plan as the last point, when it is newer than the last snapshot.
     let now: Option<Snapshot> = p.status.filter(|d| snaps.last().is_some_and(|x| x.date < Some(*d))).map(|d| Snapshot {
         date: Some(d), label: "Now".into(), finish: s.finish,
-        pct: snaps.last().map_or(0.0, |_| { let leaf: Vec<usize> = (0..p.tasks.len()).filter(|&i| !s.summary[i] && !s.off[i]).collect(); let w: i64 = leaf.iter().map(|&i| p.tasks[i].dur).sum(); if w > 0 { leaf.iter().map(|&i| p.tasks[i].dur * p.tasks[i].pct as i64).sum::<i64>() as f64 / w as f64 } else { 0.0 } }),
-        rows: p.tasks.iter().enumerate().map(|(i, t)| SnapRow { uid: t.uid, start: s.es[i], finish: s.ef[i], pct: t.pct, cost: 0.0, crit: s.critical(p, i), tf: s.tf[i] }).collect(),
+        pct: snaps.last().map_or(0.0, |_| { let leaf: Vec<usize> = (0..p.tasks.len()).filter(|&i| !s.summary[i] && !s.off[i]).collect(); let w: f64 = leaf.iter().map(|&i| p.tasks[i].weight() as f64).sum(); if w > 0.0 { leaf.iter().map(|&i| p.tasks[i].weight() as f64 * p.tasks[i].pct).sum::<f64>() / w } else { 0.0 } }),
+        rows: p.tasks.iter().enumerate().map(|(i, t)| SnapRow { uid: t.uid, start: s.es[i], finish: s.ef[i], pct: t.pct, cost: 0.0, crit: s.critical(p, i), tf: s.tf[i], ..Default::default() }).collect(),
         ..Default::default()
     });
     if let Some(n) = &now { snaps.push(n) }

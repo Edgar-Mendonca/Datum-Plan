@@ -1,0 +1,106 @@
+{
+ "id": "per-01-three-periods",
+ "suite": "period",
+ "title": "Three reporting periods: figures kept, ledger drivers, a correction beside the original",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "periods": "three weekly periods closed W45, W46, W47; T2 grows from 5 to 7 days in W47; T3 changed after the last close; W46 corrected afterwards"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:4e74e2b3abb6534f",
+ "ops": [
+  {
+   "Baseline": {
+    "uids": [],
+    "clear": false,
+    "n": 0
+   }
+  },
+  {
+   "StatusDate": {
+    "date": "2026-11-06"
+   }
+  },
+  {
+   "Set": {
+    "uid": 1,
+    "field": "pct",
+    "value": "100"
+   }
+  },
+  {
+   "Snapshot": {
+    "label": "W45",
+    "comment": ""
+   }
+  },
+  {
+   "StatusDate": {
+    "date": "2026-11-13"
+   }
+  },
+  {
+   "Set": {
+    "uid": 2,
+    "field": "pct",
+    "value": "40"
+   }
+  },
+  {
+   "Snapshot": {
+    "label": "W46",
+    "comment": ""
+   }
+  },
+  {
+   "Set": {
+    "uid": 2,
+    "field": "dur",
+    "value": "7d"
+   }
+  },
+  {
+   "StatusDate": {
+    "date": "2026-11-20"
+   }
+  },
+  {
+   "Set": {
+    "uid": 2,
+    "field": "pct",
+    "value": "80"
+   }
+  },
+  {
+   "Snapshot": {
+    "label": "W47",
+    "comment": ""
+   }
+  },
+  {
+   "Set": {
+    "uid": 3,
+    "field": "dur",
+    "value": "10d"
+   }
+  },
+  {
+   "PeriodCorrect": {
+    "period": 1,
+    "reason": "T2 progress at W46 was 50 %, not 40 %",
+    "by": "Planner",
+    "on": "2026-11-23",
+    "values": [
+     [
+      "pct",
+      50.0
+     ]
+    ]
+   }
+  }
+ ]
+}

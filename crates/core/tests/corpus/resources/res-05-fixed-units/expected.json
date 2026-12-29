@@ -1,0 +1,22 @@
+{
+ "values": [
+  {
+   "what": "A work",
+   "probe": {
+    "task": "A",
+    "f": "work"
+   },
+   "expect": 32,
+   "why": "Units stay 100 %: 4 days × 8 h = 32 h."
+  },
+  {
+   "what": "A cost",
+   "probe": {
+    "task": "A",
+    "f": "cost"
+   },
+   "expect": 960,
+   "why": "32 h × 30."
+  }
+ ]
+}

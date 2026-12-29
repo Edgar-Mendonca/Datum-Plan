@@ -1,0 +1,17 @@
+{
+ "id": "cal-02-seven-day-week",
+ "suite": "calendars",
+ "title": "A seven-day week works every day",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "day": "8 h",
+  "start": "Monday 2 Nov 2026",
+  "calendar": "Seven: every day 08:00-12:00, 13:00-17:00"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:b8e98c4d7173fa8b"
+}

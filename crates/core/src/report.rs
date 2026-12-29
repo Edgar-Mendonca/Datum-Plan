@@ -316,10 +316,11 @@ pub(crate) fn history(c: &Calc) -> Vec<Vec<(i64, f64)>> {
     let dd = c.progress_at();
     let mut snaps: Vec<&crate::model::Snapshot> = p.snapshots.iter().filter(|s| s.date.is_some_and(|d| crate::cal::at(d) + DAY <= dd)).collect();
     snaps.sort_by_key(|s| s.date);
+    let ix: std::collections::HashMap<u32, usize> = if snaps.is_empty() { Default::default() } else { p.tasks.iter().enumerate().map(|(i, t)| (t.uid, i)).collect() };
     for sn in snaps {
         let t = crate::cal::at(sn.date.unwrap_or_default()) + DAY;
         for r in &sn.rows {
-            if let Some(i) = p.idx(r.uid) { h[i].push((t, r.pct / 100.0)) }
+            if let Some(&i) = ix.get(&r.uid) { h[i].push((t, r.pct / 100.0)) }
         }
     }
     h

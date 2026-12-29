@@ -35,11 +35,14 @@ fn main() {
     wbs_case(&c);
     carry_case(&p);
     let q = p.clone();
+    ledger_case(&p);
     cli_case(&p);
     edit_cycle(p);
     sheets_case();
     cal_case(q);
     level_case();
+    let hwm = std::fs::read_to_string("/proc/self/status").ok().and_then(|s| s.lines().find(|l| l.starts_with("VmHWM")).map(|l| l.split_whitespace().nth(1).unwrap_or("0").parse::<usize>().unwrap_or(0) / 1024));
+    if let Some(m) = hwm { println!("peak memory of the whole run: {m} MB") }
 }
 
 /// The command line at size: the plan saved, then `update` (a period with progress for 2,000 tasks from a
@@ -59,6 +62,52 @@ fn cli_case(p: &Project) {
     let (tc, c) = run(&["check", &out, "--fail-on", "none"]);
     let (tj, j) = run(&["check", &out, "--json", "--fail-on", "none"]);
     println!("command line on {} tasks: update --dry-run {td:?} (exit {}), update --save {tu:?} (exit {}; {}), check {tc:?} (exit {}; {}), check --json {tj:?} ({} KB)", p.tasks.len(), d.0, u.0, u.1.lines().skip(1).take(3).collect::<Vec<_>>().join(" | "), c.0, c.1.lines().next().unwrap_or("").chars().take(90).collect::<String>(), j.1.len() / 1024);
+}
+
+/// Closed periods at size: the headline figures, a period closed with its ledger (every task moved: the
+/// second period after a status date that pushes all work), an edit after the close (the closed periods
+/// checked unchanged), a pack for the past period, the ledger exported, and the whole reference corpus.
+fn ledger_case(p: &Project) {
+    let f = "%d-%b-%y";
+    let mut d = doc::Doc::new(p.clone());
+    let c = Calc::new(&d.p, f, chrono::NaiveDate::from_ymd_opt(2026, 11, 1).unwrap());
+    let t = Instant::now();
+    let fg = figures::of(&c);
+    let tf = t.elapsed();
+    let t = Instant::now();
+    let _ = figures::quick(&c);
+    let tq = t.elapsed();
+    drop(c);
+    d.apply(doc::Op::StatusDate { date: "2026-11-06".into() }, f).unwrap();
+    let t = Instant::now();
+    d.apply(doc::Op::Snapshot { label: "W45".into(), comment: String::new() }, f).unwrap();
+    let t1 = t.elapsed();
+    d.apply(doc::Op::StatusDate { date: "2026-11-13".into() }, f).unwrap();
+    let t = Instant::now();
+    d.apply(doc::Op::Snapshot { label: "W46".into(), comment: String::new() }, f).unwrap();
+    let t2 = t.elapsed();
+    let sn = &d.p.snapshots[1];
+    let (moved, lines) = (sn.moved, sn.ledger.len());
+    let uid = d.p.tasks[d.p.tasks.len() / 2 + 1].uid;
+    let t = Instant::now();
+    d.apply(doc::Op::Set { uid, field: "dur".into(), value: "4d".into() }, f).unwrap();
+    let te = t.elapsed();
+    let k = pack::Pack { name: "Weekly".into(), look: "blue".into(), period: Some(2), items: ["title", "figures", "ledger"].iter().map(|x| pack::Item { kind: x.to_string(), ..Default::default() }).collect(), ..Default::default() };
+    let t = Instant::now();
+    let deck = pack::build(&Calc::new(&d.p, f, chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()), &k);
+    let tp = t.elapsed();
+    let dir = std::env::temp_dir().join("datum-bench-ledger");
+    let _ = std::fs::create_dir_all(&dir);
+    let t = Instant::now();
+    ledger::write(&dir.join("ledger.xlsx"), &d.p, 1, f).unwrap();
+    let tx = t.elapsed();
+    let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/corpus");
+    let t = Instant::now();
+    let r = verify::run(&corpus, None).unwrap();
+    let tv = t.elapsed();
+    println!("closed periods on {} tasks: figures {tf:?} (quick {tq:?}, {} figures); close the first period {t1:?}; close the second with its ledger {t2:?} ({moved} tasks moved, {lines} kept); an edit after {te:?}; pack for the past period {tp:?} ({} slides); ledger to a workbook {tx:?}",
+        p.tasks.len(), fg.figs.len(), deck.slides.len());
+    println!("verify: the reference corpus, {} cases, {} values, {} failing: {tv:?}", r.cases.len(), r.cases.iter().map(|c| c.values.len()).sum::<usize>(), r.cases.iter().filter(|c| c.state == "fail").count());
 }
 
 /// Calendars at size: a project calendar with ten years of holidays and a yearly shutdown, a day-shift

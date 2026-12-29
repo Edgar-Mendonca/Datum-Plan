@@ -1,0 +1,27 @@
+{
+ "format": 3,
+ "name": "Half",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "A",
+   "dur": 1920,
+   "res": [
+    {
+     "res": 1,
+     "units": 0.5
+    }
+   ]
+  }
+ ],
+ "resources": [
+  {
+   "uid": 1,
+   "name": "Inspector",
+   "kind": "Work",
+   "max": 1.0,
+   "rate": 80.0
+  }
+ ]
+}

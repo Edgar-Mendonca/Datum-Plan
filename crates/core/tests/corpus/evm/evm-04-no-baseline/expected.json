@@ -1,0 +1,30 @@
+{
+ "values": [
+  {
+   "what": "Baseline finish",
+   "probe": {
+    "fig": "bl_finish",
+    "text": true
+   },
+   "expect": "—",
+   "why": "No baseline is set."
+  },
+  {
+   "what": "Finish variance",
+   "probe": {
+    "fig": "variance"
+   },
+   "expect": null,
+   "why": "Nothing to compare the forecast with."
+  },
+  {
+   "what": "Forecast finish",
+   "probe": {
+    "fig": "finish",
+    "text": true
+   },
+   "expect": "2026-11-06",
+   "why": "5 days from Mon 2."
+  }
+ ]
+}

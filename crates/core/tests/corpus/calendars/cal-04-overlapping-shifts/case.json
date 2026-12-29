@@ -1,0 +1,17 @@
+{
+ "id": "cal-04-overlapping-shifts",
+ "suite": "calendars",
+ "title": "Overlapping shifts count once (the union)",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "day": "8 h",
+  "start": "Monday 2 Nov 2026",
+  "calendar": "Union: two shifts 08:00-12:00 and 10:00-14:00"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:c7b1c5e3b929745d"
+}

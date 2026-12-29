@@ -1,0 +1,21 @@
+{
+ "values": [
+  {
+   "what": "A cost",
+   "probe": {
+    "task": "A",
+    "f": "cost"
+   },
+   "expect": 2600,
+   "why": "1,000 fixed + 16 h × 100."
+  },
+  {
+   "what": "Budget at completion without a baseline",
+   "probe": {
+    "fig": "bac"
+   },
+   "expect": null,
+   "why": "BAC comes from a baseline: none is set, so it is N/A, not 0."
+  }
+ ]
+}

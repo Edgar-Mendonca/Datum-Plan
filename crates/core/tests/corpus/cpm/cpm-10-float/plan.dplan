@@ -1,0 +1,32 @@
+{
+ "format": 3,
+ "name": "Float",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "Long",
+   "dur": 2400
+  },
+  {
+   "uid": 2,
+   "name": "Short",
+   "dur": 960
+  },
+  {
+   "uid": 3,
+   "name": "Merge",
+   "dur": 480,
+   "preds": [
+    {
+     "pred": 1,
+     "kind": "FS"
+    },
+    {
+     "pred": 2,
+     "kind": "FS"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,40 @@
+{
+ "values": [
+  {
+   "what": "A ef",
+   "probe": {
+    "task": "A",
+    "f": "ef"
+   },
+   "expect": "2026-11-06 17:00",
+   "why": "5 days Mon 2 to Fri 6."
+  },
+  {
+   "what": "B es",
+   "probe": {
+    "task": "B",
+    "f": "es"
+   },
+   "expect": "2026-11-05 08:00",
+   "why": "2 working days back from Fri 6 17:00: Fri 6 and Thu 5, so Thu 5 08:00."
+  },
+  {
+   "what": "B ef",
+   "probe": {
+    "task": "B",
+    "f": "ef"
+   },
+   "expect": "2026-11-06 17:00",
+   "why": "2 days: Thu 5 and Fri 6."
+  },
+  {
+   "what": "B tf",
+   "probe": {
+    "task": "B",
+    "f": "tf"
+   },
+   "expect": 0,
+   "why": "B finishes with the project on Fri 6: no float."
+  }
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "values": [
+  {
+   "what": "Planned man-hours",
+   "probe": {
+    "mh": "planned"
+   },
+   "expect": 64,
+   "why": "The spares FAT (8 h) sits under an inactive summary: only the package's 64 h count."
+  },
+  {
+   "what": "Packages",
+   "probe": {
+    "mh": "packages"
+   },
+   "expect": [
+    "Pump package"
+   ],
+   "why": "The master has no work of its own; one package."
+  }
+ ]
+}

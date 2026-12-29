@@ -1,0 +1,28 @@
+{
+ "format": 3,
+ "name": "Fixed units",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "A",
+   "dur": 960,
+   "task_type": "FixedUnits",
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    }
+   ]
+  }
+ ],
+ "resources": [
+  {
+   "uid": 1,
+   "name": "Painter",
+   "kind": "Work",
+   "max": 1.0,
+   "rate": 30.0
+  }
+ ]
+}

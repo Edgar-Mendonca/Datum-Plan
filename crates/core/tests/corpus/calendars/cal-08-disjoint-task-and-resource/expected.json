@@ -1,0 +1,21 @@
+{
+ "values": [
+  {
+   "what": "Tasks flagged by the check",
+   "probe": {
+    "check": "calendars"
+   },
+   "expect": 1,
+   "why": "The task has its own day calendar (08-17); the person's night calendar (22-06) shares no minute with it: the check counts the task."
+  },
+  {
+   "what": "A ef",
+   "probe": {
+    "task": "A",
+    "f": "ef"
+   },
+   "expect": "2026-11-03 17:00",
+   "why": "The task keeps its own calendar for that person: 2 days, Mon 2 and Tue 3."
+  }
+ ]
+}

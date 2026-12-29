@@ -1,0 +1,17 @@
+{
+ "id": "cal-01-six-day-week",
+ "suite": "calendars",
+ "title": "A six-day week works Saturdays",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "day": "8 h",
+  "start": "Monday 2 Nov 2026",
+  "calendar": "Six: Monday to Saturday 08:00-12:00, 13:00-17:00"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:32ba0c26730b48bc"
+}

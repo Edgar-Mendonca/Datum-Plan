@@ -1,0 +1,165 @@
+{
+ "format": 3,
+ "name": "Motor and drive package",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "Engineering review",
+   "dur": 2400,
+   "act_start": "2026-11-02",
+   "pct": 50.0,
+   "bls": {
+    "0": {
+     "start": 29893440,
+     "finish": 29899740,
+     "dur": 2400,
+     "cost": 0.0,
+     "work": 2400.0
+    }
+   },
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    }
+   ]
+  },
+  {
+   "uid": 2,
+   "name": "Procurement",
+   "dur": 4800,
+   "preds": [
+    {
+     "pred": 1,
+     "kind": "FS"
+    }
+   ],
+   "bls": {
+    "0": {
+     "start": 29903520,
+     "finish": 29919900,
+     "dur": 4800,
+     "cost": 0.0,
+     "work": 0.0
+    }
+   }
+  },
+  {
+   "uid": 3,
+   "name": "Manufacturing",
+   "dur": 9600,
+   "preds": [
+    {
+     "pred": 2,
+     "kind": "FS"
+    }
+   ],
+   "bls": {
+    "0": {
+     "start": 29923680,
+     "finish": 29960220,
+     "dur": 9600,
+     "cost": 0.0,
+     "work": 0.0
+    }
+   }
+  },
+  {
+   "uid": 4,
+   "name": "FAT",
+   "dur": 480,
+   "preds": [
+    {
+     "pred": 3,
+     "kind": "FS"
+    }
+   ],
+   "bls": {
+    "0": {
+     "start": 29964000,
+     "finish": 29964540,
+     "dur": 480,
+     "cost": 0.0,
+     "work": 960.0
+    }
+   },
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    },
+    {
+     "res": 2,
+     "units": 1.0
+    }
+   ]
+  },
+  {
+   "uid": 5,
+   "name": "Packing",
+   "dur": 480,
+   "preds": [
+    {
+     "pred": 4,
+     "kind": "FS"
+    }
+   ],
+   "bls": {
+    "0": {
+     "start": 29965440,
+     "finish": 29965980,
+     "dur": 480,
+     "cost": 0.0,
+     "work": 480.0
+    }
+   },
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    }
+   ]
+  },
+  {
+   "uid": 6,
+   "name": "Delivery FCA",
+   "dur": 0,
+   "preds": [
+    {
+     "pred": 5,
+     "kind": "FS"
+    }
+   ],
+   "deadline": "2026-12-22",
+   "bls": {
+    "0": {
+     "start": 29965980,
+     "finish": 29965980,
+     "dur": 0,
+     "cost": 0.0,
+     "work": 0.0
+    }
+   }
+  }
+ ],
+ "id": "pkg-0003",
+ "status": "2026-11-06",
+ "resources": [
+  {
+   "uid": 1,
+   "name": "Engineer",
+   "kind": "Work",
+   "max": 1.0,
+   "rate": 0.0
+  },
+  {
+   "uid": 2,
+   "name": "Inspector",
+   "kind": "Work",
+   "max": 1.0,
+   "rate": 0.0
+  }
+ ],
+ "master": "master.dplan"
+}

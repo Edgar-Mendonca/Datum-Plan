@@ -1,0 +1,15 @@
+{
+ "id": "risk-01-zero-uncertainty",
+ "suite": "risk",
+ "title": "No uncertainty: every run gives the deterministic finish",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "simulation": "Schedule Risk (Monte Carlo); fixed seed"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:193c43c2cd1437f8"
+}

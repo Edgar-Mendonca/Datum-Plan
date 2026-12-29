@@ -1,0 +1,17 @@
+{
+ "id": "evm-05-finish-variance",
+ "suite": "evm",
+ "title": "Finish variance in working days against baseline 0",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "calendar": "Standard (8 h a day)",
+  "accrual": "fixed cost prorated over the task",
+  "earned value": "EV = BAC × % complete; PV = BAC × the baseline's planned share at the status date"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:7508a480c3803546"
+}

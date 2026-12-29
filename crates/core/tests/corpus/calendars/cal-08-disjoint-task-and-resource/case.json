@@ -1,0 +1,18 @@
+{
+ "id": "cal-08-disjoint-task-and-resource",
+ "suite": "calendars",
+ "title": "A person whose calendar never meets the task's is flagged, not made up",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "day": "8 h",
+  "start": "Monday 2 Nov 2026",
+  "calendar": "Task: Standard; person: Night (22:00-06:00)",
+  "options": "Resource calendars on (Schedule options)"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:1bdef7b9e9e36819"
+}

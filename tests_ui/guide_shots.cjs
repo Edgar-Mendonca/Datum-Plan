@@ -115,6 +115,13 @@ const srv = http.createServer((q, r) => {
   await side("Gantt"); await tab("View"); await p.click(".ribbon .rbw[data-l='Layouts'] button"); await wait(250); await p.click(".menu button:has-text('Views Library…')"); await wait(600);
   await p.click(".dlg .tbl.vl tbody tr:has-text('Look-ahead 3 weeks') input[type=checkbox] >> nth=0"); await wait(150);
   await shot("views-library", [[".dlg .vltools .seg", 1, 0, "right"], [".dlg .tbl.vl .pill.warn", 2, 0, "right"], [".dlg .vllacks", 3, 0, "right"], [".dlg .tbl.vl input.vldef", 4, 0, "right"], [".dlg .vlacts .btn.pri", 5]], ".dlg");
+  await p.keyboard.press("Escape"); await wait(200);
+  // 0.14.14: Progress › Closed Periods (the second period's figures and its ledger with the driver column) and Schedule › Quality Benchmark.
+  await tab("Progress"); await p.click(".ribbon button:has(span:text-is('Closed Periods'))"); await wait(600);
+  await shot("closed-periods", [[".dlg .ldperiods tbody tr.on", 1, 0, "right"], [".dlg .ldfigs", 2, 0, "right"], [".dlg .ldtbl thead th:nth-child(6)", 3, 0, "below"], ["text:Correct…", 4]], ".dlg");
+  await p.keyboard.press("Escape"); await wait(200);
+  await tab("Schedule"); await p.click(".ribbon button:has(span:text-is('Quality Benchmark'))"); await wait(700);
+  await shot("quality-bench", [[".dlg .qtbl thead th:nth-child(3)", 1, 0, "below"], [".dlg .qtbl thead th:nth-child(4)", 2, 0, "below"], [".dlg .warnline", 3, 0, "right"], [".dlg .qtrend", 4, 0, "in"]], ".dlg");
   await p.keyboard.press("Escape"); await wait(200); await tab("Home");
   await side("Timesheet"); await wait(400); await shot("timesheet", [[".tsperson", 1, 0, "below"], [".tsweek", 2, 0, "below"], [".ts .tssum td.over", 3, 0, "right"], ["text:Apply to Progress…", 4, 0, "below"]]);
   await side("Report Packs"); await p.click(".pkcards .pkcard"); await wait(700); await p.click(".pkin .pkit:nth-of-type(4)"); await wait(500);

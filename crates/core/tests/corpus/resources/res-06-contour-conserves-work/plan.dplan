@@ -1,0 +1,28 @@
+{
+ "format": 3,
+ "name": "Contour",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "A",
+   "dur": 4800,
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0,
+     "contour": "back_loaded"
+    }
+   ]
+  }
+ ],
+ "resources": [
+  {
+   "uid": 1,
+   "name": "Fitter",
+   "kind": "Work",
+   "max": 1.0,
+   "rate": 50.0
+  }
+ ]
+}

@@ -254,9 +254,20 @@ pub struct PeriodResult {
 
 /// Why task `i` of `p` (scheduled as `s`) is where it is: its actual dates, its driving predecessor
 /// (by name), its constraint, or held after the status date (`hold`: the day after it); else "".
-pub fn why(p: &Project, s: &sched::Sched, i: usize, hold: i64) -> (&'static str, String) {
+pub fn why(p: &Project, s: &sched::Sched, i: usize, hold: i64) -> (&'static str, String) { why_by(p, s, i, hold, &driving(s)) }
+
+/// Each task's first driving link (an index into `s.edges`), worked out once for many tasks (a
+/// search of every link per task took minutes at 100,000 tasks).
+pub fn driving(s: &sched::Sched) -> Vec<Option<usize>> {
+    let mut v = vec![None; s.es.len()];
+    for (k, (e, d)) in s.edges.iter().zip(&s.drive).enumerate() { if *d && v[e.s].is_none() { v[e.s] = Some(k) } }
+    v
+}
+
+/// `why` with the driving links worked out (`driving`).
+pub fn why_by(p: &Project, s: &sched::Sched, i: usize, hold: i64, drv: &[Option<usize>]) -> (&'static str, String) {
     let t = &p.tasks[i];
-    let drv = s.edges.iter().zip(&s.drive).find(|(e, d)| **d && e.s == i).map(|(e, _)| p.tasks[e.p].name.clone());
+    let drv = drv.get(i).copied().flatten().map(|k| p.tasks[s.edges[k].p].name.clone());
     if t.act_start.is_some() { ("actual", String::new()) } else if let Some(n) = drv { ("pred", n) }
     else if t.constraint != Constraint::ASAP && t.cdate.is_some() { ("constraint", String::new()) } else if s.es[i] >= hold { ("status", String::new()) } else { ("", String::new()) }
 }
@@ -280,8 +291,9 @@ pub fn result(before: &Project, after: &Project, fmt: &str) -> Result<PeriodResu
         finished += usize::from(t.act_finish.is_some() && b.is_some_and(|b| b.act_finish.is_none()));
     }
     let hold = date.map_or(i64::MAX, |d| at(d) + DAY);
+    let (drv, at_uid) = (driving(&sa), index(after));
     let why = moved.tasks.iter().filter_map(|m| {
-        let (kind, by) = why(after, &sa, after.idx(m.uid)?, hold);
+        let (kind, by) = why_by(after, &sa, at_uid(m.uid)?, hold, &drv);
         Some(Why { uid: m.uid, kind: kind.into(), by })
     }).collect();
     Ok(PeriodResult { date, prev: before.status, finish: sb.finish, new_finish: sa.finish, days: day(sa.finish) - day(sb.finish), pct: sm.pct, spi: sm.spi, cpi: sm.cpi, last,

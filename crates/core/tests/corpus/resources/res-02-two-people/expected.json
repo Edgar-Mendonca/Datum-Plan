@@ -1,0 +1,39 @@
+{
+ "values": [
+  {
+   "what": "Lift work",
+   "probe": {
+    "task": "Lift",
+    "f": "work"
+   },
+   "expect": 16,
+   "why": "Two people × 1 day × 8 h."
+  },
+  {
+   "what": "Lift cost",
+   "probe": {
+    "task": "Lift",
+    "f": "cost"
+   },
+   "expect": 800,
+   "why": "8 h × 40 + 8 h × 60."
+  },
+  {
+   "what": "Check work",
+   "probe": {
+    "task": "Check",
+    "f": "work"
+   },
+   "expect": 8,
+   "why": "One person, one day."
+  },
+  {
+   "what": "Forecast cost of the plan",
+   "probe": {
+    "fig": "cost"
+   },
+   "expect": 1120,
+   "why": "800 + 8 h × 40 = 1,120: the tasks' costs add up exactly."
+  }
+ ]
+}

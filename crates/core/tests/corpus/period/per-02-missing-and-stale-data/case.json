@@ -1,0 +1,24 @@
+{
+ "id": "per-02-missing-and-stale-data",
+ "suite": "period",
+ "title": "Missing or stale register data is stated at the status date, never counted as zero",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "status date": "Friday 18 Dec 2026",
+  "stale": "the last entry more than two reporting periods (14 days for weeks) before the status date"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:ac11701088552f4c",
+ "ops": [
+  {
+   "Snapshot": {
+    "label": "W51",
+    "comment": ""
+   }
+  }
+ ]
+}

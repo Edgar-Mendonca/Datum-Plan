@@ -446,6 +446,8 @@ pub struct Summary {
     pub off_days: Vec<i64>,
     /// The baselines (0–10) some task has, for Set Baseline to list and to ask before overwriting one.
     pub baselines: Vec<u8>,
+    /// The headline figures as every output shows them (figures.rs `quick`).
+    pub figs: Vec<crate::figures::Fig>,
 }
 
 impl Calc<'_> {
@@ -458,7 +460,6 @@ impl Calc<'_> {
         let (pv, ev, ac) = (tot(&self.ev.pv), tot(&self.ev.ev), tot(&self.ev.ac));
         let pc = p.calendars.iter().position(|c| c.name == p.calendar).unwrap_or(0);
         let cal = &p.calendars[pc];
-        let dur: f64 = leaves.iter().map(|&i| p.tasks[i].weight() as f64).sum();
         let bl_end = p.tasks.iter().filter_map(|t| t.bls.get(&0).map(|b| b.finish)).max();
         let mut bl_set = 0u16;
         for t in p.tasks.iter().filter(|t| !t.bls.is_empty()) { t.bls.keys().for_each(|&k| bl_set |= 1 << k.min(10)); if bl_set == 0x7FF { break } }
@@ -468,11 +469,8 @@ impl Calc<'_> {
         }).collect();
         off_days.sort_unstable();
         let cur = &p.currency;
-        let pct = if dur > 0.0 { leaves.iter().map(|&i| p.tasks[i].pct * p.tasks[i].weight() as f64).sum::<f64>() / dur }
-            else if leaves.is_empty() { 0.0 } else { leaves.iter().map(|&i| p.tasks[i].pct).sum::<f64>() / leaves.len() as f64 };
-        // Without costs there is no earned value: at a status date, % complete against planned % stands in.
-        let planned = if pv > 0.0 || p.status.is_none() { 0.0 } else { crate::sheet::planned_pct(self) };
-        let between = |a: i64, b: i64| if b >= a { s.cals[pc].between(a, b) } else { -s.cals[pc].between(b, a) };
+        let pct = crate::figures::pct(self).unwrap_or(0.0);
+        let (spi, spi_progress, cpi) = crate::figures::indices(self);
         Summary {
             name: p.name.clone(), start: df(s.start), finish: df((s.finish - 1).max(s.start)), s: day(s.start), f: day(s.finish),
             status: p.status.map(|d| d.format(&self.fmt).to_string()).unwrap_or_default(),
@@ -483,15 +481,16 @@ impl Calc<'_> {
             pct,
             work: format!("{} hrs", (tot(&self.l.work) / 60.0).round() + 0.0), cost: fields::money(tot(&self.l.cost), cur),
             bl_finish: bl_end.map(|b| df(b - 1)).unwrap_or_default(),
-            var_finish: bl_end.map(|b| crate::parse::fmt_dur(between(b, s.finish), Unit::D, p.day_min)).unwrap_or_default(),
+            var_finish: crate::figures::variance(self).map(|v| crate::parse::fmt_dur((v * p.day_min as f64).round() as i64, Unit::D, p.day_min)).unwrap_or_default(),
             pv: fields::money(pv, cur), ev: fields::money(ev, cur), ac: fields::money(ac, cur),
-            spi: if pv > 0.0 { Some(ev / pv) } else { (planned > 0.0).then_some(pct / planned) }, spi_progress: pv <= 0.0 && planned > 0.0, cpi: (ac > 0.0).then_some(ev / ac),
+            spi, spi_progress, cpi,
             tasks: leaves.len(), done: leaves.iter().filter(|&&i| p.tasks[i].pct == 100.0).count(),
             late: leaves.iter().filter(|&&i| self.val(i, "late").truth()).count(),
             critical: leaves.iter().filter(|&&i| s.critical(p, i)).count(),
             milestones: leaves.iter().filter(|&&i| p.tasks[i].dur == 0).count(),
             error: self.error.clone(), week: std::array::from_fn(|k| !cal.week[k].is_empty()), off_days,
             baselines: (0..=10).filter(|k| bl_set & (1 << k) != 0).collect(),
+            figs: crate::figures::quick(self).figs,
         }
     }
 }

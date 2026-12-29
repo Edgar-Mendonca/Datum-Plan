@@ -1,0 +1,26 @@
+{
+ "id": "res-05-fixed-units",
+ "suite": "resources",
+ "title": "Fixed units: a longer duration means more work",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "calendar": "Standard (8 h a day)",
+  "rates": "standard rate per hour",
+  "task": "Fixed units; the duration changed from 2 to 4 days by an edit"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:11e686d5f87cf707",
+ "ops": [
+  {
+   "Set": {
+    "uid": 1,
+    "field": "dur",
+    "value": "4d"
+   }
+  }
+ ]
+}

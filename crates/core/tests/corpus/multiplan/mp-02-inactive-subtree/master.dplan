@@ -1,0 +1,21 @@
+{
+ "format": 3,
+ "name": "Master with an inactive subtree",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "Commissioning",
+   "dur": 2400
+  }
+ ],
+ "id": "master-0002",
+ "status": "2026-11-06",
+ "subplans": [
+  {
+   "file": "p1.dplan",
+   "name": "Pump package",
+   "depth": 0
+  }
+ ]
+}

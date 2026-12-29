@@ -709,12 +709,17 @@ fn a_very_large_plan_keeps_fewer_undo_steps() {
 }
 
 /// Public text names file types, never commercial products (the family rule): the window's
-/// strings, the guide, the changelog, the readme, the site text and the project memory.
+/// strings, the guide, the changelog, the readme, the site text, the project memory, the published
+/// quality pages and the reference corpus.
 #[test]
 fn public_text_names_no_commercial_products() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut files: Vec<std::path::PathBuf> = ["CHANGELOG.md", "README.md", "SECURITY.md", "docs/site.json", "docs/MEMORY.md", "docs/guide/en.md", "docs/guide/zh.md"].iter().map(|f| root.join(f)).collect();
     if let Ok(rd) = std::fs::read_dir(root.join("ui/src")) { files.extend(rd.filter_map(|e| e.ok()).map(|e| e.path())) }
+    // The published quality pages and the reference corpus (every case's files) too.
+    if let Ok(rd) = std::fs::read_dir(root.join("docs/quality")) { files.extend(rd.filter_map(|e| e.ok()).map(|e| e.path())) }
+    fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) { for e in std::fs::read_dir(d).into_iter().flatten().flatten() { let p = e.path(); if p.is_dir() { walk(&p, out) } else { out.push(p) } } }
+    walk(&root.join("crates/core/tests/corpus"), &mut files);
     let banned = ["Excel", "Microsoft Project", "MS Project", "Primavera", "PowerPoint", "Microsoft Word"];
     let mut found = vec![];
     for f in files.iter().filter(|f| f.is_file()) {

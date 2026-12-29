@@ -1,0 +1,22 @@
+{
+ "values": [
+  {
+   "what": "A ef",
+   "probe": {
+    "task": "A",
+    "f": "ef"
+   },
+   "expect": "2026-11-08 17:00",
+   "why": "7 days, Mon 2 to Sun 8."
+  },
+  {
+   "what": "B es",
+   "probe": {
+    "task": "B",
+    "f": "es"
+   },
+   "expect": "2026-11-09 08:00",
+   "why": "The next working minute after Sun 8 17:00 is Mon 9 08:00."
+  }
+ ]
+}

@@ -1,0 +1,16 @@
+{
+ "id": "cal-06-leap-year",
+ "suite": "calendars",
+ "title": "29 February 2028 is a working day",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "day": "8 h",
+  "start": "Monday 28 Feb 2028"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:00792db5d1a13557"
+}

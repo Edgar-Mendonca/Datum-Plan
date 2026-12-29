@@ -1,0 +1,29 @@
+{
+ "values": [
+  {
+   "what": "EV",
+   "probe": {
+    "task": "A",
+    "f": "ev"
+   },
+   "expect": 800,
+   "why": "100 % of 800."
+  },
+  {
+   "what": "SPI",
+   "probe": {
+    "fig": "spi"
+   },
+   "expect": 1.0,
+   "why": "EV 800 ÷ PV 800 (all planned by the status date)."
+  },
+  {
+   "what": "% complete",
+   "probe": {
+    "fig": "pct"
+   },
+   "expect": 100,
+   "why": "One task, finished."
+  }
+ ]
+}

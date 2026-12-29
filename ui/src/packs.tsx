@@ -15,7 +15,7 @@ import { aiOn, aiLink } from "./ai";
 import { tx, t, tl } from "./i18n";
 
 export type PItem = { kind: string; title?: string; show?: string; unit?: string; base?: number; from?: string | null; to?: string | null; level?: number; src?: string; text?: string; one?: boolean; pair?: boolean; key?: string; no_status?: boolean };
-export type Pack = { name: string; template?: string; look: string; out: string[]; title?: string; logos?: number[]; items: PItem[]; narr?: { key: string; period: string; text: string; draft?: boolean }[]; styles?: { kind: string; file: string }[]; charts?: string };
+export type Pack = { name: string; template?: string; look: string; out: string[]; title?: string; logos?: number[]; items: PItem[]; narr?: { key: string; period: string; text: string; draft?: boolean }[]; styles?: { kind: string; file: string }[]; charts?: string; period?: number };
 type Uses = { file: string; kind: string; used: string[]; missing: string[]; alone?: string[] };
 type Entry = { path: string; name: string; about: string; look: string; items: number; styles: string[]; shared: boolean };
 type Gallery = { mine: Entry[]; shared: Entry[]; shared_dir: string; note: string };
@@ -339,7 +339,8 @@ export const PacksView = () => {
           <div class="panel pkpicker">
             <div class="pkhead"><label>Look<select onChange={e => setK({ look: e.currentTarget.value })}><For each={cat()?.looks ?? []}>{l => <option value={l.key} selected={l.key === k()!.look}>{tx(l.name)}</option>}</For></select></label>
               <label>Subtitle<input placeholder={k()!.name} value={k()!.title ?? ""} onFocus={track} onChange={e => setK({ title: e.currentTarget.value })} /></label>
-              <label>Output<select class="pkout" onChange={e => setK({ out: e.currentTarget.value.split(",") })}><For each={OUTS}>{([v, l]) => <option value={v} selected={(k()!.out ?? ["pptx"]).join(",") === v}>{tx(l)}</option>}</For></select></label></div>
+              <label>Output<select class="pkout" onChange={e => setK({ out: e.currentTarget.value.split(",") })}><For each={OUTS}>{([v, l]) => <option value={v} selected={(k()!.out ?? ["pptx"]).join(",") === v}>{tx(l)}</option>}</For></select></label>
+              <label title="Report the plan as it is now, or a closed period: its key figures and change ledger as stored at the close, the same every time">Period<select class="pkperiod" onChange={e => setK({ period: +e.currentTarget.value || undefined })}><option value="0" selected={!k()!.period}>{tx("Now")}</option><For each={P().snapshots}>{(x, i) => <option value={i() + 1} selected={k()!.period === i() + 1}>{x.label || x.date || ""}</option>}</For></select></label></div>
             <div class="pkstyle"><span title="Your company's own presentation (.pptx, .potx) and document (.docx, .dotx): their master, layouts, styles, fonts, colours, header, footer and logo; the look above fills in what they lack">Company style</span>
               <For each={["pptx", "docx"]}>{kind => { const f = () => k()!.styles?.find(x => x.kind === kind); return <Show when={f()} fallback={<button class="btn sm" disabled={!saved() || dirty()} title={!saved() || dirty() ? tx("Save the pack first") : kind === "pptx" ? tx("Choose a presentation (.pptx or .potx) as this pack's style") : tx("Choose a document (.docx or .dotx) as this pack's style")} onClick={() => pickStyle(kind)}>{kind === "pptx" ? tx("Presentation template…") : tx("Document template…")}</button>}>
                 <span class="pkfile" title={kind === "pptx" ? tx("Presentation style") : tx("Document style")}>{f()!.file}<button class="ib" title="Remove this company style" disabled={dirty()} onClick={() => pickStyle(kind, true)}>✕</button></span></Show>; }}</For>

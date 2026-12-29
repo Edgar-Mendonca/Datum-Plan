@@ -24,8 +24,8 @@ const JSON: (&str, &str) = ("--json", "write the result as JSON (the fields belo
 pub const COMMON: [(&str, &str); 3] = [("--quiet", "print nothing but errors; the exit code tells the result"), ("--help", "this help"), ("--project ID", "the project of an XER file that holds several (see `projects`)")];
 
 /// Every command, in the order the help lists them.
-pub const COMMANDS: [Cmd; 25] = [
-    Cmd { name: "info", args: "FILE", about: "plan facts: dates, tasks, cost, critical tasks (JSON)", flags: &[], json: "name, start, finish, duration, status_date, tasks, done, late, complete_pct, work, cost, spi, cpi, critical_tasks, error", plan: true },
+pub const COMMANDS: [Cmd; 28] = [
+    Cmd { name: "info", args: "FILE", about: "plan facts: dates, tasks, cost, critical tasks (JSON)", flags: &[], json: "name, start, finish, duration, status_date, tasks, done, late, complete_pct, work, cost, spi, cpi, critical_tasks, error, figures {KEY: {value, text}} (finish, bl_finish, variance, pct, pct_work, pct_phys, progress, planned, spi, cpi, eac, float, bac, cost, ac, budget, issues, mh_planned, mh_earned, health, tasks)", plan: true },
     Cmd { name: "schedule", args: "FILE", about: "every task with its dates and float", flags: &[("--csv", "as CSV (RFC 4180)")], json: "", plan: true },
     Cmd { name: "update", args: "FILE --status-date D", about: "Update Period without the window: progress from a sheet, timesheet hours, the new status date, the threshold check and, with --close, the period closed, as one operation", flags: &[
         ("--status-date D", "the new status date (YYYY-MM-DD)"), ("--progress SHEET", "progress by Activity ID from a .csv or .xlsx in the columns the window's Update from Spreadsheet reads (Activity ID, Actual start, % complete, Actual finish, Remaining duration…)"),
@@ -42,6 +42,15 @@ pub const COMMANDS: [Cmd; 25] = [
     Cmd { name: "level", args: "FILE", about: "level resources (delay tasks so no one is over capacity)", flags: &[SAVE, IN_PLACE, JSON], json: "file, finish_before, finish_after, finish_days, moved, saved", plan: true },
     Cmd { name: "compare", args: "A B", about: "the change record from plan A to plan B: dates, durations, links, progress, the critical path", flags: &[JSON], json: "finish, finish_var, days, tasks, moved, added, deleted, entered, left, counts, items [{uid, id, name, kind, was, now, days, why, by, cp, crit}]", plan: false },
     Cmd { name: "run", args: "SCRIPT.json", about: "run a batch of steps over one or more plans (see the guide's Command line section)", flags: &[JSON], json: "files [{file, code, steps [{step, code, text}]}], code", plan: false },
+    Cmd { name: "ledger", args: "FILE", about: "the closed periods and the change ledger of one: the period's figures (original and corrected), what was missing or stale, and the tasks that moved with what drove them", flags: &[
+        ("--period N", "a closed period, 1 the first (default: the last)"), ("--export OUT", "write the ledger to OUT (.xlsx, .ods or .csv)"), JSON],
+        json: "periods [{n, label, date, state, hash, template, since, moved, figs [{key, value, text}], corrected, corrections [{on, by, reason, figs}], notes, lines [{uid, id, name, scope, start, finish, days, driver, cal, status, rem, pct, source, by, accepted, crit}], shown, old}]", plan: true },
+    Cmd { name: "quality", args: "FILES|DIR", about: "the schedule-quality figures of several plans side by side (a folder's plans, or a master and its subplans), and each plan's trend over its closed periods; plans not read or stale are listed", flags: &[
+        ("--md OUT", "also write the benchmark as Markdown to OUT"), JSON],
+        json: "plans [{name, file, status, grade, assessed, state, problem}], rows [{key, name, unit, values}], trends [{plan, periods, rows}], unread, stale", plan: false },
+    Cmd { name: "verify", args: "[DIR]", about: "run the reference corpus (default crates/core/tests/corpus): each case's values against the hand-worked ones, self-authored and independent cases apart; exit 1 when one fails", flags: &[
+        ("--suite S", "one suite: cpm, calendars, resources, evm, multiplan, exchange, risk, period or reporting"), ("--md OUT", "write the results as Markdown to OUT (docs/quality/RESULTS.md)"), JSON],
+        json: "version, dir, cases [{id, suite, title, source, by, on, dir, state, error, values [{what, probe, expect, got, pass, why}]}], totals [{source, suite, cases, pass, fail, not_run, values, values_pass, values_fail, values_not_run}]", plan: false },
     Cmd { name: "report", args: "FILE", about: "the import report of an XML, XER or .mpp file: what was read, changed or left out, and whether the dates match the file", flags: &[("--strict", "exit 1 when the dates differ from the file")], json: "", plan: false },
     Cmd { name: "projects", args: "FILE", about: "the projects of an XER file (ID, name, activities)", flags: &[], json: "", plan: false },
     Cmd { name: "ops", args: "", about: "the named operations, with an example of each", flags: &[], json: "", plan: false },
@@ -49,7 +58,7 @@ pub const COMMANDS: [Cmd; 25] = [
     Cmd { name: "export", args: "FILE OUT", about: "save as .dplan .xml .xer .csv .xlsx .json .html .ics .mpx .pmxml", flags: &[IN_PLACE], json: "", plan: true },
     Cmd { name: "risk", args: "FILE", about: "schedule risk: P50, P80, P90 finish", flags: &[("--runs N", "simulation runs (default 1000)")], json: "", plan: true },
     Cmd { name: "lookahead", args: "FILE", about: "the next weeks' work and open constraints", flags: &[("--weeks N", "weeks ahead (default 3)")], json: "", plan: true },
-    Cmd { name: "pack", args: "FILE OUT.pptx|OUT.docx", about: "write a report pack as a presentation or a document (by the extension)", flags: &[("--pack NAME", "a pack the plan saved"), ("--template KEY", "a built-in template (monthly, weekly, executive, milestones, lookahead, risk, revision, procurement), a .dpack file or the name of a template you saved"), ("--look LOOK", "blue, mono or grey"), ("--style FILE", "a company style (.pptx .potx .docx .dotx)"), ("--charts STYLE", "company (default with a style) or pack: the charts' look")], json: "", plan: true },
+    Cmd { name: "pack", args: "FILE OUT.pptx|OUT.docx", about: "write a report pack as a presentation or a document (by the extension)", flags: &[("--pack NAME", "a pack the plan saved"), ("--template KEY", "a built-in template (monthly, weekly, executive, milestones, lookahead, risk, revision, procurement), a .dpack file or the name of a template you saved"), ("--look LOOK", "blue, mono or grey"), ("--style FILE", "a company style (.pptx .potx .docx .dotx)"), ("--charts STYLE", "company (default with a style) or pack: the charts' look"), ("--period N", "report closed period N (1 the first): its key figures and change ledger as stored at the close"), ("--original", "with --period: the period's original figures, not the corrected ones")], json: "", plan: true },
     Cmd { name: "hours", args: "FILE", about: "a timesheet week: each task's hours per day, planned and left", flags: &[("--week D", "a day of the week (default: the status date)"), ("--person NAME", "one person"), ("--show WHAT", "assigned, progress or all")], json: "", plan: true },
     Cmd { name: "hours-import", args: "FILE SHEET", about: "book the hours of a timesheet sheet (Person, Task ID, Task name, Date, Hours)", flags: &[("--assign", "add people to tasks they are not on"), SAVE, IN_PLACE], json: "", plan: true },
     Cmd { name: "budget", args: "FILE", about: "the budget by account against baseline, forecast, actual and committed cost, and the funding check", flags: &[("--unit U", "week or month"), JSON], json: "budget, funding", plan: true },
@@ -199,6 +208,8 @@ pub fn run(words: &[String], today: NaiveDate) -> R {
     }
     match c.name {
         "convert" => convert(&a, today),
+        "quality" => quality(&a, today),
+        "verify" => verify(&a, words, today),
         "compare" => compare(&a, today),
         "run" => run_script(&a, today),
         "report" => report(&a),
@@ -304,6 +315,15 @@ pub fn on_plan(c: &Cmd, x: &mut Ctx, a: &Args) -> R {
             let v = crate::issues::view(&Calc::new(&x.d.p, FMT, today));
             if json_out { return ok(serde_json::to_string_pretty(&json!({ "issues": v.issues, "rules": v.rules, "counts": v.counts, "check": pv })).unwrap_or_default()) }
             ok(format!("{}{saved}", crate::issues::text(&x.d.p, &v, pv.as_ref())))
+        }
+        "ledger" => {
+            let p = &x.d.p;
+            if p.snapshots.is_empty() { return Err(usage("The plan has no closed period yet (close one with update --close).")) }
+            let n = match a.num::<usize>("--period")? { Some(n) if (1..=p.snapshots.len()).contains(&n) => n - 1, Some(_) => return Err(usage(format!("--period is a closed period from 1 to {}.", p.snapshots.len()))), None => p.snapshots.len() - 1 };
+            if let Some(o) = a.val("--export") { crate::ledger::write(&x.path(o), p, n, FMT)? }
+            let v = crate::ledger::view(p, Some(n), FMT, crate::ledger::MAX_LINES);
+            if json_out { return ok(serde_json::to_string_pretty(&json!({ "periods": v })).unwrap_or_default()) }
+            ok(crate::ledger::text(p, &v) + &a.val("--export").map_or(String::new(), |o| format!("\nSaved {o}")))
         }
         "views" => {
             let lib = a.val("--library").map(|f| std::fs::read_to_string(x.path(f)).map_err(|e| format!("Could not read {f}: {e}")).and_then(|t| crate::viewlib::read(&t))).transpose()?;
@@ -495,6 +515,68 @@ fn convert(a: &Args, today: NaiveDate) -> R {
     ok(t)
 }
 
+/// The plans a quality benchmark compares: each file named (a master brings its subplans), each plan of a folder.
+fn quality(a: &Args, today: NaiveDate) -> R {
+    if a.pos.is_empty() { return Err(usage("Give the plans or a folder: datum-cli quality FILES|DIR")) }
+    let plans = quality_plans(&a.pos, a.val("--project"), today)?;
+    let b = crate::quality::bench(&plans, today);
+    if let Some(o) = a.val("--md") { std::fs::write(o, format!("# Quality benchmark\n\n{} plans, {today}\n\n{}\n", b.plans.len(), crate::quality::text(&b, true))).map_err(|e| usage(format!("{o}: {e}")))? }
+    if a.on("--json") { return ok(serde_json::to_string_pretty(&b).unwrap_or_default()) }
+    ok(crate::quality::text(&b, false))
+}
+
+/// The plans of a quality benchmark: (name, file, the plan or why it was not read), each file once.
+pub fn quality_plans(pos: &[String], project: Option<&str>, today: NaiveDate) -> Result<Vec<crate::quality::Input>, Fail> {
+    let mut files: Vec<PathBuf> = vec![];
+    for x in pos {
+        let p = Path::new(x);
+        if p.is_dir() {
+            let mut v: Vec<PathBuf> = std::fs::read_dir(p).map_err(|e| usage(format!("{x}: {e}")))?.flatten().map(|e| e.path())
+                .filter(|f| f.is_file() && f.extension().and_then(|e| e.to_str()).is_some_and(|e| matches!(e.to_lowercase().as_str(), "dplan" | "xml" | "xer" | "pmxml" | "mpx" | "mpp"))).collect();
+            v.sort();
+            files.extend(v);
+        } else { files.push(p.into()) }
+    }
+    let mut plans: Vec<crate::quality::Input> = vec![];
+    let mut seen: Vec<String> = vec![];
+    for f in files {
+        let name = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let key = crate::links::key(&f.display().to_string());
+        if seen.contains(&key) { continue }
+        seen.push(key);
+        match open(&f.display().to_string(), project, today, Path::new("")) {
+            Ok(x) => {
+                let subs = x.d.p.subplans.clone();
+                plans.push((name, f.display().to_string(), Ok(x.d.p)));
+                // A master: its subplans, from beside it.
+                for sp in subs {
+                    let g = f.parent().unwrap_or(Path::new("")).join(crate::links::file_name(&sp.file));
+                    let key = crate::links::key(&g.display().to_string());
+                    if seen.contains(&key) { continue }
+                    seen.push(key);
+                    let r = open(&g.display().to_string(), None, today, Path::new("")).map(|x| x.d.p).map_err(|e| e.msg);
+                    plans.push((if sp.name.is_empty() { crate::links::file_name(&sp.file).to_string() } else { sp.name.clone() }, g.display().to_string(), r));
+                }
+            }
+            Err(e) => plans.push((name, f.display().to_string(), Err(e.msg))),
+        }
+    }
+    Ok(plans)
+}
+
+/// The reference corpus: every case against its hand-worked values.
+fn verify(a: &Args, words: &[String], today: NaiveDate) -> R {
+    let dir = PathBuf::from(a.pos.first().map_or("crates/core/tests/corpus", String::as_str));
+    let r = crate::verify::run(&dir, a.val("--suite"))?;
+    if let Some(o) = a.val("--md") {
+        let env = format!("{} {}, {} threads", std::env::consts::OS, std::env::consts::ARCH, std::thread::available_parallelism().map_or(1, |n| n.get()));
+        std::fs::write(o, crate::verify::markdown(&r, today, &env, &format!("datum-cli {}", words.join(" ")))).map_err(|e| usage(format!("{o}: {e}")))?;
+    }
+    let code = r.code();
+    if a.on("--json") { return Ok(Done { code, text: serde_json::to_string_pretty(&r).unwrap_or_default() }) }
+    Ok(Done { code, text: crate::verify::text(&r) })
+}
+
 fn compare(a: &Args, today: NaiveDate) -> R {
     let (Some(fa), Some(fb)) = (a.pos.first(), a.pos.get(1)) else { return Err(usage("Give two plans: datum-cli compare A B")) };
     let (x, y) = (open(fa, a.val("--project"), today, Path::new(""))?, open(fb, a.val("--project"), today, Path::new(""))?);
@@ -547,6 +629,11 @@ fn pack(x: &mut Ctx, a: &Args) -> R {
         }
     };
     if let Some(l) = a.val("--look") { k.look = l.into() }
+    if let Some(n) = a.num::<u32>("--period")? {
+        if n == 0 || n as usize > p.snapshots.len() { return Err(usage(format!("--period is a closed period from 1 to {}.", p.snapshots.len()))) }
+        k.period = Some(n);
+        if a.on("--original") { for it in k.items.iter_mut().filter(|x| x.kind == "figures") { it.show = "original".into() } }
+    }
     if let Some(cs) = a.val("--charts") { if !matches!(cs, "company" | "pack") { return Err(usage("--charts is company or pack.")) } k.charts = cs.into() }
     if let Some(f) = a.val("--style") {
         let kind = crate::pack::style::kind_of(f).ok_or("A company style is a presentation (.pptx, .potx) or a document (.docx, .dotx).")?;
@@ -718,8 +805,12 @@ fn info(p: &Project, today: NaiveDate) -> Result<Value, String> {
     let s = c.summary();
     let crit: Vec<String> = (0..p.tasks.len()).filter(|&i| !c.s.summary[i] && !c.s.off[i] && c.s.critical(p, i)).map(|i| p.tasks[i].name.clone()).take(30).collect();
     Ok(json!({ "name": s.name, "start": s.start, "finish": s.finish, "duration": s.dur, "status_date": s.status, "tasks": s.tasks, "done": s.done, "late": s.late,
-        "complete_pct": (s.pct * 10.0).round() / 10.0, "work": s.work, "cost": s.cost, "spi": s.spi, "cpi": s.cpi, "critical_tasks": crit, "error": s.error }))
+        "complete_pct": (s.pct * 10.0).round() / 10.0, "work": s.work, "cost": s.cost, "spi": s.spi, "cpi": s.cpi, "critical_tasks": crit, "error": s.error,
+        "figures": figures_json(&crate::figures::of(&c)) }))
 }
+
+/// The headline figures as JSON: key → {value, text} (the same as every other output; figures.rs).
+fn figures_json(f: &crate::figures::Figures) -> Value { Value::Object(f.figs.iter().map(|x| (x.key.clone(), json!({ "value": x.value, "text": x.text }))).collect()) }
 
 fn table(p: &Project, csv: bool, today: NaiveDate) -> Result<String, String> {
     let c = Calc::new(p, FMT, today);

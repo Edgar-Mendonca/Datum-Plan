@@ -1,0 +1,12 @@
+{
+ "values": [
+  {
+   "what": "Round trip through XER",
+   "probe": {
+    "roundtrip": "xer"
+   },
+   "expect": "equal",
+   "why": "Every task's start, finish, duration and links read back unchanged."
+  }
+ ]
+}

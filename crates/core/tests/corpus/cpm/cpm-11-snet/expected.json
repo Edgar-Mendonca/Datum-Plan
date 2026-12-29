@@ -1,0 +1,31 @@
+{
+ "values": [
+  {
+   "what": "A es",
+   "probe": {
+    "task": "A",
+    "f": "es"
+   },
+   "expect": "2026-11-04 08:00",
+   "why": "SNET Wed 4: no earlier than Wed 4 08:00."
+  },
+  {
+   "what": "A ef",
+   "probe": {
+    "task": "A",
+    "f": "ef"
+   },
+   "expect": "2026-11-05 17:00",
+   "why": "2 days: Wed 4 and Thu 5."
+  },
+  {
+   "what": "B es",
+   "probe": {
+    "task": "B",
+    "f": "es"
+   },
+   "expect": "2026-11-06 08:00",
+   "why": "After A: Fri 6."
+  }
+ ]
+}

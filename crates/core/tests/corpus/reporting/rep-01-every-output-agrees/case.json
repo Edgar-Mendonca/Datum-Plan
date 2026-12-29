@@ -1,0 +1,15 @@
+{
+ "id": "rep-01-every-output-agrees",
+ "suite": "reporting",
+ "title": "One figure, the same in every output",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "outputs": "the window's figures, the per-edit summary, a sheet formula on Figures[...], the exported workbook read back, the report pack's key figures and placeholders, and datum-cli info --json"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:b7b1b43bc6fc2452"
+}

@@ -1,0 +1,16 @@
+{
+ "id": "res-07-fixed-cost-and-people",
+ "suite": "resources",
+ "title": "Fixed cost plus people: the costs add",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "calendar": "Standard (8 h a day)",
+  "rates": "standard rate per hour"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:90830f152e5a70d7"
+}

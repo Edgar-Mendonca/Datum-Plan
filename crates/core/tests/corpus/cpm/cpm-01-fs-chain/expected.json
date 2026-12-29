@@ -1,0 +1,67 @@
+{
+ "values": [
+  {
+   "what": "A es",
+   "probe": {
+    "task": "A",
+    "f": "es"
+   },
+   "expect": "2026-11-02 08:00",
+   "why": "The project starts Monday 2 Nov at 08:00."
+  },
+  {
+   "what": "A ef",
+   "probe": {
+    "task": "A",
+    "f": "ef"
+   },
+   "expect": "2026-11-06 17:00",
+   "why": "5 days: Mon 2 to Fri 6, ending at 17:00."
+  },
+  {
+   "what": "B es",
+   "probe": {
+    "task": "B",
+    "f": "es"
+   },
+   "expect": "2026-11-09 08:00",
+   "why": "FS: after A's finish Fri 6 17:00; the next working minute is Mon 9 08:00."
+  },
+  {
+   "what": "B ef",
+   "probe": {
+    "task": "B",
+    "f": "ef"
+   },
+   "expect": "2026-11-11 17:00",
+   "why": "3 days: Mon 9, Tue 10, Wed 11."
+  },
+  {
+   "what": "C ef",
+   "probe": {
+    "task": "C",
+    "f": "ef"
+   },
+   "expect": "2026-11-13 17:00",
+   "why": "C starts Thu 12 08:00; 2 days end Fri 13 17:00."
+  },
+  {
+   "what": "B tf",
+   "probe": {
+    "task": "B",
+    "f": "tf"
+   },
+   "expect": 0,
+   "why": "On the only path: late finish = early finish, float 0."
+  },
+  {
+   "what": "C critical",
+   "probe": {
+    "task": "C",
+    "f": "critical"
+   },
+   "expect": true,
+   "why": "Zero float: critical."
+  }
+ ]
+}

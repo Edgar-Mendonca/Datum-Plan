@@ -523,6 +523,8 @@ export const Reports = () => {
 
 const Report = (p: { kind: string; back: () => void }) => {
   const s = () => out()!.summary;
+  /** A headline figure as every output shows it ("—" when it cannot be worked out). */
+  const fig = (k: string) => s().figs?.find(f => f.key === k)?.text ?? "—";
   const name = () => REPORTS.find(x => x[0] === p.kind)![1];
   const unit = () => (s().f - s().s > 240 ? "month" : "week");
   const [curve] = createResource(() => [tick(), p.kind], () => call<Curve>("curve", { unit: unit() }));
@@ -543,8 +545,8 @@ const Report = (p: { kind: string; back: () => void }) => {
       <Tools title={name()}><button class="btn" onClick={p.back}>‹ All reports</button></Tools>
       <Brand title={name()} />
       <div class="kpis">
-        <Kpi v={`${Math.round(s().pct)}%`} l="Complete" /><Kpi v={s().finish} l="Finish" /><Kpi v={s().var_finish || "—"} l="Finish variance" />
-        <Kpi v={s().cost} l="Cost" /><Kpi v={s().spi?.toFixed(2) ?? "—"} l={s().spi_progress ? "SPI (progress)" : "SPI"} bad={(s().spi ?? 1) < 0.95} /><Kpi v={s().cpi?.toFixed(2) ?? "—"} l="CPI" bad={(s().cpi ?? 1) < 0.95} /><Kpi v={s().late} l="Late tasks" bad={s().late > 0} />
+        <Kpi v={fig("pct")} l="Complete" /><Kpi v={fig("finish")} l="Finish" /><Kpi v={fig("variance")} l="Finish variance" />
+        <Kpi v={fig("cost")} l="Cost" /><Kpi v={fig("spi")} l={s().spi_progress ? "SPI (progress)" : "SPI"} bad={(s().spi ?? 1) < 0.95} /><Kpi v={fig("cpi")} l="CPI" bad={(s().cpi ?? 1) < 0.95} /><Kpi v={s().late} l="Late tasks" bad={s().late > 0} />
       </div>
       <Show when={(p.kind === "ev" || p.kind === "cost") && curve()}>{cv => {
         const c = cv();
@@ -564,14 +566,18 @@ const Report = (p: { kind: string; back: () => void }) => {
             <ChartBox title="Complete at each closed period" type="line" fmt="pct" max={100} labels={P().snapshots.map(x => snapDay(x.date))} datasets={[line("% complete", P().snapshots.map(x => x.pct), COL.blue)]} />
             <ChartBox title="Forecast finish at each closed period (days from the first)" type="line" labels={P().snapshots.map(x => snapDay(x.date))} datasets={[line("Finish slip (days)", P().snapshots.map(x => (x.finish - P().snapshots[0].finish) / 1440), COL.blue)]} />
           </div>
-          <div class="panel"><table class="tbl"><thead><tr><th>Date</th><th>Label</th><th>Finish</th><th class="r">Complete</th><th class="r">Cost</th><th>Comment</th></tr></thead>
-            <tbody><For each={P().snapshots}>{x => <tr><td>{snapDay(x.date)}</td><td>{x.label}</td><td>{fmtDay(x.finish / 1440 - 0.01, "long")}</td><td class="r">{Math.round(x.pct)}%</td><td class="r">{money(x.cost, P().currency)}</td><td>{x.comment}</td></tr>}</For></tbody></table></div>
+          <div class="panel"><table class="tbl"><thead><tr><th>Date</th><th>Label</th><th>Finish</th><th class="r">Complete</th><th class="r">Cost</th><th>Comment</th><th /></tr></thead>
+            <tbody><For each={P().snapshots}>{(x, i) => <tr><td>{snapDay(x.date)}</td><td>{x.label}</td><td>{fmtDay(x.finish / 1440 - 0.01, "long")}</td><td class="r">{snapFig(x, "pct", `${Math.round(x.pct)}%`)}</td><td class="r">{snapFig(x, "cost", money(x.cost, P().currency))}</td><td>{x.comment}</td>
+              <td><button class="btn sm ldopen" title="The period's figures and change ledger" onClick={() => import("./ledger").then(m => m.closedPeriods(i()))}>Ledger…</button></td></tr>}</For></tbody></table></div>
         </Show>
       </Show>
       <Show when={cols[p.kind]}><div class="panel"><h2>{name()}</h2><Table g={g()} empty="No tasks match." /></div></Show>
     </section>
   );
 };
+
+/** A closed period's figure as stored at the close (periods closed before 0.14.14: the fallback). */
+const snapFig = (x: { figs?: { key: string; text: string }[] }, k: string, old: string) => x.figs?.find(f => f.key === k)?.text ?? old;
 
 /** A closed period's day (stored as yyyy-mm-dd) in the plan's date format. */
 const snapDay = (d: string | null) => (d ? fmtDay(dateDay(new Date(`${d}T00:00`))) : "");

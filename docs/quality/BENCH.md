@@ -1,0 +1,52 @@
+# Engine benchmark
+
+Times and memory of the scheduling engine on synthetic plans of 1,000, 10,000 and 100,000 tasks: chains of 49 tasks of 1 to 5 days under a summary every 50 rows, finish-to-start links. They are measurements on one machine, not a comparison with any other program; derive targets from them only after runs on your own hardware.
+
+## How it was run
+
+```
+cargo run -q --release -p datum-core --example bench -- 1000
+cargo run -q --release -p datum-core --example bench -- 10000
+cargo run -q --release -p datum-core --example bench -- 100000   # npm run bench
+```
+
+| | |
+|---|---|
+| Date | 2026-12-29 |
+| Version | Datum Plan 0.14.14 (development build of the release branch) |
+| Hardware | Intel Xeon processor at 2.10 GHz, 4 threads, 15 GB memory (a shared cloud machine: times vary by ±20 %) |
+| System | Linux x86_64, Rust 1.101.0, release profile |
+
+Wall time of one run each, as the benchmark prints it. *Peak memory* is the high-water mark of the whole benchmark process (it holds several copies of the plan, the sheets and the levelling cases at once).
+
+## Results
+
+| | 1,000 tasks | 10,000 tasks | 100,000 tasks |
+|---|---|---|---|
+| Schedule (CPM) | 0.8 ms | 10.5 ms | 151 ms |
+| All fields worked out (calc) | 1.1 ms | 13.0 ms | 174 ms |
+| Task sheet rows (grid) | 2.2 ms | 22.3 ms | 201 ms |
+| Check Schedule (24 checks) | 1.7 ms | 20.1 ms | 237 ms |
+| An edit, the first / the next | 2.3 / 1.3 ms | 30.0 / 18.7 ms | 426 / 248 ms |
+| Save / open (.dplan) | 15.5 / 17.7 ms | 50.2 / 106 ms | 124 / 398 ms |
+| Headline figures (all 21) | 1.2 ms | 17.3 ms | 284 ms |
+| Headline figures shown with each edit | 0.03 ms | 0.4 ms | 10.4 ms |
+| Close a period (no earlier period, no baseline) | 3.8 ms | 51.5 ms | 976 ms |
+| Close a period with its change ledger (98 % of tasks moved; 10,000 lines kept) | 6.1 ms | 77.8 ms | 1.32 s |
+| An edit after the close | 2.6 ms | 29.8 ms | 302 ms |
+| Report pack for the past period (title, figures, ledger) | 3.4 ms | 39.5 ms | 233 ms |
+| Change ledger to a workbook | 8.0 ms | 84.2 ms | 103 ms |
+| `update --dry-run` / `update --save` (progress for up to 2,000 tasks, period closed) | 42 / 82 ms | 229 / 377 ms | 3.21 / 5.48 s |
+| `check` | 7.1 ms | 81.5 ms | 989 ms |
+| Peak memory of the whole run | 177 MB | 345 MB | 1,765 MB |
+
+`datum-cli verify` on the whole reference corpus (48 cases, 164 values) takes about 0.1 s.
+
+The ledger run keeps the first 10,000 moved tasks (critical first, then by how far they moved) and counts them all. The edit cycle at 100,000 tasks is the same as in 0.14.13 (445 / 254 / 244 ms there).
+
+## What changed while measuring
+
+Two searches that grew with the square of the plan were found and fixed in this release:
+
+- The day progress is measured at was worked out again for each task when the plan has no status date: period reports, the Project Dashboard and the headline figures took 35 s at 100,000 tasks; now 55 ms for the period report.
+- What drives each moved task was found by searching every link once per task (the change record, the period result, the ledger): closing a period with its ledger took 59 s at 100,000 tasks; now 1.3 s.

@@ -16,11 +16,11 @@ fn guide_plan() -> (Project, NaiveDate) {
     op(Op::Snapshot { label: "Week ending 20 Nov".into(), comment: String::new() });
     op(Op::UpdateProject { through: "2026-12-04".into(), reschedule: false });
     op(Op::ProjectSet { field: "status".into(), value: serde_json::json!("2026-12-04") });
-    op(Op::Snapshot { label: "Week ending 4 Dec".into(), comment: String::new() });
     let uid = |name: &str, p: &Project| p.tasks.iter().find(|t| t.name.contains(name)).map(|t| t.uid).unwrap_or(1);
-    // The 3D CAD model is running late: less done than planned.
+    // The 3D CAD model is running late: less done than planned (the second period's ledger shows what it moved).
     let cad = uid("3D CAD", &doc.p);
     doc.apply(Op::Set { uid: cad, field: "pct".into(), value: "45".into() }, f).unwrap_or_else(|e| panic!("{e}"));
+    doc.apply(Op::Snapshot { label: "Week ending 4 Dec".into(), comment: String::new() }, f).unwrap_or_else(|e| panic!("{e}"));
     let (parts, tests) = (uid("Parts lead", &doc.p), uid("Environmental", &doc.p));
     for o in [
         Op::Risk { id: 0, risk: Some(Risk { name: "Supplier delivers parts late".into(), cause: "Single supplier".into(), prob: 3, impact: 4, owner: "Buyer".into(), response: "Qualify a second supplier".into(), status: "Open".into(), tasks: vec![parts], kind: "Threat".into(), days: 10.0, ..Default::default() }) },
@@ -400,6 +400,18 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
     v["budget_funding"] = serde_json::to_value(budget::funding_view(&c, "month")).unwrap();
     // The Issues view: the register, the rules with their breaches now, and what Check Now would do.
     v["issues"] = serde_json::to_value(issues::view(&c)).unwrap();
+    // 0.14.14: the headline figures, the closed periods with their change ledgers, and a quality benchmark
+    // of this plan, a copy whose status date lags (stale) and a file that is not a plan (not read).
+    v["figures"] = serde_json::to_value(datum_core::figures::of(&c)).unwrap();
+    // (the plan in progress of the guide, with its two closed periods, when this plan has none)
+    let gp = if p.snapshots.is_empty() { guide_plan().0 } else { p.clone() };
+    v["closed_periods"] = serde_json::to_value(datum_core::ledger::view(&gp, None, "%d-%b-%y", 2000)).unwrap();
+    v["ledger_export"] = "C:/Plans/Plan - Change ledger.xlsx".into();
+    let (mut now, mut lag) = (p.clone(), p.clone());
+    now.status = Some(today + chrono::Duration::days(14));
+    lag.name = "Second package".into();
+    lag.status = Some(today - chrono::Duration::days(14));
+    v["quality_bench"] = serde_json::to_value(datum_core::quality::bench(&[(p.name.clone(), "Plan.dplan".into(), Ok(now)), ("Second package".into(), "Second.dplan".into(), Ok(lag)), ("Old package".into(), "Old.dplan".into(), Err("Not a Datum Plan file.".into()))], today)).unwrap();
     // The Views Library: own and shared items against this plan, a save, and a use that meets a clash.
     let (lib, save, used) = views_fixture(&p);
     (v["views_library"], v["views_save"], v["views_use"]) = (lib.clone(), serde_json::json!([save, lib]), serde_json::json!([used, v["state"].clone()]));

@@ -1,0 +1,50 @@
+{
+ "format": 3,
+ "name": "Synthetic master",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "Site installation",
+   "dur": 4800,
+   "ext": [
+    {
+     "pid": "pkg-0001",
+     "file": "p1.dplan",
+     "uid": 6,
+     "kind": "FS",
+     "lag": 0
+    }
+   ]
+  }
+ ],
+ "id": "master-0001",
+ "status": "2026-11-06",
+ "subplans": [
+  {
+   "file": "p1.dplan",
+   "name": "Steam turbine package",
+   "depth": 0
+  },
+  {
+   "file": "p2.dplan",
+   "name": "Motor and drive package",
+   "depth": 0
+  },
+  {
+   "file": "p3.dplan",
+   "name": "Motor and drive package",
+   "depth": 0
+  },
+  {
+   "file": "p4.dplan",
+   "name": "Transformer package",
+   "depth": 0
+  },
+  {
+   "file": "p2.dplan",
+   "name": "Motor and drive package",
+   "depth": 0
+  }
+ ]
+}

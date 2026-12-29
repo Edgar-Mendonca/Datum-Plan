@@ -1,0 +1,26 @@
+{
+ "format": 3,
+ "name": "Milestones",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "Start",
+   "dur": 0,
+   "act_start": "2026-11-02",
+   "act_finish": "2026-11-02",
+   "pct": 100.0
+  },
+  {
+   "uid": 2,
+   "name": "End",
+   "dur": 0,
+   "preds": [
+    {
+     "pred": 1,
+     "kind": "FS"
+    }
+   ]
+  }
+ ]
+}

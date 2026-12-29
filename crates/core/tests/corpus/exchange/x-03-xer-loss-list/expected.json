@@ -1,0 +1,22 @@
+{
+ "values": [
+  {
+   "what": "Left out by XER",
+   "probe": {
+    "left_out": "xer"
+   },
+   "expect": [
+    "1 tasks' baselines"
+   ],
+   "why": "One task has a baseline; the XER export writes none and says so."
+  },
+  {
+   "what": "Left out by Project XML",
+   "probe": {
+    "left_out": "xml"
+   },
+   "expect": [],
+   "why": "Project XML holds the baseline: nothing is left out."
+  }
+ ]
+}

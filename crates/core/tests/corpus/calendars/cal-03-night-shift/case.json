@@ -1,0 +1,17 @@
+{
+ "id": "cal-03-night-shift",
+ "suite": "calendars",
+ "title": "A night shift crossing midnight (22:00 to 06:00)",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "day": "8 h",
+  "start": "Monday 2 Nov 2026",
+  "calendar": "Night: 22:00-24:00 Monday to Friday and 00:00-06:00 Tuesday to Saturday"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:4c30463d3733c0c5"
+}

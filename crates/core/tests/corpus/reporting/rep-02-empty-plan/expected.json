@@ -1,0 +1,44 @@
+{
+ "values": [
+  {
+   "what": "finish in every output",
+   "probe": {
+    "parity": "finish"
+   },
+   "expect": "—",
+   "why": "No task: no finish."
+  },
+  {
+   "what": "pct in every output",
+   "probe": {
+    "parity": "pct"
+   },
+   "expect": "—",
+   "why": "No task to complete."
+  },
+  {
+   "what": "spi in every output",
+   "probe": {
+    "parity": "spi"
+   },
+   "expect": "—",
+   "why": "No value planned or earned."
+  },
+  {
+   "what": "float in every output",
+   "probe": {
+    "parity": "float"
+   },
+   "expect": "—",
+   "why": "No unfinished task."
+  },
+  {
+   "what": "health in every output",
+   "probe": {
+    "parity": "health"
+   },
+   "expect": "—",
+   "why": "Nothing to assess."
+  }
+ ]
+}

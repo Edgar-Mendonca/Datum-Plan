@@ -3768,6 +3768,52 @@ const planItem = async it => { await p.click(".tabs > button:text-is('Home')"); 
     await p.keyboard.press("Escape"); await p.waitForTimeout(100);
     await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200); }
 
+  // 0.14.14: closed periods and the change ledger (Progress › Closed Periods), a correction with its reason, the
+  // export, and the quality benchmark (Schedule › Check › Quality Benchmark) with its not read and stale plans.
+  { const cp = fix.closed_periods, qb = fix.quality_bench;
+    await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(200);
+    await p.click(".tabs > button:text-is('Progress')"); await p.waitForTimeout(150);
+    await p.evaluate(() => { window.__calls = []; });
+    await p.click(".ribbon button:has(span:text-is('Closed Periods'))"); await p.waitForTimeout(400);
+    const dlg = ".dlg:has(.ledger)";
+    check("Closed Periods is on the Progress tab and asks the engine for the periods", !!(await p.$(dlg)) && await p.evaluate(() => window.__calls.some(c => c[0] === "closed_periods")));
+    const per = await p.$$eval(`${dlg} .ldperiods tbody tr`, r => r.map(x => x.textContent));
+    check("…every closed period, with its state and what it is compared with", per.length === cp.length && per[1].includes(cp[1].label) && per[1].includes("Closed") && per[1].includes(cp[1].since), JSON.stringify(per));
+    const last = cp[cp.length - 1], lines = await p.$$eval(`${dlg} .ldtbl tbody tr`, r => r.map(x => [...x.children].map(td => td.textContent)));
+    check("…the last period's ledger: each task with its finish before and after and the driver column", lines.length === last.lines.length && lines[1][5] === last.lines[1].driver && lines[0][3] === `${last.lines[0].finish[0]} → ${last.lines[0].finish[1]}`, JSON.stringify(lines[1]));
+    const figs = await p.$$eval(`${dlg} .ldfigs tbody tr`, r => r.length);
+    check("…and its figures as closed, as the engine stored them", figs === last.figs.length && (await p.textContent(`${dlg} .ldfigs`)).includes(last.figs.find(x => x.key === "pct").text));
+    await p.fill(`${dlg} .chgq`, last.lines[0].name.slice(0, 6)); await p.waitForTimeout(100);
+    check("…search narrows the ledger", (await p.$$(`${dlg} .ldtbl tbody tr`)).length < last.lines.length || last.lines.length === 1);
+    await p.click(`${dlg} footer button:text-is('Export…')`); await p.waitForTimeout(250);
+    check("…Export… writes the ledger (one call for the period shown)", await p.evaluate(n => window.__calls.some(c => c[0] === "ledger_export" && c[1].n === n), last.n));
+    await p.click(`${dlg} footer button:text-is('Correct…')`); await p.waitForTimeout(300);
+    const cd = ".dlg:has(.ldcorr)";
+    await p.click(`${cd} footer .btn.pri`); await p.waitForTimeout(200);
+    check("…Correct… needs a reason before it sends anything", !!(await p.$(cd)) && !(await p.evaluate(() => window.__calls.some(c => c[0] === "apply" && c[1].op.PeriodCorrect))));
+    await p.fill(`${cd} .form input >> nth=0`, "Progress misreported"); await p.fill(`${cd} .form input >> nth=1`, "Planner");
+    await p.fill(`${cd} input.ldin[data-key='pct']`, "50"); await p.click(`${cd} footer .btn.pri`); await p.waitForTimeout(300);
+    const pc = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply" && c[1].op.PeriodCorrect).map(c => c[1].op.PeriodCorrect));
+    check("…then one PeriodCorrect with the period, the reason, who and the corrected figure", pc.length === 1 && pc[0].period === last.n && pc[0].reason === "Progress misreported" && pc[0].by === "Planner" && JSON.stringify(pc[0].values) === '[["pct",50]]', JSON.stringify(pc));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150); if (await p.$(dlg)) { await p.keyboard.press("Escape"); await p.waitForTimeout(150); }
+    await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(150);
+    await p.click(".ribbon button:has(span:text-is('Quality Benchmark'))"); await p.waitForTimeout(400);
+    const qd = ".dlg:has(.qbench)";
+    const heads = await p.$$eval(`${qd} .qtbl thead th`, h => h.map(x => x.textContent));
+    check("Quality Benchmark is in Schedule › Check: the plans side by side, a plan not read and a stale one listed, never left out", heads.length === qb.plans.length + 1 && heads.some(h => h.includes("(not read)")) && heads.some(h => h.includes("(stale)")) && (await p.$$(`${qd} .warnline`)).length === qb.unread + qb.stale, JSON.stringify(heads));
+    const tasks = await p.$$eval(`${qd} .qtbl tbody tr`, r => r.map(x => [...x.children].map(td => td.textContent)).find(c => c[0] === "Tasks"));
+    check("…each figure for each plan as the engine works it out, — where a plan has none", JSON.stringify(tasks.slice(1)) === JSON.stringify(qb.rows.find(r => r.key === "tasks").values.map(v => v === null ? "—" : String(v))), JSON.stringify(tasks));
+    await p.click(`${qd} .seg button:has-text('With every check')`); await p.waitForTimeout(120);
+    check("…With every check adds each check's share", (await p.$$(`${qd} .qtbl tbody tr`)).length > qb.rows.filter(r => !r.key.includes(":")).length);
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    await p.keyboard.press("Control+k"); await p.waitForTimeout(150); await p.fill(".pal input", "change ledger"); await p.waitForTimeout(150);
+    const tm = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    check("Tell Me finds the closed periods and the change ledger", tm.some(x => /Closed periods and the change ledger/.test(x)), JSON.stringify(tm.slice(0, 3)));
+    await p.fill(".pal input", "benchmark"); await p.waitForTimeout(150);
+    check("…and the quality benchmark", (await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent))).some(x => /Quality benchmark/.test(x)));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+  }
+
   // 0.14.12: the Views Library. Reached from View › Layouts ▾ (no new ribbon button); the engine's lists drawn
   // as they come (Mine, Shared marked shared, This plan) with each item's status; kind and search filters; Save to
   // Library sends the plan's picks and asks first; Use in Plan previews, a clash asks Replace / Keep Both / Skip,

@@ -1,0 +1,17 @@
+{
+ "id": "mp-02-inactive-subtree",
+ "suite": "multiplan",
+ "title": "An inactive subtree counts nowhere: not in man-hours, not in % complete",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "plans": "a master and one package whose spare-parts branch is inactive",
+  "status date": "Friday 6 Nov 2026",
+  "man-hours": "planned from baseline work; earned = planned hours × progress made by the status date"
+ },
+ "input": "master.dplan",
+ "checksum": "fnv1a64:883e9561859fdf6e"
+}

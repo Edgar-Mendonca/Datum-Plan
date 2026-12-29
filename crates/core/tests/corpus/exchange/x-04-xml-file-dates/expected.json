@@ -1,0 +1,40 @@
+{
+ "values": [
+  {
+   "what": "B Order start",
+   "probe": {
+    "task": "B Order",
+    "f": "es"
+   },
+   "expect": "2026-11-09 08:00",
+   "why": "FS after A Design (Mon 2 to Fri 6)."
+  },
+  {
+   "what": "G Report start",
+   "probe": {
+    "task": "G Report",
+    "f": "es"
+   },
+   "expect": "2026-11-20 08:00",
+   "why": "F Test ends Tue 17; the FS lag of 2 days (9600 tenths of a minute = 960 minutes) passes Wed 18 and Thu 19."
+  },
+  {
+   "what": "G Report finish",
+   "probe": {
+    "task": "G Report",
+    "f": "ef"
+   },
+   "expect": "2026-11-24 17:00",
+   "why": "2 days: Fri 20 and, Monday 23 being the file's holiday, Tue 24."
+  },
+  {
+   "what": "I Survey start",
+   "probe": {
+    "task": "I Survey",
+    "f": "es"
+   },
+   "expect": "2026-11-04 08:00",
+   "why": "SS +2 days after A Design's start Mon 2: Wed 4."
+  }
+ ]
+}

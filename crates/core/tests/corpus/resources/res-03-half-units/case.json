@@ -1,0 +1,16 @@
+{
+ "id": "res-03-half-units",
+ "suite": "resources",
+ "title": "Half time doubles nothing: work follows units",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "calendar": "Standard (8 h a day)",
+  "rates": "standard rate per hour"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:0f5b6827f53643f8"
+}

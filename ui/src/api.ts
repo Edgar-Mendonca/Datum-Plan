@@ -93,7 +93,7 @@ export interface Project {
   format: number; name: string; start: string; status: string | null; day_min: number; manual_default: boolean; calendar: string; calendars: Calendar[];
   resources: Resource[]; next_uid: number; columns: [string, number][]; code: string; description: string; client: string; manager: string; location: string;
   company: string; logo: string; currency: Currency; setup_done: boolean; id_prefix: string; id_start: number; id_step: number; opts: SchedOpts;
-  health?: Health; limits?: DashLimits; delays?: any[]; fields: CustomDef[]; codes: CodeDef[]; risks: Risk[]; log: LogItem[]; credit: CreditRule[]; snapshots: { date: string | null; label: string; comment: string; finish: number; pct: number; cost: number }[]; ui: any;
+  health?: Health; limits?: DashLimits; delays?: any[]; fields: CustomDef[]; codes: CodeDef[]; risks: Risk[]; log: LogItem[]; credit: CreditRule[]; snapshots: { date: string | null; label: string; comment: string; finish: number; pct: number; cost: number; figs?: { key: string; value: number | null; text: string }[]; corrections?: unknown[] }[]; ui: any;
   /** Named layouts and the one the plan opens with. */
   layouts?: { list: Layout[]; default: string };
   /** Report packs saved in the plan (pack.rs; ui/src/packs.tsx). */
@@ -107,6 +107,8 @@ export interface Summary {
   critical: number; milestones: number; error: string | null; week: boolean[]; off_days: number[];
   /** The baselines (0–10) some task has. */
   baselines?: number[];
+  /** The headline figures as every output shows them (figures.rs). */
+  figs?: { key: string; value: number | null; text: string }[];
 }
 export interface SubPlan { file: string; name: string; level?: number }
 export interface TabInfo { name: string; path: string | null; dirty: boolean; moved: number; role: "master" | "sub" | ""; group: number; level: number; project: string; short: string; color: string }

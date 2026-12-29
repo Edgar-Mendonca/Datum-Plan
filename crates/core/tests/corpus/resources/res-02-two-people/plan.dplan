@@ -1,0 +1,55 @@
+{
+ "format": 3,
+ "name": "Two",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "Lift",
+   "dur": 480,
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    },
+    {
+     "res": 2,
+     "units": 1.0
+    }
+   ]
+  },
+  {
+   "uid": 2,
+   "name": "Check",
+   "dur": 480,
+   "preds": [
+    {
+     "pred": 1,
+     "kind": "FS"
+    }
+   ],
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    }
+   ]
+  }
+ ],
+ "resources": [
+  {
+   "uid": 1,
+   "name": "Rigger",
+   "kind": "Work",
+   "max": 1.0,
+   "rate": 40.0
+  },
+  {
+   "uid": 2,
+   "name": "Crane driver",
+   "kind": "Work",
+   "max": 1.0,
+   "rate": 60.0
+  }
+ ]
+}

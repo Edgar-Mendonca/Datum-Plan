@@ -1,0 +1,17 @@
+{
+ "id": "cal-07-long-closure",
+ "suite": "calendars",
+ "title": "A two-week year-end closure is crossed in one step",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "day": "8 h",
+  "start": "Monday 2 Nov 2026",
+  "exceptions": "19 Dec 2026 to 3 Jan 2027 closed"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:8f1f63cce477eb9e"
+}

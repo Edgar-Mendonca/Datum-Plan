@@ -1,0 +1,26 @@
+{
+ "id": "res-04-fixed-work",
+ "suite": "resources",
+ "title": "Fixed work: a second person halves the duration",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "calendar": "Standard (8 h a day)",
+  "rates": "standard rate per hour",
+  "task": "Fixed work; the second person added by an edit"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:c65e8d92ebcc1636",
+ "ops": [
+  {
+   "Set": {
+    "uid": 1,
+    "field": "res",
+    "value": "Welder A, Welder B"
+   }
+  }
+ ]
+}

@@ -321,3 +321,40 @@ fn the_command_line_asks_which_xer_project() {
     assert!(cl(&["report", &f, "--project", "2"]).is_ok_and(|t| t.contains("not imported")));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn ledger_quality_verify_and_the_figures_in_info() {
+    let d = dir("ledger");
+    let f = plan(&d, "p.dplan");
+    assert!(cl(&["ledger", &f]).is_err_and(|e| e.0 == 2 && e.1.contains("no closed period")));
+    let a = s(&d.join("a.dplan"));
+    cl(&["update", &f, "--status-date", "2026-11-13", "--close", "--save", &a]).unwrap();
+    cl(&["update", &a, "--status-date", "2026-11-20", "--close", "--in-place"]).unwrap();
+    let j: Value = serde_json::from_str(&cl(&["ledger", &a, "--json"]).unwrap()).unwrap();
+    let ps = j["periods"].as_array().unwrap();
+    assert_eq!((ps.len(), ps[1]["since"].as_str(), ps[1]["state"].as_str()), (2, Some("Closed period Week ending 2026-11-13"), Some("Closed")));
+    assert!(ps[1]["figs"].as_array().unwrap().iter().any(|f| f["key"] == "finish"));
+    let x = s(&d.join("ledger.csv"));
+    let t = cl(&["ledger", &a, "--period", "1", "--export", &x]).unwrap();
+    assert!(t.contains("Week ending 2026-11-13") && std::fs::read_to_string(&x).unwrap().starts_with("Activity ID,Task,Scope"));
+    assert!(cl(&["ledger", &a, "--period", "3"]).is_err_and(|e| e.0 == 2));
+    // a pack for a past period
+    let o = s(&d.join("w.pptx"));
+    assert!(cl(&["pack", &a, &o, "--template", "weekly", "--period", "1"]).unwrap().contains("Reported for closed period 1"));
+    // info carries the figures, the same text as every other output
+    let i: Value = serde_json::from_str(&cl(&["info", &a]).unwrap()).unwrap();
+    assert_eq!(i["figures"]["tasks"]["text"].as_str().map(|s| s.parse::<usize>().is_ok()), Some(true));
+    // quality: the folder's plans side by side, a file that is not a plan listed as not read
+    std::fs::write(d.join("broken.dplan"), "not json").unwrap();
+    let q: Value = serde_json::from_str(&cl(&["quality", &s(&d), "--json"]).unwrap()).unwrap();
+    let states: Vec<&str> = q["plans"].as_array().unwrap().iter().map(|p| p["state"].as_str().unwrap()).collect();
+    assert_eq!(states.len(), 3);
+    assert_eq!(q["unread"], 1);
+    assert!(q["trends"].as_array().unwrap().iter().any(|t| t["periods"].as_array().unwrap().len() == 3), "a's two closed periods and now");
+    // verify: the corpus folder given; a missing folder is a usage error
+    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/corpus/cpm");
+    let md = s(&d.join("r.md"));
+    assert!(cl(&["verify", &s(&corpus), "--md", &md]).unwrap().contains("self-authored · cpm"));
+    assert!(std::fs::read_to_string(&md).unwrap().contains("| cpm |"));
+    assert!(cl(&["verify", &s(&d.join("none"))]).is_err_and(|e| e.0 == 2));
+}

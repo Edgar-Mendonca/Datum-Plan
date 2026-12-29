@@ -1,0 +1,31 @@
+{
+ "values": [
+  {
+   "what": "A es",
+   "probe": {
+    "task": "A",
+    "f": "es"
+   },
+   "expect": "2026-11-02 22:00",
+   "why": "The person works nights: the first working minute is Mon 2 22:00."
+  },
+  {
+   "what": "A ef",
+   "probe": {
+    "task": "A",
+    "f": "ef"
+   },
+   "expect": "2026-11-04 06:00",
+   "why": "Two 8-hour shifts: to Tue 3 06:00 and Tue 22:00 to Wed 4 06:00."
+  },
+  {
+   "what": "A work",
+   "probe": {
+    "task": "A",
+    "f": "work"
+   },
+   "expect": 16,
+   "why": "2 days of 8 hours at 100 %."
+  }
+ ]
+}

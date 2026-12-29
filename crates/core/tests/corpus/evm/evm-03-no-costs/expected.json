@@ -1,0 +1,37 @@
+{
+ "values": [
+  {
+   "what": "SPI",
+   "probe": {
+    "fig": "spi"
+   },
+   "expect": 0.8,
+   "why": "No planned value to earn: 40 % complete ÷ 50 % planned = 0.80."
+  },
+  {
+   "what": "CPI",
+   "probe": {
+    "fig": "cpi"
+   },
+   "expect": null,
+   "why": "No actual cost: CPI is undefined (N/A), never 0 or 1."
+  },
+  {
+   "what": "CPI text",
+   "probe": {
+    "fig": "cpi",
+    "text": true
+   },
+   "expect": "—",
+   "why": "N/A reads as a dash."
+  },
+  {
+   "what": "EAC",
+   "probe": {
+    "fig": "eac"
+   },
+   "expect": null,
+   "why": "Without a CPI there is no EAC."
+  }
+ ]
+}

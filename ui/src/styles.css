@@ -2405,3 +2405,21 @@ button.lnk { border: 0; background: none; padding: 0; color: var(--blue); cursor
 .vllist { max-height: 52vh; min-height: 220px; overflow: auto; border: 1px solid var(--line); margin: 6px 0; }
 .tbl.vl td { vertical-align: top; } .tbl.vl tr.sel td { background: var(--sel); } .tbl.vl .vllacks { color: var(--warn-fg); }
 .vlacts { gap: 6px; } .vldone { font-size: 12px; color: var(--text2); margin: 4px 0 0; } .vlclash { margin: 6px 0 8px 18px; }
+
+/* Closed periods and the change ledger; the quality benchmark (ledger.tsx). */
+.dlg.wide:has(.ledger), .dlg.wide:has(.qbench) { width: min(1120px, 95vw); }
+.ledger, .qbench { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ldperiods tr { cursor: pointer; }
+.ldperiods tr.on td { background: var(--sel, #e6f0fc); }
+.ldbody { display: grid; grid-template-columns: minmax(260px, 330px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.ldside { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ldside .ldfigs { width: 100%; }
+.ldmain { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ldwrap { max-height: 46vh; overflow: auto; border: 1px solid var(--line, #dde3ea); max-width: 100%; }
+.ldwrap > table { width: max-content; min-width: 100%; }
+.ldtbl td, .qtbl td, .qtrend td, .qtbl th, .qtrend th { white-space: nowrap; }
+.ldtbl td.lddrv { white-space: normal; min-width: 200px; }
+.ldtbl .pill { margin-left: 6px; }
+.ldin { width: 110px; }
+.warnline { color: var(--warn-ink, #8a5a00); background: var(--warn-bg, #fff6e0); padding: 4px 8px; margin: 0; }
+.qtbl th.late { color: var(--bad, #b42318); }

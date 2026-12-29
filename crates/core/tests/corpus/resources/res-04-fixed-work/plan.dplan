@@ -1,0 +1,35 @@
+{
+ "format": 3,
+ "name": "Fixed work",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "A",
+   "dur": 1920,
+   "task_type": "FixedWork",
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    }
+   ]
+  }
+ ],
+ "resources": [
+  {
+   "uid": 1,
+   "name": "Welder A",
+   "kind": "Work",
+   "max": 1.0,
+   "rate": 0.0
+  },
+  {
+   "uid": 2,
+   "name": "Welder B",
+   "kind": "Work",
+   "max": 1.0,
+   "rate": 0.0
+  }
+ ]
+}

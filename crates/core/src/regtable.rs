@@ -71,6 +71,25 @@ pub const ISSUE_TABLES: [RegTable; 1] = [
         ("d:raised", "Raised"), ("d:due", "Due"), ("value", "Value raised"), ("limit", "Limit"), ("now", "Value at the last check"), ("d:cleared", "Cleared by the plan"), ("notes", "Notes"), ("overdue", "Overdue")]),
 ];
 
+/// The plan's headline figures (figures.rs), one row each: Figures[Value] where Figures[Key] is "spi" (table id 16).
+pub const FIGURE_TABLES: [RegTable; 1] = [("Figures", "The plan's headline figures as every report shows them: key, name, value (a date as a date), text and unit", &[("key", "Key"), ("name", "Figure"), ("value", "Value"), ("text", "Text"), ("unit", "Unit")])];
+
+/// Whether a sheet of the plan reads the Figures table (it is worked out only then).
+pub fn reads_figures(p: &Project) -> bool { p.sheets.iter().any(|s| s.cells.values().any(|v| v.starts_with('=') && v.to_ascii_lowercase().contains("figures["))) }
+
+fn figure_tables(c: &Calc, wb: &mut Workbook) {
+    let rows = crate::figures::of(c).figs.iter().map(|f| {
+        let (name, unit, _) = crate::figures::def(&f.key).unwrap_or(("", "", 0));
+        let v = match (f.value, unit) { (Some(v), "date") => Value::number(v + EPOCH), (Some(v), _) => Value::number(v), _ => Value::Empty };
+        vec![text(&f.key), text(name), v, text(&f.text), text(unit)]
+    }).collect();
+    let t = &FIGURE_TABLES[0];
+    let r = Rows { names: t.2.iter().map(|x| x.1.to_string()).collect(), dates: vec![], rows };
+    let mut sh = sheet(&r, &format!("_{}", t.0));
+    sh.tables.push(table(16, t.0, r.names.clone(), r.rows.len() as u32));
+    wb.sheets.push(Arc::new(sh));
+}
+
 fn date(d: Option<NaiveDate>) -> Value {
     d.map_or(Value::Empty, |d| Value::number((d - NaiveDate::from_ymd_opt(1970, 1, 1).unwrap_or_default()).num_days() as f64 + EPOCH))
 }
@@ -250,6 +269,7 @@ pub fn add_tables(c: &Calc, wb: &mut Workbook) {
     }
     if !p.budget.is_empty() { budget_tables(c, wb) }
     if !p.issues.items.is_empty() { issue_tables(c, wb) }
+    if reads_figures(p) { figure_tables(c, wb) }
     if !p.documents.docs.is_empty() {
         let o = crate::docreg::status(c);
         let t = doc_rows(c, &o, true);

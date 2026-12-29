@@ -1,0 +1,30 @@
+{
+ "values": [
+  {
+   "what": "A ef",
+   "probe": {
+    "task": "A",
+    "f": "ef"
+   },
+   "expect": "2026-11-16 17:00",
+   "why": "40 % of 10 days done leaves 6 days, placed after the status date Fri 6: Mon 9 to Mon 16."
+  },
+  {
+   "what": "B es",
+   "probe": {
+    "task": "B",
+    "f": "es"
+   },
+   "expect": "2026-11-17 08:00",
+   "why": "After A's forecast finish: Tue 17."
+  },
+  {
+   "what": "% complete (duration)",
+   "probe": {
+    "fig": "pct"
+   },
+   "expect": 33.3,
+   "why": "Duration-weighted: (10 d × 40 % + 2 d × 0 %) ÷ 12 d = 33.33 %, shown to 1 decimal."
+  }
+ ]
+}

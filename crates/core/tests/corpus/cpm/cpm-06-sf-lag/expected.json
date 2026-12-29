@@ -1,0 +1,31 @@
+{
+ "values": [
+  {
+   "what": "A es",
+   "probe": {
+    "task": "A",
+    "f": "es"
+   },
+   "expect": "2026-11-02 08:00",
+   "why": "A starts with the project."
+  },
+  {
+   "what": "B ef",
+   "probe": {
+    "task": "B",
+    "f": "ef"
+   },
+   "expect": "2026-11-04 17:00",
+   "why": "SF +3 days: B finishes no earlier than 3 working days after A's start Mon 2 08:00, which is the end of Wed 4 (Mon, Tue, Wed)."
+  },
+  {
+   "what": "B es",
+   "probe": {
+    "task": "B",
+    "f": "es"
+   },
+   "expect": "2026-11-04 08:00",
+   "why": "1 day back from Wed 4 17:00."
+  }
+ ]
+}

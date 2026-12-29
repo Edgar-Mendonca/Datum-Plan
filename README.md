@@ -37,7 +37,7 @@ About 7 MB to install. No account, no cloud, no telemetry: your plans stay on yo
 <tr><td width="50%" valign="top">
 
 **A schedule you can check**<br>
-Critical path to the minute: working calendars and holidays, task and resource calendars, every link type with leads and lags, all constraints, deadlines, longest path and float paths, one critical path or one for each chain that ends. Checked against a real 800-task plan from a desktop scheduler: start, finish, total float, late dates and critical flags match on every task.
+Critical path to the minute: working calendars and holidays, task and resource calendars, every link type with leads and lags, all constraints, deadlines, longest path and float paths, one critical path or one for each chain that ends. Checked against a published reference corpus of hand-worked cases (critical path, calendars, resources, earned value, several plans, exchange, risk, closed periods, reporting), each value with its arithmetic: `datum-cli verify` runs it, and the results are in [docs/quality](docs/quality/RESULTS.md). Cases from other tools can be submitted as independent cases; none are published yet, so no agreement with another tool is claimed.
 
 </td><td width="50%" valign="top">
 

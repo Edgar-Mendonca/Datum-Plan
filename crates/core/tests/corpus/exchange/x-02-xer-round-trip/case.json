@@ -1,0 +1,15 @@
+{
+ "id": "x-02-xer-round-trip",
+ "suite": "exchange",
+ "title": "XER out and back: every date to the minute",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-28"
+ },
+ "settings": {
+  "round trip": "the plan written by Datum Plan and read back by Datum Plan"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:07cf10c9bdb3f565"
+}

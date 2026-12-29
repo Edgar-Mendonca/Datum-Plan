@@ -1,0 +1,43 @@
+{
+ "format": 3,
+ "name": "WBS",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "Phase 1",
+   "dur": 0,
+   "level": 0
+  },
+  {
+   "uid": 2,
+   "name": "Design",
+   "dur": 960,
+   "level": 1
+  },
+  {
+   "uid": 3,
+   "name": "Build",
+   "dur": 1440,
+   "preds": [
+    {
+     "pred": 2,
+     "kind": "FS"
+    }
+   ],
+   "level": 1
+  },
+  {
+   "uid": 4,
+   "name": "Handover",
+   "dur": 480,
+   "preds": [
+    {
+     "pred": 1,
+     "kind": "FS"
+    }
+   ],
+   "level": 0
+  }
+ ]
+}

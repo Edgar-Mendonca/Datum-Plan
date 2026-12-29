@@ -1,0 +1,28 @@
+{
+ "values": [
+  {
+   "what": "pct in every output",
+   "probe": {
+    "parity": "pct"
+   },
+   "expect": "50.0%",
+   "why": "No durations to weight: the plain average of 100 % and 0 %."
+  },
+  {
+   "what": "variance in every output",
+   "probe": {
+    "parity": "variance"
+   },
+   "expect": "—",
+   "why": "No baseline."
+  },
+  {
+   "what": "cpi in every output",
+   "probe": {
+    "parity": "cpi"
+   },
+   "expect": "—",
+   "why": "No costs."
+  }
+ ]
+}

@@ -1,0 +1,36 @@
+{
+ "values": [
+  {
+   "what": "Actual time",
+   "probe": {
+    "earned_schedule": "at"
+   },
+   "expect": 5,
+   "why": "From the baseline start Mon 2 to the status date's end Fri 6: 5 working days."
+  },
+  {
+   "what": "Earned schedule",
+   "probe": {
+    "earned_schedule": "es"
+   },
+   "expect": 4,
+   "why": "The baseline plans 40 % by the end of day 4 (Thu 5)."
+  },
+  {
+   "what": "SPI(t)",
+   "probe": {
+    "earned_schedule": "spi_t"
+   },
+   "expect": 0.8,
+   "why": "ES ÷ AT = 4 ÷ 5."
+  },
+  {
+   "what": "SV(t)",
+   "probe": {
+    "earned_schedule": "sv_t"
+   },
+   "expect": -1,
+   "why": "ES − AT = −1 working day."
+  }
+ ]
+}

@@ -40,26 +40,22 @@ pub fn values(c: &Calc, k: &Pack, d: &Deck, want: &[String], risk: &mut Risk) ->
     let p = c.p;
     let kind = if crate::period::kind_of(p) == "month" { "month" } else { "week" };
     let sm = c.summary();
-    let f = crate::controls::dash_figures(c, kind);
-    let ix = |v: Option<f64>| v.map_or("—".into(), |v| format!("{v:.2}"));
-    let pct = |v: f64| format!("{}%", crate::fields::pct_text(v, p.pct_decimals));
+    // The same figures as every output (figures.rs).
+    let f = crate::figures::of(c);
     fields.into_iter().map(|name| {
         let v = match name {
             "Project" => p.name.clone(), "Code" => p.code.clone(), "Client" => p.client.clone(), "Company" => p.company.clone(), "Manager" => p.manager.clone(), "Location" => p.location.clone(),
-            "Pack" => k.name.clone(), "Status date" => d.status.clone(), "Today" => dn(c, c.today), "Start" => sm.start.clone(), "Finish" => sm.finish.clone(), "Baseline finish" => sm.bl_finish.clone(),
+            "Pack" => k.name.clone(), "Status date" => d.status.clone(), "Today" => dn(c, c.today), "Start" => sm.start.clone(), "Finish" => f.text("finish"), "Baseline finish" => f.text("bl_finish"),
             "Period" => {
                 let s = c.progress_date();
                 let end = crate::period::next_end(p, s.pred_opt().unwrap_or(s), kind);
                 let start = if kind == "month" { crate::period::next_end(p, end - chrono::Duration::days(35), kind) + chrono::Duration::days(1) } else { end - chrono::Duration::days(6) };
                 format!("{} – {}", dn(c, start), dn(c, end))
             }
-            "Variance" => f.finish_days.map_or("—".into(), |v| sgn(v, "days")), // i18n
-            "% complete" => pct(f.actual), "Planned %" => pct(f.planned), "SPI" => ix(sm.spi), "CPI" => ix(sm.cpi),
-            "EAC" => f.eac.map_or("—".into(), |e| money(c, e)),
-            "Float" => {
-                let dm = p.day_min.max(1) as f64;
-                (0..p.tasks.len()).filter(|&i| !c.s.summary[i] && !c.s.off[i] && c.pct[i] < 100).map(|i| c.s.tf[i]).min().map_or("—".into(), |m| format!("{:.0} days", m as f64 / dm)) // i18n
-            }
+            "Variance" => f.text("variance"),
+            "% complete" => if f.get("progress").is_some() { f.text("progress") } else { f.text("pct") }, "Planned %" => f.text("planned"), "SPI" => f.text("spi"), "CPI" => f.text("cpi"),
+            "EAC" => f.text("eac"),
+            "Float" => f.text("float"),
             "Critical tasks" => sm.critical.to_string(),
             _ => {
                 let sim = risk.get_or_insert_with(|| crate::risk::simulate(p, &crate::risk::SimOpts { iterations: 500, ..Default::default() }).ok());

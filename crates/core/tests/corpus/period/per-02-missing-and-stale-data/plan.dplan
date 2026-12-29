@@ -1,0 +1,33 @@
+{
+ "format": 3,
+ "name": "Registers",
+ "start": "2026-11-02",
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "A",
+   "dur": 9600
+  }
+ ],
+ "status": "2026-12-18",
+ "modules": [
+  "documents",
+  "procurement"
+ ],
+ "procurement": {
+  "items": [
+   {
+    "id": 1,
+    "tag": "1",
+    "name": "Pump",
+    "actual": [
+     "2026-10-01",
+     null,
+     null,
+     null,
+     null
+    ]
+   }
+  ]
+ }
+}

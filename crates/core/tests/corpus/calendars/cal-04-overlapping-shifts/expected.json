@@ -1,0 +1,24 @@
+{
+ "values": [
+  {
+   "what": "Working minutes on Monday",
+   "probe": {
+    "cal": "Union",
+    "op": "between",
+    "at": "2026-11-02 00:00",
+    "to": "2026-11-03 00:00"
+   },
+   "expect": 360,
+   "why": "08:00-12:00 and 10:00-14:00 overlap: their union is 08:00-14:00, 6 hours, not 8."
+  },
+  {
+   "what": "A ef",
+   "probe": {
+    "task": "A",
+    "f": "ef"
+   },
+   "expect": "2026-11-02 14:00",
+   "why": "6 hours from 08:00 end at 14:00 on the union."
+  }
+ ]
+}
