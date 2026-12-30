@@ -216,6 +216,30 @@ fn main() {
     println!("{v}");
 }
 
+/// Optimise Resources for the guide: a crew of three fitters and one inspector shared by a pump package,
+/// in ID order for levelling, so the search finishes sooner than Level All and a lower peak costs days.
+fn optimise_demo(start: NaiveDate) -> Project {
+    let mut p = Project::new("Pump package", start);
+    p.opts.level_order = LevelOrder::IdOnly;
+    p.resources.push(Resource { uid: 1, name: "Fitters".into(), kind: ResKind::Work, max: 3.0, ..Default::default() });
+    p.resources.push(Resource { uid: 2, name: "Inspector".into(), kind: ResKind::Work, max: 1.0, ..Default::default() });
+    // Name, days, (resource, units), predecessors (row numbers).
+    type Row<'a> = (&'a str, i64, &'a [(u32, f64)], &'a [usize]);
+    let rows: [Row; 9] = [
+        ("Install pipe rack", 5, &[(1, 2.0)], &[]), ("Set pumps on foundations", 2, &[(1, 2.0)], &[]), ("Align and grout pumps", 12, &[], &[2]),
+        ("Cable trays", 14, &[(1, 1.0)], &[]), ("Hydrotest preparation", 3, &[(1, 1.0)], &[1]), ("Hydrotest", 2, &[(1, 1.0), (2, 1.0)], &[5]),
+        ("Inspect pump alignment", 1, &[(2, 1.0)], &[3]), ("Insulation", 4, &[(1, 2.0)], &[6]), ("Mechanical completion", 0, &[], &[4, 7, 8]),
+    ];
+    for (name, days, res, preds) in rows {
+        let mut t = p.new_task(name, 0, days * 480);
+        t.res = res.iter().map(|&(r, u)| Assign { res: r, units: u, ..Default::default() }).collect();
+        t.preds = preds.iter().map(|&k| Link { pred: k as u32, kind: LinkType::FS, lag: 0, pct: false, elapsed: false }).collect();
+        p.tasks.push(t);
+    }
+    p.normalize();
+    p
+}
+
 /// File › Home: the template cards and recent plans (the linked example) as the shell gives them.
 fn home_cards(today: NaiveDate) -> (serde_json::Value, serde_json::Value) {
     let mini = |p: &Project, c: &Calc, n: usize| -> Vec<(u8, f64, f64)> {
@@ -405,8 +429,9 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
     v["figures"] = serde_json::to_value(datum_core::figures::of(&c)).unwrap();
     // Optimise Resources: the plan's own people over capacity (two crews held to fewer people when nobody is).
     let st = datum_core::optimise::Settings { iterations: 30, ..Default::default() };
-    let mut op = p.clone();
-    if datum_core::optimise::optimise(&op, &[], &st).is_ok_and(|o| o.nothing) {
+    // The guide's picture: a small site package of its own, where the options differ (the shared guide plan stays as it is).
+    let mut op = if guide { optimise_demo(p.start) } else { p.clone() };
+    if !guide && datum_core::optimise::optimise(&op, &[], &st).is_ok_and(|o| o.nothing) {
         let who = op.resources.iter().find(|r| r.kind == ResKind::Work).map(|r| r.uid);
         let free: Vec<usize> = (0..op.tasks.len()).filter(|&i| !op.is_summary(i) && op.tasks[i].dur > 0 && op.tasks[i].act_start.is_none()).collect();
         for i in free { if let Some(u) = who { if !op.tasks[i].res.iter().any(|a| a.res == u) { op.tasks[i].res.push(Assign { res: u, units: 1.0, ..Default::default() }) } } }
