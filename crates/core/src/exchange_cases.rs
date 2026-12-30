@@ -522,7 +522,9 @@ fn sheets_go_to_a_workbook_and_back() {
 // (tasks were found by a search through the whole plan for every link and assignment).
 #[test]
 fn exchange_time_grows_with_the_plan() {
-    let time = |n: usize| {
+    // Both plans built first, then timed in turns and the best of three kept for each, so a burst of
+    // load from tests running beside this one cannot fall on one size only.
+    let plan = |n: usize| {
         let mut p = Project::new("Big", d(2026, 11, 2));
         p.resource("Crew");
         for i in 0..n {
@@ -533,14 +535,17 @@ fn exchange_time_grows_with_the_plan() {
         }
         let s = schedule(&p).unwrap();
         let x = crate::io::xer::write(&p, &s, d(2026, 11, 1));
-        let c = Calc::new(&p, "%d-%b-%y", d(2026, 11, 1));
-        (0..2).map(|_| {
-            let t = std::time::Instant::now();
-            std::hint::black_box((crate::io::xer::write(&p, &s, d(2026, 11, 1)), crate::io::xer::read(&x).unwrap(), crate::io::formats::pmxml(&c), crate::io::formats::mpx(&c)));
-            t.elapsed().as_secs_f64()
-        }).fold(f64::MAX, f64::min)
+        (p, s, x)
     };
-    let (a, b) = (time(2000), time(16_000));
+    let once = |(p, s, x): &(Project, crate::sched::Sched, String)| {
+        let c = Calc::new(p, "%d-%b-%y", d(2026, 11, 1));
+        let t = std::time::Instant::now();
+        std::hint::black_box((crate::io::xer::write(p, s, d(2026, 11, 1)), crate::io::xer::read(x).unwrap(), crate::io::formats::pmxml(&c), crate::io::formats::mpx(&c)));
+        t.elapsed().as_secs_f64()
+    };
+    let (small, big) = (plan(2000), plan(16_000));
+    let (mut a, mut b) = (f64::MAX, f64::MAX);
+    for _ in 0..3 { a = a.min(once(&small)); b = b.min(once(&big)) }
     assert!(b < a * 16.0, "8x the tasks took {:.1}x the time", b / a);
 }
 
