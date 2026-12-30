@@ -88,6 +88,7 @@ export interface Project {
   pct_decimals?: number;
   /** The day each baseline was last saved (yyyy-mm-dd), by number. */
   baseline_dates?: Record<string, string>;
+  optimise?: { objective: string; budget_ms: number; iterations: number; seed: number; finish_by: string | null };
   ccpm?: { on: boolean; share: number; method: string; feeding: boolean; level: boolean; chain: number[]; focused_finish: string | null; committed: string | null;
     pct?: number; min_days?: number; conf?: number; milestones?: boolean; late?: boolean; resource?: boolean; res_days?: number; warnings?: string[] } | null;
   format: number; name: string; start: string; status: string | null; day_min: number; manual_default: boolean; calendar: string; calendars: Calendar[];

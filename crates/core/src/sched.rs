@@ -479,6 +479,12 @@ pub fn schedule(p: &Project) -> Result<Sched, String> {
 }
 
 impl Sched {
+    /// The calendar a link's lag counts on, as the passes count it (an elapsed lag on the clock).
+    pub fn lag_cal(&self, p: &Project, e: &Edge) -> usize {
+        let (h24, def) = (p.calendars.len(), p.calendars.iter().position(|c| c.name == p.calendar).unwrap_or(0));
+        if e.el { h24 } else { match p.opts.lag_cal { LagCal::Successor => self.ci[e.s], LagCal::Predecessor => self.ci[e.p], LagCal::H24 => h24, LagCal::Project => def } }
+    }
+
     /// Is task `i` critical under the plan's options?
     pub fn critical(&self, p: &Project, i: usize) -> bool {
         if self.off[i] || self.loe[i] || p.tasks[i].pct >= 100.0 && !self.summary[i] {

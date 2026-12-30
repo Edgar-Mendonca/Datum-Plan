@@ -358,3 +358,32 @@ fn ledger_quality_verify_and_the_figures_in_info() {
     assert!(std::fs::read_to_string(&md).unwrap().contains("| cpm |"));
     assert!(cl(&["verify", &s(&d.join("none"))]).is_err_and(|e| e.0 == 2));
 }
+
+// optimise: the options against today's levelling, the pick by --objective, written only when saved.
+#[test]
+fn optimise_finds_the_shortest_finish_and_saves_the_pick() {
+    let d = dir("optimise");
+    let mut p = Project::new("Crew", NaiveDate::from_ymd_opt(2026, 11, 2).unwrap());
+    p.opts.level_order = crate::LevelOrder::IdOnly;
+    for (i, days) in [5, 2, 5].into_iter().enumerate() { let mut t = p.new_task(&format!("T{}", i + 1), 0, days * 480); if i < 2 { t.res.push(crate::Assign { res: 1, units: 1.0, ..Default::default() }) } p.tasks.push(t) }
+    let b = p.tasks[1].uid;
+    p.tasks[2].preds.push(crate::Link { pred: b, kind: crate::LinkType::FS, lag: 0, pct: false, elapsed: false });
+    p.resources.push(crate::Resource { uid: 1, name: "R".into(), ..Default::default() });
+    let f = s(&d.join("crew.dplan"));
+    write(&mut Doc::new(p), Path::new(&f), today()).unwrap();
+    let j: Value = serde_json::from_str(&cl(&["optimise", &f, "--json", "--iterations", "20"]).unwrap()).unwrap();
+    let opts = j["options"].as_array().unwrap();
+    assert_eq!(opts.iter().map(|o| o["key"].as_str().unwrap()).collect::<Vec<_>>(), ["finish", "peak", "balanced", "levelling"]);
+    assert_eq!((opts[0]["days"].as_f64(), opts[3]["days"].as_f64(), j["picked"].as_str()), (Some(0.0), Some(5.0), Some("finish")));
+    assert!(j["holds"].as_array().unwrap().iter().any(|h| h["by"] == "resource" && h["resource"] == "R") && j["saved"].is_null());
+    let t = cl(&["optimise", &f, "--iterations", "20"]).unwrap();
+    assert!(t.contains("<- picked") && t.contains("Not saved"), "{t}");
+    let out = s(&d.join("out.dplan"));
+    assert!(cl(&["optimise", &f, "--objective", "balanced", "--seed", "3", "--save", &out]).unwrap().contains("Saved"));
+    let q = Doc::open(Path::new(&out)).unwrap().p;
+    assert_eq!((q.tasks[0].level_delay, q.optimise.as_ref().map(|o| (o.objective, o.seed))), (960, Some((crate::optimise::Objective::Balanced, 3))));
+    // The settings kept in the plan are the defaults next time; bad values are usage errors.
+    assert!(cl(&["optimise", &out, "--json"]).is_ok_and(|t| t.contains("\"objective\":\"balanced\"")));
+    assert!(cl(&["optimise", &f, "--objective", "fastest"]).is_err_and(|e| e.0 == 2));
+    assert!(cl(&["optimise", &f, "--budget", "5"]).is_err_and(|e| e.0 == 2));
+}

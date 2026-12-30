@@ -135,6 +135,26 @@ fn phased_w(c: &crate::cal::WorkCal, es: i64, ef: i64, (cut, pct): (Option<(i64,
     spread_curve(c, rs, ef, &pauses(c, rs, sp.0, sp.1, dw), w, (t, 1.0), |d, x| f(d, x * (1.0 - done)));
 }
 
+/// How one assignment's effort `w` falls on the task's days, `f(day, share)` with the shares adding up
+/// to 1. Hours typed per day land on their days, as typed, while the task has as many working days as
+/// were typed and nothing is under way; otherwise they shape the work like a curve, and so does a work
+/// contour (cost resources stay even). Pauses take no work.
+#[allow(clippy::too_many_arguments)]
+fn shares(c: &crate::cal::WorkCal, (es, ef): (i64, i64), (cut, pct): (Option<(i64, i64)>, f64), sp: (&[(i64, i64)], i64), a: &crate::model::Assign, kind: ResKind, w: f64, mut f: impl FnMut(i64, f64)) {
+    let typed = kind == ResKind::Work && !a.daily.is_empty();
+    let days = if typed && cut.is_none() { working_days(c, es, ef, &pauses(c, es, sp.0, sp.1, 0)) } else { vec![] };
+    if typed && days.len() == a.daily.len() { return days.iter().zip(&a.daily).filter(|x| *x.1 > 0.0).for_each(|(&d, &m)| f(d, m / w)) }
+    let curve = if typed { Some(a.daily.clone()) } else { (!a.contour.is_flat() && kind != ResKind::Cost).then(|| a.contour.weights(&a.curve)) };
+    phased_w(c, es, ef, (cut, pct), sp, curve.as_deref(), f);
+}
+
+/// The work minutes of work assignment `a` of a task not yet started, placed at `es`..`ef` on calendar
+/// `c`, day by day, as `compute` books them (so levelling and the optimiser see what the views show).
+pub fn placed(c: &crate::cal::WorkCal, (es, ef): (i64, i64), t: &crate::model::Task, a: &crate::model::Assign, mut f: impl FnMut(i64, f64)) {
+    let w = if a.daily.is_empty() { t.dur as f64 * a.units } else { a.daily.iter().sum::<f64>() };
+    shares(c, (es, ef), (None, t.pct), (&t.splits, t.dur), a, ResKind::Work, w, |d, x| { let m = w * x; if m > 0.0 { f(d, m) } });
+}
+
 pub fn compute(p: &Project, s: &Sched) -> Loads { compute_with(p, s, None) }
 
 /// The loads of only the assignments `keep(task, resource uid)` takes (the timesheet's week): their
@@ -177,9 +197,7 @@ fn compute_with(p: &Project, s: &Sched, keep: Option<&dyn Fn(usize, u32) -> bool
                 ResKind::Cost => (0.0, a.units),
             };
             let mut wcost = 0.0;
-            // A work contour shapes the work and material over the task (cost resources stay even).
-            let curve = if typed { Some(a.daily.clone()) } else { (!a.contour.is_flat() && r.kind != ResKind::Cost).then(|| a.contour.weights(&a.curve)) };
-            let mut book = |d: i64, share: f64| {
+            let book = |d: i64, share: f64| {
                 let mins = w * share;
                 let day_cost = if r.kind == ResKind::Work { mins / 60.0 * r.rate_on(a.table, date_of(d * DAY)).0 } else { cost * share };
                 wcost += day_cost;
@@ -194,14 +212,7 @@ fn compute_with(p: &Project, s: &Sched, keep: Option<&dyn Fn(usize, u32) -> bool
                     *l.assign_cost.entry((k, i, d)).or_default() += day_cost;
                 }
             };
-            // Hours typed per day land on their days, as typed, while the task has as many working
-            // days as were typed and nothing is under way; otherwise they shape the work like a curve.
-            let days = if typed && cut.is_none() { working_days(c, es, ef, &pauses(c, es, sp.0, sp.1, 0)) } else { vec![] };
-            if typed && days.len() == a.daily.len() {
-                days.iter().zip(&a.daily).filter(|x| *x.1 > 0.0).for_each(|(&d, &m)| book(d, m / w));
-            } else {
-                phased_w(c, es, ef, (cut, pct), sp, curve.as_deref(), book);
-            }
+            shares(c, (es, ef), (cut, pct), sp, a, r.kind, w, book);
             l.task_daily.entry((i, es.div_euclid(DAY))).or_default().1 += per_use;
             if per_use != 0.0 {
                 *l.assign_cost.entry((k, i, es.div_euclid(DAY))).or_default() += per_use;

@@ -283,6 +283,21 @@ In **Task Usage** or **Res. Usage**, choose **Days**: each person's cells on a t
 
 When someone is overallocated, **Resource › Level All** (or **Level Selection**) delays the tasks that have the most float until nobody is over. A preview first shows which tasks move and the new finish date; nothing changes until you click **Level**. **Clear Leveling** removes the delays again.
 
+A task with priority 1000 is never levelled, and neither is started or finished work, a manual task or a task fixed on its dates (Must Start On, Must Finish On). Since 0.14.15 levelling also moves a task past work that cannot move (a started task) when that work already fills the person's day.
+
+### Optimise resources
+
+Levelling delays tasks in one order, so the finish it gives depends on that order. **Resource › Optimise Resources** searches for a better one: it builds the plan again in many orders of the work (least float first, latest finish, latest start, the longest path to the end, the biggest demand for people, the most successors, today's levelling order, and seeded variations of the best of them), pulls each one tight from both ends, and keeps every person and crew within their capacity on every day, as Manpower and the usage views count it. Calendars (the project's and each person's), links with their lags, constraints and progress are kept: started and finished work, manual tasks, tasks fixed on their dates and tasks of priority 1000 never move.
+
+![Optimise Resources: the options against today's levelling, the trade-off between finish and peak, and what holds the finish.](img/optimise.png)
+
+1. **Settings.** Choose the **Objective**: **Shortest finish**, **Lowest peak** (the fewest people at once) or **Balanced**. **Finish no later than** picks the lowest peak among the options that finish by that day. **Tasks**: all of them, or the selected ones. **Time budget** caps the search (3 s by default); **Candidates** (the number of orders tried, by the plan's size when empty) and **Seed** decide the answer, so the same plan and settings give the same options on every computer. When the budget stops the search first, the dialog says so.
+2. **Search.** The table lists four options: **Shortest finish**, **Lowest peak**, **Best balance** and **Today's levelling** (what Level All gives, for reference), each with its finish, how many working days later than with no levelling, the peak (the people at once on each resource's busiest day, added up), the delay it adds and the tasks it moves; the objective's pick is marked. The chart shows every candidate tried, finish against peak; the line joins those no other beats on both, and the square is today's levelling.
+3. **What holds the finish.** The chain of tasks that sets the finish, each with why it starts when it does: it waits for a person or crew busy on another task, or for its predecessor. **One more unit** says how many days sooner the finish would be with one more person on each resource of the chain.
+4. **Compare** lists the tasks the chosen option moves, old and new dates. **Apply** writes the option as levelling delays, so the logic is untouched: it is one **Undo** step, and **Clear Leveling** takes the delays out.
+
+The settings are kept in the plan, so the command line (`datum-cli optimise`) gives the same answer, and an AI assistant can propose the options (`optimise_resources`) and apply one (`apply_resource_option`). On a very big plan (more than 5,000 tasks) today's levelling is estimated by the same placement in the levelling order, and marked so.
+
 ### Costs
 
 Costs come from the people's rates, from a task's **Fixed Cost** (and its accrual: start, end or prorated) and from expenses in the details pane. All amounts are kept to the cent. The currency is set in **Project Setup** or **Project › Project Information**.
@@ -1159,6 +1174,7 @@ The command line runs a plan's routine work from a script or a scheduled job, wi
 | `convert IN OUT` | Any format the engine reads (.dplan, .xml, .xer, .pmxml, .mpx, .mpp, .csv, .xlsx, .json) to any it writes (.dplan, .xml, .xer, .pmxml, .mpx, .csv, .xlsx, .json, .html, .ics), by extension. It lists what was read and what the output cannot hold, as the import report does. A task list in CSV or a workbook has its columns guessed from their headings. |
 | `baseline FILE [--n N]` | Saves the current dates as baseline N (0 to 10); one the plan has already is replaced only with `--replace`. |
 | `level FILE` | Levels resources and says how far the finish moved. |
+| `optimise FILE` | Resource-constrained optimisation: the shortest finish, the lowest peak and the balance against today's levelling, what holds the finish and what one more unit would gain; `--objective finish\|peak\|balanced`, `--budget MS`, `--iterations N`, `--seed N`, `--finish-by DATE`; with `--save OUT` or `--in-place` the picked option is written as levelling delays. |
 | `compare A B` | The change record from plan A to plan B: the finish, then each change of dates, durations, links, progress and the critical path. |
 | `run SCRIPT.json` | A batch of steps over one or more plans (see below). |
 | `ledger FILE [--period N]` | The closed periods and the change ledger of one (the last by default): its figures as closed and corrected, what was missing or stale, and the tasks that moved with their drivers; `--export OUT` writes it as .xlsx, .ods or .csv. |
@@ -1167,7 +1183,7 @@ The command line runs a plan's routine work from a script or a scheduled job, wi
 | `info`, `schedule`, `report`, `projects`, `apply`, `export`, `risk`, `lookahead`, `pack` (`--period N` for a closed period), `hours`, `hours-import`, `budget`, `issues`, `views`, `new`, `templates`, `ops` | As before: facts, the task list, an import report, operations, exports, the risk analysis, report packs, timesheets, the budget, the issues register and the views. |
 | `mcp [FILE]` | Gives an AI assistant the same plan tools as `--mcp-file` above. |
 
-Every command takes `--help` (its options and the JSON fields it writes, from the same table the command reads), `--quiet` (nothing but errors; the exit code tells the result) and `--project ID` (the project of an XER file that holds several; `projects FILE` lists them). With `--json`, `update`, `check`, `convert`, `baseline`, `level`, `compare`, `run`, `budget`, `issues`, `views`, `ledger`, `quality` and `verify` write JSON whose field names stay the same from release to release.
+Every command takes `--help` (its options and the JSON fields it writes, from the same table the command reads), `--quiet` (nothing but errors; the exit code tells the result) and `--project ID` (the project of an XER file that holds several; `projects FILE` lists them). With `--json`, `update`, `check`, `convert`, `baseline`, `level`, `optimise`, `compare`, `run`, `budget`, `issues`, `views`, `ledger`, `quality` and `verify` write JSON whose field names stay the same from release to release.
 
 **Nothing is saved over unasked.** A command that changes a plan only shows the result unless `--save OUT` names a file (a .dplan, or any export format) or `--in-place` writes over the file it read. A .dplan is saved as the window saves it: written whole, then put in place, and refused when someone else saved the file in the meantime. A plan from a newer version of Datum Plan is refused with the same message as in the window.
 

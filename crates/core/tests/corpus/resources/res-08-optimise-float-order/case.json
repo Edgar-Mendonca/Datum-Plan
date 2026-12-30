@@ -1,0 +1,30 @@
+{
+ "id": "res-08-optimise-float-order",
+ "suite": "resources",
+ "title": "Optimise Resources finds the order that keeps the finish: B before A on the one fitter",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-30"
+ },
+ "settings": {
+  "calendar": "Standard (8 h a day, Monday to Friday)",
+  "levelling order": "ID only (Level All would put A first and finish on 18 Nov)",
+  "optimise": "objective finish, 20 candidates, seed 1"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:ec5f4812c881fd52",
+ "ops": [
+  {
+   "Optimise": {
+    "option": "finish",
+    "settings": {
+     "objective": "finish",
+     "budget_ms": 60000,
+     "iterations": 20,
+     "seed": 1
+    }
+   }
+  }
+ ]
+}

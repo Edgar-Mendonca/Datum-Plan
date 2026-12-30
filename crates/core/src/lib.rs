@@ -28,6 +28,7 @@ pub mod network;
 pub mod pack;
 pub mod packsvg;
 pub mod ops;
+pub mod optimise;
 pub mod parse;
 pub mod period;
 pub mod progin;
@@ -107,3 +108,5 @@ mod report_cases;
 mod plan_cases;
 #[cfg(test)]
 mod controls_cases;
+#[cfg(test)]
+mod optimise_cases;

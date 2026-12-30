@@ -4,6 +4,8 @@ use std::time::Instant;
 
 fn main() {
     let n: usize = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(20000);
+    // ONLY=optimise runs the optimiser's sizes alone.
+    if std::env::var("ONLY").as_deref() == Ok("optimise") { return optimise_case() }
     let mut p = Project::new("Bench", chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap());
     for i in 0..n {
         let lvl = if i % 50 == 0 { 0 } else { 1 };
@@ -41,6 +43,7 @@ fn main() {
     sheets_case();
     cal_case(q);
     level_case();
+    optimise_case();
     let hwm = std::fs::read_to_string("/proc/self/status").ok().and_then(|s| s.lines().find(|l| l.starts_with("VmHWM")).map(|l| l.split_whitespace().nth(1).unwrap_or("0").parse::<usize>().unwrap_or(0) / 1024));
     if let Some(m) = hwm { println!("peak memory of the whole run: {m} MB") }
 }
@@ -169,6 +172,33 @@ fn level_case() {
     let t = Instant::now();
     let n = level::level(&mut q, &[]).unwrap();
     println!("levelling: 2000 tasks on 10 people: preview {tp:?} ({} moved, overbooked days {} -> {}), level {:?} ({n} delays)", v.moved.len(), v.over_before, v.over_after, t.elapsed());
+}
+
+/// Resource optimisation at 1,000, 10,000 and 100,000 tasks: chains of 50 tasks, two chains per
+/// person (so everyone is overbooked), the default settings (3 s budget, iterations by size): time per
+/// candidate, the shortest finish against today's levelling, and the memory at the end of each size.
+fn optimise_case() {
+    let hwm = || std::fs::read_to_string("/proc/self/status").ok().and_then(|s| s.lines().find(|l| l.starts_with("VmHWM")).map(|l| l.split_whitespace().nth(1).unwrap_or("0").parse::<usize>().unwrap_or(0) / 1024)).unwrap_or(0);
+    for n in std::env::var("SIZES").map(|s| s.split(",").map(|x| x.parse().unwrap()).collect::<Vec<usize>>()).unwrap_or(vec![1000usize, 10_000, 100_000]) {
+        let mut p = Project::new("Optimise", chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap());
+        let chains = n / 50;
+        let people = (chains / 2).max(2) as u32;
+        for k in 0..people { p.resources.push(Resource { uid: k + 1, name: format!("Person {k}"), kind: ResKind::Work, max: 1.0, ..Default::default() }) }
+        for i in 0..n {
+            let mut t = p.new_task(&format!("Task {i}"), 0, 480 * (1 + i as i64 % 4));
+            if i >= chains { t.preds.push(Link { pred: t.uid - chains as u32, kind: LinkType::FS, lag: if i % 11 == 0 { 480 } else { 0 }, pct: false, elapsed: false }) }
+            t.res.push(Assign { res: (i as u32 * 7 + i as u32 / chains as u32) % people + 1, units: 1.0, ..Default::default() });
+            p.tasks.push(t);
+        }
+        p.normalize();
+        let t = Instant::now();
+        let o = optimise::optimise(&p, &[], &optimise::Settings::default()).unwrap();
+        let el = t.elapsed();
+        let (f, l) = (&o.options[0], o.options.last().unwrap());
+        println!("optimise: {n} tasks on {people} people: {el:?} ({} of {} candidates, {:.1} ms per candidate, search {} ms{}); shortest finish +{} days ({}{}) against today's levelling +{} days{} (no levelling: {} days); peak {} -> {}; memory {} MB",
+            o.candidates, o.iterations, o.search_ms as f64 / o.candidates.max(1) as f64, o.search_ms, if o.budget_hit { ", budget reached" } else { "" },
+            f.days, f.moved, if f.repaired { ", repaired" } else { "" }, l.days, if l.estimated { " (estimated)" } else { "" }, (o.base_finish - o.start) / 1440, l.peak, f.peak, hwm());
+    }
 }
 
 /// The WBS map at size: the map as it opens (folded), unfolded as far as it lays out, and left to right.

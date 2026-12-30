@@ -30,6 +30,10 @@ pub enum Op {
     Link { uids: Vec<u32> },
     /// Resource leveling of the given tasks (all when empty), or clearing it.
     Level { uids: Vec<u32>, clear: bool },
+    /// Resource optimisation: writes an option as levelling delays on the tasks `uids` (all when empty).
+    /// With `delays` (task uid, working minutes) those are written; else the search runs with the
+    /// settings and `option` (finish, peak, balanced or levelling) is written. `settings` are kept in the plan.
+    Optimise { #[serde(default)] uids: Vec<u32>, #[serde(default)] option: String, #[serde(default)] settings: Option<crate::optimise::Settings>, #[serde(default)] delays: Vec<(u32, i64)> },
     /// Critical chain on (or its buffers rebuilt) or off; settings left out keep their values.
     Ccpm { on: bool, #[serde(default)] share: Option<f64>, #[serde(default)] method: Option<String>, #[serde(default)] feeding: Option<bool>, #[serde(default)] level: Option<bool>, #[serde(default)] reset: bool, #[serde(default, flatten)] more: CcpmMore },
     /// Critical chain buffer status on a date (empty: the status date).
@@ -747,6 +751,7 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::Narrative { draft, .. } => if *draft { "Draft report text" } else { "Write report text" }.into(), // i18n
         Op::PackStyle { data, .. } => if data.is_empty() { "Remove company style" } else { "Set company style" }.into(), // i18n
         Op::Level { .. } => "Level resources".into(),
+        Op::Optimise { .. } => "Optimise resources".into(),
         Op::Split { .. } => "Split task".into(),
         Op::Snapshot { .. } => "Close period".into(),
         Op::PeriodCorrect { .. } => "Correct closed period".into(), // i18n
@@ -1388,6 +1393,14 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
         }
         Op::Level { uids, clear } => {
             if clear { crate::level::clear(p, &uids) } else { crate::level::level(p, &uids)?; }
+        }
+        Op::Optimise { uids, option, settings, delays } => {
+            if let Some(x) = settings { x.check()?; p.optimise = Some(x) }
+            if !delays.is_empty() { crate::optimise::apply(p, &uids, &delays) } else if !option.is_empty() {
+                let o = crate::optimise::optimise(p, &uids, &p.optimise.clone().unwrap_or_default())?;
+                let c = o.options.iter().find(|c| c.key == option).ok_or_else(|| format!("No option {option}: finish, peak, balanced or levelling."))?;
+                crate::optimise::apply(p, &uids, &c.delays.clone());
+            }
         }
         Op::Ccpm { on, share, method, feeding, level, reset, more } => {
             if !on { crate::ccpm::turn_off(p); return Ok(()) }

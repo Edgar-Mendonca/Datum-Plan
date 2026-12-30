@@ -97,6 +97,8 @@ pub fn tools() -> Value {
         { "name": "update_buffer_status", "description": "Critical chain buffer status on a date (YYYY-MM-DD; empty: the status date): each buffer gives up what its chain has used, so the dates it protects hold until it runs out, and the reading goes on the fever chart.", "inputSchema": obj(json!({ "date": { "type": "string" } }), &[]) },
         { "name": "level_resources", "description": "Level resources (all tasks, or some): delays tasks so no one is booked over capacity. Run level_preview first and ask the user.", "inputSchema": obj(json!({ "uids": ids("Task") }), &[]) },
         { "name": "clear_levelling", "description": "Remove the levelling delays (all tasks, or some).", "inputSchema": obj(json!({ "uids": ids("Task") }), &[]) },
+        { "name": "optimise_resources", "description": "Read only: resource-constrained optimisation, a proposal. Searches for the shortest finish that keeps every person and crew within capacity (all tasks, or some) and returns the options finish (shortest), peak (lowest peak resource use), balanced and levelling (today's Level All, the reference): each with its finish, days later than with no levelling, peak per resource, delay added and tasks moved; the option the objective picks; what holds the finish (the chain of tasks waiting for a resource or a link); and the days one more unit of each resource on the chain would gain. Settings: objective (finish, peak, balanced), finish_by (YYYY-MM-DD: the lowest peak within it), budget_ms, iterations, seed; missing ones come from the plan. Show the user, then apply_resource_option.", "inputSchema": obj(json!({ "uids": ids("Task"), "objective": { "type": "string", "enum": ["finish", "peak", "balanced"] }, "finish_by": { "type": "string" }, "budget_ms": { "type": "integer" }, "iterations": { "type": "integer" }, "seed": { "type": "integer" } }), &[]) },
+        { "name": "apply_resource_option", "description": "Write an option of optimise_resources as levelling delays (one undo step; clear_levelling takes them out): option finish, peak, balanced or levelling, with the same settings (kept in the plan).", "inputSchema": obj(json!({ "option": { "type": "string", "enum": ["finish", "peak", "balanced", "levelling"] }, "uids": ids("Task"), "objective": { "type": "string" }, "finish_by": { "type": "string" }, "budget_ms": { "type": "integer" }, "iterations": { "type": "integer" }, "seed": { "type": "integer" } }), &["option"]) },
         { "name": "update_project", "description": "Update Project: RECORDS PROGRESS as scheduled through a date on every task due by then (% complete and actual dates, marked as assumed), or (reschedule) moves unfinished work to start after it. Ask the user first; to move only the status date use set_status_date.", "inputSchema": obj(json!({ "through": { "type": "string" }, "reschedule": { "type": "boolean" } }), &["through"]) },
         { "name": "update_progress_from_file", "description": "Update from Spreadsheet: read progress from a workbook or CSV (one row per activity: actual start, % complete, actual finish, remaining duration), matched to tasks by Activity ID (key_by: code, uid, wbs or name), never by row position. Without apply it only previews: the changes, IDs not in the plan, summaries left out and values it could not read. apply true makes the changes as one Undo step (measured progress); show the preview to the user and ask first.", "inputSchema": obj(json!({ "path": { "type": "string" }, "sheet": { "type": "string" }, "key_by": { "type": "string", "enum": ["code", "uid", "wbs", "name"] }, "apply": { "type": "boolean" } }), &["path"]) },
         { "name": "mark_on_track", "description": "Mark tasks on track: records progress as scheduled up to the status date (marked as assumed). Ask the user first.", "inputSchema": obj(json!({ "uids": uids() }), &["uids"]) },
@@ -494,7 +496,7 @@ pub fn changes(name: &str) -> bool {
     matches!(name, "add_tasks" | "set_task_fields" | "link_tasks" | "unlink_tasks" | "delete_tasks" | "update_progress" | "set_status_date" | "set_baseline" | "set_sheet_cells" | "apply_operation"
         | "add_resources" | "set_resource_fields" | "delete_resources" | "assign_resource" | "unassign_resource" | "add_calendar" | "set_calendar" | "delete_calendar"
         | "define_code" | "set_task_codes" | "define_custom_field" | "delete_custom_field" | "set_constraint" | "set_deadline" | "indent_tasks" | "outdent_tasks" | "move_tasks" | "set_task_notes" | "set_columns"
-        | "set_risk" | "delete_risk" | "set_delay_event" | "delete_delay_event" | "add_fragnet" | "take_snapshot" | "set_health_settings" | "level_resources" | "clear_levelling" | "critical_chain" | "update_buffer_status"
+        | "set_risk" | "delete_risk" | "set_delay_event" | "delete_delay_event" | "add_fragnet" | "take_snapshot" | "set_health_settings" | "level_resources" | "clear_levelling" | "apply_resource_option" | "critical_chain" | "update_buffer_status"
         | "update_project" | "mark_on_track" | "update_progress_from_file" | "split_task" | "save_interim" | "set_constraint_log_item"
         | "set_project_settings" | "set_schedule_options" | "set_reporting_periods" | "set_baseline_lock" | "rename_column" | "set_percent_decimals" | "set_modules" | "set_bar_colours"
         | "set_conditional_formatting" | "set_period_notes" | "set_task_expenses" | "set_task_documents" | "set_task_notebook" | "set_resource_rates" | "set_resource_availability"
@@ -1595,6 +1597,25 @@ pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -
             apply(doc, Op::BufferStatus { date: s(a, "date").unwrap_or("").into() })?;
             Ok(ccpm_info(&doc.p))
         }
+        "optimise_resources" | "apply_resource_option" => {
+            let only: Vec<u32> = uid_list(a, "uids").unwrap_or_default();
+            let mut st = doc.p.optimise.clone().unwrap_or_default();
+            if let Some(o) = s(a, "objective") { st.objective = serde_json::from_value(json!(o)).map_err(|_| format!("objective is finish, peak or balanced, not {o}."))? }
+            if let Some(f) = s(a, "finish_by") { st.finish_by = Some(crate::parse::date_in(f, "%Y-%m-%d").map_err(|_| format!("finish_by is a day like 2026-11-02, not {f}."))?) }
+            if let Some(x) = a.get("budget_ms").and_then(|v| v.as_u64()) { st.budget_ms = x }
+            if let Some(x) = a.get("iterations").and_then(|v| v.as_u64()) { st.iterations = x.min(100_000) as u32 }
+            if let Some(x) = a.get("seed").and_then(|v| v.as_u64()) { st.seed = x }
+            if name == "apply_resource_option" {
+                let option = s(a, "option").ok_or("option is needed: finish, peak, balanced or levelling.")?.to_string();
+                apply(doc, Op::Optimise { uids: only, option, settings: Some(st), delays: vec![] })?;
+                return Ok(summary(&Calc::new(&doc.p, fmt, today)));
+            }
+            let o = crate::optimise::optimise(&doc.p, &only, &st)?;
+            Ok(json!({ "objective": o.objective, "picked": o.options[o.pick].key, "finish_now": inst(o.finish_now), "finish_without_levelling": inst(o.base_finish),
+                "options": o.options.iter().map(|c| json!({ "option": c.key, "finish": inst(c.finish), "days_later": c.days, "peak": c.peak, "peaks": c.peaks, "delay_days": c.delay_days, "tasks_moved": c.moved, "over_capacity_days": c.over_days, "estimated": c.estimated })).collect::<Vec<_>>(),
+                "holds_the_finish": o.holds.iter().map(|h| json!({ "uid": h.uid, "name": h.name, "start": crate::cal::date_of(h.start).to_string(), "finish": inst(h.finish), "waits_for": h.by, "resource": h.resource, "after": h.after })).collect::<Vec<_>>(),
+                "one_more_unit": o.more, "nothing_to_do": o.nothing, "limit_missed": o.limit_missed, "candidates": o.candidates, "budget_hit": o.budget_hit, "notes": o.notes }))
+        }
         "level_resources" | "clear_levelling" => {
             let uids: Vec<u32> = uid_list(a, "uids").unwrap_or_default();
             apply(doc, Op::Level { uids, clear: name == "clear_levelling" })?;
@@ -2564,6 +2585,14 @@ mod tests {
         // Levelling, Update Project, split, interim, the constraint log and usage.
         assert!(run(&mut doc, "level_preview", json!({})).unwrap()["finish"].is_string());
         run(&mut doc, "level_resources", json!({})).unwrap();
+        run(&mut doc, "clear_levelling", json!({})).unwrap();
+        let before = doc.p.clone();
+        let o = run(&mut doc, "optimise_resources", json!({ "iterations": 12 })).unwrap();
+        assert!(o["options"].as_array().unwrap().iter().any(|c| c["option"] == "levelling") && o["picked"].is_string(), "{o}");
+        assert_eq!(doc.p, before, "read only");
+        run(&mut doc, "apply_resource_option", json!({ "option": "finish", "iterations": 12 })).unwrap();
+        assert!(doc.p.optimise.is_some());
+        assert!(run(&mut doc, "apply_resource_option", json!({ "option": "fastest" })).is_err());
         run(&mut doc, "clear_levelling", json!({})).unwrap();
         run(&mut doc, "update_project", json!({ "through": "2026-11-20" })).unwrap();
         let long = { let c = Calc::new(&doc.p, "%d-%b-%y", d(2026, 11, 13)); (0..doc.p.tasks.len()).find(|&i| !c.s.summary[i] && doc.p.tasks[i].pct == 0.0 && doc.p.tasks[i].dur >= 3 * doc.p.day_min).unwrap() };

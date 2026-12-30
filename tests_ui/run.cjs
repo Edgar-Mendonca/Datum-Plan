@@ -512,6 +512,27 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
   check("Level All shows a preview first", (await p.textContent(".dlg header")).includes("preview") && (await p.$$(".dlg tbody tr")).length === 1 && !JSON.stringify(await p.evaluate(() => window.__calls.slice(-2))).includes("Level"));
   await p.click(".dlg footer .btn.pri"); await p.waitForTimeout(200);
   check("Level in the preview levels the plan", JSON.stringify(await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop())).includes('"Level"'));
+  // 0.14.15: Optimise Resources beside Level All: the settings, the search, the options, the trade-off, what holds the finish, Compare and Apply.
+  { await p.click(".tabs > button:text-is('Resource')"); await p.waitForTimeout(100);
+    await p.click(".ribbon button:has-text('Optimise Resources')"); await p.waitForTimeout(250);
+    check("Optimise Resources opens from Resource › Level with its settings", (await p.textContent(".dlg header")).includes("Optimise Resources") && (await p.$$(".dlg .optform .seg button")).length === 3 && !!(await p.$(".dlg input[type=date]")));
+    await p.click(".dlg .optform .seg button:has-text('Lowest peak')"); await p.waitForTimeout(80);
+    await p.click(".dlg footer .btn.pri"); await p.waitForTimeout(400);
+    const run = await p.evaluate(() => window.__calls.filter(c => c[0] === "optimise_run").pop()?.[1]);
+    check("…Search sends the settings to the engine (objective, budget, seed)", run && run.settings.objective === "peak" && run.settings.budget_ms === 3000 && run.settings.seed === 1 && Array.isArray(run.uids), JSON.stringify(run));
+    const rows = await p.$$eval(".dlg .opttab tbody tr", r => r.map(x => x.textContent));
+    check("…the options table lists the shortest finish, the lowest peak, the balance and today's levelling", rows.length === 4 && /Shortest finish/.test(rows[0]) && /Today's levelling/.test(rows[3]) && /picked/.test(rows.join("")), JSON.stringify(rows));
+    check("…with the trade-off chart (today's levelling marked) and what holds the finish", !!(await p.$(".dlg svg.optchart rect.lev")) && (await p.$$(".dlg .optholds tbody tr")).length > 1 && /One more unit/.test(await p.textContent(".dlg .bd")));
+    await p.click(".dlg .opttab tbody tr:nth-child(4)"); await p.waitForTimeout(80);
+    await p.click(".dlg footer .optcmp"); await p.waitForTimeout(150);
+    check("…Compare lists the tasks the chosen option moves", (await p.$$(".dlg .optmoved tbody tr")).length > 0 && /the tasks that move/.test(await p.textContent(".dlg .bd")));
+    await p.click(".dlg footer .btn.pri"); await p.waitForTimeout(300);
+    const ap = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1]?.op?.Optimise);
+    check("…Apply sends one Optimise operation with the chosen option's delays and the settings", ap && ap.option === "levelling" && Array.isArray(ap.delays) && ap.delays.length > 0 && ap.settings.objective === "peak" && !(await p.$(".dlg")), JSON.stringify(ap)?.slice(0, 200));
+    await p.keyboard.press("Control+k"); await p.waitForTimeout(150); await p.fill(".pal input", "bottleneck"); await p.waitForTimeout(150);
+    const tm = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    check("Tell Me finds Optimise Resources (also as bottleneck)", tm.some(x => /Optimise/.test(x)), JSON.stringify(tm.slice(0, 3)));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100); }
   await p.click(".tabs > button:text-is('Resource')"); await p.waitForTimeout(100);
   await p.click(".ribbon button:has-text('Resource Graph')"); await p.waitForTimeout(250);
   await p.click(".page .ptools button:text-is('Trades')"); await p.waitForTimeout(250);

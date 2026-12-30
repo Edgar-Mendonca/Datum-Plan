@@ -24,7 +24,7 @@ const JSON: (&str, &str) = ("--json", "write the result as JSON (the fields belo
 pub const COMMON: [(&str, &str); 3] = [("--quiet", "print nothing but errors; the exit code tells the result"), ("--help", "this help"), ("--project ID", "the project of an XER file that holds several (see `projects`)")];
 
 /// Every command, in the order the help lists them.
-pub const COMMANDS: [Cmd; 28] = [
+pub const COMMANDS: [Cmd; 29] = [
     Cmd { name: "info", args: "FILE", about: "plan facts: dates, tasks, cost, critical tasks (JSON)", flags: &[], json: "name, start, finish, duration, status_date, tasks, done, late, complete_pct, work, cost, spi, cpi, critical_tasks, error, figures {KEY: {value, text}} (finish, bl_finish, variance, pct, pct_work, pct_phys, progress, planned, spi, cpi, eac, float, bac, cost, ac, budget, issues, mh_planned, mh_earned, health, tasks)", plan: true },
     Cmd { name: "schedule", args: "FILE", about: "every task with its dates and float", flags: &[("--csv", "as CSV (RFC 4180)")], json: "", plan: true },
     Cmd { name: "update", args: "FILE --status-date D", about: "Update Period without the window: progress from a sheet, timesheet hours, the new status date, the threshold check and, with --close, the period closed, as one operation", flags: &[
@@ -40,6 +40,10 @@ pub const COMMANDS: [Cmd; 28] = [
         json: "in, out, read, left_out", plan: false },
     Cmd { name: "baseline", args: "FILE", about: "save the current dates of every task as a baseline", flags: &[("--n N", "the baseline, 0 (default) to 10"), ("--replace", "replace a baseline the plan already has"), SAVE, IN_PLACE, JSON], json: "file, baseline, tasks, replaced, saved", plan: true },
     Cmd { name: "level", args: "FILE", about: "level resources (delay tasks so no one is over capacity)", flags: &[SAVE, IN_PLACE, JSON], json: "file, finish_before, finish_after, finish_days, moved, saved", plan: true },
+    Cmd { name: "optimise", args: "FILE", about: "resource-constrained optimisation: the shortest finish (or the lowest peak) within the resources' capacity, against today's levelling, and what holds the finish; with --save or --in-place the picked option is written as levelling delays", flags: &[
+        ("--objective O", "finish (default), peak or balanced: the option picked"), ("--budget MS", "a cap on the search time in ms (default 3000)"), ("--iterations N", "candidate schedules to try (default: by the plan's size)"),
+        ("--seed N", "the seed of the random variants (default 1)"), ("--finish-by D", "no later than (YYYY-MM-DD): the lowest peak and the balance among options finishing by D"), SAVE, IN_PLACE, JSON],
+        json: "file, objective, picked, options [{key, finish, days, peak, peaks [{uid, name, peak, max}], delay_days, moved, over_days, estimated, repaired}], holds [{uid, id, name, start, finish, by, resource, after}], more [{uid, name, steps, days}], candidates, iterations, budget_hit, nothing, limit_missed, fallback, notes, saved", plan: true },
     Cmd { name: "compare", args: "A B", about: "the change record from plan A to plan B: dates, durations, links, progress, the critical path", flags: &[JSON], json: "finish, finish_var, days, tasks, moved, added, deleted, entered, left, counts, items [{uid, id, name, kind, was, now, days, why, by, cp, crit}]", plan: false },
     Cmd { name: "run", args: "SCRIPT.json", about: "run a batch of steps over one or more plans (see the guide's Command line section)", flags: &[JSON], json: "files [{file, code, steps [{step, code, text}]}], code", plan: false },
     Cmd { name: "ledger", args: "FILE", about: "the closed periods and the change ledger of one: the period's figures (original and corrected), what was missing or stale, and the tasks that moved with what drove them", flags: &[
@@ -259,6 +263,26 @@ pub fn on_plan(c: &Cmd, x: &mut Ctx, a: &Args) -> R {
             let (f0, f1) = (finish_text(r.finish), finish_text(r.new_finish));
             if json_out { return ok(json!({ "file": x.file, "finish_before": f0, "finish_after": f1, "finish_days": r.days, "moved": r.moved.count, "saved": s }).to_string()) }
             ok(format!("Levelled: {} tasks moved; finish {f0} → {f1} ({}).{}", r.moved.count, days(r.days), saved_line(&s)))
+        }
+        "optimise" => {
+            let mut st = x.d.p.optimise.clone().unwrap_or_default();
+            if let Some(o) = a.val("--objective") { st.objective = serde_json::from_value(json!(o)).map_err(|_| usage(format!("--objective is finish, peak or balanced, not {o}.")))? }
+            if let Some(v) = a.num("--budget")? { st.budget_ms = v }
+            if let Some(v) = a.num("--iterations")? { st.iterations = v }
+            if let Some(v) = a.num("--seed")? { st.seed = v }
+            if let Some(v) = a.date("--finish-by")? { st.finish_by = Some(v) }
+            st.check().map_err(usage)?;
+            let o = crate::optimise::optimise(&x.d.p, &[], &st)?;
+            let c = &o.options[o.pick];
+            let save = a.val("--save").is_some() || a.on("--in-place");
+            if save { x.d.apply(Op::Optimise { uids: vec![], option: c.key.clone(), settings: Some(st.clone()), delays: c.delays.clone() }, FMT)? }
+            let s = keep(x, a)?;
+            if json_out {
+                let opts: Vec<Value> = o.options.iter().map(|c| json!({ "key": c.key, "finish": finish_text(c.finish), "days": c.days, "peak": c.peak, "peaks": c.peaks, "delay_days": c.delay_days, "moved": c.moved, "over_days": c.over_days, "estimated": c.estimated, "repaired": c.repaired })).collect();
+                let holds: Vec<Value> = o.holds.iter().map(|h| json!({ "uid": h.uid, "id": h.id, "name": h.name, "start": crate::cal::date_of(h.start).format(FMT).to_string(), "finish": finish_text(h.finish), "by": h.by, "resource": h.resource, "after": h.after })).collect();
+                return ok(json!({ "file": x.file, "objective": st.objective, "picked": c.key, "options": opts, "holds": holds, "more": o.more, "candidates": o.candidates, "iterations": o.iterations, "budget_hit": o.budget_hit, "nothing": o.nothing, "limit_missed": o.limit_missed, "fallback": o.fallback, "notes": o.notes, "saved": s }).to_string())
+            }
+            ok(format!("{}{}", crate::optimise::text(&o, FMT), if save { saved_line(&s) } else { "\nNot saved (give --save OUT or --in-place to write the picked option).".into() }))
         }
         "apply" => {
             let list = a.all("--op");

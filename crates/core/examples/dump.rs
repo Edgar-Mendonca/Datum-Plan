@@ -403,6 +403,16 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
     // 0.14.14: the headline figures, the closed periods with their change ledgers, and a quality benchmark
     // of this plan, a copy whose status date lags (stale) and a file that is not a plan (not read).
     v["figures"] = serde_json::to_value(datum_core::figures::of(&c)).unwrap();
+    // Optimise Resources: the plan's own people over capacity (two crews held to fewer people when nobody is).
+    let st = datum_core::optimise::Settings { iterations: 30, ..Default::default() };
+    let mut op = p.clone();
+    if datum_core::optimise::optimise(&op, &[], &st).is_ok_and(|o| o.nothing) {
+        let who = op.resources.iter().find(|r| r.kind == ResKind::Work).map(|r| r.uid);
+        let free: Vec<usize> = (0..op.tasks.len()).filter(|&i| !op.is_summary(i) && op.tasks[i].dur > 0 && op.tasks[i].act_start.is_none()).collect();
+        for i in free { if let Some(u) = who { if !op.tasks[i].res.iter().any(|a| a.res == u) { op.tasks[i].res.push(Assign { res: u, units: 1.0, ..Default::default() }) } } }
+    }
+    let oo = datum_core::optimise::optimise(&op, &[], &st).unwrap();
+    v["optimise_run"] = serde_json::to_value(oo).unwrap();
     // (the plan in progress of the guide, with its two closed periods, when this plan has none)
     let gp = if p.snapshots.is_empty() { guide_plan().0 } else { p.clone() };
     v["closed_periods"] = serde_json::to_value(datum_core::ledger::view(&gp, None, "%d-%b-%y", 2000)).unwrap();

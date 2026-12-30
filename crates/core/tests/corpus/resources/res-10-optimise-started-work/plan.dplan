@@ -1,0 +1,41 @@
+{
+ "format": 3,
+ "name": "Started",
+ "start": "2026-11-02",
+ "status": "2026-11-03",
+ "next_uid": 3,
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "Weld",
+   "dur": 1920,
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    }
+   ],
+   "act_start": "2026-11-02",
+   "pct": 50.0
+  },
+  {
+   "uid": 2,
+   "name": "Grind",
+   "dur": 1440,
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    }
+   ]
+  }
+ ],
+ "resources": [
+  {
+   "uid": 1,
+   "name": "Welder",
+   "kind": "Work",
+   "max": 1.0
+  }
+ ]
+}

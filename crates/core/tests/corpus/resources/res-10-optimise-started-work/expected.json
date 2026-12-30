@@ -1,0 +1,40 @@
+{
+ "values": [
+  {
+   "what": "Weld start",
+   "probe": {
+    "task": "Weld",
+    "f": "es"
+   },
+   "expect": "2026-11-02 08:00",
+   "why": "Started on Mon 2 Nov: actual dates never move."
+  },
+  {
+   "what": "Weld finish",
+   "probe": {
+    "task": "Weld",
+    "f": "ef"
+   },
+   "expect": "2026-11-05 17:00",
+   "why": "Half of 4 days done by the status date; the other 2 days resume Wed 4 Nov and end Thu 5 Nov."
+  },
+  {
+   "what": "Grind start",
+   "probe": {
+    "task": "Grind",
+    "f": "es"
+   },
+   "expect": "2026-11-06 08:00",
+   "why": "Grind could start after the status date (Wed 4 Nov), but the welder is on Weld until Thu 5 Nov: Fri 6 Nov."
+  },
+  {
+   "what": "Grind finish",
+   "probe": {
+    "task": "Grind",
+    "f": "ef"
+   },
+   "expect": "2026-11-10 17:00",
+   "why": "Fri 6 Nov + 3 working days = Tue 10 Nov 17:00."
+  }
+ ]
+}

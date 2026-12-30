@@ -1,0 +1,82 @@
+{
+ "format": 3,
+ "name": "Crew",
+ "start": "2026-11-02",
+ "next_uid": 7,
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "J1",
+   "dur": 960,
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    }
+   ]
+  },
+  {
+   "uid": 2,
+   "name": "J2",
+   "dur": 960,
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    }
+   ]
+  },
+  {
+   "uid": 3,
+   "name": "J3",
+   "dur": 960,
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    }
+   ]
+  },
+  {
+   "uid": 4,
+   "name": "J4",
+   "dur": 960,
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    }
+   ]
+  },
+  {
+   "uid": 5,
+   "name": "J5",
+   "dur": 960,
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    }
+   ]
+  },
+  {
+   "uid": 6,
+   "name": "J6",
+   "dur": 960,
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    }
+   ]
+  }
+ ],
+ "resources": [
+  {
+   "uid": 1,
+   "name": "Crew",
+   "kind": "Work",
+   "max": 3.0
+  }
+ ]
+}

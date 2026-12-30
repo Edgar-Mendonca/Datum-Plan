@@ -1,0 +1,31 @@
+{
+ "id": "res-09-optimise-peak-within-limit",
+ "suite": "resources",
+ "title": "The lowest peak that finishes by the limit: six two-day jobs, two at a time",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-30"
+ },
+ "settings": {
+  "calendar": "Standard (8 h a day, Monday to Friday)",
+  "crew": "up to 3 people",
+  "optimise": "objective peak, finish no later than Tue 10 Nov 2026, 30 candidates, seed 1"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:36d83595adf84e06",
+ "ops": [
+  {
+   "Optimise": {
+    "option": "peak",
+    "settings": {
+     "objective": "peak",
+     "budget_ms": 60000,
+     "iterations": 30,
+     "seed": 1,
+     "finish_by": "2026-11-10"
+    }
+   }
+  }
+ ]
+}

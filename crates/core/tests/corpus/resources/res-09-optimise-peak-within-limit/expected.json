@@ -1,0 +1,31 @@
+{
+ "values": [
+  {
+   "what": "Last job finish",
+   "probe": {
+    "task": "J6",
+    "f": "ef"
+   },
+   "expect": "2026-11-09 17:00",
+   "why": "Two people at a time: three pairs of 2 days = 6 working days, Mon 2 Nov to Mon 9 Nov. Three at a time finishes in 4 days (peak 3); one at a time in 12 days, after the limit."
+  },
+  {
+   "what": "Fifth job start",
+   "probe": {
+    "task": "J5",
+    "f": "es"
+   },
+   "expect": "2026-11-06 08:00",
+   "why": "The third pair starts after the second (Wed 4 to Thu 5 Nov): Fri 6 Nov."
+  },
+  {
+   "what": "First job start",
+   "probe": {
+    "task": "J1",
+    "f": "es"
+   },
+   "expect": "2026-11-02 08:00",
+   "why": "The first pair starts at the project start."
+  }
+ ]
+}

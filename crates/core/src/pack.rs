@@ -142,7 +142,7 @@ pub struct Kind { pub key: &'static str, pub group: &'static str, pub name: &'st
 const fn k(key: &'static str, group: &'static str, name: &'static str, about: &'static str, opts: &'static str, module: &'static str) -> Kind { Kind { key, group, name, about, opts, module } }
 
 /// Everything a pack can hold, in the order the picker lists it.
-pub const CATALOGUE: [Kind; 40] = [
+pub const CATALOGUE: [Kind; 41] = [
     k("title", "Summary", "Title page", "Project name, status date, the pack's title and logos", // i18n
         "", ""),
     k("figures", "Summary", "Key figures", "Forecast finish, finish against baseline, % complete, SPI, CPI, float and the status date", // i18n
@@ -185,6 +185,8 @@ pub const CATALOGUE: [Kind; 40] = [
         "show,unit,status,pair", ""),
     k("workload", "Cost and resources", "Workload", "Each person's peak share of capacity, and who is over", // i18n
         "unit,one,pair", ""),
+    k("optimise", "Cost and resources", "Resource optimisation", "The ways to resolve the resources (shortest finish, lowest peak, balance, today's levelling) and what holds the finish", // i18n
+        "one", ""),
     k("hours", "Cost and resources", "Timesheet hours", "Hours booked by each person in each week", // i18n
         "range,one,pair", ""),
     k("budget", "Cost and resources", "Budget summary", "Each account's current budget against baseline, forecast, actual and committed cost, with contingency and reserve", // i18n
@@ -635,6 +637,23 @@ fn item_of(c: &Calc, lk: &str, it: &Item, n: usize, notes: &mut Vec<String>, ris
         "text" => one(vec![Block::Text { paras: it.text.lines().map(|l| l.trim_end().to_string()).collect() }]),
         "figures" => one(figures(c, it)),
         "ledger" => ledger(c, it, &title, n),
+        "optimise" => {
+            let Ok(o) = crate::optimise::optimise(c.p, &[], &c.p.optimise.clone().unwrap_or_default()) else { return vec![] };
+            if o.nothing { return one(vec![Block::Text { paras: vec!["Nobody is over capacity: nothing to resolve.".into()] }]) } // i18n
+            let names = [("finish", "Shortest finish"), ("peak", "Lowest peak"), ("balanced", "Best balance"), ("levelling", "Today's levelling")]; // i18n
+            let mut t = table(&["Option", "Finish", "Days later", "Peak", "Delay (days)", "Tasks moved"], &[24, 16, 14, 12, 18, 16], &[false, false, true, true, true, true], // i18n
+                o.options.iter().map(|x| vec![names.iter().find(|n| n.0 == x.key).map_or(x.key.clone(), |n| n.1.to_string()), dd(c, (x.finish - 1).max(0) / DAY), format!("{:+.1}", x.days), format!("{:.1}", x.peak), format!("{:.1}", x.delay_days), x.moved.to_string()]).collect());
+            t.marks = (0..o.options.len()).map(|k| if k == o.pick { "sum" } else { "" }.to_string()).collect();
+            let mut v = tables(t, "");
+            let chain: Vec<&crate::optimise::Hold> = o.holds.iter().filter(|h| h.by != "start").collect();
+            if !chain.is_empty() {
+                let t = table(&["Task", "Start", "Finish", "Waits for", "Busy on"], &[30, 14, 14, 20, 22], &[false; 5], // i18n
+                    chain.iter().map(|h| vec![h.name.clone(), dd(c, h.start / DAY), dd(c, (h.finish - 1).max(h.start) / DAY), if h.by == "resource" { h.resource.clone() } else { "Its predecessor".into() }, h.after.clone()]).collect()); // i18n
+                let more = o.more.iter().map(|m| format!("{} +1: {:.1} days sooner", m.name, m.days)).collect::<Vec<_>>().join(" · "); // i18n
+                v.extend(tables(t, &if more.is_empty() { "What holds the finish".to_string() } else { format!("What holds the finish · {more}") })); // i18n
+            }
+            v
+        }
         "scurve" => one(vec![scurve(c, it, as_table)]),
         "phases" => one(vec![phases(c, it, as_table)]),
         "ev" => one(vec![ev(c, it, as_table)]),

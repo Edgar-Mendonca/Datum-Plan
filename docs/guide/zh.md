@@ -283,6 +283,21 @@ Datum Plan 自动排程：修改工期或逻辑关系后，所有相关的日期
 
 出现人员过度分配时，**Resource › Level All**（全部资源平衡，或 **Level Selection**，平衡所选任务）会推迟浮动时间最多的任务，直到没有人超负荷。系统会先显示预览：哪些任务会移动、新的完工日期是哪天；点击 **Level**（平衡）之前不会做任何修改。**Clear Leveling**（清除资源平衡）可以撤销这些推迟。
 
+优先级为 1000 的任务从不参与资源平衡，已开始或已完成的工作、手动任务以及固定日期的任务（Must Start On、Must Finish On）也不会移动。自 0.14.15 起，当无法移动的工作（已开始的任务）已占满某人当天的工时时，资源平衡也会把任务移到其后。
+
+### 优化资源
+
+资源平衡按一种顺序推迟任务，因此得到的完成日期取决于这个顺序。**Resource › Optimise Resources**（优化资源）会搜索更好的顺序：它按多种工作顺序重新排程（浮动时间最少优先、最晚完成、最晚开始、到终点的最长路径、用人需求最大、紧后任务最多、当前资源平衡顺序，以及在最佳顺序上按随机种子生成的变体），从两端把每种排程收紧，并让每个人和班组在每一天都不超出能力（按人力和使用情况视图的算法计算）。项目日历和个人日历、带延隔的逻辑关系、限制条件和进度都会保留：已开始和已完成的工作、手动任务、固定日期的任务以及优先级为 1000 的任务从不移动。
+
+![优化资源：各方案与当前资源平衡的对比、完成日期与峰值的权衡，以及卡住完成日期的因素。](img/optimise.png)
+
+1. **设置。** 选择 **Objective**（目标）：**Shortest finish**（最早完成）、**Lowest peak**（最低峰值，同时用人最少）或 **Balanced**（均衡）。**Finish no later than**（完成不晚于）会在该日期前完成的方案中选峰值最低者。**Tasks**：全部任务或所选任务。**Time budget**（时间预算）限制搜索时间（默认 3 秒）；**Candidates**（尝试的顺序数，留空时按计划规模）和 **Seed**（随机种子）决定结果，因此相同的计划和设置在任何电脑上都给出相同的方案。若搜索先达到时间预算，对话框会说明。
+2. **搜索。** 表格列出四个方案：**Shortest finish**、**Lowest peak**、**Best balance**（最佳均衡）和 **Today's levelling**（当前资源平衡，即 Level All 的结果，作为参照），每个方案附完成日期、比不做资源平衡晚多少个工作日、峰值（各资源最忙那天同时在岗的人数之和）、增加的延迟和移动的任务；按目标选中的方案会标出。图表显示所有尝试过的候选方案（完成对峰值）；连线连接在两方面都无人能胜过的方案，方块是当前资源平衡。
+3. **是什么卡住了完成日期。** 决定完成日期的任务链，每个任务都说明为何在此时开始：等待忙于其他任务的人员或班组，或等待其紧前任务。**One more unit**（再增加一个单位）说明链上每种资源多一人时完成日期可提前多少天。
+4. **Compare**（比较）列出所选方案移动的任务及其新旧日期。**Apply**（应用）把方案写为资源平衡延迟，逻辑关系不变：这是一步 **Undo**（撤销），**Clear Leveling** 可将延迟移除。
+
+设置保存在计划中，因此命令行（`datum-cli optimise`）给出相同的结果，AI 助手也可以提出方案（`optimise_resources`）并应用其中之一（`apply_resource_option`）。对于非常大的计划（超过 5,000 个任务），当前资源平衡按资源平衡顺序以同样的排程方式估算，并会标出。
+
 ### 费用
 
 费用来自人员费率、任务的 **Fixed Cost**（固定成本，以及其累算方式：开始时、结束时或按比例），以及详细信息窗格中的费用明细。所有金额精确到分。货币在 **Project Setup** 或 **Project › Project Information**（项目信息）中设置。
@@ -1159,6 +1174,7 @@ Claude 的每项修改都会立即显示，底部有提示，并且是一个 **U
 | `convert IN OUT` | 按扩展名，把引擎能读取的任何格式（.dplan、.xml、.xer、.pmxml、.mpx、.mpp、.csv、.xlsx、.json）转换为它能写出的任何格式（.dplan、.xml、.xer、.pmxml、.mpx、.csv、.xlsx、.json、.html、.ics）。像导入报告一样，列出读取了什么以及输出格式无法保存的内容。CSV 或工作簿中的任务清单按列标题推断各列。 |
 | `baseline FILE [--n N]` | 把当前日期保存为基准 N（0 到 10）；计划中已有的基准只有加 `--replace` 才会被替换。 |
 | `level FILE` | 进行资源平衡，并说明完成日期移动了多少。 |
+| `optimise FILE` | 资源受限优化：与当前资源平衡相比的最早完成、最低峰值和均衡方案，卡住完成日期的因素，以及再增加一个单位可提前多少；`--objective finish\|peak\|balanced`、`--budget MS`、`--iterations N`、`--seed N`、`--finish-by DATE`；使用 `--save OUT` 或 `--in-place` 时，把选中的方案写为资源平衡延迟。 |
 | `compare A B` | 从计划 A 到计划 B 的变更记录：完成日期，然后是日期、工期、链接、进度和关键路径的每项变更。 |
 | `run SCRIPT.json` | 对一个或多个计划执行一批步骤（见下文）。 |
 | `ledger FILE [--period N]` | 已关闭期间及其中一个期间（默认最后一个）的变更台账：关闭时和更正后的数字、缺失或过期的数据，以及移动的任务及其驱动因素；`--export OUT` 写为 .xlsx、.ods 或 .csv。 |
@@ -1167,7 +1183,7 @@ Claude 的每项修改都会立即显示，底部有提示，并且是一个 **U
 | `info`、`schedule`、`report`、`projects`、`apply`、`export`、`risk`、`lookahead`、`pack`（`--period N` 报告某个已关闭期间）、`hours`、`hours-import`、`budget`、`issues`、`views`、`new`、`templates`、`ops` | 与以前相同：概况、任务清单、导入报告、操作、导出、风险分析、报告包、工时表、预算、问题登记册和视图。 |
 | `mcp [FILE]` | 为 AI 助手提供与上面 `--mcp-file` 相同的计划工具。 |
 
-每个命令都接受 `--help`（其选项和写出的 JSON 字段，来自命令本身读取的同一张表）、`--quiet`（只输出错误，由退出代码说明结果）和 `--project ID`（含多个项目的 XER 文件中的项目；`projects FILE` 会列出它们）。使用 `--json` 时，`update`、`check`、`convert`、`baseline`、`level`、`compare`、`run`、`budget`、`issues`、`views`、`ledger`、`quality` 和 `verify` 写出的 JSON 字段名在各版本之间保持不变。
+每个命令都接受 `--help`（其选项和写出的 JSON 字段，来自命令本身读取的同一张表）、`--quiet`（只输出错误，由退出代码说明结果）和 `--project ID`（含多个项目的 XER 文件中的项目；`projects FILE` 会列出它们）。使用 `--json` 时，`update`、`check`、`convert`、`baseline`、`level`、`optimise`、`compare`、`run`、`budget`、`issues`、`views`、`ledger`、`quality` 和 `verify` 写出的 JSON 字段名在各版本之间保持不变。
 
 **未经要求不会覆盖保存。** 修改计划的命令只显示结果，除非 `--save OUT` 指定文件（.dplan 或任意导出格式），或 `--in-place` 覆盖它读取的文件。.dplan 的保存方式与窗口相同：先完整写出再替换到位；若在此期间有人保存了该文件，则拒绝保存。由更新版本的 Datum Plan 保存的计划会被拒绝，提示与窗口中相同。
 

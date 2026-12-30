@@ -1,0 +1,52 @@
+{
+ "format": 3,
+ "name": "Float order",
+ "start": "2026-11-02",
+ "next_uid": 4,
+ "opts": {
+  "level_order": "IdOnly"
+ },
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "A",
+   "dur": 2400,
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    }
+   ]
+  },
+  {
+   "uid": 2,
+   "name": "B",
+   "dur": 960,
+   "res": [
+    {
+     "res": 1,
+     "units": 1.0
+    }
+   ]
+  },
+  {
+   "uid": 3,
+   "name": "C",
+   "dur": 2400,
+   "preds": [
+    {
+     "pred": 2,
+     "kind": "FS"
+    }
+   ]
+  }
+ ],
+ "resources": [
+  {
+   "uid": 1,
+   "name": "Fitter",
+   "kind": "Work",
+   "max": 1.0
+  }
+ ]
+}

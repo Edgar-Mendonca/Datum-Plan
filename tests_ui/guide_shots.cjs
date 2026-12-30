@@ -122,6 +122,11 @@ const srv = http.createServer((q, r) => {
   await p.keyboard.press("Escape"); await wait(200);
   await tab("Schedule"); await p.click(".ribbon button:has(span:text-is('Quality Benchmark'))"); await wait(700);
   await shot("quality-bench", [[".dlg .qtbl thead th:nth-child(3)", 1, 0, "below"], [".dlg .qtbl thead th:nth-child(4)", 2, 0, "below"], [".dlg .warnline", 3, 0, "right"], [".dlg .qtrend", 4, 0, "in"]], ".dlg");
+  await p.keyboard.press("Escape"); await wait(200);
+  // 0.14.15: Resource › Optimise Resources after a search: the options against today's levelling, the trade-off and what holds the finish.
+  await tab("Resource"); await p.click(".ribbon button:has(span:text-is('Optimise Resources'))"); await wait(400);
+  await p.click(".dlg footer .btn.pri"); await wait(700);
+  await shot("optimise", [[".dlg .optform .seg", 1], [".dlg .opttab tbody tr:first-child", 2, 0, "right"], [".dlg .optholds", 3, 0, "right"], [".dlg footer .optcmp", 4]], ".dlg");
   await p.keyboard.press("Escape"); await wait(200); await tab("Home");
   await side("Timesheet"); await wait(400); await shot("timesheet", [[".tsperson", 1, 0, "below"], [".tsweek", 2, 0, "below"], [".ts .tssum td.over", 3, 0, "right"], ["text:Apply to Progress…", 4, 0, "below"]]);
   await side("Report Packs"); await p.click(".pkcards .pkcard"); await wait(700); await p.click(".pkin .pkit:nth-of-type(4)"); await wait(500);

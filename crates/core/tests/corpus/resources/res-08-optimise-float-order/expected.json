@@ -1,0 +1,49 @@
+{
+ "values": [
+  {
+   "what": "B start",
+   "probe": {
+    "task": "B",
+    "f": "es"
+   },
+   "expect": "2026-11-02 08:00",
+   "why": "B (2 d) has no float: it leads to C (5 d); the fitter takes it first, Mon 2 Nov."
+  },
+  {
+   "what": "A start",
+   "probe": {
+    "task": "A",
+    "f": "es"
+   },
+   "expect": "2026-11-04 08:00",
+   "why": "A (5 d) has 2 days of float, so it waits for the fitter until B finishes on Tue 3 Nov."
+  },
+  {
+   "what": "A finish",
+   "probe": {
+    "task": "A",
+    "f": "ef"
+   },
+   "expect": "2026-11-10 17:00",
+   "why": "Wed 4 Nov + 5 working days = Tue 10 Nov 17:00."
+  },
+  {
+   "what": "C finish",
+   "probe": {
+    "task": "C",
+    "f": "ef"
+   },
+   "expect": "2026-11-10 17:00",
+   "why": "C follows B: Wed 4 Nov to Tue 10 Nov; the finish is the 7 days of B and C, as without levelling (ID order gives 12 days, Wed 18 Nov)."
+  },
+  {
+   "what": "A levelling delay",
+   "probe": {
+    "task": "A",
+    "f": "leveldelay"
+   },
+   "expect": "2 days",
+   "why": "The option is written as A's levelling delay: 2 days, from Mon 2 Nov to Wed 4 Nov."
+  }
+ ]
+}

@@ -2423,3 +2423,14 @@ button.lnk { border: 0; background: none; padding: 0; color: var(--blue); cursor
 .ldin { width: 110px; }
 .warnline { color: var(--warn-ink, #8a5a00); background: var(--warn-bg, #fff6e0); padding: 4px 8px; margin: 0; }
 .qtbl th.late { color: var(--bad, #b42318); }
+/* Optimise Resources */
+.optgrid { display: grid; grid-template-columns: minmax(0, 1fr) 284px; gap: 14px; align-items: start; margin-top: 8px; }
+.opttab tr { cursor: pointer; } .opttab tr.on td { background: var(--sel, #e6f0fc); } .opttab td input[type=radio] { width: auto; margin: 0 4px 0 0; vertical-align: -2px; }
+.optchart { background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; }
+.optchart .ax { stroke: var(--line); } .optchart .lb { font-size: 9.5px; fill: var(--muted); }
+.optchart .front { fill: none; stroke: var(--blue, #1f6feb); stroke-width: 1.5; } .optchart .pt { fill: var(--muted); opacity: .5; } .optchart .pt.on { fill: var(--blue, #1f6feb); opacity: 1; }
+.optchart .lev { fill: var(--orange, #e8890c); } .optchart .sel { fill: none; stroke: var(--navy); stroke-width: 2; }
+.optholds tr.late td:last-child { color: var(--warn-fg, #9a5b00); }
+.optpeaks, .optmore { margin: 6px 0; }
+.optform { grid-template-columns: 150px 1fr 130px 1fr; }
+.opttab td { white-space: nowrap; }

@@ -1,0 +1,30 @@
+{
+ "id": "res-10-optimise-started-work",
+ "suite": "resources",
+ "title": "Started work keeps its dates; the unstarted task waits for the welder",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2026-12-30"
+ },
+ "settings": {
+  "calendar": "Standard (8 h a day, Monday to Friday)",
+  "status date": "Tue 3 Nov 2026",
+  "optimise": "objective finish, 20 candidates, seed 1"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:9ffd58786cdd6332",
+ "ops": [
+  {
+   "Optimise": {
+    "option": "finish",
+    "settings": {
+     "objective": "finish",
+     "budget_ms": 60000,
+     "iterations": 20,
+     "seed": 1
+    }
+   }
+  }
+ ]
+}

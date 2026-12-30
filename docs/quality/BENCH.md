@@ -40,9 +40,24 @@ Wall time of one run each, as the benchmark prints it. *Peak memory* is the high
 | `check` | 7.1 ms | 81.5 ms | 989 ms |
 | Peak memory of the whole run | 177 MB | 345 MB | 1,765 MB |
 
-`datum-cli verify` on the whole reference corpus (48 cases, 164 values) takes about 0.1 s.
+`datum-cli verify` on the whole reference corpus (51 cases, 176 values) takes about 0.1 s.
 
 The ledger run keeps the first 10,000 moved tasks (critical first, then by how far they moved) and counts them all. The edit cycle at 100,000 tasks is the same as in 0.14.13 (445 / 254 / 244 ms there).
+
+## Resource optimisation
+
+`ONLY=optimise cargo run -q --release -p datum-core --example bench` runs the optimiser alone on chains of 50 tasks of 1 to 4 days, two chains per person (everyone overbooked), with the default settings (3 s time budget, candidates by the plan's size). A candidate is one forward placement and its forward-backward justification (up to five placements). *Memory* is the high-water mark of the run up to and including that size.
+
+| | 1,000 tasks, 10 people | 10,000 tasks, 100 people | 100,000 tasks, 1,000 people |
+|---|---|---|---|
+| Whole run (search, then each option checked on the real schedule) | 1.14 s | 1.77 s | 5.79 s |
+| Candidates tried (of those planned) | 150 of 150 | 30 of 30 | 4 of 12 (time budget reached) |
+| Time per candidate | 7.5 ms | 53 ms | 0.92 s |
+| Shortest finish found, working days after the unlevelled finish | +64 | +70 | +83 |
+| Today's levelling, the same | +104 | +109 (estimated) | +105 (estimated) |
+| Memory | 13 MB | 49 MB | 387 MB |
+
+Today's levelling is run pass by pass up to 5,000 tasks; above that it is estimated by the same placement in the levelling order (Level All itself took 16 s at 10,000 tasks on this plan).
 
 ## What changed while measuring
 
