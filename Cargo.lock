@@ -602,14 +602,14 @@ dependencies = [
 
 [[package]]
 name = "datum-cli"
-version = "0.14.15"
+version = "0.14.16"
 dependencies = [
  "datum-core",
 ]
 
 [[package]]
 name = "datum-core"
-version = "0.14.15"
+version = "0.14.16"
 dependencies = [
  "calamine",
  "cfb 0.14.0",
@@ -631,7 +631,7 @@ dependencies = [
 
 [[package]]
 name = "datum-plan"
-version = "0.14.15"
+version = "0.14.16"
 dependencies = [
  "base64 0.22.1",
  "chrono",
