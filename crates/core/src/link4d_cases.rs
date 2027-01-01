@@ -350,7 +350,9 @@ fn the_example_plans_build_and_teach_what_they_say() {
     let f = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/examples/pumps.d4d.json")).unwrap_or_default();
     let mine = export_text(&Calc::new(&crate::samples::plant(d(2027, 1, 11)), F, d(2027, 1, 11)));
     if std::env::var("WRITE_D4D").is_ok() { std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/examples/pumps.d4d.json"), &mine).unwrap() }
-    assert_eq!(f.replace("\r\n", "\n").replace(env!("CARGO_PKG_VERSION"), "X"), mine.replace(env!("CARGO_PKG_VERSION"), "X"), "docs/examples/pumps.d4d.json is stale: run with WRITE_D4D=1");
+    // the app's version changes with every release, so it is left out of the comparison
+    let unversioned = |t: &str| { let mut v: serde_json::Value = serde_json::from_str(t).unwrap_or_default(); v["version"] = "X".into(); v };
+    assert_eq!(unversioned(&f), unversioned(&mine), "docs/examples/pumps.d4d.json is stale: run with WRITE_D4D=1");
 }
 
 /// The sheets read the model as the Model4D table (only when a sheet asks for it); the report pack's
