@@ -74,6 +74,25 @@ pub const ISSUE_TABLES: [RegTable; 1] = [
 /// The plan's headline figures (figures.rs), one row each: Figures[Value] where Figures[Key] is "spi" (table id 16).
 pub const FIGURE_TABLES: [RegTable; 1] = [("Figures", "The plan's headline figures as every report shows them: key, name, value (a date as a date), text and unit", &[("key", "Key"), ("name", "Figure"), ("value", "Value"), ("text", "Text"), ("unit", "Unit")])];
 
+/// The location breakdown (once the plan has locations): one row per location, in the breakdown's order,
+/// with the tasks in it and under it (Locations[…], table id 17).
+pub const LOC_TABLES: [RegTable; 1] = [("Locations", "Every location of the breakdown: its path, level, quantity, chainage and the tasks in it and under it", &[("name", "Location"), ("path", "Path"), ("level", "Level"), ("parent", "Parent"),
+    ("qty", "Quantity"), ("unit", "Unit"), ("from", "Chainage from"), ("to", "Chainage to"), ("tasks", "Tasks"), ("d:start", "Start"), ("d:finish", "Finish"), ("pct", "% complete")])];
+
+fn loc_tables(c: &Calc, wb: &mut Workbook) {
+    let v = crate::lob::view(c);
+    let day = |t: Option<i64>| t.map_or(Value::Empty, |t| Value::number(t.div_euclid(crate::cal::DAY) as f64 + EPOCH));
+    let o = |x: Option<f64>| x.map_or(Value::Empty, Value::number);
+    let name = |id: u32| v.rows.iter().find(|r| r.id == id).map_or(Value::Empty, |r| text(&r.name));
+    let rows = v.rows.iter().map(|r| vec![text(&r.name), text(&r.path), Value::number(r.depth as f64), name(r.parent), if r.qty > 0.0 { Value::number(r.qty) } else { Value::Empty }, text(&r.unit), o(r.from), o(r.to),
+        Value::number(r.tasks as f64), day(r.start), day(r.finish.map(|f| (f - 1).max(0))), o(r.pct)]).collect();
+    let t = &LOC_TABLES[0];
+    let r = Rows { names: t.2.iter().map(|x| x.1.to_string()).collect(), dates: vec![], rows };
+    let mut sh = sheet(&r, &format!("_{}", t.0));
+    sh.tables.push(table(17, t.0, r.names.clone(), r.rows.len() as u32));
+    wb.sheets.push(Arc::new(sh));
+}
+
 /// Whether a sheet of the plan reads the Figures table (it is worked out only then).
 pub fn reads_figures(p: &Project) -> bool { p.sheets.iter().any(|s| s.cells.values().any(|v| v.starts_with('=') && v.to_ascii_lowercase().contains("figures["))) }
 
@@ -270,6 +289,7 @@ pub fn add_tables(c: &Calc, wb: &mut Workbook) {
     if !p.budget.is_empty() { budget_tables(c, wb) }
     if !p.issues.items.is_empty() { issue_tables(c, wb) }
     if reads_figures(p) { figure_tables(c, wb) }
+    if !p.locations.list.is_empty() { loc_tables(c, wb) }
     if !p.documents.docs.is_empty() {
         let o = crate::docreg::status(c);
         let t = doc_rows(c, &o, true);

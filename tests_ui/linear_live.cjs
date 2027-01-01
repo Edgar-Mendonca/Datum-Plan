@@ -36,7 +36,7 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     window.__TAURI__ = { core: { invoke: async (c, a) => {
       window.__calls.push([c, a]);
       if (c === "apply" || c === "history") { const s = await bridge(c, a); f.state = { ...f.state, rev: f.state.rev + 1, project: { ...f.state.project, ...s.project }, undo: s.undo, redo: s.redo }; return f.state; }
-      if (c === "procurement" || c === "documents" || c === "contract" || c === "board" || c === "workload" || c === "usage" || c === "linear_view") return bridge(c, a);
+      if (c === "procurement" || c === "documents" || c === "contract" || c === "board" || c === "workload" || c === "usage" || c === "linear_view" || c === "lob_view" || c === "lob_whatif" || c === "locations_view" || c === "takt_preview") return bridge(c, a);
       if (c === "set_options") { m.options = a.opts; return null; }
       if (c in m) return m[c];
       return null;
@@ -67,6 +67,26 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     check("double-clicking shows the Gantt chart", (await p.$$("svg.linear")).length === 0);
   });
 
+  // 0.14.16: locations and a takt train made in the window, and the line of balance the engine draws of them.
+  await T("takt and the line of balance", async () => {
+    await p.click('.side button[title="Location"]'); await W(800);
+    await p.click(".page .ptools .seg button:text-is('Locations')"); await W(600);
+    check("Locations mode on a plan without locations offers Locations and the Takt Planner", (await p.textContent(".page .empty")).includes("no locations yet"));
+    await p.click(".page .empty .btn.pri"); await W(500);
+    await p.click(".dlg footer .locadd"); await W(500);
+    await p.click(".dlg .loctree tbody tr:nth-child(1) td:nth-child(6)"); await W(100);
+    for (let k = 0; k < 3; k++) { await p.click(".dlg footer .locchild"); await W(400); await p.click(".dlg .loctree tbody tr:nth-child(1) td:nth-child(6)"); await W(100); }
+    const v = await call("locations_view", {});
+    check("…Add Location and Add Under build the tree in the engine", v.rows.length === 4 && v.rows.filter(r => r.depth === 2).length === 3, JSON.stringify(v.rows.map(r => [r.name, r.depth])));
+    await p.keyboard.press("Escape"); await W(300);
+    await p.click(".page .ptools .btn:has-text('Takt Planner')"); await W(700);
+    check("…the Takt Planner takes the zones (the locations without children) and previews the grid", (await p.$$(".dlg .taktzones input:checked")).length === 3 && (await p.$$(".dlg .taktcells tbody tr")).length === 3);
+    await p.click(".dlg footer .btn.pri"); await W(1500);
+    const l = await call("lob_view", {});
+    check("…Generate writes the train: two trades through three zones, drawn as two lines", l.lines.length === 2 && l.rows.length === 3 && l.tasks === 6 && (await p.$$("svg.lob .lobline")).length === 2, JSON.stringify([l.lines.length, l.rows.length, l.tasks]));
+    const s = await call("state");
+    check("…as one undo step, with a summary for the train and one per trade", s.project.tasks.filter(t => t.takt).length === 9 && s.undo === true);
+  });
   check("no page errors", errors.length === 0, errors.slice(0, 3).join(" | "));
   console.log(`\n${passed} passed, ${failed} failed`);
   await b.close(); srv.close(); br.kill();

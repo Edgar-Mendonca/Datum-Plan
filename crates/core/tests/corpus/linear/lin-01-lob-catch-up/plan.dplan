@@ -1,0 +1,135 @@
+{
+ "format": 3,
+ "name": "Three levels",
+ "start": "2026-11-02",
+ "next_uid": 7,
+ "tasks": [
+  {
+   "uid": 1,
+   "name": "Framing L1",
+   "dur": 960,
+   "location": 2,
+   "codes": {
+    "Trade": "Framing"
+   }
+  },
+  {
+   "uid": 2,
+   "name": "Framing L2",
+   "dur": 960,
+   "location": 3,
+   "codes": {
+    "Trade": "Framing"
+   },
+   "preds": [
+    {
+     "pred": 1,
+     "kind": "FS"
+    }
+   ]
+  },
+  {
+   "uid": 3,
+   "name": "Framing L3",
+   "dur": 960,
+   "location": 4,
+   "codes": {
+    "Trade": "Framing"
+   },
+   "preds": [
+    {
+     "pred": 2,
+     "kind": "FS"
+    }
+   ]
+  },
+  {
+   "uid": 4,
+   "name": "Drywall L1",
+   "dur": 480,
+   "location": 2,
+   "codes": {
+    "Trade": "Drywall"
+   },
+   "preds": [
+    {
+     "pred": 1,
+     "kind": "FS",
+     "lag": 480
+    }
+   ]
+  },
+  {
+   "uid": 5,
+   "name": "Drywall L2",
+   "dur": 480,
+   "location": 3,
+   "codes": {
+    "Trade": "Drywall"
+   },
+   "preds": [
+    {
+     "pred": 4,
+     "kind": "FS"
+    }
+   ]
+  },
+  {
+   "uid": 6,
+   "name": "Drywall L3",
+   "dur": 480,
+   "location": 4,
+   "codes": {
+    "Trade": "Drywall"
+   },
+   "preds": [
+    {
+     "pred": 5,
+     "kind": "FS"
+    }
+   ]
+  }
+ ],
+ "codes": [
+  {
+   "name": "Trade",
+   "values": [
+    {
+     "value": "Framing"
+    },
+    {
+     "value": "Drywall"
+    }
+   ]
+  }
+ ],
+ "locations": {
+  "list": [
+   {
+    "id": 1,
+    "name": "Building A"
+   },
+   {
+    "id": 2,
+    "name": "Level 1",
+    "parent": 1,
+    "qty": 100.0,
+    "unit": "m²"
+   },
+   {
+    "id": 3,
+    "name": "Level 2",
+    "parent": 1,
+    "qty": 100.0,
+    "unit": "m²"
+   },
+   {
+    "id": 4,
+    "name": "Level 3",
+    "parent": 1,
+    "qty": 100.0,
+    "unit": "m²"
+   }
+  ]
+ }
+}

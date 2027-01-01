@@ -1,0 +1,35 @@
+{
+ "format": 3,
+ "name": "Tower",
+ "start": "2026-11-02",
+ "next_uid": 1,
+ "tasks": [],
+ "locations": {
+  "list": [
+   {
+    "id": 1,
+    "name": "Level 1"
+   },
+   {
+    "id": 2,
+    "name": "Zone 1",
+    "parent": 1
+   },
+   {
+    "id": 3,
+    "name": "Zone 2",
+    "parent": 1
+   },
+   {
+    "id": 4,
+    "name": "Zone 3",
+    "parent": 1
+   },
+   {
+    "id": 5,
+    "name": "Zone 4",
+    "parent": 1
+   }
+  ]
+ }
+}

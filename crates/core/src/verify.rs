@@ -49,7 +49,7 @@ impl Report {
 }
 
 /// The suites, in the order the results list them.
-pub const SUITES: [&str; 9] = ["cpm", "calendars", "resources", "evm", "multiplan", "exchange", "risk", "period", "reporting"];
+pub const SUITES: [&str; 10] = ["cpm", "calendars", "resources", "evm", "multiplan", "exchange", "risk", "period", "reporting", "linear"];
 
 /// Runs every case under `dir` (one folder per case, at any depth), or only one suite's.
 pub fn run(dir: &Path, suite: Option<&str>) -> Result<Report, String> {
@@ -228,6 +228,21 @@ fn read(x: &Plans, c: &Calc, pr: &Value, today: NaiveDate) -> Result<Value, Stri
             return Ok(v[s("f").unwrap_or("finish")].clone());
         }
         return Ok(match s("of").unwrap_or("") { "moved" => json!(sn.moved), "since" => json!(sn.since), "state" => json!(crate::ledger::state(sn)), "lines" => json!(sn.ledger.len()), "notes" => json!(sn.notes), o => return Err(format!("Unknown period value {o}.")) });
+    }
+    if let Some(k) = s("lob") {
+        let o: crate::lob::Opts = if pr["opts"].is_object() { serde_json::from_value(pr["opts"].clone()).map_err(|e| e.to_string())? } else { c.p.locations.opts.clone() };
+        let l = crate::lob::lob(c, &o);
+        let day = |t: i64| json!(crate::cal::date_of(t).to_string());
+        return Ok(match k {
+            "lines" => json!(l.lines.iter().map(|x| x.name.clone()).collect::<Vec<_>>()),
+            "rate" => { let x = l.lines.iter().find(|x| Some(x.name.as_str()) == s("line")).ok_or("No such line.")?; opt(match s("f").unwrap_or("plan") { "now" => x.rate_now, "actual" => x.rate_actual, _ => x.rate_plan }) }
+            "warning" => {
+                let Some(w) = l.warnings.iter().filter(|w| s("kind").is_none_or(|k| w.kind == k)).nth(pr["n"].as_u64().unwrap_or(0) as usize) else { return Ok(Value::Null) };
+                match s("f").unwrap_or("text") { "location" => json!(l.rows[w.row].name), "date" => day(w.at), "at" => json!(inst(w.at)), "line" => json!(l.lines[w.line].name), "count" => json!(w.count), "value" => num(w.value), _ => json!(w.text) }
+            }
+            "warnings" => json!(l.warnings.len()),
+            k => return Err(format!("Unknown line of balance value {k}.")),
+        });
     }
     if let Some(k) = s("check") { return crate::check::run(c, &c.p.health.limits).iter().find(|x| x.key == k).map(|x| json!(x.count)).ok_or(format!("No check {k}.")) }
     if let Some(k) = s("earned_schedule") {

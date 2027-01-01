@@ -1,0 +1,27 @@
+{
+ "id": "lin-02-lob-buffer-and-one-trade",
+ "suite": "linear",
+ "title": "Line of balance: a buffer under one day on level 2, and two trades on level 3 at once",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2027-01-01"
+ },
+ "settings": {
+  "calendar": "Standard (08–12, 13–17, Monday to Friday)",
+  "line of balance": "minimum buffer 1 working day, one trade per location, gaps over 5 days"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:fd6195ba57cd6145",
+ "ops": [
+  {
+   "LocOpts": {
+    "opts": {
+     "buffer_days": 1,
+     "one_trade": true,
+     "gap_days": 5
+    }
+   }
+  }
+ ]
+}

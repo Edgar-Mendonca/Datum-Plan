@@ -533,6 +533,67 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     const tm = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
     check("Tell Me finds Optimise Resources (also as bottleneck)", tm.some(x => /Optimise/.test(x)), JSON.stringify(tm.slice(0, 3)));
     await p.keyboard.press("Escape"); await p.waitForTimeout(100); }
+  // 0.14.16: line of balance and takt planning: the Location view's switch, its lines and warnings, the Locations dialog and the Takt Planner.
+  { await p.click(".tabs > button:text-is('Schedule')"); await p.waitForTimeout(100);
+    await p.click(".ribbon button:has-text('Line of Balance')"); await p.waitForTimeout(400);
+    check("Schedule › Line of Balance opens the Time-Location view in Locations mode", !!(await p.$(".page .ptools .seg button.on:text-is('Locations')")) && !!(await p.$("svg.lob")));
+    const lob = await p.evaluate(() => ({ lines: document.querySelectorAll("svg.lob .lobline").length, dashed: document.querySelectorAll("svg.lob .lobln.now").length, rows: document.querySelectorAll("svg.lob .tsticklabel[text-anchor=end]").length, marks: document.querySelectorAll("svg.lob .lobmark").length, today: !!document.querySelector("svg.lob .lobtoday"), legend: document.querySelector(".loblegend")?.textContent ?? "" }));
+    check("…a line per trade (planned solid, actual or forecast dashed), locations up the side, today's line, the legend on top", lob.lines === 3 && lob.dashed === 3 && lob.rows === 8 && lob.today && /Framing/.test(lob.legend) && /Actual or forecast/.test(lob.legend), JSON.stringify(lob));
+    const ws = await p.$$eval(".lobwarn li", l => l.map(x => x.textContent));
+    check("…the warnings beside the chart, marked on it: buffers, drywall catching up on level 3 and passing on level 4", ws.length === 4 && lob.marks === 4 && ws.some(w => /Drywall catches up with Services at Level 3/.test(w)) && ws.some(w => /Passes/.test(w) && /Level 4/.test(w)), JSON.stringify(ws));
+    await p.evaluate(() => { window.__calls.length = 0; });
+    await p.click(".lobwarn li:has-text('catches up')"); await p.waitForTimeout(150);
+    check("…clicking a warning selects its tasks and marks it", (await p.$$(".lobwarn li.on")).length === 1 && !!(await p.$("svg.lob .lobmark.on")));
+    await p.fill(".lobbuf", "2"); await p.dispatchEvent(".lobbuf", "change"); await p.waitForTimeout(200);
+    const lo = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1]?.op?.LocOpts?.opts);
+    check("…Min. buffer is kept in the plan (LocOpts)", lo && lo.buffer_days === 2 && lo.one_trade === false && lo.gap_days === 5, JSON.stringify(lo));
+    const rates = await p.$$eval(".lobrates tbody tr", r => r.map(x => x.textContent));
+    check("…each trade's production rate: planned, now and achieved", rates.length === 3 && /Framing/.test(rates[0]) && /150/.test(rates[0]), JSON.stringify(rates[0]));
+    await p.fill(".lobrates tbody tr:nth-child(3) .lobwi", "150"); await p.dispatchEvent(".lobrates tbody tr:nth-child(3) .lobwi", "change"); await p.waitForTimeout(250);
+    const wi = await p.evaluate(() => window.__calls.filter(c => c[0] === "lob_whatif").pop()?.[1]);
+    check("…What if asks the engine for the trade's new finish and draws it", wi && wi.line === "Drywall" && wi.rate === 150 && /Finish/.test(await p.textContent(".lobwires")) && !!(await p.$("svg.lob .lobwhatif")), JSON.stringify(wi));
+    await p.click(".page .ptools .seg button:text-is('Chainage')"); await p.waitForTimeout(250);
+    check("…Chainage switches back to the route as before", !(await p.$("svg.lob")) && (await p.textContent(".page")).includes("Chainage"));
+    await p.click(".page .ptools .seg button:text-is('Locations')"); await p.waitForTimeout(250);
+    // Locations: the tree, a rename, a location added, the selected tasks put in one, a code used as locations.
+    await p.click(".tabs > button:text-is('Schedule')"); await p.click(".ribbon button:has-text('Locations')"); await p.waitForTimeout(350);
+    check("Schedule › Locations opens the tree of locations", (await p.textContent(".dlg header")).includes("Locations") && (await p.$$(".dlg .loctree tbody tr")).length === 9);
+    await p.evaluate(() => { window.__calls.length = 0; });
+    await p.fill(".dlg .loctree tbody tr:nth-child(2) .locname", "Ground floor"); await p.dispatchEvent(".dlg .loctree tbody tr:nth-child(2) .locname", "change"); await p.waitForTimeout(200);
+    await p.click(".dlg .loctree tbody tr:nth-child(2) td:nth-child(6)"); await p.waitForTimeout(80);
+    await p.click(".dlg footer .locchild"); await p.waitForTimeout(200);
+    await p.click(".dlg .loctree tbody tr:nth-child(3) .locbtns button:has-text('↓')"); await p.waitForTimeout(150);
+    await p.selectOption(".dlg .locfrom select", "Trade"); await p.click(".dlg .locuse"); await p.waitForTimeout(200);
+    const lops = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").map(c => Object.keys(c[1].op)[0] + ":" + JSON.stringify(Object.values(c[1].op)[0])));
+    check("…each edit is one operation: LocPut (rename, add under), LocMove, LocFromCode", lops.some(o => /^LocPut:.*"id":2.*Ground floor/.test(o)) && lops.some(o => /^LocPut:.*"id":0.*"parent":2/.test(o)) && lops.some(o => /^LocMove:.*"id":3.*"parent":1/.test(o)) && lops.some(o => /^LocFromCode:.*"code":"Trade".*"parent":3/.test(o)), JSON.stringify(lops));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(250); await p.click(".gbody .row .c.nm >> nth=2"); await p.waitForTimeout(80);
+    await p.click(".tabs > button:text-is('Schedule')"); await p.click(".ribbon button:has-text('Locations')"); await p.waitForTimeout(350);
+    await p.click(".dlg .loctree tbody tr:nth-child(4) td:nth-child(6)"); await p.waitForTimeout(80);
+    await p.evaluate(() => { window.__calls.length = 0; });
+    await p.click(".dlg footer .locassign"); await p.waitForTimeout(200);
+    const as = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1]?.op?.LocAssign);
+    check("…Put Selected Tasks Here sends LocAssign with the selected task and the chosen location", as && as.loc === 4 && as.uids.length === 1, JSON.stringify(as));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    // The Takt Planner: a saved train, its grid, Update sends one Takt operation.
+    await p.click(".tabs > button:text-is('Schedule')"); await p.click(".ribbon button:has-text('Takt Planner')"); await p.waitForTimeout(400);
+    check("Schedule › Takt Planner opens with the zones, the train and the takt grid", (await p.textContent(".dlg header")).includes("Takt Planner") && (await p.$$(".dlg .taktzones input")).length === 9 && (await p.$$(".dlg .takttrain tbody tr")).length === 2 && (await p.$$(".dlg .taktcells tbody tr")).length === 2);
+    await p.selectOption(".dlg .taktform select", "1"); await p.waitForTimeout(300);
+    check("…choosing a saved train loads its trades", (await p.$$(".dlg .takttrain tbody tr")).length === 4 && (await p.textContent(".dlg footer .btn.pri")) === "Update");
+    await p.click(".dlg .taktadd"); await p.waitForTimeout(200);
+    const pv = await p.evaluate(() => window.__calls.filter(c => c[0] === "takt_preview").pop()?.[1]?.train);
+    check("…the grid previews the train as edited (takt_preview)", pv && pv.wagons.length === 5 && pv.zones.join() === "8,9" && pv.takt === 3, JSON.stringify(pv)?.slice(0, 160));
+    await p.evaluate(() => { window.__calls.length = 0; });
+    await p.click(".dlg footer .btn.pri"); await p.waitForTimeout(400);
+    const tk = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1]?.op?.Takt);
+    check("…Update sends one Takt operation with the train (and opens the line of balance)", tk && tk.train.id === 1 && tk.train.wagons.length === 5 && tk.delete === false && !!(await p.$("svg.lob")), JSON.stringify(tk)?.slice(0, 160));
+    await p.keyboard.press("Control+k"); await p.waitForTimeout(150); await p.fill(".pal input", "takt"); await p.waitForTimeout(150);
+    const tt = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    await p.fill(".pal input", "flowline"); await p.waitForTimeout(150);
+    const tf = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    check("Tell Me finds the Takt Planner and the line of balance (also as flowline)", tt.some(x => /Takt/i.test(x)) && tf.some(x => /Line of balance/i.test(x)), JSON.stringify([tt.slice(0, 2), tf.slice(0, 2)]));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100);
+    await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(250); }
   await p.click(".tabs > button:text-is('Resource')"); await p.waitForTimeout(100);
   await p.click(".ribbon button:has-text('Resource Graph')"); await p.waitForTimeout(250);
   await p.click(".page .ptools button:text-is('Trades')"); await p.waitForTimeout(250);

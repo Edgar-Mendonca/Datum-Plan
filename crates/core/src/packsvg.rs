@@ -242,3 +242,41 @@ pub fn network(c: &Calc, nodes: &[(u32, usize, usize)], links: &[crate::network:
     }
     s
 }
+
+/// The line of balance as `lob::lob` gives it: locations up the side (the first at the bottom), time
+/// along the bottom, each trade's line through its locations (planned solid, now dashed when it differs),
+/// the status date and the warnings marked.
+pub fn lob(o: &crate::lob::Lob, lk: &str) -> Scene {
+    let l = look(lk);
+    let (left, cw, row, top) = (170.0, 700.0, (300.0 / o.rows.len().max(1) as f64).clamp(14.0, 34.0), 24.0);
+    let h = top + o.rows.len().max(1) as f64 * row;
+    let mut s = Scene { w: left + cw + 14.0, h: h + 40.0 + 16.0 * o.lines.len().div_ceil(4) as f64, items: vec![] };
+    let (lo, hi) = (o.start / DAY - 1, o.finish / DAY + 2);
+    let span = (hi - lo).max(1) as f64;
+    let x = |t: i64| left + (t as f64 / DAY as f64 - lo as f64) / span * cw;
+    let y = |r: usize, up: bool| h - (r as f64 + up as u8 as f64) * row;
+    for (k, r) in o.rows.iter().enumerate() {
+        if k % 2 == 1 { s.rect(left, y(k, true), cw, row, "F7F9FB", "") }
+        s.text(left - 6.0, y(k, false) - row / 2.0 + 4.0, 10.0, &cut(&r.name, 26), l.text, 2, false);
+        s.line(vec![(left, y(k, false)), (left + cw, y(k, false))], l.line, 0.5, false);
+    }
+    s.line(vec![(left, top), (left, h), (left + cw, h)], l.muted, 1.0, false);
+    let step = if span <= 70.0 { 7 } else if span <= 800.0 { 30 } else { 91 };
+    let mut d = lo;
+    while d <= hi { let tx = x(d * DAY); s.line(vec![(tx, h), (tx, h + 4.0)], l.muted, 0.5, false); s.text(tx, h + 16.0, 9.0, &date_of(d * DAY).format(if step == 7 { "%d %b" } else { "%b %y" }).to_string(), l.muted, 1, false); d += step; }
+    for (k, ln) in o.lines.iter().enumerate() {
+        let col = if ln.color.len() == 7 { ln.color[1..].to_string() } else { l.series[k % l.series.len()].to_string() };
+        let pts = |plan: bool| ln.cells.iter().flat_map(|c| { let (a, b) = if plan { (c.plan_start, c.plan_finish) } else { (c.start, c.finish) }; [(x(a), y(c.row, false)), (x(b), y(c.row, true))] }).collect::<Vec<_>>();
+        s.line(pts(true), &col, 2.0, false);
+        if ln.cells.iter().any(|c| (c.start, c.finish) != (c.plan_start, c.plan_finish)) { s.line(pts(false), &col, 1.5, true) }
+        let (lx, ly) = (left + (k % 4) as f64 * (cw / 4.0), h + 34.0 + (k / 4) as f64 * 16.0);
+        s.line(vec![(lx, ly - 3.0), (lx + 18.0, ly - 3.0)], &col, 2.5, false);
+        s.text(lx + 22.0, ly, 10.0, &cut(&ln.name, 24), l.text, 0, false);
+    }
+    if let Some(sd) = o.status.map(|t| t + DAY) { if sd > lo * DAY && sd < hi * DAY { s.line(vec![(x(sd), top), (x(sd), h)], l.watch, 1.5, true) } }
+    for w in &o.warnings {
+        let (cx, cy) = (x(w.at), y(w.row, false) - row / 2.0);
+        s.poly(vec![(cx, cy - 6.0), (cx + 6.0, cy), (cx, cy + 6.0), (cx - 6.0, cy)], l.bad);
+    }
+    s
+}

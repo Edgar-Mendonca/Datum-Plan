@@ -1,0 +1,73 @@
+{
+ "values": [
+  {
+   "what": "Lines, in the order they start",
+   "probe": {
+    "lob": "lines"
+   },
+   "expect": [
+    "Framing",
+    "Drywall"
+   ],
+   "why": "Grouped by the Trade code (a Trade code is chosen when no grouping is set); framing starts Mon 2 Nov, drywall Thu 5 Nov."
+  },
+  {
+   "what": "Warnings",
+   "probe": {
+    "lob": "warnings"
+   },
+   "expect": 1,
+   "why": "Only the catch-up: the minimum buffer, one trade per location and the gap check (5 days) find nothing."
+  },
+  {
+   "what": "Where drywall catches up",
+   "probe": {
+    "lob": "warning",
+    "kind": "converge",
+    "f": "location"
+   },
+   "expect": "Level 3",
+   "why": "Levels 1 and 2: drywall starts after framing has left (Thu 5 and Fri 6 Nov against Tue 3 and Thu 5 Nov 17:00). Level 3: framing Fri 6 to Mon 9 Nov, drywall Mon 9 Nov."
+  },
+  {
+   "what": "When",
+   "probe": {
+    "lob": "warning",
+    "kind": "converge",
+    "f": "at"
+   },
+   "expect": "2026-11-09 08:00",
+   "why": "Drywall level 3 follows drywall level 2 (Fri 6 Nov): Mon 9 Nov 08:00, while framing works there until 17:00."
+  },
+  {
+   "what": "Which trade",
+   "probe": {
+    "lob": "warning",
+    "kind": "converge",
+    "f": "line"
+   },
+   "expect": "Drywall",
+   "why": "The following trade is the one that catches up."
+  },
+  {
+   "what": "Framing's planned rate",
+   "probe": {
+    "lob": "rate",
+    "line": "Framing",
+    "f": "plan"
+   },
+   "expect": 50,
+   "why": "3 levels × 100 m² in 6 working days (Mon 2 to Mon 9 Nov): 50 m² a day."
+  },
+  {
+   "what": "Drywall's planned rate",
+   "probe": {
+    "lob": "rate",
+    "line": "Drywall",
+    "f": "plan"
+   },
+   "expect": 100,
+   "why": "300 m² in 3 working days (Thu 5, Fri 6, Mon 9 Nov): 100 m² a day."
+  }
+ ]
+}

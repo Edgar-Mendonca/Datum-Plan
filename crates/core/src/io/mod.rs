@@ -84,6 +84,8 @@ pub fn export_notes(p: &Project, path: &Path) -> Vec<String> {
     };
     v.extend(keep_note(p, &ext(path)));
     v.extend(saved_back(p, &ext(path)));
+    let n = p.locations.list.len();
+    if n > 0 && ext(path) != "dplan" { v.push(format!("The location breakdown ({n} locations) and the takt trains are kept in the Datum Plan file only: the format has no place for them (a Location column can be exported in a table).")) } // i18n
     v
 }
 

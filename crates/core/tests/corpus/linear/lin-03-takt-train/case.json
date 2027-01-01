@@ -1,0 +1,47 @@
+{
+ "id": "lin-03-takt-train",
+ "suite": "linear",
+ "title": "Takt planning: three trades through four zones, a takt of one week and a buffer takt after formwork",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2027-01-01"
+ },
+ "settings": {
+  "calendar": "Standard (08–12, 13–17, Monday to Friday)",
+  "train": "Formwork (1 takt, then 1 buffer takt), Rebar (1 takt), Concrete (1 takt, crew 6); takt 5 working days; from Mon 2 Nov"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:f1cd42d2717864b6",
+ "ops": [
+  {
+   "Takt": {
+    "train": {
+     "name": "Level 1 frame",
+     "zones": [
+      2,
+      3,
+      4,
+      5
+     ],
+     "takt": 5,
+     "start": "2026-11-02",
+     "wagons": [
+      {
+       "name": "Formwork",
+       "buffer": 1
+      },
+      {
+       "name": "Rebar"
+      },
+      {
+       "name": "Concrete",
+       "res": "Concrete gang",
+       "crew": 6
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

@@ -46,7 +46,7 @@ pub fn task_fields() -> &'static [FieldDef] {
         ] { add(k, n, kd, "General", e) }
         for (k, n, kd, e) in [
             ("dur", "Duration", Dur, true), ("start", "Start", Date, true), ("finish", "Finish", Fin, true), ("preds", "Predecessors", Text, true),
-            ("succs", "Successors", Text, false), ("ctype", "Constraint Type", Text, true), ("cdate", "Constraint Date", Date, true), ("deadline", "Deadline", Fin, true), ("protect", "Protected Date", Flag, true), ("expfinish", "Expected Finish", Fin, true), ("locfrom", "Chainage From", Num, true), ("locto", "Chainage To", Num, true),
+            ("succs", "Successors", Text, false), ("ctype", "Constraint Type", Text, true), ("cdate", "Constraint Date", Date, true), ("deadline", "Deadline", Fin, true), ("protect", "Protected Date", Flag, true), ("expfinish", "Expected Finish", Fin, true), ("locfrom", "Chainage From", Num, true), ("locto", "Chainage To", Num, true), ("location", "Location", Text, true),
             ("cal", "Task Calendar", Text, true), ("type", "Type", Text, true), ("contour", "Work Contour", Text, true), ("effort", "Effort Driven", Flag, true), ("priority", "Priority", Int, true),
             ("es", "Early Start", Date, false), ("ef", "Early Finish", Fin, false), ("ls", "Late Start", Date, false), ("lf", "Late Finish", Fin, false),
             ("tf", "Total Slack", Dur, false), ("ff", "Free Slack", Dur, false), ("leveldelay", "Leveling Delay", Dur, true), ("acttype", "Activity Type", Text, true),
@@ -134,6 +134,8 @@ pub struct Calc<'a> {
     memo: RefCell<HashMap<(String, usize), Option<F>>>,
     /// The day progress is measured at, worked out once (filters with [Status] read it per row).
     as_of: std::cell::OnceCell<NaiveDate>,
+    /// Each task's location path (its own or its summary's), worked out when first read.
+    locs: std::cell::OnceCell<Vec<String>>,
 }
 
 /// The share of a task earned (0–1): its physical % (exact from installed quantities) or its % complete.
@@ -220,7 +222,7 @@ impl<'a> Calc<'a> {
         for (k, t) in &p.titles {
             names.insert(t.to_lowercase(), k.clone());
         }
-        let mut c = Calc { p, s, l, ev: Ev::default(), error, fmt: fmt.into(), today, pct, pctf, wbs, id_of, succs, defs, names, xl: HashMap::new(), memo: RefCell::default(), as_of: Default::default() };
+        let mut c = Calc { p, s, l, ev: Ev::default(), error, fmt: fmt.into(), today, pct, pctf, wbs, id_of, succs, defs, names, xl: HashMap::new(), memo: RefCell::default(), as_of: Default::default(), locs: Default::default() };
         c.ev = c.earned_value();
         let excel: Vec<(String, String)> = p.fields.iter().filter(|d| crate::sheet::is_excel(&d.formula) && !d.key.starts_with('r')).map(|d| (d.key.clone(), d.formula.clone())).collect();
         // Again when classic formulas exist, so a formula column can read one that reads another formula column.
@@ -323,6 +325,16 @@ impl<'a> Calc<'a> {
     /// latest progress recorded (so a plan updated ahead of time does not show 0 % done).
     /// `progress_date`, worked out once.
     pub fn as_of(&self) -> NaiveDate { *self.as_of.get_or_init(|| self.progress_date()) }
+    /// Task `i`'s location as a path (Building A › Level 1), or empty.
+    pub fn location(&self, i: usize) -> &str {
+        self.locs.get_or_init(|| {
+            let l = &self.p.locations.list;
+            if l.is_empty() { return vec![] }
+            let at: HashMap<u32, usize> = l.iter().enumerate().map(|(k, x)| (x.id, k)).collect();
+            let paths: HashMap<u32, String> = l.iter().map(|x| (x.id, crate::lob::path(l, &at, x.id))).collect();
+            crate::lob::task_locs(self.p).into_iter().map(|id| paths.get(&id).cloned().unwrap_or_default()).collect()
+        }).get(i).map_or("", |s| s.as_str())
+    }
 
     pub fn progress_date(&self) -> NaiveDate {
         let (p, s) = (self.p, &self.s);
@@ -497,6 +509,7 @@ impl<'a> Calc<'a> {
             "expfinish" => optf(t.exp_finish),
             "locfrom" => t.loc_from.map_or(F::Null, F::Num),
             "locto" => t.loc_to.map_or(F::Null, F::Num),
+            "location" => txt(self.location(i)),
             "cal" => txt(t.cal.as_deref().unwrap_or("")),
             "type" => txt(match t.task_type { TaskType::FixedDuration => "Fixed Duration", TaskType::FixedUnits => "Fixed Units", TaskType::FixedWork => "Fixed Work" }),
             "effort" => F::Bool(t.effort),

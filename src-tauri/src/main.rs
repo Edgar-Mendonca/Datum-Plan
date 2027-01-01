@@ -1279,6 +1279,34 @@ fn linear_view(st: State<St>) -> datum_core::linear::Linear {
     datum_core::linear::linear(&calc(&a))
 }
 
+/// The line of balance of the plan shown, at its settings (or `opts`, a preview of other settings).
+#[tauri::command]
+fn lob_view(st: State<St>, opts: Option<datum_core::lob::Opts>) -> datum_core::lob::Lob {
+    let a = st.lock();
+    let o = opts.unwrap_or_else(|| a.doc.p.locations.opts.clone());
+    datum_core::lob::lob(&calc(&a), &o)
+}
+
+/// What if a trade's production rate changes: its new finish (read only).
+#[tauri::command]
+fn lob_whatif(st: State<St>, line: String, rate: f64) -> R<datum_core::lob::WhatIf> {
+    let a = st.lock();
+    guard(|| datum_core::lob::whatif(&calc(&a), &a.doc.p.locations.opts, &line, rate))
+}
+
+/// The Locations dialog: the breakdown with its tasks, the codes, the trains.
+#[tauri::command]
+fn locations_view(st: State<St>) -> datum_core::lob::View {
+    let a = st.lock();
+    datum_core::lob::view(&calc(&a))
+}
+
+/// The Takt Planner's preview: the takt grid of a train as it would be generated.
+#[tauri::command]
+fn takt_preview(st: State<St>, train: datum_core::takt::Train) -> R<datum_core::takt::Grid> {
+    guard(|| datum_core::takt::grid(&st.lock().doc.p, &train))
+}
+
 /// The time-scaled logic diagram of the plan shown.
 #[tauri::command]
 fn logic_diagram(st: State<St>, phase: bool, gap: i64, per: i64) -> datum_core::tsld::Tsld {
@@ -2022,6 +2050,7 @@ fn sheet_catalog(st: State<St>) -> SheetCatalog {
             if !a.doc.p.budget.is_empty() { v.extend(datum_core::regtable::BUDGET_TABLES.iter().map(|(n, about, cols)| (*n, *about, cols.iter().map(|x| x.1).collect()))) }
             if !a.doc.p.issues.items.is_empty() { v.extend(datum_core::regtable::ISSUE_TABLES.iter().map(|(n, about, cols)| (*n, *about, cols.iter().map(|x| x.1).collect()))) }
             v.extend(datum_core::regtable::FIGURE_TABLES.iter().map(|(n, about, cols)| (*n, *about, cols.iter().map(|x| x.1).collect())));
+            if !a.doc.p.locations.list.is_empty() { v.extend(datum_core::regtable::LOC_TABLES.iter().map(|(n, about, cols)| (*n, *about, cols.iter().map(|x| x.1).collect()))) }
             v },
     }
 }
@@ -3085,7 +3114,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, revision_open, revision_apply, disk_check, disk_compare, disk_merge, disk_reload, disk_keep, team_set, team_who, team_entry, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
-            query, resources, field_list, optimise_run, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, wbs_map, linear_view, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, timesheet, timesheet_preview, timesheet_export, timesheet_import, budget, budget_funding, budget_export, budget_import, issues, issues_export, figures, closed_periods, ledger_export, quality_bench, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, import_new, linked_example, tutorial_example, open_in_plot, pack_catalogue, pack_build, pack_export, pack_request, pack_templates, pack_template_save, pack_template_use, pack_template_edit, pack_style_file, pack_shared_folder, views::views_library, views::views_save, views::views_use, views::views_edit, views::views_default, views::views_export, views::views_import, views::views_shared_folder, scurve, periods, period_report,
+            query, resources, field_list, optimise_run, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, wbs_map, linear_view, lob_view, lob_whatif, locations_view, takt_preview, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, timesheet, timesheet_preview, timesheet_export, timesheet_import, budget, budget_funding, budget_export, budget_import, issues, issues_export, figures, closed_periods, ledger_export, quality_bench, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, import_new, linked_example, tutorial_example, open_in_plot, pack_catalogue, pack_build, pack_export, pack_request, pack_templates, pack_template_save, pack_template_use, pack_template_edit, pack_style_file, pack_shared_folder, views::views_library, views::views_save, views::views_use, views::views_edit, views::views_default, views::views_export, views::views_import, views::views_shared_folder, scurve, periods, period_report,
             options, set_options, step_cell, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
         .run(tauri::generate_context!())

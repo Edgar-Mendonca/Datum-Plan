@@ -1,0 +1,67 @@
+{
+ "values": [
+  {
+   "what": "Formwork in zone 1 starts",
+   "probe": {
+    "task": "Formwork – Zone 1",
+    "f": "es"
+   },
+   "expect": "2026-11-02 08:00",
+   "why": "Takt 0: the train's start, Mon 2 Nov."
+  },
+  {
+   "what": "Formwork in zone 4 finishes",
+   "probe": {
+    "task": "Formwork – Zone 4",
+    "f": "ef"
+   },
+   "expect": "2026-11-27 17:00",
+   "why": "Takt 3 (zone by zone, one takt each): the week of 23 Nov, to Fri 27 Nov."
+  },
+  {
+   "what": "Rebar in zone 1 starts",
+   "probe": {
+    "task": "Rebar – Zone 1",
+    "f": "es"
+   },
+   "expect": "2026-11-16 08:00",
+   "why": "After formwork in zone 1 (takt 0) and its buffer takt (takt 1): takt 2, Mon 16 Nov."
+  },
+  {
+   "what": "Concrete in zone 1 starts",
+   "probe": {
+    "task": "Concrete – Zone 1",
+    "f": "es"
+   },
+   "expect": "2026-11-23 08:00",
+   "why": "Right after rebar in zone 1 (no buffer after rebar): takt 3, Mon 23 Nov."
+  },
+  {
+   "what": "Concrete in zone 4 finishes",
+   "probe": {
+    "task": "Concrete – Zone 4",
+    "f": "ef"
+   },
+   "expect": "2026-12-18 17:00",
+   "why": "Takt 6 (3 + 3 zones): the week of 14 Dec, to Fri 18 Dec; seven takts in all."
+  },
+  {
+   "what": "The train finishes",
+   "probe": {
+    "task": "Level 1 frame",
+    "f": "ef"
+   },
+   "expect": "2026-12-18 17:00",
+   "why": "The train's summary ends with its last task."
+  },
+  {
+   "what": "Rebar in zone 2: its predecessors",
+   "probe": {
+    "task": "Rebar – Zone 2",
+    "f": "preds"
+   },
+   "expect": "8, 4FS+5d",
+   "why": "Rebar in zone 1 (row 8), then formwork in zone 2 (row 4) with the buffer takt (5 days) as its lag. Rows: 1 the train, 2 Formwork, 3–6 its zones, 7 Rebar, 8–11 its zones."
+  }
+ ]
+}

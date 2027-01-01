@@ -1,6 +1,7 @@
 //! The time-location (linear) view: for work along a route (pipelines, roads, piping runs), each
 //! task drawn from its start chainage at its start to its end chainage at its finish, so a crew
-//! moving along the line is a sloped line and work at one place is a vertical bar.
+//! moving along the line is a sloped line and work at one place is a vertical bar. A task without
+//! its own chainage takes its location's (see `lob`).
 use crate::fields::Calc;
 use serde::Serialize;
 
@@ -37,8 +38,10 @@ pub struct Linear {
 pub fn linear(c: &Calc) -> Linear {
     let (p, s) = (c.p, &c.s);
     let mut out = Linear { status: p.status.map(crate::cal::at), ..Default::default() };
+    // A task without its own chainage takes its location's (when the plan has locations).
+    let ch = crate::lob::chainages(p);
     for (i, t) in p.tasks.iter().enumerate().filter(|&(i, _)| !s.summary[i] && !s.off[i]) {
-        let (a, b) = match (t.loc_from, t.loc_to) { (Some(a), Some(b)) => (a, b), (Some(a), None) | (None, Some(a)) => (a, a), (None, None) => { out.missing += 1; continue } };
+        let (a, b) = match (t.loc_from, t.loc_to) { (Some(a), Some(b)) => (a, b), (Some(a), None) | (None, Some(a)) => (a, a), (None, None) => match ch.as_ref().and_then(|v| v[i]) { Some(x) => x, None => { out.missing += 1; continue } } };
         out.items.push(LItem { uid: t.uid, id: i + 1, code: t.code.clone(), name: t.name.clone(), from: a, to: b, start: s.es[i], finish: s.ef[i].max(s.es[i]), critical: s.critical(p, i), pct: c.pct[i].min(100) });
     }
     if out.items.is_empty() { return out }

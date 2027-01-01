@@ -40,7 +40,7 @@ Wall time of one run each, as the benchmark prints it. *Peak memory* is the high
 | `check` | 7.1 ms | 81.5 ms | 989 ms |
 | Peak memory of the whole run | 177 MB | 345 MB | 1,765 MB |
 
-`datum-cli verify` on the whole reference corpus (51 cases, 176 values) takes about 0.1 s.
+`datum-cli verify` on the whole reference corpus (54 cases, 195 values) takes about 0.1 s.
 
 The ledger run keeps the first 10,000 moved tasks (critical first, then by how far they moved) and counts them all. The edit cycle at 100,000 tasks is the same as in 0.14.13 (445 / 254 / 244 ms there).
 
@@ -58,6 +58,19 @@ The ledger run keeps the first 10,000 moved tasks (critical first, then by how f
 | Memory | 13 MB | 49 MB | 387 MB |
 
 Today's levelling is run pass by pass up to 5,000 tasks; above that it is estimated by the same placement in the levelling order (Level All itself took 16 s at 10,000 tasks on this plan).
+
+## Line of balance and takt planning
+
+`ONLY=lob cargo run -q --release -p datum-core --example bench` generates a takt train of 20 trades (1 to 3 takts each, a buffer takt after every fourth) through n / 20 zones (ten zones a level), generates it again (every task matched, none added), then draws its line of balance with the buffer and one-trade checks on.
+
+| | 1,000 tasks (50 zones) | 10,000 tasks (500 zones) | 100,000 tasks (5,000 zones) |
+|---|---|---|---|
+| Generate the train (one operation: the tasks, the links, the schedule) | 2.4 ms | 24 ms | 420 ms |
+| Generate it again (all tasks updated, none added) | 1.9 ms | 21 ms | 336 ms |
+| Line of balance (the window's payload) | 0.6 ms | 3.8 ms | 40 ms |
+| Lines × locations drawn, payload | 20 × 50, 158 KB | 20 × 50 (the levels), 198 KB | 20 × 300 (the first 300 levels), 970 KB |
+
+The line of balance is worked out per location and trade in the engine: the window gets at most 40 lines (those with the most tasks) and 300 locations at a level (Automatic picks the deepest level with at most 300), whatever the plan's size. At 100,000 tasks the first version took 1.1 s and sent 15 MB (a cell per zone and trade, and a search per cell for the warnings); the limit and a row index brought it to 40 ms and under 1 MB. Nothing was added to what an edit sends, so the edit cycle is as before.
 
 ## What changed while measuring
 

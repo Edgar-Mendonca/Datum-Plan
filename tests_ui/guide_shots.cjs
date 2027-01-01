@@ -127,7 +127,16 @@ const srv = http.createServer((q, r) => {
   await tab("Resource"); await p.click(".ribbon button:has(span:text-is('Optimise Resources'))"); await wait(400);
   await p.click(".dlg footer .btn.pri"); await wait(700);
   await shot("optimise", [[".dlg .optform .seg", 1], [".dlg .opttab tbody tr:first-child", 2, 0, "right"], [".dlg .optholds", 3, 0, "right"], [".dlg footer .optcmp", 4]], ".dlg");
-  await p.keyboard.press("Escape"); await wait(200); await tab("Home");
+  await p.keyboard.press("Escape"); await wait(200);
+  // 0.14.16: Schedule › Line of Balance (a building of its own, where drywall catches up with services) and the Takt Planner with a saved train.
+  await tab("Schedule"); await p.click(".ribbon button:has(span:text-is('Line of Balance'))"); await wait(700);
+  await p.click(".page .ptools .seg button:text-is('Days')"); await wait(300); await p.click(".lobwarn li:has-text('catches up')"); await wait(200);
+  await shot("lob", [[".page .ptools .loclocs", 1, 0, "below"], [".page .ptools .lobgroup", 2, 0, "below"], [".lobwarn li.on", 3, 0, "in"], [".lobrates tbody tr:first-child td:nth-child(5)", 4, 0, "right"]]);
+  await p.click(".page .ptools .seg button:text-is('Weeks')"); await wait(200);
+  await p.click(".ribbon button:has(span:text-is('Takt Planner'))"); await wait(500);
+  await p.selectOption(".dlg .taktform select", "1"); await wait(600);
+  await shot("takt", [[".dlg .taktzones", 1, 0, "right"], [".dlg .takttrain", 2, 0, "right"], [".dlg .taktcells", 3, 0, "right"]], ".dlg");
+  await p.keyboard.press("Escape"); await wait(200); await p.click('.side button[title="Gantt"]'); await wait(300); await tab("Home");
   await side("Timesheet"); await wait(400); await shot("timesheet", [[".tsperson", 1, 0, "below"], [".tsweek", 2, 0, "below"], [".ts .tssum td.over", 3, 0, "right"], ["text:Apply to Progress…", 4, 0, "below"]]);
   await side("Report Packs"); await p.click(".pkcards .pkcard"); await wait(700); await p.click(".pkin .pkit:nth-of-type(4)"); await wait(500);
   await shot("packs", [[".pkavail", 1, 0, "in"], [".pkin", 2, 0, "in"], [".pkopts", 3, 0, "in"], [".pkslides", 4, 0, "in"], [".ptools .pkexport", 5]]);

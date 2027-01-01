@@ -18,6 +18,7 @@ pub mod layouts;
 pub mod ledger;
 pub mod level;
 pub mod linear;
+pub mod lob;
 pub mod links;
 pub mod load;
 pub mod milestones;
@@ -63,6 +64,7 @@ pub mod sheetstart;
 pub mod sheetvis;
 pub mod sheetx;
 pub mod spell;
+pub mod takt;
 pub mod templates;
 pub mod tsld;
 pub mod wbsmap;
@@ -110,3 +112,7 @@ mod plan_cases;
 mod controls_cases;
 #[cfg(test)]
 mod optimise_cases;
+#[cfg(test)]
+mod lob_cases;
+#[cfg(test)]
+mod takt_cases;

@@ -6,6 +6,8 @@ fn main() {
     let n: usize = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(20000);
     // ONLY=optimise runs the optimiser's sizes alone.
     if std::env::var("ONLY").as_deref() == Ok("optimise") { return optimise_case() }
+    // ONLY=lob runs the line of balance and takt generation sizes alone.
+    if std::env::var("ONLY").as_deref() == Ok("lob") { return lob_case() }
     let mut p = Project::new("Bench", chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap());
     for i in 0..n {
         let lvl = if i % 50 == 0 { 0 } else { 1 };
@@ -44,6 +46,7 @@ fn main() {
     cal_case(q);
     level_case();
     optimise_case();
+    lob_case();
     let hwm = std::fs::read_to_string("/proc/self/status").ok().and_then(|s| s.lines().find(|l| l.starts_with("VmHWM")).map(|l| l.split_whitespace().nth(1).unwrap_or("0").parse::<usize>().unwrap_or(0) / 1024));
     if let Some(m) = hwm { println!("peak memory of the whole run: {m} MB") }
 }
@@ -198,6 +201,39 @@ fn optimise_case() {
         println!("optimise: {n} tasks on {people} people: {el:?} ({} of {} candidates, {:.1} ms per candidate, search {} ms{}); shortest finish +{} days ({}{}) against today's levelling +{} days{} (no levelling: {} days); peak {} -> {}; memory {} MB",
             o.candidates, o.iterations, o.search_ms as f64 / o.candidates.max(1) as f64, o.search_ms, if o.budget_hit { ", budget reached" } else { "" },
             f.days, f.moved, if f.repaired { ", repaired" } else { "" }, l.days, if l.estimated { " (estimated)" } else { "" }, (o.base_finish - o.start) / 1440, l.peak, f.peak, hwm());
+    }
+}
+
+/// Line of balance and takt planning at 1,000, 10,000 and 100,000 tasks: 20 trades through n / 20 zones
+/// (10 zones a level), generated as a takt train (one operation: generate and schedule), generated again
+/// (nothing added), then the line of balance of it with every check on (the window's payload and its size).
+fn lob_case() {
+    for n in std::env::var("SIZES").map(|s| s.split(",").map(|x| x.parse().unwrap()).collect::<Vec<usize>>()).unwrap_or(vec![1000usize, 10_000, 100_000]) {
+        let mut p = Project::new("Takt", chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap());
+        let zones = n / 20;
+        let mut ids = vec![];
+        for lv in 0..zones.div_ceil(10) {
+            let l = lob::put(&mut p, lob::Location { name: format!("Level {}", lv + 1), ..Default::default() }).unwrap();
+            for z in 0..10.min(zones - lv * 10) { ids.push(lob::put(&mut p, lob::Location { name: format!("L{} zone {}", lv + 1, z + 1), parent: l, qty: 120.0, unit: "m²".into(), ..Default::default() }).unwrap()) }
+        }
+        let t = takt::Train { name: "Fit-out".into(), zones: ids, takt: 2.0, start: None, wagons: (0..20).map(|k| takt::Wagon { name: format!("Trade {k}"), takts: 1 + (k % 3) as u32, buffer: (k % 4 == 0) as u32, ..Default::default() }).collect(), ..Default::default() };
+        let mut d = doc::Doc::new(p);
+        let t0 = Instant::now();
+        d.apply(doc::Op::Takt { train: t, delete: false }, "%Y-%m-%d").unwrap();
+        let gen = t0.elapsed();
+        let t = d.p.locations.trains[0].clone();
+        let t1 = Instant::now();
+        let mut q = d.p.clone();
+        let again = takt::generate(&mut q, t).unwrap();
+        let regen = t1.elapsed();
+        let c = Calc::new(&d.p, "%d-%b-%y", chrono::NaiveDate::from_ymd_opt(2026, 11, 1).unwrap());
+        let o = lob::Opts { buffer_days: 1.0, one_trade: true, ..Default::default() };
+        let t2 = Instant::now();
+        let l = lob::lob(&c, &o);
+        let lt = t2.elapsed();
+        let js = serde_json::to_string(&l).unwrap();
+        println!("lob: {} tasks ({zones} zones, 20 trades): takt generate + schedule {gen:?} (again {regen:?}: {} added, {} updated); line of balance {lt:?} ({} lines, {} cells, {} warnings, payload {} KB)",
+            d.p.tasks.len(), again.added, again.updated, l.lines.len(), l.lines.iter().map(|x| x.cells.len()).sum::<usize>(), l.warnings.len() + l.more, js.len() / 1024);
     }
 }
 

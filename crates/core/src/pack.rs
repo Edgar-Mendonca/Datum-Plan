@@ -142,7 +142,7 @@ pub struct Kind { pub key: &'static str, pub group: &'static str, pub name: &'st
 const fn k(key: &'static str, group: &'static str, name: &'static str, about: &'static str, opts: &'static str, module: &'static str) -> Kind { Kind { key, group, name, about, opts, module } }
 
 /// Everything a pack can hold, in the order the picker lists it.
-pub const CATALOGUE: [Kind; 41] = [
+pub const CATALOGUE: [Kind; 42] = [
     k("title", "Summary", "Title page", "Project name, status date, the pack's title and logos", // i18n
         "", ""),
     k("figures", "Summary", "Key figures", "Forecast finish, finish against baseline, % complete, SPI, CPI, float and the status date", // i18n
@@ -171,6 +171,8 @@ pub const CATALOGUE: [Kind; 41] = [
         "level", ""),
     k("network", "Schedule", "Network", "The logic between tasks: the critical path, or the whole plan when small", // i18n
         "src:network", ""),
+    k("lob", "Schedule", "Line of balance", "Each trade's flow line through the locations, and the warnings: trades catching up, small buffers, shared locations, crews leaving", // i18n
+        "level,one", ""),
     k("changes", "Changes", "Change record", "What changed since the last closed period or the baseline", // i18n
         "src:changes,one,pair", ""),
     k("ledger", "Changes", "Change ledger", "The tasks whose dates moved in a closed period: before and after, what drove them, the revision they came from", // i18n
@@ -652,6 +654,17 @@ fn item_of(c: &Calc, lk: &str, it: &Item, n: usize, notes: &mut Vec<String>, ris
                 let more = o.more.iter().map(|m| format!("{} +1: {:.1} days sooner", m.name, m.days)).collect::<Vec<_>>().join(" · "); // i18n
                 v.extend(tables(t, &if more.is_empty() { "What holds the finish".to_string() } else { format!("What holds the finish · {more}") })); // i18n
             }
+            v
+        }
+        "lob" => {
+            if c.p.locations.list.is_empty() { return one(vec![Block::Text { paras: vec!["The plan has no locations: nothing to draw.".into()] }]) } // i18n
+            let o = crate::lob::Opts { level: if it.level > 0 { it.level } else { c.p.locations.opts.level }, ..c.p.locations.opts.clone() };
+            let l = crate::lob::lob(c, &o);
+            let mut v = one(vec![Pic::of(packsvg::lob(&l, lk))]);
+            let names = [("converge", "Catches up"), ("cross", "Passes"), ("buffer", "Small buffer"), ("shared", "Shared location"), ("gap", "Crew leaves")]; // i18n
+            let t = table(&["Warning", "Location", "Date", "What"], &[16, 22, 12, 50], &[false; 4], // i18n
+                l.warnings.iter().map(|w| vec![names.iter().find(|n| n.0 == w.kind).map_or(w.kind.clone(), |n| n.1.to_string()), l.rows[w.row].name.clone(), dd(c, w.at / DAY), w.text.clone()]).collect());
+            if l.warnings.is_empty() { v[0].blocks.push(Block::Text { paras: vec!["No warnings: no trade catches up with another, buffers and locations are as set.".into()] }) } else { v.extend(tables(t, "Warnings")) } // i18n
             v
         }
         "scurve" => one(vec![scurve(c, it, as_table)]),

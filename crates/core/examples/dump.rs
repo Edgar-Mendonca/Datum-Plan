@@ -240,6 +240,56 @@ fn optimise_demo(start: NaiveDate) -> Project {
     p
 }
 
+/// The line of balance for the guide and the UI tests: a building of six levels (450 m² each) and three
+/// trades coded by Trade. Framing (3 days a level) sets the pace; services (2 days) follow framing level
+/// by level; drywall (1 day) starts two days after services on level 1 and then goes up on its own, so it
+/// catches up with services on level 3 and passes it on level 4. A baseline, then framing on level 3 takes a day longer,
+/// and progress to the status date (Wed 11 Nov).
+fn lob_demo(start: NaiveDate) -> Project {
+    let f = "%Y-%m-%d";
+    let mut doc = Doc::new(Project::new("Residential block", start));
+    let op = |d: &mut Doc, o: Op| d.apply(o, f).unwrap_or_else(|e| panic!("{e}"));
+    op(&mut doc, Op::LocPut { loc: lob::Location { name: "Block A".into(), ..Default::default() } });
+    for n in 1..=6 { op(&mut doc, Op::LocPut { loc: lob::Location { name: format!("Level {n}"), parent: 1, qty: 450.0, unit: "m²".into(), ..Default::default() } }) }
+    let vals = [("Framing", "#0B5CAD"), ("Services", "#E08A1E"), ("Drywall", "#2E8B57")].iter().map(|(v, c)| CodeValue { value: v.to_string(), color: c.to_string(), ..Default::default() }).collect();
+    op(&mut doc, Op::CodeDef { old: None, def: Some(CodeDef { name: "Trade".into(), values: vals, ..Default::default() }) });
+    // Rows: trade, days a level, predecessors of level n (1-based rows: framing 1–6, services 7–12, drywall 13–18).
+    let mut at = 0;
+    for (trade, days) in [("Framing", 3), ("Services", 2), ("Drywall", 1)] {
+        op(&mut doc, Op::Insert { at, name: trade.into(), ms: false });
+        for n in 1..=6 {
+            op(&mut doc, Op::Insert { at: at + n, name: format!("{trade} – Level {n}"), ms: false });
+        }
+        let kids: Vec<u32> = doc.p.tasks[at + 1..at + 7].iter().map(|t| t.uid).collect();
+        op(&mut doc, Op::Indent { uids: kids.clone() });
+        for (k, uid) in kids.iter().enumerate() {
+            let n = k + 1;
+            let row = |r: usize| r.to_string();
+            // Framing rows 2–7, services 9–14, drywall 16–21 (each trade's summary first).
+            let preds = match trade {
+                "Framing" => if n == 1 { String::new() } else { row(at + n) },
+                "Services" => if n == 1 { "2FS+1d".into() } else { format!("{}, {}", row(at + n), row(1 + n)) },
+                _ => if n == 1 { "9FS+2d".into() } else { row(at + n) },
+            };
+            for (fd, v) in [("dur", format!("{days}d")), ("preds", preds), ("code:Trade", trade.to_string())] { if !v.is_empty() { op(&mut doc, Op::Set { uid: *uid, field: fd.into(), value: v }) } }
+            op(&mut doc, Op::LocAssign { uids: vec![*uid], loc: n as u32 + 1 });
+        }
+        at += 7;
+    }
+    op(&mut doc, Op::Baseline { uids: vec![], clear: false, n: 0 });
+    let uid = |d: &Doc, name: &str| d.p.tasks.iter().find(|t| t.name == name).map(|t| t.uid).unwrap_or(0);
+    let f3 = uid(&doc, "Framing – Level 3");
+    op(&mut doc, Op::Set { uid: f3, field: "dur".into(), value: "4d".into() });
+    for (name, pct) in [("Framing – Level 1", "100"), ("Framing – Level 2", "100"), ("Framing – Level 3", "50"), ("Services – Level 1", "100"), ("Services – Level 2", "50")] { let u = uid(&doc, name); op(&mut doc, Op::Set { uid: u, field: "pct".into(), value: pct.into() }) }
+    op(&mut doc, Op::ProjectSet { field: "status".into(), value: serde_json::json!("2026-11-11") });
+    op(&mut doc, Op::LocOpts { opts: lob::Opts { buffer_days: 1.0, ..Default::default() } });
+    // A takt train for the two levels above, not generated yet (the Takt Planner's picture).
+    for n in 7..=8 { op(&mut doc, Op::LocPut { loc: lob::Location { name: format!("Level {n}"), parent: 1, qty: 450.0, unit: "m²".into(), ..Default::default() } }) }
+    doc.p.locations.trains.push(takt::Train { id: 1, name: "Levels 7–8 fit-out".into(), zones: vec![8, 9], takt: 3.0, start: Some(NaiveDate::from_ymd_opt(2026, 12, 7).unwrap()),
+        wagons: [("Framing", 1, 0, 4.0, "Carpenters"), ("Services", 1, 1, 2.0, "Electricians"), ("Drywall", 1, 0, 3.0, "Dryliners"), ("Paint", 1, 0, 2.0, "Painters")].iter().enumerate().map(|(k, &(n, t, b, c, r))| takt::Wagon { id: k as u32 + 1, name: n.into(), takts: t, buffer: b, crew: c, res: r.into() }).collect() });
+    doc.p
+}
+
 /// File › Home: the template cards and recent plans (the linked example) as the shell gives them.
 fn home_cards(today: NaiveDate) -> (serde_json::Value, serde_json::Value) {
     let mini = |p: &Project, c: &Calc, n: usize| -> Vec<(u8, f64, f64)> {
@@ -438,6 +488,13 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
     }
     let oo = datum_core::optimise::optimise(&op, &[], &st).unwrap();
     v["optimise_run"] = serde_json::to_value(oo).unwrap();
+    // 0.14.16: the line of balance, the Locations dialog and the Takt Planner, from a building of their own.
+    let lp = lob_demo(p.start.max(NaiveDate::from_ymd_opt(2026, 11, 2).unwrap()));
+    let lc = Calc::new(&lp, "%d-%b-%y", NaiveDate::from_ymd_opt(2026, 11, 11).unwrap());
+    v["lob_view"] = serde_json::to_value(lob::lob(&lc, &lp.locations.opts)).unwrap();
+    v["locations_view"] = serde_json::to_value(lob::view(&lc)).unwrap();
+    v["takt_preview"] = serde_json::to_value(takt::grid(&lp, &lp.locations.trains[0]).unwrap()).unwrap();
+    v["lob_whatif"] = serde_json::to_value(lob::whatif(&lc, &lp.locations.opts, "Drywall", 150.0).unwrap()).unwrap();
     // (the plan in progress of the guide, with its two closed periods, when this plan has none)
     let gp = if p.snapshots.is_empty() { guide_plan().0 } else { p.clone() };
     v["closed_periods"] = serde_json::to_value(datum_core::ledger::view(&gp, None, "%d-%b-%y", 2000)).unwrap();

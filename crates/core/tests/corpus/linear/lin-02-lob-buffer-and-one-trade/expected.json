@@ -1,0 +1,52 @@
+{
+ "values": [
+  {
+   "what": "Warnings",
+   "probe": {
+    "lob": "warnings"
+   },
+   "expect": 3,
+   "why": "The buffer on level 2, the catch-up and the shared location on level 3."
+  },
+  {
+   "what": "Where the buffer is short",
+   "probe": {
+    "lob": "warning",
+    "kind": "buffer",
+    "f": "location"
+   },
+   "expect": "Level 2",
+   "why": "Level 1: framing finishes Tue 3 Nov 17:00, drywall starts Thu 5 Nov: one working day (Wed 4), the minimum. Level 2: framing until Thu 5 Nov 17:00, drywall Fri 6 Nov 08:00: none."
+  },
+  {
+   "what": "The buffer there",
+   "probe": {
+    "lob": "warning",
+    "kind": "buffer",
+    "f": "value"
+   },
+   "expect": 0,
+   "why": "No working time between Thu 5 Nov 17:00 and Fri 6 Nov 08:00."
+  },
+  {
+   "what": "When the two trades share level 3",
+   "probe": {
+    "lob": "warning",
+    "kind": "shared",
+    "f": "date"
+   },
+   "expect": "2026-11-09",
+   "why": "Framing on level 3 until Mon 9 Nov 17:00; drywall from Mon 9 Nov 08:00."
+  },
+  {
+   "what": "For how long",
+   "probe": {
+    "lob": "warning",
+    "kind": "shared",
+    "f": "value"
+   },
+   "expect": 1,
+   "why": "Mon 9 Nov 08:00 to 17:00: one working day."
+  }
+ ]
+}

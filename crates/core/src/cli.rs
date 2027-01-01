@@ -24,7 +24,7 @@ const JSON: (&str, &str) = ("--json", "write the result as JSON (the fields belo
 pub const COMMON: [(&str, &str); 3] = [("--quiet", "print nothing but errors; the exit code tells the result"), ("--help", "this help"), ("--project ID", "the project of an XER file that holds several (see `projects`)")];
 
 /// Every command, in the order the help lists them.
-pub const COMMANDS: [Cmd; 29] = [
+pub const COMMANDS: [Cmd; 31] = [
     Cmd { name: "info", args: "FILE", about: "plan facts: dates, tasks, cost, critical tasks (JSON)", flags: &[], json: "name, start, finish, duration, status_date, tasks, done, late, complete_pct, work, cost, spi, cpi, critical_tasks, error, figures {KEY: {value, text}} (finish, bl_finish, variance, pct, pct_work, pct_phys, progress, planned, spi, cpi, eac, float, bac, cost, ac, budget, issues, mh_planned, mh_earned, health, tasks)", plan: true },
     Cmd { name: "schedule", args: "FILE", about: "every task with its dates and float", flags: &[("--csv", "as CSV (RFC 4180)")], json: "", plan: true },
     Cmd { name: "update", args: "FILE --status-date D", about: "Update Period without the window: progress from a sheet, timesheet hours, the new status date, the threshold check and, with --close, the period closed, as one operation", flags: &[
@@ -44,6 +44,13 @@ pub const COMMANDS: [Cmd; 29] = [
         ("--objective O", "finish (default), peak or balanced: the option picked"), ("--budget MS", "a cap on the search time in ms (default 3000)"), ("--iterations N", "candidate schedules to try (default: by the plan's size)"),
         ("--seed N", "the seed of the random variants (default 1)"), ("--finish-by D", "no later than (YYYY-MM-DD): the lowest peak and the balance among options finishing by D"), SAVE, IN_PLACE, JSON],
         json: "file, objective, picked, options [{key, finish, days, peak, peaks [{uid, name, peak, max}], delay_days, moved, over_days, estimated, repaired}], holds [{uid, id, name, start, finish, by, resource, after}], more [{uid, name, steps, days}], candidates, iterations, budget_hit, nothing, limit_missed, fallback, notes, saved", plan: true },
+    Cmd { name: "lob", args: "FILE", about: "line of balance: a flow line per trade through the locations of one level, each trade's production rate, and the warnings (a trade catching up with the one ahead, buffers under the minimum, two trades in a location, crews leaving and coming back)", flags: &[
+        ("--level N", "the location level (1 at the top; default: the level most tasks are on)"), ("--group G", "resource, wbs or code:NAME (default: a Trade or Crew code, else resources, else WBS)"),
+        ("--buffer DAYS", "the smallest buffer between trades, in working days"), ("--buffer-locs N", "the smallest buffer, in locations"), ("--one-trade", "one trade per location at a time"), ("--gap DAYS", "the longest a crew may leave (working days; 0 not checked)"), JSON],
+        json: "file, level, group, locations [{id, name, path, qty, unit}], lines [{key, name, start, finish, plan_finish, total, unit, rate_plan, rate_now, rate_actual, tasks, cells [{location, start, finish, pct}]}], warnings [{kind, line, other, location, date, value, count, text, uids}], more, tasks, missing, above, ungrouped, hidden", plan: true },
+    Cmd { name: "takt", args: "FILE --spec SPEC.json", about: "takt planning: generate (or update, by its name or id) a takt train from a JSON spec ({name, zones, takt, start, wagons [{name, takts, crew, res, buffer}]}); with --save or --in-place the tasks are written", flags: &[
+        ("--spec SPEC.json", "the train: zones as location ids or names, takt in working days"), SAVE, IN_PLACE, JSON],
+        json: "file, train, name, periods, finish, tasks, links, added, updated, removed, kept, grid [[wagon index, -1 empty, -2 buffer] per zone], zones, wagons, saved", plan: true },
     Cmd { name: "compare", args: "A B", about: "the change record from plan A to plan B: dates, durations, links, progress, the critical path", flags: &[JSON], json: "finish, finish_var, days, tasks, moved, added, deleted, entered, left, counts, items [{uid, id, name, kind, was, now, days, why, by, cp, crit}]", plan: false },
     Cmd { name: "run", args: "SCRIPT.json", about: "run a batch of steps over one or more plans (see the guide's Command line section)", flags: &[JSON], json: "files [{file, code, steps [{step, code, text}]}], code", plan: false },
     Cmd { name: "ledger", args: "FILE", about: "the closed periods and the change ledger of one: the period's figures (original and corrected), what was missing or stale, and the tasks that moved with what drove them", flags: &[
@@ -284,6 +291,45 @@ pub fn on_plan(c: &Cmd, x: &mut Ctx, a: &Args) -> R {
             }
             ok(format!("{}{}", crate::optimise::text(&o, FMT), if save { saved_line(&s) } else { "\nNot saved (give --save OUT or --in-place to write the picked option).".into() }))
         }
+        "lob" => {
+            let mut o = x.d.p.locations.opts.clone();
+            if let Some(v) = a.num("--level")? { o.level = v }
+            if let Some(v) = a.val("--group") { o.group = v.trim().to_string() }
+            if let Some(v) = a.num("--buffer")? { o.buffer_days = v }
+            if let Some(v) = a.num("--buffer-locs")? { o.buffer_locs = v }
+            if let Some(v) = a.num("--gap")? { o.gap_days = v }
+            if a.on("--one-trade") { o.one_trade = true }
+            o.check().map_err(usage)?;
+            if x.d.p.locations.list.is_empty() { return Err(usage("The plan has no locations: add them in the window (Schedule › Locations) or with the LocPut operation.")) }
+            let c = Calc::new(&x.d.p, FMT, x.today);
+            let l = crate::lob::lob(&c, &o);
+            if !json_out { return ok(crate::lob::text(&l, FMT)) }
+            let day = |t: i64| crate::cal::date_of(t).format(FMT).to_string();
+            ok(json!({ "file": x.file, "level": l.level, "group": l.group, "locations": l.rows.iter().map(|r| json!({ "id": r.id, "name": r.name, "path": r.path, "qty": r.qty, "unit": r.unit })).collect::<Vec<_>>(),
+                "lines": l.lines.iter().map(|k| json!({ "key": k.key, "name": k.name, "start": day(k.start), "finish": finish_text(k.finish), "plan_finish": finish_text(k.plan_finish), "total": k.total, "unit": k.unit, "rate_plan": k.rate_plan, "rate_now": k.rate_now, "rate_actual": k.rate_actual, "tasks": k.tasks,
+                    "cells": k.cells.iter().map(|c| json!({ "location": l.rows[c.row].name, "start": day(c.start), "finish": finish_text(c.finish), "pct": c.pct })).collect::<Vec<_>>() })).collect::<Vec<_>>(),
+                "warnings": l.warnings.iter().map(|w| json!({ "kind": w.kind, "line": l.lines[w.line].name, "other": w.other.map(|k| l.lines[k].name.clone()), "location": l.rows[w.row].path, "date": day(w.at), "value": w.value, "count": w.count, "text": w.text, "uids": w.uids })).collect::<Vec<_>>(),
+                "more": l.more, "tasks": l.tasks, "missing": l.missing, "above": l.above, "ungrouped": l.ungrouped, "hidden": l.hidden }).to_string())
+        }
+        "takt" => {
+            let f = a.val("--spec").ok_or_else(|| usage("Give the train with --spec SPEC.json."))?;
+            let v: Value = serde_json::from_str(&std::fs::read_to_string(f).map_err(|e| usage(format!("{f}: {e}")))?).map_err(|e| usage(format!("{f} is not JSON: {e}")))?;
+            let t = crate::takt::from_json(&x.d.p, &v).map_err(usage)?;
+            let g = crate::takt::grid(&x.d.p, &t).map_err(usage)?;
+            let mut q = x.d.p.clone();
+            let done = crate::takt::generate(&mut q, t.clone())?;
+            let save = a.val("--save").is_some() || a.on("--in-place");
+            if save { x.d.apply(Op::Takt { train: t.clone(), delete: false }, FMT)? }
+            let s = keep(x, a)?;
+            let id = q.locations.trains.iter().find(|y| y.name == t.name.trim()).map_or(done.train, |y| y.id);
+            if json_out { return ok(json!({ "file": x.file, "train": id, "name": t.name.trim(), "periods": g.periods, "finish": finish_text(g.finish), "tasks": g.tasks, "links": g.links, "added": done.added, "updated": done.updated, "removed": done.removed, "kept": done.kept, "grid": g.cells, "zones": g.zones, "wagons": g.wagons, "saved": s }).to_string()) }
+            let mut o = format!("Takt train {} ({} trades × {} zones, takt {} working days): {} takts, finish {}.\n", t.name.trim(), g.wagons.len(), g.zones.len(), t.takt, g.periods, finish_text(g.finish));
+            let w = g.zones.iter().map(|z| z.chars().count()).max().unwrap_or(4).max(4);
+            for (z, row) in g.zones.iter().zip(&g.cells) { o += &format!("  {z:w$} {}\n", row.iter().map(|&c| match c { -1 => ".".to_string(), -2 => "b".into(), k => ((b'A' + (k as u8 % 26)) as char).to_string() }).collect::<String>()) }
+            o += &format!("  {}\n", g.wagons.iter().enumerate().map(|(k, n)| format!("{} {n}", (b'A' + (k as u8 % 26)) as char)).collect::<Vec<_>>().join(" · "));
+            o += &format!("Tasks: {} added, {} updated, {} removed, {} kept (started).", done.added, done.updated, done.removed, done.kept);
+            ok(format!("{o}{}", if save { saved_line(&s) } else { "\nNot saved (give --save OUT or --in-place to write the tasks).".into() }))
+        }
         "apply" => {
             let list = a.all("--op");
             if list.is_empty() { return Err(usage("Give at least one --op JSON (see `datum-cli ops`).")) }
@@ -499,6 +545,7 @@ pub fn left_out(p: &Project, ext: &str) -> Vec<String> {
         (p.sheets.len(), "sheets"), (ui("dashboards"), "dashboards"), (ui("reports"), "Report Builder reports"), (p.packs.len(), "report packs"), (p.layouts.list.len(), "saved layouts"),
         (p.snapshots.len(), "closed periods"), (p.notes.len(), "period notes"), (p.risks.len(), "risks"), (p.issues.items.len(), "issues"), (p.budget.accounts.len(), "budget accounts"),
         (p.hours.rows.len(), "timesheet lines"), (p.documents.docs.len(), "vendor documents"), (p.procurement.items.len(), "procurement items"), (p.hse.months.len(), "HSE months"), (p.pictures.len(), "pictures"),
+        (p.locations.list.len(), "locations"), (p.locations.trains.len(), "takt trains"),
     ];
     if table || ext == "pmxml" || ext == "mpx" || ext == "xer" { v.push((bls, "tasks' baselines")) }
     if table { v.extend([(p.calendars.len(), "calendars"), (p.codes.len(), "activity codes"), (p.fields.len(), "custom fields"), (p.resources.len(), "resources' details (rates, calendars)")]) }

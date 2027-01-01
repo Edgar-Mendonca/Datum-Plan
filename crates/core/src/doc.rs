@@ -34,6 +34,20 @@ pub enum Op {
     /// With `delays` (task uid, working minutes) those are written; else the search runs with the
     /// settings and `option` (finish, peak, balanced or levelling) is written. `settings` are kept in the plan.
     Optimise { #[serde(default)] uids: Vec<u32>, #[serde(default)] option: String, #[serde(default)] settings: Option<crate::optimise::Settings>, #[serde(default)] delays: Vec<(u32, i64)> },
+    /// Locations: add one (id 0, last under its parent) or change its name, quantity, unit and chainage.
+    LocPut { loc: crate::lob::Location },
+    /// Move a location (with what is under it) under `parent` (0: the top), before its sibling `before`, or last.
+    LocMove { id: u32, #[serde(default)] parent: u32, #[serde(default)] before: Option<u32> },
+    /// Delete locations and what is under them; their tasks lose the location.
+    LocDelete { ids: Vec<u32> },
+    /// Put tasks in a location (0: none).
+    LocAssign { uids: Vec<u32>, loc: u32 },
+    /// Use an activity code as locations: one per value (under `parent`), each task with a value placed in it.
+    LocFromCode { code: String, #[serde(default)] parent: u32 },
+    /// The line of balance settings (level, grouping, buffers, one trade per location, gaps).
+    LocOpts { opts: crate::lob::Opts },
+    /// Generate or update a takt train's tasks (one undo step); `delete` takes the train out and leaves its tasks.
+    Takt { train: crate::takt::Train, #[serde(default)] delete: bool },
     /// Critical chain on (or its buffers rebuilt) or off; settings left out keep their values.
     Ccpm { on: bool, #[serde(default)] share: Option<f64>, #[serde(default)] method: Option<String>, #[serde(default)] feeding: Option<bool>, #[serde(default)] level: Option<bool>, #[serde(default)] reset: bool, #[serde(default, flatten)] more: CcpmMore },
     /// Critical chain buffer status on a date (empty: the status date).
@@ -752,6 +766,13 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::PackStyle { data, .. } => if data.is_empty() { "Remove company style" } else { "Set company style" }.into(), // i18n
         Op::Level { .. } => "Level resources".into(),
         Op::Optimise { .. } => "Optimise resources".into(),
+        Op::LocPut { loc } => if loc.id == 0 { "Add location" } else { "Change location" }.into(), // i18n
+        Op::LocMove { .. } => "Move location".into(), // i18n
+        Op::LocDelete { .. } => "Delete location".into(), // i18n
+        Op::LocAssign { .. } => "Set location".into(), // i18n
+        Op::LocFromCode { .. } => "Use code as locations".into(), // i18n
+        Op::LocOpts { .. } => "Line of balance settings".into(), // i18n
+        Op::Takt { delete, .. } => if *delete { "Remove takt train" } else { "Generate takt plan" }.into(), // i18n
         Op::Split { .. } => "Split task".into(),
         Op::Snapshot { .. } => "Close period".into(),
         Op::PeriodCorrect { .. } => "Correct closed period".into(), // i18n
@@ -910,7 +931,7 @@ fn set_by(p: &mut Project, i: usize, field: &str, value: &str, fmt: &str, s: Opt
     }
     // Progress typed in is measured progress.
     if matches!(field, "pct" | "phys" | "astart" | "afinish" | "adur" | "rem" | "qtydone") { p.tasks[i].assumed = false }
-    let any_row = field.starts_with("c:") || field.starts_with("code:") || matches!(field, "name" | "notes" | "code" | "preds" | "active" | "timeline" | "deadline" | "protect" | "priority" | "costaccount" | "responsible" | "hyperlink" | "style" | "fixedcost");
+    let any_row = field.starts_with("c:") || field.starts_with("code:") || matches!(field, "name" | "notes" | "code" | "preds" | "active" | "timeline" | "deadline" | "protect" | "priority" | "costaccount" | "responsible" | "hyperlink" | "style" | "fixedcost" | "location");
     if p.is_summary(i) && !any_row {
         return Err(format!("A summary task's {field} comes from the tasks under it."));
     }
@@ -1149,6 +1170,23 @@ fn set_by(p: &mut Project, i: usize, field: &str, value: &str, fmt: &str, s: Opt
                 Some(n.filter(|x| x.is_finite() && x.abs() < 1e9).ok_or("Type a chainage as a number, such as 12.5 or 12+500.")?)
             };
             if field == "locfrom" { p.tasks[i].loc_from = x } else { p.tasks[i].loc_to = x }
+        }
+        // A location: its path (Building A › Level 1), its name when only one has it, or empty for none.
+        "location" => {
+            let l = &p.locations.list;
+            let at: HashMap<u32, usize> = l.iter().enumerate().map(|(k, x)| (x.id, k)).collect();
+            let key = |s: &str| s.split(['›', '>']).map(str::trim).collect::<Vec<_>>().join(" › ").to_lowercase();
+            let id = if v.is_empty() { 0 } else {
+                let want = key(v);
+                let by_path: Vec<u32> = l.iter().filter(|x| crate::lob::path(l, &at, x.id).to_lowercase() == want).map(|x| x.id).collect();
+                let by_name: Vec<u32> = l.iter().filter(|x| x.name.to_lowercase() == want).map(|x| x.id).collect();
+                match (by_path.as_slice(), by_name.as_slice()) {
+                    ([id], _) | ([], [id]) => *id,
+                    ([], []) => return Err(format!("There is no location \"{v}\". Add it in Locations (Schedule › Locations).")),
+                    _ => return Err(format!("More than one location is called \"{v}\": type its path, such as Building A › Level 1.")),
+                }
+            };
+            p.tasks[i].location = id;
         }
         "cal" => {
             if !v.is_empty() && !p.calendars.iter().any(|c| c.name == v) {
@@ -1402,6 +1440,13 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
                 crate::optimise::apply(p, &uids, &c.delays.clone());
             }
         }
+        Op::LocPut { loc } => { crate::lob::put(p, loc)?; }
+        Op::LocMove { id, parent, before } => crate::lob::mv(p, id, parent, before)?,
+        Op::LocDelete { ids } => crate::lob::delete(p, &ids),
+        Op::LocAssign { uids, loc } => { crate::lob::assign(p, &uids, loc)?; }
+        Op::LocFromCode { code, parent } => { crate::lob::from_code(p, &code, parent)?; }
+        Op::LocOpts { opts } => { opts.check()?; p.locations.opts = opts }
+        Op::Takt { train, delete } => if delete { crate::takt::remove(p, train.id)? } else { crate::takt::generate(p, train)?; },
         Op::Ccpm { on, share, method, feeding, level, reset, more } => {
             if !on { crate::ccpm::turn_off(p); return Ok(()) }
             let mut c = p.ccpm.clone().unwrap_or_default();

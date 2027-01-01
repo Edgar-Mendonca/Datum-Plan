@@ -1,0 +1,16 @@
+{
+ "id": "lin-01-lob-catch-up",
+ "suite": "linear",
+ "title": "Line of balance: drywall, faster than framing, catches up with it on level 3",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2027-01-01"
+ },
+ "settings": {
+  "calendar": "Standard (08–12, 13–17, Monday to Friday)",
+  "work": "framing 2 days a level, drywall 1 day a level, drywall on level 1 a day after framing, then level by level on its own"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:fd6195ba57cd6145"
+}

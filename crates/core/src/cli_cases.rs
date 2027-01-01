@@ -387,3 +387,38 @@ fn optimise_finds_the_shortest_finish_and_saves_the_pick() {
     assert!(cl(&["optimise", &f, "--objective", "fastest"]).is_err_and(|e| e.0 == 2));
     assert!(cl(&["optimise", &f, "--budget", "5"]).is_err_and(|e| e.0 == 2));
 }
+
+// lob and takt: a takt train written from a spec (zones by name), then its line of balance; nothing saved unasked.
+#[test]
+fn takt_from_a_spec_then_the_line_of_balance() {
+    let d = dir("takt");
+    let mut p = Project::new("Tower", NaiveDate::from_ymd_opt(2026, 11, 2).unwrap());
+    for (n, parent) in [("Level 1", 0), ("Zone A", 1), ("Zone B", 1), ("Zone C", 1)] { crate::lob::put(&mut p, crate::lob::Location { name: n.into(), parent, ..Default::default() }).unwrap(); }
+    let f = s(&d.join("tower.dplan"));
+    write(&mut Doc::new(p), Path::new(&f), today()).unwrap();
+    assert!(cl(&["lob", &f]).unwrap().contains("No warnings"), "no tasks yet");
+    let spec = s(&d.join("train.json"));
+    std::fs::write(&spec, r#"{"name": "Frame", "zones": ["Zone A", "Level 1 > Zone B", 4], "takt": 5, "start": "2026-11-02", "wagons": [{"name": "Formwork", "buffer": 1}, {"name": "Rebar"}, {"name": "Concrete", "res": "Gang", "crew": 6}]}"#).unwrap();
+    let j: Value = serde_json::from_str(&cl(&["takt", &f, "--spec", &spec, "--json"]).unwrap()).unwrap();
+    assert_eq!((j["periods"].as_u64(), j["tasks"].as_u64(), j["links"].as_u64(), j["added"].as_u64(), j["finish"].as_str()), (Some(6), Some(13), Some(12), Some(13), Some("2026-12-11")));
+    assert_eq!(j["grid"][0], json!([0, -2, 1, 2, -1, -1]));
+    assert!(j["saved"].is_null());
+    let t = cl(&["takt", &f, "--spec", &spec]).unwrap();
+    assert!(t.contains("Zone A AbBC..\n  Zone B .AbBC.") && t.contains("Not saved"), "{t}");
+    let out = s(&d.join("out.dplan"));
+    assert!(cl(&["takt", &f, "--spec", &spec, "--save", &out]).unwrap().contains("Saved"));
+    // Again on the saved plan: the same train (by name) is updated, nothing added.
+    let j: Value = serde_json::from_str(&cl(&["takt", &out, "--spec", &spec, "--json"]).unwrap()).unwrap();
+    assert_eq!((j["added"].as_u64(), j["updated"].as_u64(), j["train"].as_u64()), (Some(0), Some(13), Some(1)));
+    let l: Value = serde_json::from_str(&cl(&["lob", &out, "--json", "--group", "code:Trade", "--level", "2"]).unwrap()).unwrap();
+    assert_eq!(l["lines"].as_array().unwrap().iter().map(|x| x["name"].as_str().unwrap()).collect::<Vec<_>>(), ["Formwork", "Rebar", "Concrete"]);
+    assert_eq!((l["lines"][0]["rate_plan"].as_f64(), l["warnings"].as_array().unwrap().len()), (Some(0.2), 0), "three zones in 15 working days");
+    let b: Value = serde_json::from_str(&cl(&["lob", &out, "--json", "--buffer", "6"]).unwrap()).unwrap();
+    let w = &b["warnings"][0];
+    assert_eq!((w["kind"].as_str(), w["line"].as_str(), w["location"].as_str(), w["date"].as_str()), (Some("buffer"), Some("Rebar"), Some("Level 1 › Zone A"), Some("2026-11-16")), "a takt of buffer is five days, under six");
+    assert_eq!(b["warnings"].as_array().unwrap().len(), 2, "Concrete right after Rebar too");
+    assert!(cl(&["lob", &out, "--group", "colour"]).is_err_and(|e| e.0 == 2));
+    assert!(cl(&["takt", &f, "--spec", &s(&d.join("none.json"))]).is_err_and(|e| e.0 == 2));
+    std::fs::write(&spec, r#"{"name": "Frame", "zones": ["Zone Z"], "wagons": [{"name": "X"}]}"#).unwrap();
+    assert!(cl(&["takt", &f, "--spec", &spec]).is_err_and(|e| e.0 == 2 && e.1.contains("Zone Z")));
+}

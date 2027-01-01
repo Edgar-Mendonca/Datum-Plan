@@ -2434,3 +2434,31 @@ button.lnk { border: 0; background: none; padding: 0; color: var(--blue); cursor
 .optpeaks, .optmore { margin: 6px 0; }
 .optform { grid-template-columns: 150px 1fr 130px 1fr; }
 .opttab td { white-space: nowrap; }
+/* 0.14.16: the line of balance, Locations and the Takt Planner. */
+.lobbody { display: flex; gap: 8px; flex: 1; min-height: 0; }
+.lobbody .tsldwrap { flex: 1; }
+.lob { display: block; font: 11px var(--sans); }
+.lobband { fill: var(--bg); opacity: .6; }
+.lobln { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linejoin: round; } .loblegend .lobln { stroke: var(--text); }
+.lobln.now { stroke-width: 1.6; stroke-dasharray: 5 3; }
+.lobhit { stroke: transparent; stroke-width: 10; cursor: pointer; }
+.lobwhatif { fill: none; stroke: var(--text); stroke-width: 1.4; stroke-dasharray: 2 3; }
+.lobtoday { stroke: var(--crit); stroke-width: 1; }
+.lobmark { fill: var(--crit); stroke: #fff; stroke-width: 1; cursor: pointer; } .lobmark.on { fill: #F2994A; }
+.lobkey { display: inline-flex; align-items: center; }
+.lobwarn { width: 300px; flex: none; overflow: auto; border: 1px solid var(--line); background: var(--panel); padding: 6px 8px; font-size: 12px; }
+.lobwarn h4 { margin: 2px 0 6px; } .lobwarn ul { list-style: none; margin: 0; padding: 0; }
+.lobwarn li { padding: 4px 6px; border-bottom: 1px solid var(--line2); cursor: pointer; } .lobwarn li:hover, .lobwarn li.on { background: var(--sel); }
+.lobk { font-weight: 600; color: var(--crit); } .lobk.gap, .lobk.buffer { color: #B26B00; }
+.lobrates { margin-top: 8px; } .lobrates .tskey, .takttrain .tskey { margin-left: 0; }
+.lobwires { font-size: 11.5px; color: var(--text); margin-top: 2px; }
+.loctree input { border: 1px solid transparent; background: transparent; font: inherit; padding: 1px 3px; } .loctree input:hover, .loctree input:focus { border-color: var(--line); background: var(--bg2); }
+.loctree .locname { width: 220px; } .loctree tr.on td { background: var(--sel); }
+.locbtns { white-space: nowrap; } .locbtns .ib { padding: 0 5px; border: 1px solid var(--line); background: var(--bg2); cursor: pointer; margin-left: 2px; }
+.rowx { display: flex; gap: 6px; align-items: center; }
+.taktgrid2 { display: grid; grid-template-columns: 220px 1fr; gap: 14px; }
+.taktzones { max-height: 220px; overflow: auto; border: 1px solid var(--line); padding: 4px 6px; display: flex; flex-direction: column; }
+.takttrain input { font: inherit; }
+.taktcells { border-collapse: collapse; font-size: 11px; } .taktcells th { font-weight: 400; color: var(--muted); padding: 1px 6px; text-align: right; white-space: nowrap; }
+.taktcells td { width: 22px; height: 18px; border: 1px solid var(--line2); } .taktcells td.buf { background: repeating-linear-gradient(45deg, transparent 0 3px, var(--line) 3px 5px); }
+.takttrain td:first-child { white-space: nowrap; } .takttrain td:first-child input { width: 150px; } .takttrain .tskey { margin-right: 6px; }

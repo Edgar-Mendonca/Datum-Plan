@@ -295,7 +295,13 @@ pub fn tools() -> Value {
         { "name": "show_report", "description": "Show a Report Builder report (by name) in the window.", "inputSchema": obj(json!({ "name": { "type": "string" } }), &["name"]) },
         { "name": "save_view_pdf", "description": "Save a view as a PDF in the user's Downloads folder, laid out with the plan's page setup, exactly as File › Print › Save as PDF: the view shown, or view (gantt, tracking, network, calendar, sheets, dashboard, progress, scurve, reports, …), or report (a Report Builder report's name). Windows only. Returns the file's path.", "inputSchema": obj(json!({ "view": { "type": "string" }, "report": { "type": "string" } }), &[]) },
     ]);
-    let mut all: Vec<Value> = [base, more, third, fourth, fifth, hours, budget, issues, views, window, setup, sheets, many, print].into_iter().flat_map(|v| match v { Value::Array(v) => v, _ => vec![] }).collect();
+    // Locations, the line of balance and takt planning (0.14.16).
+    let lob = json!([
+        { "name": "list_locations", "description": "Read only: the location breakdown (Site › Building › Level › Zone): each location's id, name, path, depth (1 at the top), parent, quantity and unit, chainage, and the tasks in it (and under it) with their dates and % complete; the activity codes that could become locations; the takt trains; the line of balance settings.", "inputSchema": obj(json!({}), &[]) },
+        { "name": "line_of_balance", "description": "Read only: the line of balance for one level of the locations: a flow line per trade (group: resource, wbs or code:NAME; empty chooses a Trade or Crew code, else resources, else WBS) through each location's start and finish, planned (baseline) and now (actual and forecast), each trade's production rate (planned, now, achieved; quantity or locations per working day), and warnings: converge (a following trade catches up with the one ahead), cross, buffer (under buffer_days or buffer_locs), shared (two trades in a location at once, when one_trade), gap (a crew away more than gap_days), each with the location, date and tasks. Missing settings come from the plan. With whatif_line and whatif_rate it also estimates that trade's finish at the new rate.", "inputSchema": obj(json!({ "level": { "type": "integer" }, "group": { "type": "string" }, "buffer_days": { "type": "number" }, "buffer_locs": { "type": "integer" }, "one_trade": { "type": "boolean" }, "gap_days": { "type": "number" }, "whatif_line": { "type": "string" }, "whatif_rate": { "type": "number" } }), &[]) },
+        { "name": "generate_takt", "description": "Takt planning: generate (or update, with id) a takt train as one undo step: zones (location ids or names, in order; the takt zones), takt (working days), start (YYYY-MM-DD, optional), wagons [{name, takts (duration in takts, default 1), crew (people, default 1), res (resource name), buffer (buffer takts after it)}]. Writes a task per trade and zone under a summary for the train and one per trade, linked (each trade through the zones in order; the next trade in a zone after this one plus its buffer), with locations, the Trade code and the crew. Generating again updates the same tasks (matched by train, trade and zone), adds and removes what changed and keeps the actuals of work under way. preview true only returns the takt grid. Ask the user first.", "inputSchema": obj(json!({ "id": { "type": "integer" }, "name": { "type": "string" }, "zones": { "type": "array" }, "takt": { "type": "number" }, "start": { "type": "string" }, "wagons": { "type": "array" }, "preview": { "type": "boolean" } }), &["zones", "wagons"]) },
+    ]);
+    let mut all: Vec<Value> = [base, more, third, fourth, fifth, lob, hours, budget, issues, views, window, setup, sheets, many, print].into_iter().flat_map(|v| match v { Value::Array(v) => v, _ => vec![] }).collect();
     // How Claude may treat each tool: reading only, or changing something it cannot easily get back.
     for t in &mut all {
         let n = t["name"].as_str().unwrap_or("").to_string();
@@ -496,7 +502,7 @@ pub fn changes(name: &str) -> bool {
     matches!(name, "add_tasks" | "set_task_fields" | "link_tasks" | "unlink_tasks" | "delete_tasks" | "update_progress" | "set_status_date" | "set_baseline" | "set_sheet_cells" | "apply_operation"
         | "add_resources" | "set_resource_fields" | "delete_resources" | "assign_resource" | "unassign_resource" | "add_calendar" | "set_calendar" | "delete_calendar"
         | "define_code" | "set_task_codes" | "define_custom_field" | "delete_custom_field" | "set_constraint" | "set_deadline" | "indent_tasks" | "outdent_tasks" | "move_tasks" | "set_task_notes" | "set_columns"
-        | "set_risk" | "delete_risk" | "set_delay_event" | "delete_delay_event" | "add_fragnet" | "take_snapshot" | "set_health_settings" | "level_resources" | "clear_levelling" | "apply_resource_option" | "critical_chain" | "update_buffer_status"
+        | "set_risk" | "delete_risk" | "set_delay_event" | "delete_delay_event" | "add_fragnet" | "take_snapshot" | "set_health_settings" | "level_resources" | "clear_levelling" | "apply_resource_option" | "generate_takt" | "critical_chain" | "update_buffer_status"
         | "update_project" | "mark_on_track" | "update_progress_from_file" | "split_task" | "save_interim" | "set_constraint_log_item"
         | "set_project_settings" | "set_schedule_options" | "set_reporting_periods" | "set_baseline_lock" | "rename_column" | "set_percent_decimals" | "set_modules" | "set_bar_colours"
         | "set_conditional_formatting" | "set_period_notes" | "set_task_expenses" | "set_task_documents" | "set_task_notebook" | "set_resource_rates" | "set_resource_availability"
@@ -1616,6 +1622,50 @@ pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -
                 "holds_the_finish": o.holds.iter().map(|h| json!({ "uid": h.uid, "name": h.name, "start": crate::cal::date_of(h.start).to_string(), "finish": inst(h.finish), "waits_for": h.by, "resource": h.resource, "after": h.after })).collect::<Vec<_>>(),
                 "one_more_unit": o.more, "nothing_to_do": o.nothing, "limit_missed": o.limit_missed, "candidates": o.candidates, "budget_hit": o.budget_hit, "notes": o.notes }))
         }
+        "list_locations" => {
+            let v = crate::lob::view(&Calc::new(&doc.p, fmt, today));
+            Ok(json!({ "locations": v.rows.iter().map(|r| json!({ "id": r.id, "name": r.name, "path": r.path, "depth": r.depth, "parent": r.parent, "qty": r.qty, "unit": r.unit, "from": r.from, "to": r.to, "tasks": r.tasks,
+                "start": r.start.map(|t| crate::cal::date_of(t).to_string()), "finish": r.finish.map(inst), "pct": r.pct })).collect::<Vec<_>>(), "codes": v.codes, "trains": v.trains, "settings": v.opts, "tasks_placed": v.placed, "tasks": v.tasks }))
+        }
+        "line_of_balance" => {
+            let mut o = doc.p.locations.opts.clone();
+            if let Some(x) = a["level"].as_u64() { o.level = x.min(255) as u8 }
+            if let Some(x) = a["group"].as_str() { o.group = x.trim().to_string() }
+            if let Some(x) = a["buffer_days"].as_f64() { o.buffer_days = x }
+            if let Some(x) = a["buffer_locs"].as_u64() { o.buffer_locs = x.min(10_000) as u32 }
+            if let Some(x) = a["one_trade"].as_bool() { o.one_trade = x }
+            if let Some(x) = a["gap_days"].as_f64() { o.gap_days = x }
+            o.check()?;
+            let c = Calc::new(&doc.p, fmt, today);
+            let l = crate::lob::lob(&c, &o);
+            let day = |t: i64| crate::cal::date_of(t).to_string();
+            let mut v = json!({ "level": l.level, "levels": l.levels, "group": l.group, "locations": l.rows.iter().map(|r| &r.path).collect::<Vec<_>>(), "baseline": l.baseline,
+                "lines": l.lines.iter().map(|x| json!({ "key": x.key, "name": x.name, "start": day(x.start), "finish": inst(x.finish), "planned_finish": inst(x.plan_finish), "locations": x.cells.len(), "tasks": x.tasks,
+                    "total": x.total, "unit": x.unit, "rate_planned": x.rate_plan, "rate_now": x.rate_now, "rate_achieved": x.rate_actual,
+                    "order": x.cells.iter().map(|c| json!({ "location": l.rows[c.row].name, "start": day(c.start), "finish": inst(c.finish), "pct": c.pct })).collect::<Vec<_>>() })).collect::<Vec<_>>(),
+                "warnings": l.warnings.iter().map(|w| json!({ "kind": w.kind, "text": w.text, "location": l.rows[w.row].path, "date": day(w.at), "value": w.value, "locations": w.count, "uids": w.uids })).collect::<Vec<_>>(),
+                "more_warnings": l.more, "tasks_placed": l.tasks, "without_location": l.missing, "above_level": l.above, "without_group": l.ungrouped, "lines_not_shown": l.hidden });
+            if let (Some(k), Some(r)) = (s(a, "whatif_line"), a["whatif_rate"].as_f64()) { let w = crate::lob::whatif(&c, &o, k, r)?; v["whatif"] = json!({ "text": w.text, "finish_now": inst(w.finish_now), "finish": inst(w.finish), "days": w.days, "catches_up": w.catches_up.map(|(r, t)| json!({ "location": l.rows[r].name, "date": day(t) })) }) }
+            Ok(v)
+        }
+        "generate_takt" => {
+            let zones = crate::takt::zone_ids(&doc.p, &a["zones"])?;
+            let id = a["id"].as_u64().unwrap_or(0) as u32;
+            let mut t = doc.p.locations.trains.iter().find(|x| x.id == id && id != 0).cloned().unwrap_or_default();
+            t.id = id;
+            if let Some(n) = s(a, "name") { t.name = n.into() }
+            if let Some(x) = a["takt"].as_f64() { t.takt = x }
+            if let Some(x) = s(a, "start") { t.start = Some(crate::parse::date_in(x, "%Y-%m-%d").map_err(|_| format!("start is a day like 2026-11-02, not {x}."))?) }
+            let old = t.wagons.clone();
+            t.wagons = list_of::<crate::takt::Wagon>(&a["wagons"], "wagons")?;
+            for w in &mut t.wagons { if w.id == 0 { if let Some(o) = old.iter().find(|o| o.name.eq_ignore_ascii_case(w.name.trim())) { w.id = o.id } } }
+            t.zones = zones;
+            if a["preview"].as_bool() == Some(true) { return serde_json::to_value(crate::takt::grid(&doc.p, &t)?).map_err(|e| e.to_string()) }
+            apply(doc, Op::Takt { train: t, delete: false })?;
+            let tr = doc.p.locations.trains.last().cloned().unwrap_or_default();
+            let made = doc.p.tasks.iter().filter(|x| x.takt.is_some_and(|k| k.0 == tr.id)).count();
+            Ok(json!({ "train": tr.id, "name": tr.name, "tasks": made, "summary": summary(&Calc::new(&doc.p, fmt, today)) }))
+        }
         "level_resources" | "clear_levelling" => {
             let uids: Vec<u32> = uid_list(a, "uids").unwrap_or_default();
             apply(doc, Op::Level { uids, clear: name == "clear_levelling" })?;
@@ -2177,6 +2227,30 @@ mod tests {
     fn d(y: i32, m: u32, dd: u32) -> NaiveDate { NaiveDate::from_ymd_opt(y, m, dd).unwrap() }
     fn plan() -> Doc { Doc::new(crate::templates::build(&crate::templates::TEMPLATES[0], d(2026, 11, 2))) }
     fn run(doc: &mut Doc, name: &str, a: Value) -> Result<Value, String> { call(doc, "%d-%b-%y", d(2026, 11, 13), name, &a) }
+
+    // 0.14.16: locations, the line of balance and a takt train.
+    #[test]
+    fn locations_line_of_balance_and_takt() {
+        let mut doc = plan();
+        for n in ["Level 1", "Level 2"] { doc.apply(Op::LocPut { loc: crate::lob::Location { name: n.into(), ..Default::default() } }, "%d-%b-%y").unwrap() }
+        let before = doc.p.clone();
+        let g = run(&mut doc, "generate_takt", json!({ "name": "Fit-out", "zones": ["Level 1", 2], "takt": 2, "wagons": [{ "name": "Walls", "res": "Fitters" }, { "name": "Ceilings", "buffer": 1 }], "preview": true })).unwrap();
+        assert!(g["periods"] == 3 && g["tasks"] == 7 && g["cells"][0] == json!([0, 1, -2]), "{g}");
+        assert_eq!(doc.p, before, "a preview is read only");
+        let g = run(&mut doc, "generate_takt", json!({ "name": "Fit-out", "zones": ["Level 1", 2], "takt": 2, "wagons": [{ "name": "Walls", "res": "Fitters" }, { "name": "Ceilings", "buffer": 1 }] })).unwrap();
+        assert_eq!((g["train"].as_u64(), g["tasks"].as_u64()), (Some(1), Some(7)));
+        assert!(run(&mut doc, "generate_takt", json!({ "zones": ["Level 9"], "wagons": [{ "name": "X" }] })).is_err());
+        let l = run(&mut doc, "list_locations", json!({})).unwrap();
+        assert!(l["locations"][0]["tasks"] == 2 && l["trains"][0]["name"] == "Fit-out", "{l}");
+        let before = doc.p.clone();
+        let b = run(&mut doc, "line_of_balance", json!({ "one_trade": true, "whatif_line": "Walls", "whatif_rate": 0.25 })).unwrap();
+        assert!(b["group"] == "code:Trade" && b["lines"].as_array().unwrap().len() == 2 && b["whatif"]["days"].as_f64().unwrap() > 0.0, "{b}");
+        assert_eq!(doc.p, before, "read only");
+        assert!(run(&mut doc, "line_of_balance", json!({ "group": "colour" })).is_err());
+        let g = run(&mut doc, "generate_takt", json!({ "id": 1, "zones": [1, 2], "takt": 2, "wagons": [{ "name": "Walls", "takts": 2 }, { "name": "Ceilings" }] })).unwrap();
+        assert_eq!(g["tasks"].as_u64(), Some(7), "updated, not duplicated");
+    }
+
 
     #[test]
     fn the_contract_register_and_many_at_once_register_tools() {
