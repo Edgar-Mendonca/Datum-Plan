@@ -136,6 +136,12 @@ const srv = http.createServer((q, r) => {
   await p.click(".ribbon button:has(span:text-is('Takt Planner'))"); await wait(500);
   await p.selectOption(".dlg .taktform select", "1"); await wait(600);
   await shot("takt", [[".dlg .taktzones", 1, 0, "right"], [".dlg .takttrain", 2, 0, "right"], [".dlg .taktcells", 3, 0, "right"]], ".dlg");
+  await p.keyboard.press("Escape"); await wait(200);
+  // 0.14.17: Schedule › 4D Link (the plant example of its own: Datum Layout's pump example, linked by rules) and its date preview.
+  await p.click(".ribbon button:has(span:text-is('4D Link'))"); await wait(600);
+  await shot("link4d", [[".dlg .l4dhead", 1, 0, "corner"], [".dlg .l4dbar", 2, 0, "right"], [".dlg .l4dlist tbody tr:nth-child(2) td:nth-child(7)", 3, 0, "right"], [".dlg .dtabs button:nth-child(2)", 4, 0, "right"], [".dlg footer .l4dexport", 5]], ".dlg");
+  await p.click(".dlg .dtabs button:has-text('Preview')"); await wait(700);
+  await shot("link4d-preview", [[".dlg .l4dprev .seg", 1], [".dlg .l4dslide", 2, 0, "corner"], [".dlg .l4dstates", 3, 0, "right"], [".dlg .l4dact", 4, 0, "corner"]], ".dlg");
   await p.keyboard.press("Escape"); await wait(200); await p.click('.side button[title="Gantt"]'); await wait(300); await tab("Home");
   await side("Timesheet"); await wait(400); await shot("timesheet", [[".tsperson", 1, 0, "below"], [".tsweek", 2, 0, "below"], [".ts .tssum td.over", 3, 0, "right"], ["text:Apply to Progress…", 4, 0, "below"]]);
   await side("Report Packs"); await p.click(".pkcards .pkcard"); await wait(700); await p.click(".pkin .pkit:nth-of-type(4)"); await wait(500);

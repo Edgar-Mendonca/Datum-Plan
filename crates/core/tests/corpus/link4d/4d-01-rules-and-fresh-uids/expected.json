@@ -1,0 +1,75 @@
+{
+ "values": [
+  {
+   "what": "The tank's link, made by hand with its old uid, is found by tag",
+   "probe": {
+    "link4d": "how",
+    "tag": "T-1"
+   },
+   "expect": "tag",
+   "why": "Its uid u-t is gone; equipment:tank:t-1 still names it."
+  },
+  {
+   "what": "…and stays with its task",
+   "probe": {
+    "link4d": "task",
+    "tag": "T-1"
+   },
+   "expect": "Set tank",
+   "why": "A link by hand wins over the rules."
+  },
+  {
+   "what": "The second gate follows the line rule, not the gate rule after it",
+   "probe": {
+    "link4d": "task",
+    "tag": "6\"-P-10/gate2"
+   },
+   "expect": "Pipe line 10",
+   "why": "Rules are read top to bottom: *-P-1? matches its line 6\"-P-10 first."
+  },
+  {
+   "what": "Objects each rule links",
+   "probe": {
+    "link4d": "rule_hits"
+   },
+   "expect": [
+    1,
+    4,
+    0,
+    0
+   ],
+   "why": "P-* takes P-1A; the line rule takes the line and its three components; the gate rule only sees gates already taken; no compressor."
+  },
+  {
+   "what": "Objects linked to no task",
+   "probe": {
+    "link4d": "check",
+    "key": "unlinked"
+   },
+   "expect": 1,
+   "why": "The renamed rack PR-2 matches no rule and no link."
+  },
+  {
+   "what": "Rules that link nothing",
+   "probe": {
+    "link4d": "check",
+    "key": "rule_none"
+   },
+   "expect": 2,
+   "why": "The gate rule (shadowed) and the compressor rule."
+  },
+  {
+   "what": "What the re-read found: added, removed, renamed, found by tag",
+   "probe": {
+    "link4d": "changes"
+   },
+   "expect": [
+    1,
+    1,
+    0,
+    6
+   ],
+   "why": "Six objects with new uids and the same tags; the rack with a new uid and a new tag is one added (PR-2) and one removed (PR-1)."
+  }
+ ]
+}

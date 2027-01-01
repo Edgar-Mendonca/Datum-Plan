@@ -18,6 +18,7 @@ pub mod layouts;
 pub mod ledger;
 pub mod level;
 pub mod linear;
+pub mod link4d;
 pub mod lob;
 pub mod links;
 pub mod load;
@@ -62,6 +63,7 @@ pub mod sheetlive;
 pub mod sheetmove;
 pub mod sheetstart;
 pub mod sheetvis;
+pub mod samples;
 pub mod sheetx;
 pub mod spell;
 pub mod takt;
@@ -116,3 +118,5 @@ mod optimise_cases;
 mod lob_cases;
 #[cfg(test)]
 mod takt_cases;
+#[cfg(test)]
+mod link4d_cases;

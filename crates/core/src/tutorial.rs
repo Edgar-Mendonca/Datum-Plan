@@ -5,7 +5,7 @@ use crate::{doc::{Doc, Op}, model::*, templates::{build, Template}};
 use chrono::{Datelike, NaiveDate};
 use serde_json::json;
 
-const PLAN: Template = Template { id: "x-tutorial", name: "Tutorial: office fit-out", color: "#2F6FCF", desc: "",
+const PLAN: Template = Template { make: None, id: "x-tutorial", name: "Tutorial: office fit-out", color: "#2F6FCF", desc: "",
     rows: "0|Design\n1|Kick-off meeting|1d\n1|Survey the space|2d|2\n1|Layout design|5d|3\n1|Client approves the layout|0|4\n\
 0|Approvals\n1|Building permit application|3d|5\n1|Permit review by the authority|7d|7\n1|Permit granted|0|8\n\
 0|Procurement\n1|Order furniture|2d|5\n1|Furniture manufacture and delivery|15d|11\n1|Order IT equipment|1d|5\n1|IT equipment delivery|10d|13\n\

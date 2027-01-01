@@ -93,6 +93,31 @@ fn loc_tables(c: &Calc, wb: &mut Workbook) {
     wb.sheets.push(Arc::new(sh));
 }
 
+/// The 4D link's objects (once the plan has a plant model): one row per object of the model with its
+/// first task, its role and how it was found, and its state on the status date (Model4D[…], table id 18).
+pub const MODEL4D_TABLES: [RegTable; 1] = [("Model4D", "Every object of the linked plant model: its tag, type, kind, area and line, the task that builds it, its role, how it was linked and its state on the status date", &[("tag", "Tag"), ("type", "Type"), ("kind", "Kind"),
+    ("area", "Area"), ("line", "Line"), ("tasks", "Tasks"), ("task", "Task"), ("role", "Role"), ("how", "Linked by"), ("state", "State"), ("pct", "% complete")])];
+
+/// Whether a sheet of the plan reads the Model4D table (it is worked out only then: a model may have many objects).
+pub fn reads_model4d(p: &Project) -> bool { p.model4d.model.is_some() && p.sheets.iter().any(|s| s.cells.values().any(|v| v.starts_with('=') && v.to_ascii_lowercase().contains("model4d["))) }
+
+fn model4d_tables(c: &Calc, wb: &mut Workbook) {
+    let r = crate::link4d::resolve(c.p);
+    let st = crate::link4d::states(c, &r, c.p.status.unwrap_or(c.today), false);
+    let objs = c.p.model4d.model.as_ref().map_or(&[][..], |m| &m.objects[..]);
+    let rows = objs.iter().zip(&r.of).zip(&st).map(|((o, ls), (state, pct))| {
+        let first = ls.first();
+        vec![text(&o.tag), text(&o.ty), text(&o.kind), text(&o.area), text(&o.line), Value::number(ls.len() as f64), first.map_or(Value::Empty, |x| text(&c.p.tasks[x.0].name)),
+            first.map_or(Value::Empty, |x| text(x.1.name())), first.map_or(Value::Empty, |x| text(match x.2 { crate::link4d::How::Uid => "uid", crate::link4d::How::Tag => "tag", crate::link4d::How::Rule => "rule" })),
+            if ls.is_empty() { Value::Empty } else { text(state.name()) }, if ls.is_empty() { Value::Empty } else { Value::number(*pct) }]
+    }).collect();
+    let t = &MODEL4D_TABLES[0];
+    let r = Rows { names: t.2.iter().map(|x| x.1.to_string()).collect(), dates: vec![], rows };
+    let mut sh = sheet(&r, &format!("_{}", t.0));
+    sh.tables.push(table(18, t.0, r.names.clone(), r.rows.len() as u32));
+    wb.sheets.push(Arc::new(sh));
+}
+
 /// Whether a sheet of the plan reads the Figures table (it is worked out only then).
 pub fn reads_figures(p: &Project) -> bool { p.sheets.iter().any(|s| s.cells.values().any(|v| v.starts_with('=') && v.to_ascii_lowercase().contains("figures["))) }
 
@@ -290,6 +315,7 @@ pub fn add_tables(c: &Calc, wb: &mut Workbook) {
     if !p.issues.items.is_empty() { issue_tables(c, wb) }
     if reads_figures(p) { figure_tables(c, wb) }
     if !p.locations.list.is_empty() { loc_tables(c, wb) }
+    if reads_model4d(p) { model4d_tables(c, wb) }
     if !p.documents.docs.is_empty() {
         let o = crate::docreg::status(c);
         let t = doc_rows(c, &o, true);

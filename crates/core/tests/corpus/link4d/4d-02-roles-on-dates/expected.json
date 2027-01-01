@@ -1,0 +1,124 @@
+{
+ "values": [
+  {
+   "what": "Tank on Sun 1 Nov",
+   "probe": {
+    "link4d": "state",
+    "tag": "T-1",
+    "date": "2026-11-01"
+   },
+   "expect": "not_started",
+   "why": "Before Set tank starts."
+  },
+  {
+   "what": "Tank on Mon 2 Nov",
+   "probe": {
+    "link4d": "state",
+    "tag": "T-1",
+    "date": "2026-11-02"
+   },
+   "expect": "in_progress",
+   "why": "Set tank runs Mon 2 – Tue 3 Nov."
+  },
+  {
+   "what": "…its % complete",
+   "probe": {
+    "link4d": "state",
+    "tag": "T-1",
+    "date": "2026-11-02",
+    "f": "pct"
+   },
+   "expect": 50,
+   "why": "One of its two working days."
+  },
+  {
+   "what": "Tank on Tue 3 Nov",
+   "probe": {
+    "link4d": "state",
+    "tag": "T-1",
+    "date": "2026-11-03"
+   },
+   "expect": "complete",
+   "why": "Set tank finishes Tue 3 Nov 17:00."
+  },
+  {
+   "what": "Tank on Mon 16 Nov",
+   "probe": {
+    "link4d": "state",
+    "tag": "T-1",
+    "date": "2026-11-16"
+   },
+   "expect": "in_progress",
+   "why": "The demolition started last: it decides."
+  },
+  {
+   "what": "Tank on Tue 17 Nov",
+   "probe": {
+    "link4d": "state",
+    "tag": "T-1",
+    "date": "2026-11-17"
+   },
+   "expect": "removed",
+   "why": "Demolished by Tue 17 Nov 17:00."
+  },
+  {
+   "what": "Scaffold on Tue 3 Nov",
+   "probe": {
+    "link4d": "state",
+    "tag": "PR-1",
+    "date": "2026-11-03"
+   },
+   "expect": "not_started",
+   "why": "Scaffold starts Wed 4 Nov."
+  },
+  {
+   "what": "Scaffold on Wed 4 Nov",
+   "probe": {
+    "link4d": "state",
+    "tag": "PR-1",
+    "date": "2026-11-04"
+   },
+   "expect": "temporary",
+   "why": "Up from the task's start."
+  },
+  {
+   "what": "Scaffold on Mon 9 Nov",
+   "probe": {
+    "link4d": "state",
+    "tag": "PR-1",
+    "date": "2026-11-09"
+   },
+   "expect": "removed",
+   "why": "Down at the task's finish, Mon 9 Nov 17:00."
+  },
+  {
+   "what": "Line on Mon 2 Nov",
+   "probe": {
+    "link4d": "state",
+    "tag": "6\"-P-10",
+    "date": "2026-11-02"
+   },
+   "expect": "complete",
+   "why": "Only a removal: it stands until then."
+  },
+  {
+   "what": "Line on Wed 18 Nov",
+   "probe": {
+    "link4d": "state",
+    "tag": "6\"-P-10",
+    "date": "2026-11-18"
+   },
+   "expect": "removed",
+   "why": "After the demolition."
+  },
+  {
+   "what": "Objects in two tasks at once",
+   "probe": {
+    "link4d": "check",
+    "key": "conflict"
+   },
+   "expect": 0,
+   "why": "The tank's build (2–3 Nov) and removal (16–17 Nov) do not overlap."
+  }
+ ]
+}

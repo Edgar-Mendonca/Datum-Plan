@@ -24,7 +24,7 @@ const JSON: (&str, &str) = ("--json", "write the result as JSON (the fields belo
 pub const COMMON: [(&str, &str); 3] = [("--quiet", "print nothing but errors; the exit code tells the result"), ("--help", "this help"), ("--project ID", "the project of an XER file that holds several (see `projects`)")];
 
 /// Every command, in the order the help lists them.
-pub const COMMANDS: [Cmd; 31] = [
+pub const COMMANDS: [Cmd; 32] = [
     Cmd { name: "info", args: "FILE", about: "plan facts: dates, tasks, cost, critical tasks (JSON)", flags: &[], json: "name, start, finish, duration, status_date, tasks, done, late, complete_pct, work, cost, spi, cpi, critical_tasks, error, figures {KEY: {value, text}} (finish, bl_finish, variance, pct, pct_work, pct_phys, progress, planned, spi, cpi, eac, float, bac, cost, ac, budget, issues, mh_planned, mh_earned, health, tasks)", plan: true },
     Cmd { name: "schedule", args: "FILE", about: "every task with its dates and float", flags: &[("--csv", "as CSV (RFC 4180)")], json: "", plan: true },
     Cmd { name: "update", args: "FILE --status-date D", about: "Update Period without the window: progress from a sheet, timesheet hours, the new status date, the threshold check and, with --close, the period closed, as one operation", flags: &[
@@ -51,6 +51,12 @@ pub const COMMANDS: [Cmd; 31] = [
     Cmd { name: "takt", args: "FILE --spec SPEC.json", about: "takt planning: generate (or update, by its name or id) a takt train from a JSON spec ({name, zones, takt, start, wagons [{name, takts, crew, res, buffer}]}); with --save or --in-place the tasks are written", flags: &[
         ("--spec SPEC.json", "the train: zones as location ids or names, takt in working days"), SAVE, IN_PLACE, JSON],
         json: "file, train, name, periods, finish, tasks, links, added, updated, removed, kept, grid [[wagon index, -1 empty, -2 buffer] per zone], zones, wagons, saved", plan: true },
+    Cmd { name: "link4d", args: "FILE", about: "the 4D link with Datum Layout: the plant model's objects linked to tasks (by hand and by rules), the checks, and the 4D file Datum Layout reads to play the build sequence", flags: &[
+        ("--model M.dlayout", "read (or re-read) the plant model: what was added, removed or renamed is listed; with --save or --in-place the plan keeps it"),
+        ("--export OUT.d4d.json", "write the 4D file (the linked tasks with their planned and now dates, the objects with their tasks and roles)"),
+        ("--check", "exit 1 when a check finds something (objects linked to no task, links to objects that have gone, objects in two tasks at once, rules that match nothing, and tasks with no objects when the plan says which should have them)"),
+        SAVE, IN_PLACE, JSON],
+        json: "file, model {file, name, hash, read}, objects, linked, by_hand, by_rule, found_by_tag, rules [{id, rule, task, task_name, role, objects}], checks [{key, name, count, text, tasks, objects [{uid, tag, kind}]}], changes {added, removed, renamed, by_tag, list}, exported, failed, saved", plan: true },
     Cmd { name: "compare", args: "A B", about: "the change record from plan A to plan B: dates, durations, links, progress, the critical path", flags: &[JSON], json: "finish, finish_var, days, tasks, moved, added, deleted, entered, left, counts, items [{uid, id, name, kind, was, now, days, why, by, cp, crit}]", plan: false },
     Cmd { name: "run", args: "SCRIPT.json", about: "run a batch of steps over one or more plans (see the guide's Command line section)", flags: &[JSON], json: "files [{file, code, steps [{step, code, text}]}], code", plan: false },
     Cmd { name: "ledger", args: "FILE", about: "the closed periods and the change ledger of one: the period's figures (original and corrected), what was missing or stale, and the tasks that moved with what drove them", flags: &[
@@ -60,7 +66,7 @@ pub const COMMANDS: [Cmd; 31] = [
         ("--md OUT", "also write the benchmark as Markdown to OUT"), JSON],
         json: "plans [{name, file, status, grade, assessed, state, problem}], rows [{key, name, unit, values}], trends [{plan, periods, rows}], unread, stale", plan: false },
     Cmd { name: "verify", args: "[DIR]", about: "run the reference corpus (default crates/core/tests/corpus): each case's values against the hand-worked ones, self-authored and independent cases apart; exit 1 when one fails", flags: &[
-        ("--suite S", "one suite: cpm, calendars, resources, evm, multiplan, exchange, risk, period or reporting"), ("--md OUT", "write the results as Markdown to OUT (docs/quality/RESULTS.md)"), JSON],
+        ("--suite S", "one suite: cpm, calendars, resources, evm, multiplan, exchange, risk, period, reporting, linear or link4d"), ("--md OUT", "write the results as Markdown to OUT (docs/quality/RESULTS.md)"), JSON],
         json: "version, dir, cases [{id, suite, title, source, by, on, dir, state, error, values [{what, probe, expect, got, pass, why}]}], totals [{source, suite, cases, pass, fail, not_run, values, values_pass, values_fail, values_not_run}]", plan: false },
     Cmd { name: "report", args: "FILE", about: "the import report of an XML, XER or .mpp file: what was read, changed or left out, and whether the dates match the file", flags: &[("--strict", "exit 1 when the dates differ from the file")], json: "", plan: false },
     Cmd { name: "projects", args: "FILE", about: "the projects of an XER file (ID, name, activities)", flags: &[], json: "", plan: false },
@@ -330,6 +336,34 @@ pub fn on_plan(c: &Cmd, x: &mut Ctx, a: &Args) -> R {
             o += &format!("Tasks: {} added, {} updated, {} removed, {} kept (started).", done.added, done.updated, done.removed, done.kept);
             ok(format!("{o}{}", if save { saved_line(&s) } else { "\nNot saved (give --save OUT or --in-place to write the tasks).".into() }))
         }
+        "link4d" => {
+            if let Some(m) = a.val("--model") {
+                let path = x.path(m);
+                let file = crate::link4d::rel(Some(Path::new(&x.file)), &path);
+                let read = chrono::Local::now().naive_local().format("%Y-%m-%d %H:%M").to_string();
+                let model = crate::link4d::read(&path, &file, &read).map_err(usage)?;
+                x.d.apply(Op::Link4dModel { model: Some(model) }, FMT)?;
+            }
+            let c = Calc::new(&x.d.p, FMT, x.today);
+            if let Some(e) = &c.error { return Err(usage(e.clone())) }
+            let v = crate::link4d::view(&c, &crate::link4d::Filter { limit: 1, ..Default::default() });
+            let exported = match a.val("--export") { Some(o) => { let out = x.path(o); crate::link4d::write(&c, &out).map_err(usage)?; Some(out.display().to_string()) } None => None };
+            let chosen = !v.opts.code.is_empty() || !v.opts.wbs.is_empty();
+            let failed = a.on("--check") && v.checks.iter().any(|k| k.count > 0 && (k.key != "no_objects" || chosen));
+            drop(c);
+            let s = keep(x, a)?;
+            let code = i32::from(failed);
+            if json_out {
+                let j = json!({ "file": x.file, "model": if v.file.is_empty() { Value::Null } else { json!({ "file": v.file, "name": v.name, "hash": v.hash, "read": v.read }) }, "objects": v.objects, "linked": v.linked, "by_hand": v.by_hand, "by_rule": v.by_rule, "found_by_tag": v.by_tag,
+                    "rules": v.rules.iter().map(|r| json!({ "id": r.rule.id, "rule": r.text, "task": r.rule.task, "task_name": r.task_name, "role": r.rule.role.name(), "objects": r.objects })).collect::<Vec<_>>(), "checks": v.checks, "changes": v.changes, "exported": exported, "failed": failed, "saved": s });
+                return Ok(Done { code, text: j.to_string() });
+            }
+            let mut o = crate::link4d::text(&Calc::new(&x.d.p, FMT, x.today));
+            if let Some(ch) = &v.changes { o += &format!("\nRe-read: {} added, {} removed, {} renamed, {} found by tag{}", ch.added, ch.removed, ch.renamed, ch.by_tag, ch.list.iter().take(10).map(|l| format!("\n  {l}")).collect::<String>()) }
+            if let Some(e) = &exported { o += &format!("\nWrote {e}") }
+            if a.val("--model").is_some() { o += &saved_line(&s) }
+            Ok(Done { code, text: o })
+        }
         "apply" => {
             let list = a.all("--op");
             if list.is_empty() { return Err(usage("Give at least one --op JSON (see `datum-cli ops`).")) }
@@ -545,7 +579,7 @@ pub fn left_out(p: &Project, ext: &str) -> Vec<String> {
         (p.sheets.len(), "sheets"), (ui("dashboards"), "dashboards"), (ui("reports"), "Report Builder reports"), (p.packs.len(), "report packs"), (p.layouts.list.len(), "saved layouts"),
         (p.snapshots.len(), "closed periods"), (p.notes.len(), "period notes"), (p.risks.len(), "risks"), (p.issues.items.len(), "issues"), (p.budget.accounts.len(), "budget accounts"),
         (p.hours.rows.len(), "timesheet lines"), (p.documents.docs.len(), "vendor documents"), (p.procurement.items.len(), "procurement items"), (p.hse.months.len(), "HSE months"), (p.pictures.len(), "pictures"),
-        (p.locations.list.len(), "locations"), (p.locations.trains.len(), "takt trains"),
+        (p.locations.list.len(), "locations"), (p.locations.trains.len(), "takt trains"), (p.model4d.links.len() + p.model4d.rules.len(), "4D links and rules"),
     ];
     if table || ext == "pmxml" || ext == "mpx" || ext == "xer" { v.push((bls, "tasks' baselines")) }
     if table { v.extend([(p.calendars.len(), "calendars"), (p.codes.len(), "activity codes"), (p.fields.len(), "custom fields"), (p.resources.len(), "resources' details (rates, calendars)")]) }

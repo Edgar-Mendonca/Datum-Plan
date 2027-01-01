@@ -625,6 +625,38 @@ For repetitive work (the floors of a building, the units of a housing scheme, th
 
 The settings are kept in the plan. The sheets read the breakdown as the **Locations** table (`=Locations[Tasks]`), a report pack can hold the **Line of balance** (the chart and its warnings), an AI assistant can list the locations, read the line of balance and generate a train (`list_locations`, `line_of_balance`, `generate_takt`), and the command line gives both (`datum-cli lob`, `datum-cli takt`). XML and XER files have no place for locations: they are kept in the .dplan only, and the export says so.
 
+### The 4D link with Datum Layout
+
+**Schedule › 4D Link** links the tasks to the objects of a plant model made in Datum Layout (equipment, lines and the valves and fittings on them, steel, racks, decks, stairs), so the model can be played through the build sequence: on any date each object is not started, in progress, complete, there for a while (temporary) or taken away. The plan keeps the model's objects, so the links and checks work without the file.
+
+![4D Link: the model, the objects with the task that builds each, the rules and the 4D file.](img/link4d.png)
+
+1. **The model.** **Choose Model…** picks a Datum Layout model (`.dlayout`); its name, file and counts are shown at the top. **Re-read** reads it again after it changed and says what was added, removed or renamed. **Save Sample Model** writes the example plant (Datum Layout's *Pump suction and discharge*) to try it with.
+2. **Objects.** Filter by kind, area, linked or not, or a tag or line number. Select tasks in the task sheet *before* opening 4D Link, tick objects and click **Link to Selected Tasks**, with a role: **Build** (it appears when the task finishes), **Temporary** (there from the task's start to its finish: scaffolding, a temporary pipe) or **Remove** (taken away when it finishes). **Set Role** and **Unlink** change links made by hand.
+3. **Task, role and how** each object was linked: by hand, by hand but found by its tag (a fresh copy of the model has new uids; the type, kind and tag still find it), or by a rule.
+4. **Rules** link many objects at once. Each rule has patterns for the **kind** (or type), **area** (or unit), **tag** and **line number**, with `*` for any text, `?` for one character and commas between alternatives (`strainer, gate, check`; `P-1*`; `*-1001-*`), a task (**Add Rule** uses the task selected in the task sheet) and a role. The rules are read from the top and the first that matches an object links it; a link made by hand wins. **Checks** lists objects linked to no task, tasks that should have objects and have none (those with an activity code such as `Trade=Piping`, or under the summaries chosen), links whose object has gone from the model, objects in two tasks at once with different roles, and rules that match nothing; **Show Its Tasks** selects them in the Gantt chart.
+5. **Export 4D File** writes `<plan>.d4d.json`, the file Datum Layout reads to colour the model by date (the format is in `docs/formats/4d-link.md`). Tick **Write the 4D file on save and Update Period** to keep it up to date beside the plan.
+
+![The preview: the date slider, counts by state, by area and kind, and the tasks in progress that day.](img/link4d-preview.png)
+
+**Preview** shows the model without 3D: choose **Now** (actual dates and the forecast) or **Planned** (the baseline), then move the slider (each step a day on which a linked task starts or finishes), step a day (‹ ›) or a week (« »), or **Play**.
+
+1. **Now / Planned.**
+2. **The date slider.**
+3. **The counts** of objects not started, in progress, complete, temporary and removed that day, and below them by area and kind.
+4. **In progress** that day: each task with its objects and its %; double-click one to show it in the Gantt chart.
+
+Every change is one **Undo** step. The sheets read the objects as the **Model4D** table (`=COUNTIF(Model4D[State],"complete")`), a report pack can hold **4D progress** (the objects by state per area on the status date, and the checks), an AI assistant can list the objects, run the checks and add a rule (`list_model_objects`, `link_4d_check`, `add_4d_rule`), and `datum-cli link4d` does it from the command line.
+
+### Two examples to learn from
+
+**File › New** has two example plans, each with a note on its views (as the tutorial; Help › Tutorial Notes turns them on and off):
+
+- **Building fit-out: takt and line of balance.** A four-storey building (Building › Level 1–4 › Zones 1A to 4B) planned by the Takt Planner as a train of five trades with a buffer takt after the services, a baseline, and four weeks of progress. The partitions on zone 2A are slow and the services crew started there anyway, so **Schedule › Line of Balance** warns that *MEP first fix catches up with Partitions at Zone 2A*. Try **What if the rate were** for Partitions, then change the takt time in **Schedule › Takt Planner** and **Update**: the same tasks change and the work done keeps its dates.
+- **Plant construction: 4D.** The construction of Datum Layout's example plant *Pump suction and discharge*: foundations, the tank and pumps, each line, the valves, hydrotest and commissioning, linked to the model by rules on kind and line number (and the tank by hand). **Schedule › 4D Link** shows every object linked, one task under Mechanical with no objects (as the settings ask to list), the preview on the status date, and **Export 4D File**. **Save Sample Model** writes the model beside the plan; a fresh copy of the example from Datum Layout links the same, by kind, line number and tag.
+
+`docs/examples/4d-and-takt.md` in the project on GitHub walks through both step by step.
+
 ## Risk and the weeks ahead
 
 ### The Risk Register
@@ -1198,6 +1230,7 @@ The command line runs a plan's routine work from a script or a scheduled job, wi
 | `optimise FILE` | Resource-constrained optimisation: the shortest finish, the lowest peak and the balance against today's levelling, what holds the finish and what one more unit would gain; `--objective finish\|peak\|balanced`, `--budget MS`, `--iterations N`, `--seed N`, `--finish-by DATE`; with `--save OUT` or `--in-place` the picked option is written as levelling delays. |
 | `lob FILE` | The line of balance: a flow line per trade through the locations of one level, each trade's production rate, and the warnings; `--level N`, `--group resource\|wbs\|code:NAME`, `--buffer DAYS`, `--buffer-locs N`, `--one-trade`, `--gap DAYS`. |
 | `takt FILE --spec SPEC.json` | Takt planning: generates (or updates, by its name) a takt train from a JSON spec (`{"name", "zones": [ids or names], "takt", "start", "wagons": [{"name", "takts", "crew", "res", "buffer"}]}`) and prints its takt grid; with `--save OUT` or `--in-place` the tasks are written. |
+| `link4d FILE` | The 4D link with Datum Layout: the model's objects and how many are linked (by hand, by rules, found by tag), the rules and the checks; `--model M.dlayout` reads (or re-reads) the model and lists what changed, `--export OUT.d4d.json` writes the 4D file, `--check` exits 1 when a check finds something, `--save OUT` or `--in-place` keeps a re-read model, `--json`. |
 | `compare A B` | The change record from plan A to plan B: the finish, then each change of dates, durations, links, progress and the critical path. |
 | `run SCRIPT.json` | A batch of steps over one or more plans (see below). |
 | `ledger FILE [--period N]` | The closed periods and the change ledger of one (the last by default): its figures as closed and corrected, what was missing or stale, and the tasks that moved with their drivers; `--export OUT` writes it as .xlsx, .ods or .csv. |
@@ -1206,7 +1239,7 @@ The command line runs a plan's routine work from a script or a scheduled job, wi
 | `info`, `schedule`, `report`, `projects`, `apply`, `export`, `risk`, `lookahead`, `pack` (`--period N` for a closed period), `hours`, `hours-import`, `budget`, `issues`, `views`, `new`, `templates`, `ops` | As before: facts, the task list, an import report, operations, exports, the risk analysis, report packs, timesheets, the budget, the issues register and the views. |
 | `mcp [FILE]` | Gives an AI assistant the same plan tools as `--mcp-file` above. |
 
-Every command takes `--help` (its options and the JSON fields it writes, from the same table the command reads), `--quiet` (nothing but errors; the exit code tells the result) and `--project ID` (the project of an XER file that holds several; `projects FILE` lists them). With `--json`, `update`, `check`, `convert`, `baseline`, `level`, `optimise`, `lob`, `takt`, `compare`, `run`, `budget`, `issues`, `views`, `ledger`, `quality` and `verify` write JSON whose field names stay the same from release to release.
+Every command takes `--help` (its options and the JSON fields it writes, from the same table the command reads), `--quiet` (nothing but errors; the exit code tells the result) and `--project ID` (the project of an XER file that holds several; `projects FILE` lists them). With `--json`, `update`, `check`, `convert`, `baseline`, `level`, `optimise`, `lob`, `takt`, `link4d`, `compare`, `run`, `budget`, `issues`, `views`, `ledger`, `quality` and `verify` write JSON whose field names stay the same from release to release.
 
 **Nothing is saved over unasked.** A command that changes a plan only shows the result unless `--save OUT` names a file (a .dplan, or any export format) or `--in-place` writes over the file it read. A .dplan is saved as the window saves it: written whole, then put in place, and refused when someone else saved the file in the meantime. A plan from a newer version of Datum Plan is refused with the same message as in the window.
 

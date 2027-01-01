@@ -625,6 +625,38 @@ S 曲线 ⋯ 菜单中的 **Format Chart**（设置图表格式）设置计划�
 
 设置保存在计划中。工作表以 **Locations** 表读取分解结构（`=Locations[Tasks]`），报告包可以包含 **Line of balance**（平衡线，图表及其警告），AI 助手可以列出位置、读取平衡线并生成列车（`list_locations`、`line_of_balance`、`generate_takt`），命令行两者都可完成（`datum-cli lob`、`datum-cli takt`）。XML 和 XER 文件没有存放位置的地方：位置只保存在 .dplan 中，导出时会说明。
 
+### 与 Datum Layout 的 4D 链接
+
+**进度计划 › 4D 链接**把任务链接到用 Datum Layout 建立的工厂模型的对象（设备、管线及其上的阀门和管件、钢结构、管廊、平台、楼梯），从而按建造顺序播放模型：在任意日期，每个对象是未开始、进行中、完成、临时存在，还是已拆除。计划会保存模型的对象，因此没有模型文件时链接和检查也照常工作。
+
+![4D 链接：模型、每个对象及建造它的任务、规则和 4D 文件。](img/link4d.png)
+
+1. **模型。**“选择模型…”选取 Datum Layout 模型（`.dlayout`）；顶部显示其名称、文件和数量。模型修改后，“重新读取”再次读取它，并说明新增、删除或改名了哪些对象。“保存示例模型”写出示例工厂（Datum Layout 的 *Pump suction and discharge*）供试用。
+2. **对象。**按种类、区域、是否已链接，或位号、管线号筛选。*打开 4D 链接之前*先在任务表中选好任务，勾选对象后点“链接到选中的任务”，并选择角色：**建造**（任务完成时出现）、**临时**（从任务开始到完成期间存在：脚手架、临时管道）或**拆除**（任务完成时拆走）。“设置角色”和“取消链接”修改手动链接。
+3. 每个对象的**任务、角色和链接方式**：手动、手动但按位号找到（模型的新副本 uid 不同，仍按类型、种类和位号找到），或按规则。
+4. **规则**一次链接许多对象。每条规则有**种类**（或类型）、**区域**（或装置）、**位号**和**管线号**的模式，`*` 表示任意文字，`?` 表示一个字符，逗号分隔备选项（`strainer, gate, check`；`P-1*`；`*-1001-*`），还有一个任务（“添加规则”使用任务表中选中的任务）和一个角色。规则从上往下读取，第一个匹配对象的规则链接它；手动链接优先。**检查**列出未链接到任务的对象、应有对象却没有对象的任务（带有某个作业代码如 `Trade=Piping` 的任务，或所选摘要任务之下的任务）、对象已从模型中消失的链接、同时属于两个角色不同任务的对象，以及不匹配任何对象的规则；“显示其任务”在甘特图中选中它们。
+5. “导出 4D 文件”写出 `<计划>.d4d.json`，即 Datum Layout 按日期为模型着色时读取的文件（格式见 `docs/formats/4d-link.md`）。勾选“保存和更新周期时写出 4D 文件”，使它随计划保持最新。
+
+![预览：日期滑块、各状态的数量（按区域和种类），以及当天进行中的任务。](img/link4d-preview.png)
+
+**预览**不用三维即可查看模型：选择**当前**（实际日期和预测）或**计划**（基线），然后移动滑块（每一步是某个已链接任务开始或完成的日子），按一天（‹ ›）或一周（« »）步进，或点“播放”。
+
+1. **当前 / 计划。**
+2. **日期滑块。**
+3. 当天未开始、进行中、完成、临时和已拆除对象的**数量**，下方按区域和种类列出。
+4. 当天**进行中**的内容：每个任务及其对象和百分比；双击可在甘特图中显示。
+
+每次更改都是一步**撤消**。工作表以 **Model4D** 表读取对象（`=COUNTIF(Model4D[State],"complete")`），报告包可包含“4D 进度”（状态日期时各区域按状态统计的对象，以及检查结果），AI 助手可以列出对象、运行检查并添加规则（`list_model_objects`、`link_4d_check`、`add_4d_rule`），`datum-cli link4d` 可在命令行完成这些。
+
+### 两个学习示例
+
+**文件 › 新建**中有两个示例计划，每个视图都附有说明（与教程相同；“帮助 › 教程说明”可打开或关闭）：
+
+- **Building fit-out: takt and line of balance（楼宇装修：节拍与平衡线）。**一栋四层楼（Building › Level 1–4 › Zone 1A 至 4B），由节拍计划生成五个工种的列车，机电之后有一个缓冲节拍，有基线和四周的进度。2A 区的隔墙进展慢，机电班组却照样进场，因此**进度计划 › 平衡线**警告 *MEP first fix catches up with Partitions at Zone 2A*。试试为 Partitions 输入“如果产量为”，再在**进度计划 › 节拍计划**中修改节拍时间并“更新”：同一批任务随之改变，已完成的工作保留其日期。
+- **Plant construction: 4D（工厂施工：4D）。**建造 Datum Layout 示例工厂 *Pump suction and discharge*：基础、储罐和泵、每条管线、阀门、试压和调试，按种类和管线号的规则链接到模型（储罐为手动链接）。**进度计划 › 4D 链接**显示所有对象均已链接、Mechanical 下有一个任务没有对象（按设置要求列出）、状态日期的预览，以及“导出 4D 文件”。“保存示例模型”把模型写在计划旁边；从 Datum Layout 得到的示例新副本按种类、管线号和位号同样能链接。
+
+GitHub 上项目中的 `docs/examples/4d-and-takt.md` 逐步介绍这两个示例。
+
 ## 风险与近期工作
 
 ### 风险登记册
@@ -1198,6 +1230,7 @@ Claude 的每项修改都会立即显示，底部有提示，并且是一个 **U
 | `optimise FILE` | 资源受限优化：与当前资源平衡相比的最早完成、最低峰值和均衡方案，卡住完成日期的因素，以及再增加一个单位可提前多少；`--objective finish\|peak\|balanced`、`--budget MS`、`--iterations N`、`--seed N`、`--finish-by DATE`；使用 `--save OUT` 或 `--in-place` 时，把选中的方案写为资源平衡延迟。 |
 | `lob FILE` | 平衡线：每个工种穿过某一层级各位置的流水线、每个工种的产量以及警告；`--level N`、`--group resource\|wbs\|code:NAME`、`--buffer DAYS`、`--buffer-locs N`、`--one-trade`、`--gap DAYS`。 |
 | `takt FILE --spec SPEC.json` | 节拍计划：按 JSON 规格（`{"name", "zones": [id 或名称], "takt", "start", "wagons": [{"name", "takts", "crew", "res", "buffer"}]}`）生成（或按名称更新）节拍列车，并打印其节拍网格；使用 `--save OUT` 或 `--in-place` 时写入任务。 |
+| `link4d FILE` | 与 Datum Layout 的 4D 链接：模型的对象及已链接的数量（手动、按规则、按位号找到）、规则和检查；`--model M.dlayout` 读取（或重新读取）模型并列出变化，`--export OUT.d4d.json` 写出 4D 文件，`--check` 在检查发现问题时以 1 退出，`--save OUT` 或 `--in-place` 保存重新读取的模型，`--json`。 |
 | `compare A B` | 从计划 A 到计划 B 的变更记录：完成日期，然后是日期、工期、链接、进度和关键路径的每项变更。 |
 | `run SCRIPT.json` | 对一个或多个计划执行一批步骤（见下文）。 |
 | `ledger FILE [--period N]` | 已关闭期间及其中一个期间（默认最后一个）的变更台账：关闭时和更正后的数字、缺失或过期的数据，以及移动的任务及其驱动因素；`--export OUT` 写为 .xlsx、.ods 或 .csv。 |
@@ -1206,7 +1239,7 @@ Claude 的每项修改都会立即显示，底部有提示，并且是一个 **U
 | `info`、`schedule`、`report`、`projects`、`apply`、`export`、`risk`、`lookahead`、`pack`（`--period N` 报告某个已关闭期间）、`hours`、`hours-import`、`budget`、`issues`、`views`、`new`、`templates`、`ops` | 与以前相同：概况、任务清单、导入报告、操作、导出、风险分析、报告包、工时表、预算、问题登记册和视图。 |
 | `mcp [FILE]` | 为 AI 助手提供与上面 `--mcp-file` 相同的计划工具。 |
 
-每个命令都接受 `--help`（其选项和写出的 JSON 字段，来自命令本身读取的同一张表）、`--quiet`（只输出错误，由退出代码说明结果）和 `--project ID`（含多个项目的 XER 文件中的项目；`projects FILE` 会列出它们）。使用 `--json` 时，`update`、`check`、`convert`、`baseline`、`level`、`optimise`、`lob`、`takt`、`compare`、`run`、`budget`、`issues`、`views`、`ledger`、`quality` 和 `verify` 写出的 JSON 字段名在各版本之间保持不变。
+每个命令都接受 `--help`（其选项和写出的 JSON 字段，来自命令本身读取的同一张表）、`--quiet`（只输出错误，由退出代码说明结果）和 `--project ID`（含多个项目的 XER 文件中的项目；`projects FILE` 会列出它们）。使用 `--json` 时，`update`、`check`、`convert`、`baseline`、`level`、`optimise`、`lob`、`takt`、`link4d`、`compare`、`run`、`budget`、`issues`、`views`、`ledger`、`quality` 和 `verify` 写出的 JSON 字段名在各版本之间保持不变。
 
 **未经要求不会覆盖保存。** 修改计划的命令只显示结果，除非 `--save OUT` 指定文件（.dplan 或任意导出格式），或 `--in-place` 覆盖它读取的文件。.dplan 的保存方式与窗口相同：先完整写出再替换到位；若在此期间有人保存了该文件，则拒绝保存。由更新版本的 Datum Plan 保存的计划会被拒绝，提示与窗口中相同。
 

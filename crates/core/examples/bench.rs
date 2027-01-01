@@ -8,6 +8,8 @@ fn main() {
     if std::env::var("ONLY").as_deref() == Ok("optimise") { return optimise_case() }
     // ONLY=lob runs the line of balance and takt generation sizes alone.
     if std::env::var("ONLY").as_deref() == Ok("lob") { return lob_case() }
+    // ONLY=4d runs the 4D link at 100,000 tasks and 200,000 objects alone.
+    if std::env::var("ONLY").as_deref() == Ok("4d") { return link4d_case(n.max(1000)) }
     let mut p = Project::new("Bench", chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap());
     for i in 0..n {
         let lvl = if i % 50 == 0 { 0 } else { 1 };
@@ -47,6 +49,7 @@ fn main() {
     level_case();
     optimise_case();
     lob_case();
+    link4d_case(n);
     let hwm = std::fs::read_to_string("/proc/self/status").ok().and_then(|s| s.lines().find(|l| l.starts_with("VmHWM")).map(|l| l.split_whitespace().nth(1).unwrap_or("0").parse::<usize>().unwrap_or(0) / 1024));
     if let Some(m) = hwm { println!("peak memory of the whole run: {m} MB") }
 }
@@ -235,6 +238,94 @@ fn lob_case() {
         println!("lob: {} tasks ({zones} zones, 20 trades): takt generate + schedule {gen:?} (again {regen:?}: {} added, {} updated); line of balance {lt:?} ({} lines, {} cells, {} warnings, payload {} KB)",
             d.p.tasks.len(), again.added, again.updated, l.lines.len(), l.lines.iter().map(|x| x.cells.len()).sum::<usize>(), l.warnings.len() + l.more, js.len() / 1024);
     }
+}
+
+/// The 4D link at size: a model of two objects per task (equipment, lines, and components on the lines)
+/// written as a .dlayout and read, linked by rules on line numbers (one per 100 lines, literal), rules on
+/// kind, and a link by hand for every tenth piece of equipment; then the checks, the dialog's view, a
+/// date's preview, the 4D file, an edit with the model in the plan, and the plan saved and opened.
+fn link4d_case(n: usize) {
+    use datum_core::link4d;
+    let mut p = Project::new("4D", chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap());
+    for i in 0..n {
+        let lvl = if i % 50 == 0 { 0 } else { 1 };
+        let mut t = p.new_task(&format!("Task {i}"), lvl, if lvl == 0 { 0 } else { 480 * (1 + i as i64 % 5) });
+        if lvl == 1 && i % 50 > 1 { t.preds.push(Link { pred: t.uid - 1, kind: LinkType::FS, lag: 0, pct: false, elapsed: false }); }
+        p.tasks.push(t);
+    }
+    p.normalize();
+    let uids: Vec<u32> = p.tasks.iter().filter(|t| t.level == 1).map(|t| t.uid).collect();
+    // The model: n/5 equipment, n/5 lines with 8 components each (2n objects for n tasks).
+    let (ne, nl) = (n / 5, n / 5);
+    let mut eq = Vec::with_capacity(ne);
+    for k in 0..ne { eq.push(serde_json::json!({ "id": k, "uid": format!("e{k}"), "tag": format!("P-{k:06}"), "kind": if k % 3 == 0 { "pump" } else { "vertical_vessel" }, "area": 1 + k % 20 })) }
+    let kinds = ["gate", "check", "tee", "strainer", "globe", "reducer", "flange_pair", "support"];
+    let mut ls = Vec::with_capacity(nl);
+    for k in 0..nl { ls.push(serde_json::json!({ "id": k, "uid": format!("l{k}"), "number": format!("6\"-P-{k:06}-CS1"), "area": 1 + k % 20, "items": (0..8).map(|j| serde_json::json!({ "uid": format!("i{k}-{j}"), "kind": kinds[j], "tag": if j == 0 { format!("XV-{k}") } else { String::new() } })).collect::<Vec<_>>() })) }
+    let areas: Vec<serde_json::Value> = (1..=20).map(|a| serde_json::json!({ "id": a, "name": format!("Area {a}"), "unit": "Unit 100" })).collect();
+    let text = serde_json::json!({ "format": 1, "app": "Datum Layout", "name": "Bench", "areas": areas, "equipment": eq, "lines": ls }).to_string();
+    let dir = std::env::temp_dir().join("datum-bench-4d");
+    let _ = std::fs::create_dir_all(&dir);
+    let mf = dir.join("model.dlayout");
+    std::fs::write(&mf, &text).unwrap();
+    let t0 = Instant::now();
+    let m = link4d::read(&mf, "model.dlayout", "now").unwrap();
+    let read = t0.elapsed();
+    let objects = m.objects.len();
+    let mut d = doc::Doc::new(p);
+    let u = uids[uids.len() / 2];
+    let te = Instant::now();
+    d.apply(doc::Op::Set { uid: u, field: "dur".into(), value: "2d".into() }, "%Y-%m-%d").unwrap();
+    let edit0 = te.elapsed();
+    let t1 = Instant::now();
+    d.apply(doc::Op::Link4dModel { model: Some(m.clone()) }, "%Y-%m-%d").unwrap();
+    let put = t1.elapsed();
+    // Rules: a literal line number for every 100th line (to a task each), pumps and vessels by kind, the rest by a wildcard.
+    let mut rules: Vec<link4d::Rule> = (0..nl).step_by(100).map(|k| link4d::Rule { line: format!("6\"-P-{k:06}-CS1"), task: uids[k % uids.len()], ..Default::default() }).collect();
+    rules.push(link4d::Rule { kind: "pump".into(), task: uids[1], ..Default::default() });
+    rules.push(link4d::Rule { kind: "vertical_vessel".into(), task: uids[2], ..Default::default() });
+    rules.push(link4d::Rule { line: "*-P-0*".into(), task: uids[3], ..Default::default() });
+    let nr = rules.len();
+    d.apply(doc::Op::Link4dRules { rules }, "%Y-%m-%d").unwrap();
+    let objs: Vec<(String, String)> = (0..ne).step_by(10).map(|k| (format!("e{k}"), String::new())).collect();
+    let t2 = Instant::now();
+    for (k, ch) in objs.chunks(ne / 10 / 10 + 1).enumerate() { d.apply(doc::Op::Link4dLink { objects: ch.to_vec(), tasks: vec![uids[(k * 7919) % uids.len()]], role: link4d::Role::Build, remove: false }, "%Y-%m-%d").unwrap(); }
+    let link = t2.elapsed();
+    let c = Calc::new(&d.p, "%d-%b-%y", chrono::NaiveDate::from_ymd_opt(2026, 11, 1).unwrap());
+    let t3 = Instant::now();
+    let r = link4d::resolve(&d.p);
+    let res = t3.elapsed();
+    let t4 = Instant::now();
+    let k = link4d::checks(&c, &r);
+    let ck = t4.elapsed();
+    let t5 = Instant::now();
+    let v = link4d::view(&c, &link4d::Filter { kind: "gate".into(), ..Default::default() });
+    let vt = t5.elapsed();
+    let vjs = serde_json::to_string(&v).unwrap().len() / 1024;
+    let day = chrono::NaiveDate::from_ymd_opt(2027, 3, 1).unwrap();
+    let t6 = Instant::now();
+    let pv = link4d::preview(&c, day, false);
+    let pt = t6.elapsed();
+    let pjs = serde_json::to_string(&pv).unwrap().len() / 1024;
+    let t7 = Instant::now();
+    let f = link4d::export_text(&c);
+    let et = t7.elapsed();
+    drop(c);
+    // An edit with the model in the plan (copied by reference for Undo), and the plan saved and opened.
+    let t8 = Instant::now();
+    d.apply(doc::Op::Set { uid: u, field: "dur".into(), value: "3d".into() }, "%Y-%m-%d").unwrap();
+    let edit = t8.elapsed();
+    let pf = dir.join("plan.dplan");
+    let t9 = Instant::now();
+    d.save(&pf).unwrap();
+    let save = t9.elapsed();
+    let size = std::fs::metadata(&pf).map(|m| m.len() / 1024).unwrap_or(0);
+    let t10 = Instant::now();
+    let back = doc::Doc::open(&pf).unwrap();
+    let open = t10.elapsed();
+    assert_eq!(back.p.model4d.model.as_ref().map(|m| m.objects.len()), Some(objects));
+    println!("4d: {} tasks, {objects} objects ({} linked, {nr} rules, {} by hand): read {read:?}; into the plan {put:?}; {} links by hand in 10 edits {link:?}; resolve {res:?}; checks {ck:?} ({} unlinked); view (gates) {vt:?} ({} of {}, {vjs} KB); preview {pt:?} ({} groups, {} in progress, {pjs} KB); 4D file {et:?} ({} KB); an edit {edit:?} (before the model {edit0:?}); save {save:?} ({size} KB), open {open:?}",
+        d.p.tasks.len(), v.linked, d.p.model4d.links.len(), objs.len(), k[0].count, v.rows.len(), v.matching, pv.groups.len(), pv.active.len() + pv.more, f.len() / 1024);
 }
 
 /// The WBS map at size: the map as it opens (folded), unfolded as far as it lays out, and left to right.

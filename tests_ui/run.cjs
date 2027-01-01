@@ -594,6 +594,59 @@ const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${
     check("Tell Me finds the Takt Planner and the line of balance (also as flowline)", tt.some(x => /Takt/i.test(x)) && tf.some(x => /Line of balance/i.test(x)), JSON.stringify([tt.slice(0, 2), tf.slice(0, 2)]));
     await p.keyboard.press("Escape"); await p.waitForTimeout(100);
     await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(250); }
+  // 0.14.17: Schedule › 4D Link: the plant model's objects, links by hand with a role, the rules, the checks, the preview.
+  { await p.click('.side button[title="Gantt"]'); await p.waitForTimeout(250);
+    await p.click(".gbody .row .c.nm >> nth=2"); await p.waitForTimeout(150);
+    const uid0 = await p.evaluate(() => window.__calls.length);
+    await p.click(".tabs > button:text-is('Schedule')"); await p.click(".ribbon button:has-text('4D Link')"); await p.waitForTimeout(500);
+    const vq = await p.evaluate(n => window.__calls.slice(n).filter(c => c[0] === "link4d_view").pop()?.[1]?.filter, uid0);
+    check("Schedule › 4D Link opens with the model, its 17 objects and their tasks, asking for the selected task's name", (await p.textContent(".dlg header")).includes("4D Link") && (await p.$$(".dlg .l4dlist tbody tr")).length === 17 && (await p.textContent(".dlg .l4dsum")).includes("17 objects") && vq?.tasks?.length === 1, JSON.stringify(vq));
+    check("…with a ? help card, Choose Model, Re-read, Save Sample Model and Export 4D File", !!(await p.$(".dlg header .help")) && await p.$$eval(".dlg footer button", b => ["Change Model…", "Re-read", "Save Sample Model", "Export 4D File…"].every(x => b.some(y => y.textContent.trim() === x))));
+    await p.click(".dlg .l4dlist tbody tr >> nth=0"); await p.click(".dlg .l4dlist tbody tr >> nth=1"); await p.waitForTimeout(100);
+    await p.selectOption(".dlg .l4dbar select >> nth=2", "temporary");
+    await p.evaluate(() => { window.__calls.length = 0; });
+    await p.click(".dlg .l4dlink"); await p.waitForTimeout(300);
+    const lk = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1]?.op?.Link4dLink);
+    check("…ticking two objects and Link to Selected Tasks sends one Link4dLink with both, the task and the role", lk && lk.objects.length === 2 && lk.objects[0][1] === "equipment:tank:t-101" && lk.tasks.length === 1 && lk.role === "temporary" && lk.remove === false, JSON.stringify(lk));
+    await p.selectOption(".dlg .l4dbar select >> nth=0", "pump"); await p.waitForTimeout(300);
+    check("…the kind filter asks the engine again", (await p.evaluate(() => window.__calls.filter(c => c[0] === "link4d_view").pop()?.[1]?.filter?.kind)) === "pump");
+    await p.click(".dlg .dtabs button:has-text('Rules')"); await p.waitForTimeout(250);
+    check("…Rules lists the six rules with the objects each links", (await p.$$(".dlg .l4drules tbody tr")).length === 6 && (await p.textContent(".dlg .l4drules tbody tr >> nth=1")).includes("Strainers and discharge valves"));
+    await p.fill(".dlg .l4drules tbody tr >> nth=0 >> input >> nth=0", "pump, tank"); await p.press(".dlg .l4drules tbody tr >> nth=0 >> input >> nth=0", "Tab"); await p.waitForTimeout(300);
+    const ru = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1]?.op?.Link4dRules?.rules);
+    check("…editing a rule sends the whole list (one Link4dRules)", ru && ru.length === 6 && ru[0].kind === "pump, tank" && ru[0].id === 1, JSON.stringify(ru?.[0]));
+    await p.click(".dlg .l4dadd"); await p.waitForTimeout(300);
+    const ra = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1]?.op?.Link4dRules?.rules);
+    check("…Add Rule adds one for the selected task, last", ra && ra.length === 7 && ra[6].id === 0 && ra[6].task > 0, JSON.stringify(ra?.[6]));
+    await p.click(".dlg .dtabs button:has-text('Checks')"); await p.waitForTimeout(250);
+    check("…Checks lists the five checks, the one finding marked, with its task to show", (await p.$$(".dlg .l4dchecks li")).length === 5 && (await p.$$(".dlg .l4dchecks li.bad")).length === 1 && !!(await p.$(".dlg .l4dsel")));
+    await p.click(".dlg .dtabs button:has-text('Preview')"); await p.waitForTimeout(500);
+    check("…Preview shows the counts by state, by area and kind, the tasks in progress and a date slider", (await p.textContent(".dlg .l4dstates")).includes("In progress 5") && (await p.$$(".dlg .l4dgroups tbody tr")).length === 7 && (await p.$$(".dlg .l4dact li")).length === 2 && !!(await p.$(".dlg .l4dslide")));
+    await p.click(".dlg .l4dprev .seg button:has-text('Planned')"); await p.waitForTimeout(300);
+    const pq = await p.evaluate(() => window.__calls.filter(c => c[0] === "link4d_preview").pop()?.[1]);
+    check("…Planned asks for the planned states", pq && pq.planned === true && /^\d{4}-\d\d-\d\d$/.test(pq.date), JSON.stringify(pq));
+    await p.click(".dlg .l4dprev button[title='A week on']"); await p.waitForTimeout(300);
+    const pw = await p.evaluate(() => window.__calls.filter(c => c[0] === "link4d_preview").pop()?.[1]?.date);
+    check("…a week on steps the date seven days", pw && (Date.parse(pw) - Date.parse(pq.date)) / 864e5 === 7, `${pq?.date} → ${pw}`);
+    await p.click(".dlg .l4dhead .chk input"); await p.waitForTimeout(300);
+    const ao = await p.evaluate(() => window.__calls.filter(c => c[0] === "apply").pop()?.[1]?.op?.Link4dOpts?.opts);
+    check("…Write the 4D file on save sends Link4dOpts with auto on, keeping the WBS the plan asks for", ao && ao.auto === true && ao.wbs?.length === 2, JSON.stringify(ao));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+    await p.keyboard.press("Control+k"); await p.waitForTimeout(150); await p.fill(".pal input", "4d"); await p.waitForTimeout(150);
+    const t4 = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    await p.fill(".pal input", "build sequence"); await p.waitForTimeout(150);
+    const tb = await p.evaluate(() => [...document.querySelectorAll(".pl > button")].map(b => b.textContent));
+    check("Tell Me finds 4D Link (also as build sequence)", t4.some(x => /4D link/i.test(x)) && tb.some(x => /4D link/i.test(x)), JSON.stringify([t4.slice(0, 2), tb.slice(0, 2)]));
+    await p.keyboard.press("Escape"); await p.waitForTimeout(100); }
+  // The example templates open with their notes on, even after the tutorial notes were hidden.
+  { const rc = await b.newContext({ viewport: { width: 1440, height: 900 } }), rp = await rc.newPage(); await rp.addInitScript(mock, fix);
+    await rp.addInitScript(() => { localStorage.setItem("datum.tourOff", "1"); window.__apply = (c, a, f) => c === "templates" ? [{ id: "plant-4d", name: "Plant construction: 4D", desc: "An example to learn from.", color: "#2E9D6B", tasks: 17, days: 40, bars: [] }]
+      : c === "new_plan" && a.template === "plant-4d" ? { ...f.state, project: { ...f.state.project, name: "Plant construction: 4D", setup_done: true, ui: { tour: { gantt: "This plan builds the pump example." } } } } : undefined; });
+    await rp.goto(url); await rp.waitForTimeout(800);
+    if (!(await rp.$(".home .tiles"))) { await rp.click("button.file"); await rp.waitForTimeout(400); }
+    await rp.click(".home .tile:has-text('Plant construction: 4D')"); await rp.waitForTimeout(500);
+    check("File › New › Plant construction: 4D opens with its note shown (notes turned back on)", ((await rp.textContent(".tour").catch(() => "")) ?? "").includes("pump example"));
+    await rc.close(); }
   await p.click(".tabs > button:text-is('Resource')"); await p.waitForTimeout(100);
   await p.click(".ribbon button:has-text('Resource Graph')"); await p.waitForTimeout(250);
   await p.click(".page .ptools button:text-is('Trades')"); await p.waitForTimeout(250);

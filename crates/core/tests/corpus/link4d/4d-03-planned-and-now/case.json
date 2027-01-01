@@ -1,0 +1,148 @@
+{
+ "id": "4d-03-planned-and-now",
+ "suite": "link4d",
+ "title": "Planned (baseline) and now: a pump that takes twice as long, at 20 % on the status date",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2027-01-01"
+ },
+ "settings": {
+  "calendar": "Standard (08–12, 13–17, Monday to Friday)",
+  "tasks": "Set tank 2d (Mon 2 – Tue 3 Nov), Set pump 3d after it (Wed 4 – Fri 6 Nov), Pipe line 10 5d after that (9–13 Nov), Scaffold 4d after Set tank (Wed 4 – Mon 9 Nov), Demolish old tank 2d after the pipe (Mon 16 – Tue 17 Nov), Handover",
+  "progress": "baseline saved; then Set pump 6d; Set tank 100 %; Set pump 20 %; status date Thu 5 Nov (remaining work from Fri 6 Nov)"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:f83392931f44adda",
+ "ops": [
+  {
+   "Link4dModel": {
+    "model": {
+     "file": "mini.dlayout",
+     "name": "Mini",
+     "hash": "",
+     "read": "",
+     "objects": [
+      {
+       "uid": "u-t",
+       "tag": "T-1",
+       "type": "equipment",
+       "kind": "tank"
+      },
+      {
+       "uid": "u-p",
+       "tag": "P-1A",
+       "type": "equipment",
+       "kind": "pump",
+       "area": "Pump area",
+       "unit": "U100"
+      },
+      {
+       "uid": "u-l",
+       "tag": "6\"-P-10",
+       "type": "line",
+       "kind": "line",
+       "area": "Pump area",
+       "unit": "U100"
+      },
+      {
+       "uid": "u-g",
+       "tag": "6\"-P-10/gate1",
+       "type": "component",
+       "kind": "gate",
+       "area": "Pump area",
+       "unit": "U100",
+       "line": "6\"-P-10"
+      },
+      {
+       "uid": "u-g2",
+       "tag": "6\"-P-10/gate2",
+       "type": "component",
+       "kind": "gate",
+       "area": "Pump area",
+       "unit": "U100",
+       "line": "6\"-P-10"
+      },
+      {
+       "uid": "u-v",
+       "tag": "XV-1",
+       "type": "component",
+       "kind": "check",
+       "area": "Pump area",
+       "unit": "U100",
+       "line": "6\"-P-10"
+      },
+      {
+       "uid": "u-r",
+       "tag": "PR-1",
+       "type": "rack",
+       "kind": "rack"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "Link4dLink": {
+    "objects": [
+     [
+      "u-t",
+      ""
+     ]
+    ],
+    "tasks": [
+     2
+    ],
+    "role": "build"
+   }
+  },
+  {
+   "Link4dLink": {
+    "objects": [
+     [
+      "u-p",
+      ""
+     ]
+    ],
+    "tasks": [
+     3
+    ],
+    "role": "build"
+   }
+  },
+  {
+   "Baseline": {
+    "uids": [],
+    "clear": false,
+    "n": 0
+   }
+  },
+  {
+   "Set": {
+    "uid": 3,
+    "field": "dur",
+    "value": "6d"
+   }
+  },
+  {
+   "Set": {
+    "uid": 2,
+    "field": "pct",
+    "value": "100"
+   }
+  },
+  {
+   "Set": {
+    "uid": 3,
+    "field": "pct",
+    "value": "20"
+   }
+  },
+  {
+   "ProjectSet": {
+    "field": "status",
+    "value": "2026-11-05"
+   }
+  }
+ ]
+}

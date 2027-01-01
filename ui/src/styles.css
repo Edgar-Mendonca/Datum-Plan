@@ -2462,3 +2462,23 @@ button.lnk { border: 0; background: none; padding: 0; color: var(--blue); cursor
 .taktcells { border-collapse: collapse; font-size: 11px; } .taktcells th { font-weight: 400; color: var(--muted); padding: 1px 6px; text-align: right; white-space: nowrap; }
 .taktcells td { width: 22px; height: 18px; border: 1px solid var(--line2); } .taktcells td.buf { background: repeating-linear-gradient(45deg, transparent 0 3px, var(--line) 3px 5px); }
 .takttrain td:first-child { white-space: nowrap; } .takttrain td:first-child input { width: 150px; } .takttrain .tskey { margin-right: 6px; }
+/* Schedule › 4D Link (0.14.17) */
+.l4dhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 6px; }
+.l4dhead .l4dsum { color: var(--text); } .l4dhead .l4dchg { color: var(--muted); font-size: 12px; cursor: help; }
+.l4dhead .chk { margin-left: auto; }
+.l4dbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.l4dbar select, .l4dbar .l4dfind { max-width: 220px; }
+.l4dlist { max-height: 46vh; } .l4dlist tr { cursor: pointer; } .l4dlist tr.on td { background: var(--sel, #E8F0FC); }
+.tbl tr.off td { color: var(--muted); }
+.l4drules input { width: 150px; } .l4drules td { white-space: nowrap; }
+.l4dchecks { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.l4dchecks li { border: 1px solid var(--line); border-left: 4px solid #2E8B57; border-radius: 4px; padding: 6px 8px; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
+.l4dchecks li.bad { border-left-color: #E08A1E; } .l4dchecks li p { grid-column: 1 / -1; margin: 0; } .l4dchecks li .n { font-weight: 600; } .l4dchecks li .btn { justify-self: start; }
+.l4dcode { width: 280px; }
+.l4dslide { width: 100%; margin: 4px 0 8px; }
+.l4dstates { display: inline-flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 6px; }
+.l4dst i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.l4dcols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; }
+.l4dcols .mapwrap { max-height: 40vh; }
+.l4dact ul { list-style: none; margin: 4px 0; padding: 0; max-height: 40vh; overflow: auto; }
+.l4dact li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 4px; border-bottom: 1px solid var(--line); cursor: default; } .l4dact li.crit span:first-child { color: #C0392B; }

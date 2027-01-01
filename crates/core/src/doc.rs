@@ -48,6 +48,16 @@ pub enum Op {
     LocOpts { opts: crate::lob::Opts },
     /// Generate or update a takt train's tasks (one undo step); `delete` takes the train out and leaves its tasks.
     Takt { train: crate::takt::Train, #[serde(default)] delete: bool },
+    /// The 4D link: the plant model read from a .dlayout file (re-read: what changed is noted), or None to take it out.
+    Link4dModel { #[serde(default)] model: Option<crate::link4d::Model> },
+    /// Link objects ([uid, key] each; either may be empty) to tasks with a role, or take those links out.
+    Link4dLink { objects: Vec<(String, String)>, #[serde(default)] tasks: Vec<u32>, #[serde(default)] role: crate::link4d::Role, #[serde(default)] remove: bool },
+    /// Set the role (build, temporary, remove) of objects' links.
+    Link4dRole { objects: Vec<(String, String)>, role: crate::link4d::Role },
+    /// The 4D rules, in order (new ones with id 0).
+    Link4dRules { rules: Vec<crate::link4d::Rule> },
+    /// The 4D settings: write the 4D file on save, which tasks should have objects.
+    Link4dOpts { opts: crate::link4d::Opts },
     /// Critical chain on (or its buffers rebuilt) or off; settings left out keep their values.
     Ccpm { on: bool, #[serde(default)] share: Option<f64>, #[serde(default)] method: Option<String>, #[serde(default)] feeding: Option<bool>, #[serde(default)] level: Option<bool>, #[serde(default)] reset: bool, #[serde(default, flatten)] more: CcpmMore },
     /// Critical chain buffer status on a date (empty: the status date).
@@ -772,6 +782,11 @@ pub fn op_name(op: &Op, p: &Project) -> String {
         Op::LocAssign { .. } => "Set location".into(), // i18n
         Op::LocFromCode { .. } => "Use code as locations".into(), // i18n
         Op::LocOpts { .. } => "Line of balance settings".into(), // i18n
+        Op::Link4dModel { model } => if model.is_none() { "Remove 4D model" } else if p.model4d.model.is_some() { "Re-read 4D model" } else { "Link 4D model" }.into(), // i18n
+        Op::Link4dLink { remove, .. } => if *remove { "Unlink objects" } else { "Link objects to tasks" }.into(), // i18n
+        Op::Link4dRole { .. } => "Set 4D role".into(), // i18n
+        Op::Link4dRules { .. } => "Change 4D rules".into(), // i18n
+        Op::Link4dOpts { .. } => "4D link settings".into(), // i18n
         Op::Takt { delete, .. } => if *delete { "Remove takt train" } else { "Generate takt plan" }.into(), // i18n
         Op::Split { .. } => "Split task".into(),
         Op::Snapshot { .. } => "Close period".into(),
@@ -1446,6 +1461,11 @@ pub(crate) fn exec(p: &mut Project, op: Op, fmt: &str) -> Result<(), String> {
         Op::LocAssign { uids, loc } => { crate::lob::assign(p, &uids, loc)?; }
         Op::LocFromCode { code, parent } => { crate::lob::from_code(p, &code, parent)?; }
         Op::LocOpts { opts } => { opts.check()?; p.locations.opts = opts }
+        Op::Link4dModel { model } => crate::link4d::set_model(p, model),
+        Op::Link4dLink { objects, tasks, role, remove } => { crate::link4d::link(p, &objects, &tasks, role, remove)?; }
+        Op::Link4dRole { objects, role } => { crate::link4d::set_role(p, &objects, role)?; }
+        Op::Link4dRules { rules } => crate::link4d::set_rules(p, rules)?,
+        Op::Link4dOpts { opts } => { let mut l = (*p.model4d).clone(); l.opts = opts; p.model4d = crate::carry::Shared::new(l) }
         Op::Takt { train, delete } => if delete { crate::takt::remove(p, train.id)? } else { crate::takt::generate(p, train)?; },
         Op::Ccpm { on, share, method, feeding, level, reset, more } => {
             if !on { crate::ccpm::turn_off(p); return Ok(()) }

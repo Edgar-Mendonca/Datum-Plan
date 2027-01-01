@@ -69,7 +69,7 @@ const Mini = (p: { t: { bars: Tpl["bars"]; color: string } }) => (
 
 type Card = { path: string; name: string; modified: string; title?: string; project?: string; master?: boolean; color?: string; finish?: string; pct?: number; tasks?: number; bars?: [number, number, number][] };
 /** Template groups for the filter chips. */
-const TGROUP: Record<string, string> = { engineering: "Engineering & EPC", epc: "Engineering & EPC", building: "Construction", software: "Software", research: "Research" };
+const TGROUP: Record<string, string> = { engineering: "Engineering & EPC", epc: "Engineering & EPC", building: "Construction", software: "Software", research: "Research", "fitout-takt": "Construction", "plant-4d": "Construction" };
 const GROUPS = ["All", "Engineering & EPC", "Construction", "Software", "Research"];
 const PCOL = ["#2F6FCF", "#1E7D46", "#B45309", "#6D3FC8", "#0E7490", "#C0392B"];
 const pcol = (r: Card) => r.color || PCOL[[...(r.project ?? "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % PCOL.length];
@@ -90,7 +90,7 @@ const Home = () => {
   const [tpls] = createResource(() => call<Tpl[]>("templates"));
   const [recent] = createResource(() => call<Card[]>("recent"));
   const [grp, setGrp] = createSignal("All");
-  const neu = (template: string | null) => loadOut("new_plan", { template }).then(o => { if (o && !o.project.setup_done) setSetupOpen(true); });
+  const neu = (template: string | null) => loadOut("new_plan", { template }).then(o => { if (o && !o.project.setup_done) setSetupOpen(true); if (o?.project.ui?.tour) import("./tour").then(m => m.setTourOff(false)); });
   const shown = () => (tpls() ?? []).filter(t => grp() === "All" || TGROUP[t.id] === grp());
   return (
     <div class="home">

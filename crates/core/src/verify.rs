@@ -49,7 +49,7 @@ impl Report {
 }
 
 /// The suites, in the order the results list them.
-pub const SUITES: [&str; 10] = ["cpm", "calendars", "resources", "evm", "multiplan", "exchange", "risk", "period", "reporting", "linear"];
+pub const SUITES: [&str; 11] = ["cpm", "calendars", "resources", "evm", "multiplan", "exchange", "risk", "period", "reporting", "linear", "link4d"];
 
 /// Runs every case under `dir` (one folder per case, at any depth), or only one suite's.
 pub fn run(dir: &Path, suite: Option<&str>) -> Result<Report, String> {
@@ -242,6 +242,24 @@ fn read(x: &Plans, c: &Calc, pr: &Value, today: NaiveDate) -> Result<Value, Stri
             }
             "warnings" => json!(l.warnings.len()),
             k => return Err(format!("Unknown line of balance value {k}.")),
+        });
+    }
+    if let Some(k) = s("link4d") {
+        let r = crate::link4d::resolve(c.p);
+        let objs: &[crate::link4d::Obj] = c.p.model4d.model.as_ref().map_or(&[], |m| &m.objects[..]);
+        let obj = || s("tag").and_then(|t| objs.iter().position(|o| o.tag == t)).ok_or("No object with that tag.");
+        let day = || s("date").map_or(Ok(c.p.status.unwrap_or(today)), |d| NaiveDate::parse_from_str(d, FMT).map_err(|_| format!("{d} is not a day.")));
+        let planned = pr["planned"].as_bool() == Some(true);
+        return Ok(match k {
+            "state" => { let (st, pct) = crate::link4d::states(c, &r, day()?, planned)[obj()?]; if s("f") == Some("pct") { num(pct) } else { json!(st.name()) } }
+            "task" => json!(r.of[obj()?].first().map(|x| c.p.tasks[x.0].name.clone())),
+            "how" => json!(r.of[obj()?].first().map(|x| match x.2 { crate::link4d::How::Uid => "uid", crate::link4d::How::Tag => "tag", crate::link4d::How::Rule => "rule" })),
+            "counts" => json!(crate::link4d::preview(c, day()?, planned).counts),
+            "check" => json!(crate::link4d::checks(c, &r).iter().find(|x| Some(x.key.as_str()) == s("key")).ok_or("No such 4D check.")?.count),
+            "rule_hits" => json!(r.rule_hits),
+            "linked" => json!(r.of.iter().filter(|x| !x.is_empty()).count()),
+            "changes" => c.p.model4d.changes.as_ref().map_or(Value::Null, |ch| json!([ch.added, ch.removed, ch.renamed, ch.by_tag])),
+            k => return Err(format!("Unknown 4D value {k}.")),
         });
     }
     if let Some(k) = s("check") { return crate::check::run(c, &c.p.health.limits).iter().find(|x| x.key == k).map(|x| json!(x.count)).ok_or(format!("No check {k}.")) }

@@ -72,6 +72,25 @@ Today's levelling is run pass by pass up to 5,000 tasks; above that it is estima
 
 The line of balance is worked out per location and trade in the engine: the window gets at most 40 lines (those with the most tasks) and 300 locations at a level (Automatic picks the deepest level with at most 300), whatever the plan's size. At 100,000 tasks the first version took 1.1 s and sent 15 MB (a cell per zone and trade, and a search per cell for the warnings); the limit and a row index brought it to 40 ms and under 1 MB. Nothing was added to what an edit sends, so the edit cycle is as before.
 
+## The 4D link
+
+`ONLY=4d cargo run -q --release -p datum-core --example bench -- N` builds a plan of N tasks and a model of 2N objects (N/5 equipment, N/5 lines with eight valves and fittings each, twenty areas) written as a `.dlayout`, reads it into the plan, links it by rules (a literal line number for every hundredth line, two kinds, a wildcard on the rest) and by hand (every tenth piece of equipment, in ten edits), then times the dialog's parts, the 4D file, an edit and the plan saved and opened.
+
+| | 10,000 tasks, 20,000 objects | 100,000 tasks, 200,000 objects |
+|---|---|---|
+| Read the model file | 45 ms | 287 ms |
+| Into the plan (one operation, with the schedule) | 55 ms | 522 ms |
+| A link by hand (one edit) | 39 ms | 360 ms |
+| Resolve the links (uid, tag, rules) | 29 ms | 282 ms |
+| Checks | 1.1 ms | 8.9 ms |
+| The dialog's object list (gates: 500 of 20,000 sent) | 39 ms, 82 KB | 293 ms, 103 KB |
+| Preview on a date (counts by area and kind) | 30 ms, 13 KB | 248 ms, 14 KB |
+| The 4D file | 53 ms, 5.7 MB | 354 ms, 33 MB (one line) |
+| An edit with the model in the plan (without it) | 31 ms (35 ms) | 292 ms (306 ms) |
+| Save, open (the plan's size) | 34 ms, 47 ms (3.8 MB) | 185 ms, 500 ms (39 MB) |
+
+The objects are shared between the copies each edit keeps for Undo, and the window is sent only the model's name with each edit (the dialog asks for its objects, at most 500 at a time), so an edit costs what it did without a model. The first version wrote each object as a JSON object in the plan (67 MB at 200,000 objects) and the 4D file indented (56 MB, 1.5 s): objects are now one line of text each in the plan, the 4D file is written from typed records, and on one line above 20,000 objects.
+
 ## What changed while measuring
 
 Two searches that grew with the square of the plan were found and fixed in this release:

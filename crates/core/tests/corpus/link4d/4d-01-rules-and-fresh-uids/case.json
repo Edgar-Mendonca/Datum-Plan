@@ -1,0 +1,189 @@
+{
+ "id": "4d-01-rules-and-fresh-uids",
+ "suite": "link4d",
+ "title": "The first matching rule links an object, a link by hand wins, and a fresh copy of the model (new uids) still links by type, kind and tag",
+ "source": {
+  "kind": "self-authored",
+  "by": "Datum Plan maintainers",
+  "on": "2027-01-01"
+ },
+ "settings": {
+  "calendar": "Standard (08–12, 13–17, Monday to Friday)",
+  "tasks": "Set tank 2d (Mon 2 – Tue 3 Nov), Set pump 3d after it (Wed 4 – Fri 6 Nov), Pipe line 10 5d after that (9–13 Nov), Scaffold 4d after Set tank (Wed 4 – Mon 9 Nov), Demolish old tank 2d after the pipe (Mon 16 – Tue 17 Nov), Handover",
+  "model": "a tank, a pump, a line with two untagged gates and a check valve, a rack; then the same model with every uid new and the rack renamed PR-2"
+ },
+ "input": "plan.dplan",
+ "checksum": "fnv1a64:f83392931f44adda",
+ "ops": [
+  {
+   "Link4dModel": {
+    "model": {
+     "file": "mini.dlayout",
+     "name": "Mini",
+     "hash": "",
+     "read": "",
+     "objects": [
+      {
+       "uid": "u-t",
+       "tag": "T-1",
+       "type": "equipment",
+       "kind": "tank"
+      },
+      {
+       "uid": "u-p",
+       "tag": "P-1A",
+       "type": "equipment",
+       "kind": "pump",
+       "area": "Pump area",
+       "unit": "U100"
+      },
+      {
+       "uid": "u-l",
+       "tag": "6\"-P-10",
+       "type": "line",
+       "kind": "line",
+       "area": "Pump area",
+       "unit": "U100"
+      },
+      {
+       "uid": "u-g",
+       "tag": "6\"-P-10/gate1",
+       "type": "component",
+       "kind": "gate",
+       "area": "Pump area",
+       "unit": "U100",
+       "line": "6\"-P-10"
+      },
+      {
+       "uid": "u-g2",
+       "tag": "6\"-P-10/gate2",
+       "type": "component",
+       "kind": "gate",
+       "area": "Pump area",
+       "unit": "U100",
+       "line": "6\"-P-10"
+      },
+      {
+       "uid": "u-v",
+       "tag": "XV-1",
+       "type": "component",
+       "kind": "check",
+       "area": "Pump area",
+       "unit": "U100",
+       "line": "6\"-P-10"
+      },
+      {
+       "uid": "u-r",
+       "tag": "PR-1",
+       "type": "rack",
+       "kind": "rack"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "Link4dLink": {
+    "objects": [
+     [
+      "u-t",
+      ""
+     ]
+    ],
+    "tasks": [
+     2
+    ],
+    "role": "build"
+   }
+  },
+  {
+   "Link4dRules": {
+    "rules": [
+     {
+      "tag": "P-*",
+      "task": 3
+     },
+     {
+      "line": "*-P-1?",
+      "task": 4
+     },
+     {
+      "kind": "gate",
+      "task": 2
+     },
+     {
+      "kind": "compressor",
+      "task": 3
+     }
+    ]
+   }
+  },
+  {
+   "Link4dModel": {
+    "model": {
+     "file": "mini.dlayout",
+     "name": "Mini",
+     "hash": "",
+     "read": "",
+     "objects": [
+      {
+       "uid": "v-t",
+       "tag": "T-1",
+       "type": "equipment",
+       "kind": "tank"
+      },
+      {
+       "uid": "v-p",
+       "tag": "P-1A",
+       "type": "equipment",
+       "kind": "pump",
+       "area": "Pump area",
+       "unit": "U100"
+      },
+      {
+       "uid": "v-l",
+       "tag": "6\"-P-10",
+       "type": "line",
+       "kind": "line",
+       "area": "Pump area",
+       "unit": "U100"
+      },
+      {
+       "uid": "v-g",
+       "tag": "6\"-P-10/gate1",
+       "type": "component",
+       "kind": "gate",
+       "area": "Pump area",
+       "unit": "U100",
+       "line": "6\"-P-10"
+      },
+      {
+       "uid": "v-g2",
+       "tag": "6\"-P-10/gate2",
+       "type": "component",
+       "kind": "gate",
+       "area": "Pump area",
+       "unit": "U100",
+       "line": "6\"-P-10"
+      },
+      {
+       "uid": "v-v",
+       "tag": "XV-1",
+       "type": "component",
+       "kind": "check",
+       "area": "Pump area",
+       "unit": "U100",
+       "line": "6\"-P-10"
+      },
+      {
+       "uid": "v-r",
+       "tag": "PR-2",
+       "type": "rack",
+       "kind": "rack"
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

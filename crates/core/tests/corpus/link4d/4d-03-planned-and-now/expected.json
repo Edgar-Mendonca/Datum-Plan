@@ -1,0 +1,106 @@
+{
+ "values": [
+  {
+   "what": "Set pump's forecast finish",
+   "probe": {
+    "task": "Set pump",
+    "f": "ef"
+   },
+   "expect": "2026-11-12 15:24",
+   "why": "80 % of 6 days is 4.8 days from Fri 6 Nov 08:00: Fri, Mon, Tue, Wed and 0.8 day (6 h 24 min, over lunch) on Thu 12 Nov."
+  },
+  {
+   "what": "Pump on Fri 6 Nov, planned",
+   "probe": {
+    "link4d": "state",
+    "tag": "P-1A",
+    "date": "2026-11-06",
+    "planned": true
+   },
+   "expect": "complete",
+   "why": "The baseline had Set pump Wed 4 – Fri 6 Nov."
+  },
+  {
+   "what": "Pump on Fri 6 Nov, now",
+   "probe": {
+    "link4d": "state",
+    "tag": "P-1A",
+    "date": "2026-11-06"
+   },
+   "expect": "in_progress",
+   "why": "Now it runs to Thu 12 Nov."
+  },
+  {
+   "what": "…% now on Fri 6 Nov",
+   "probe": {
+    "link4d": "state",
+    "tag": "P-1A",
+    "date": "2026-11-06",
+    "f": "pct"
+   },
+   "expect": 36.7,
+   "why": "20 % on the status date, then 80 % over the 4.8 days left: 20 + 80 × 1/4.8 = 36.67, to one decimal."
+  },
+  {
+   "what": "…% now on the status date",
+   "probe": {
+    "link4d": "state",
+    "tag": "P-1A",
+    "date": "2026-11-05",
+    "f": "pct"
+   },
+   "expect": 20,
+   "why": "Its % complete."
+  },
+  {
+   "what": "…% now on Wed 4 Nov",
+   "probe": {
+    "link4d": "state",
+    "tag": "P-1A",
+    "date": "2026-11-04",
+    "f": "pct"
+   },
+   "expect": 10,
+   "why": "Half of the 20 % by the end of the first of the two days before the status date."
+  },
+  {
+   "what": "Counts on Fri 6 Nov, now (not started, in progress, complete, temporary, removed)",
+   "probe": {
+    "link4d": "counts",
+    "date": "2026-11-06"
+   },
+   "expect": [
+    0,
+    1,
+    1,
+    0,
+    0
+   ],
+   "why": "The tank is in, the pump under way; the five other objects are linked to no task and not counted."
+  },
+  {
+   "what": "…and planned",
+   "probe": {
+    "link4d": "counts",
+    "date": "2026-11-06",
+    "planned": true
+   },
+   "expect": [
+    0,
+    0,
+    2,
+    0,
+    0
+   ],
+   "why": "As planned both were in by Fri 6 Nov."
+  },
+  {
+   "what": "Objects linked",
+   "probe": {
+    "link4d": "linked"
+   },
+   "expect": 2,
+   "why": "The tank and the pump."
+  }
+ ]
+}

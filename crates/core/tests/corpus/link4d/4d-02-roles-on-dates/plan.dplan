@@ -1,0 +1,256 @@
+{
+  "format": 3,
+  "id": "corpus-4d",
+  "name": "4D link",
+  "start": "2026-11-02",
+  "status": null,
+  "day_min": 480,
+  "manual_default": false,
+  "calendar": "Standard",
+  "calendars": [
+    {
+      "name": "Standard",
+      "week": [
+        [
+          [
+            480,
+            720
+          ],
+          [
+            780,
+            1020
+          ]
+        ],
+        [
+          [
+            480,
+            720
+          ],
+          [
+            780,
+            1020
+          ]
+        ],
+        [
+          [
+            480,
+            720
+          ],
+          [
+            780,
+            1020
+          ]
+        ],
+        [
+          [
+            480,
+            720
+          ],
+          [
+            780,
+            1020
+          ]
+        ],
+        [
+          [
+            480,
+            720
+          ],
+          [
+            780,
+            1020
+          ]
+        ],
+        [],
+        []
+      ],
+      "exceptions": []
+    }
+  ],
+  "tasks": [
+    {
+      "uid": 1,
+      "name": "Build",
+      "dur": 0,
+      "code": "A1000"
+    },
+    {
+      "uid": 2,
+      "name": "Set tank",
+      "level": 1,
+      "dur": 960,
+      "code": "A1010"
+    },
+    {
+      "uid": 3,
+      "name": "Set pump",
+      "level": 1,
+      "dur": 1440,
+      "preds": [
+        {
+          "pred": 2,
+          "kind": "FS"
+        }
+      ],
+      "code": "A1020"
+    },
+    {
+      "uid": 4,
+      "name": "Pipe line 10",
+      "level": 1,
+      "dur": 2400,
+      "preds": [
+        {
+          "pred": 3,
+          "kind": "FS"
+        }
+      ],
+      "code": "A1030"
+    },
+    {
+      "uid": 5,
+      "name": "Scaffold",
+      "level": 1,
+      "dur": 1920,
+      "preds": [
+        {
+          "pred": 2,
+          "kind": "FS"
+        }
+      ],
+      "code": "A1040"
+    },
+    {
+      "uid": 6,
+      "name": "Demolish old tank",
+      "level": 1,
+      "dur": 960,
+      "preds": [
+        {
+          "pred": 4,
+          "kind": "FS"
+        }
+      ],
+      "code": "A1050"
+    },
+    {
+      "uid": 7,
+      "name": "Handover",
+      "level": 1,
+      "dur": 0,
+      "preds": [
+        {
+          "pred": 6,
+          "kind": "FS"
+        }
+      ],
+      "code": "A1060"
+    }
+  ],
+  "resources": [],
+  "next_uid": 8,
+  "columns": [
+    [
+      "mode",
+      34
+    ],
+    [
+      "name",
+      260
+    ],
+    [
+      "dur",
+      74
+    ],
+    [
+      "start",
+      92
+    ],
+    [
+      "finish",
+      92
+    ],
+    [
+      "preds",
+      90
+    ],
+    [
+      "res",
+      170
+    ],
+    [
+      "work",
+      84
+    ],
+    [
+      "cost",
+      100
+    ]
+  ],
+  "code": "",
+  "description": "",
+  "client": "",
+  "manager": "",
+  "location": "",
+  "company": "",
+  "logo": "",
+  "currency": {
+    "code": "USD",
+    "symbol": "$",
+    "decimals": 2,
+    "after": false
+  },
+  "setup_done": false,
+  "id_prefix": "A",
+  "id_start": 1000,
+  "id_step": 10,
+  "opts": {
+    "retained": true,
+    "critical_float": 0,
+    "longest_path": false,
+    "lag_cal": "Successor",
+    "float_paths": 0,
+    "open_ends_critical": false,
+    "level_within_slack": false,
+    "level_split": false,
+    "level_order": "Standard",
+    "effort_default": false,
+    "task_type_default": "FixedDuration",
+    "from_finish": false,
+    "finish_date": null,
+    "res_cals": false
+  },
+  "limits": {
+    "idx": [
+      0.95,
+      0.85
+    ],
+    "pts": [
+      2.0,
+      5.0
+    ],
+    "days": [
+      0.0,
+      10.0
+    ],
+    "near": 10.0
+  },
+  "fields": [],
+  "codes": [],
+  "risks": [],
+  "snapshots": [],
+  "credit": [],
+  "log": [],
+  "titles": {
+    "work": "Man-hours"
+  },
+  "sheets": [],
+  "periods": {
+    "week_end": 4,
+    "month_end": 0,
+    "weight": "duration"
+  },
+  "notes": [],
+  "ui": null,
+  "pct_decimals": 0
+}

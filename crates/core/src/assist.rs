@@ -301,7 +301,13 @@ pub fn tools() -> Value {
         { "name": "line_of_balance", "description": "Read only: the line of balance for one level of the locations: a flow line per trade (group: resource, wbs or code:NAME; empty chooses a Trade or Crew code, else resources, else WBS) through each location's start and finish, planned (baseline) and now (actual and forecast), each trade's production rate (planned, now, achieved; quantity or locations per working day), and warnings: converge (a following trade catches up with the one ahead), cross, buffer (under buffer_days or buffer_locs), shared (two trades in a location at once, when one_trade), gap (a crew away more than gap_days), each with the location, date and tasks. Missing settings come from the plan. With whatif_line and whatif_rate it also estimates that trade's finish at the new rate.", "inputSchema": obj(json!({ "level": { "type": "integer" }, "group": { "type": "string" }, "buffer_days": { "type": "number" }, "buffer_locs": { "type": "integer" }, "one_trade": { "type": "boolean" }, "gap_days": { "type": "number" }, "whatif_line": { "type": "string" }, "whatif_rate": { "type": "number" } }), &[]) },
         { "name": "generate_takt", "description": "Takt planning: generate (or update, with id) a takt train as one undo step: zones (location ids or names, in order; the takt zones), takt (working days), start (YYYY-MM-DD, optional), wagons [{name, takts (duration in takts, default 1), crew (people, default 1), res (resource name), buffer (buffer takts after it)}]. Writes a task per trade and zone under a summary for the train and one per trade, linked (each trade through the zones in order; the next trade in a zone after this one plus its buffer), with locations, the Trade code and the crew. Generating again updates the same tasks (matched by train, trade and zone), adds and removes what changed and keeps the actuals of work under way. preview true only returns the takt grid. Ask the user first.", "inputSchema": obj(json!({ "id": { "type": "integer" }, "name": { "type": "string" }, "zones": { "type": "array" }, "takt": { "type": "number" }, "start": { "type": "string" }, "wagons": { "type": "array" }, "preview": { "type": "boolean" } }), &["zones", "wagons"]) },
     ]);
-    let mut all: Vec<Value> = [base, more, third, fourth, fifth, lob, hours, budget, issues, views, window, setup, sheets, many, print].into_iter().flat_map(|v| match v { Value::Array(v) => v, _ => vec![] }).collect();
+    // The 4D link with Datum Layout (0.14.17).
+    let four_d = json!([
+        { "name": "list_model_objects", "description": "Read only: the 4D link's plant model (a Datum Layout .dlayout file: equipment, lines and their valves and fittings, steel, racks, decks, stairs) and its objects, each with uid, tag, type, kind, area, line and the tasks it is linked to (task uid, name, role build/temporary/remove) and how (uid, tag when its uid changed, rule); the kinds and areas; the rules with the objects each links; the totals. Filter by kind (or type), area, linked (yes/no) and text in the tag or line; limit (default 200).", "inputSchema": obj(json!({ "kind": { "type": "string" }, "area": { "type": "string" }, "linked": { "type": "string" }, "text": { "type": "string" }, "limit": { "type": "integer" } }), &[]) },
+        { "name": "link_4d_check", "description": "Read only: the 4D checks (objects linked to no task, tasks that should have objects and have none, links to objects that have gone, objects in two tasks at once with different roles, rules that match nothing), each with its tasks and objects; and with date (YYYY-MM-DD, default the status date) the objects' states that day (not_started, in_progress, complete, temporary, removed) by area and kind, planned (baseline, with planned true) or now, and the tasks in progress.", "inputSchema": obj(json!({ "date": { "type": "string" }, "planned": { "type": "boolean" } }), &[]) },
+        { "name": "add_4d_rule", "description": "4D link: add a rule (one undo step) linking the model's objects to a task: kind (or type: equipment, line, component, member, rack, deck, stair; kinds such as pump, tank, gate, check, tee), area (or unit), tag and line (the line number, for a line and the components on it) as patterns (* and ? wildcards, commas between alternatives, no case; empty matches all), task (uid), role (build, temporary or remove), at (its place in the list, 0 first; default last: the first rule that matches an object links it). Returns how many objects it links. Ask the user first.", "inputSchema": obj(json!({ "kind": { "type": "string" }, "area": { "type": "string" }, "tag": { "type": "string" }, "line": { "type": "string" }, "task": { "type": "integer" }, "role": { "type": "string" }, "at": { "type": "integer" } }), &["task"]) },
+    ]);
+    let mut all: Vec<Value> = [base, more, third, fourth, fifth, lob, four_d, hours, budget, issues, views, window, setup, sheets, many, print].into_iter().flat_map(|v| match v { Value::Array(v) => v, _ => vec![] }).collect();
     // How Claude may treat each tool: reading only, or changing something it cannot easily get back.
     for t in &mut all {
         let n = t["name"].as_str().unwrap_or("").to_string();
@@ -502,7 +508,7 @@ pub fn changes(name: &str) -> bool {
     matches!(name, "add_tasks" | "set_task_fields" | "link_tasks" | "unlink_tasks" | "delete_tasks" | "update_progress" | "set_status_date" | "set_baseline" | "set_sheet_cells" | "apply_operation"
         | "add_resources" | "set_resource_fields" | "delete_resources" | "assign_resource" | "unassign_resource" | "add_calendar" | "set_calendar" | "delete_calendar"
         | "define_code" | "set_task_codes" | "define_custom_field" | "delete_custom_field" | "set_constraint" | "set_deadline" | "indent_tasks" | "outdent_tasks" | "move_tasks" | "set_task_notes" | "set_columns"
-        | "set_risk" | "delete_risk" | "set_delay_event" | "delete_delay_event" | "add_fragnet" | "take_snapshot" | "set_health_settings" | "level_resources" | "clear_levelling" | "apply_resource_option" | "generate_takt" | "critical_chain" | "update_buffer_status"
+        | "set_risk" | "delete_risk" | "set_delay_event" | "delete_delay_event" | "add_fragnet" | "take_snapshot" | "set_health_settings" | "level_resources" | "clear_levelling" | "apply_resource_option" | "generate_takt" | "add_4d_rule" | "critical_chain" | "update_buffer_status"
         | "update_project" | "mark_on_track" | "update_progress_from_file" | "split_task" | "save_interim" | "set_constraint_log_item"
         | "set_project_settings" | "set_schedule_options" | "set_reporting_periods" | "set_baseline_lock" | "rename_column" | "set_percent_decimals" | "set_modules" | "set_bar_colours"
         | "set_conditional_formatting" | "set_period_notes" | "set_task_expenses" | "set_task_documents" | "set_task_notebook" | "set_resource_rates" | "set_resource_availability"
@@ -1666,6 +1672,41 @@ pub fn call(doc: &mut Doc, fmt: &str, today: NaiveDate, name: &str, a: &Value) -
             let made = doc.p.tasks.iter().filter(|x| x.takt.is_some_and(|k| k.0 == tr.id)).count();
             Ok(json!({ "train": tr.id, "name": tr.name, "tasks": made, "summary": summary(&Calc::new(&doc.p, fmt, today)) }))
         }
+        "list_model_objects" => {
+            let f = crate::link4d::Filter { kind: s(a, "kind").unwrap_or("").into(), area: s(a, "area").unwrap_or("").into(), linked: s(a, "linked").unwrap_or("").into(), text: s(a, "text").unwrap_or("").into(), limit: a["limit"].as_u64().unwrap_or(200).clamp(1, 5000) as usize, tasks: vec![] };
+            let v = crate::link4d::view(&Calc::new(&doc.p, fmt, today), &f);
+            if v.file.is_empty() { return Ok(json!({ "model": null, "note": "The plan is not linked to a model: the user chooses one in Schedule › 4D Link.", "rules": v.rules.len() })) }
+            Ok(json!({ "model": { "file": v.file, "name": v.name, "hash": v.hash, "read": v.read }, "objects": v.objects, "linked": v.linked, "by_hand": v.by_hand, "by_rule": v.by_rule, "found_by_tag": v.by_tag, "matching": v.matching,
+                "list": v.rows.iter().map(|r| json!({ "uid": r.uid, "tag": r.tag, "type": r.ty, "kind": r.kind, "area": r.area, "line": r.line, "tasks": r.tasks.iter().map(|t| json!({ "uid": t.0, "name": t.1, "role": t.2.name() })).collect::<Vec<_>>(), "how": r.how })).collect::<Vec<_>>(),
+                "kinds": v.kinds, "areas": v.areas, "rules": v.rules.iter().map(|r| json!({ "id": r.rule.id, "rule": r.text, "task": r.rule.task, "task_name": r.task_name, "role": r.rule.role.name(), "objects": r.objects })).collect::<Vec<_>>(), "changes": v.changes }))
+        }
+        "link_4d_check" => {
+            let c = Calc::new(&doc.p, fmt, today);
+            let r = crate::link4d::resolve(&doc.p);
+            let mut v = json!({ "checks": crate::link4d::checks(&c, &r) });
+            let day = match s(a, "date") { Some(x) => crate::parse::date_in(x, "%Y-%m-%d").map_err(|_| format!("date is a day like 2026-11-02, not {x}."))?, None => doc.p.status.unwrap_or(today) };
+            if doc.p.model4d.model.is_some() {
+                let pv = crate::link4d::preview(&c, day, a["planned"].as_bool() == Some(true));
+                let names = crate::link4d::STATES.map(|x| x.name());
+                let counts = |k: &[usize; 5]| Value::Object(names.iter().zip(k).map(|(n, x)| (n.to_string(), json!(x))).collect());
+                v["date"] = json!(pv.date); v["planned"] = json!(pv.planned); v["states"] = counts(&pv.counts); v["unlinked"] = json!(pv.unlinked);
+                v["by_area_and_kind"] = json!(pv.groups.iter().map(|g| json!({ "area": g.area, "kind": g.kind, "states": counts(&g.counts) })).collect::<Vec<_>>());
+                v["in_progress"] = json!(pv.active.iter().map(|x| json!({ "uid": x.uid, "id": x.id, "name": x.name, "pct": x.pct, "objects": x.objects, "critical": x.critical })).collect::<Vec<_>>());
+            }
+            Ok(v)
+        }
+        "add_4d_rule" => {
+            let task = u(a, "task")?;
+            let role: crate::link4d::Role = match s(a, "role") { Some(x) => serde_json::from_value(json!(x.trim().to_lowercase())).map_err(|_| format!("role is build, temporary or remove, not {x}."))?, None => Default::default() };
+            let r = crate::link4d::Rule { id: 0, kind: s(a, "kind").unwrap_or("").into(), area: s(a, "area").unwrap_or("").into(), tag: s(a, "tag").unwrap_or("").into(), line: s(a, "line").unwrap_or("").into(), task, role };
+            let mut rules = doc.p.model4d.rules.clone();
+            let at = a["at"].as_u64().map_or(rules.len(), |k| (k as usize).min(rules.len()));
+            rules.insert(at, r);
+            apply(doc, Op::Link4dRules { rules })?;
+            let res = crate::link4d::resolve(&doc.p);
+            let rule = &doc.p.model4d.rules[at];
+            Ok(json!({ "id": rule.id, "rule": crate::link4d::rule_text(rule), "at": at, "objects": res.rule_hits[at], "matches_any": res.rule_any[at], "linked": res.of.iter().filter(|x| !x.is_empty()).count(), "objects_in_model": res.of.len() }))
+        }
         "level_resources" | "clear_levelling" => {
             let uids: Vec<u32> = uid_list(a, "uids").unwrap_or_default();
             apply(doc, Op::Level { uids, clear: name == "clear_levelling" })?;
@@ -2227,6 +2268,27 @@ mod tests {
     fn d(y: i32, m: u32, dd: u32) -> NaiveDate { NaiveDate::from_ymd_opt(y, m, dd).unwrap() }
     fn plan() -> Doc { Doc::new(crate::templates::build(&crate::templates::TEMPLATES[0], d(2026, 11, 2))) }
     fn run(doc: &mut Doc, name: &str, a: Value) -> Result<Value, String> { call(doc, "%d-%b-%y", d(2026, 11, 13), name, &a) }
+
+    // 0.14.17: the 4D link's objects, a rule added, the checks and the states on a date.
+    #[test]
+    fn the_4d_link_objects_rules_and_checks() {
+        let mut doc = Doc::new(crate::samples::plant(d(2026, 11, 30)));
+        let before = doc.p.clone();
+        let o = run(&mut doc, "list_model_objects", json!({ "kind": "pump" })).unwrap();
+        assert!(o["objects"] == 17 && o["matching"] == 2 && o["list"][0]["tasks"][0]["name"] == "Set pumps P-101A and P-101B" && o["list"][0]["how"] == "rule", "{o}");
+        let k = run(&mut doc, "link_4d_check", json!({ "date": "2026-11-27" })).unwrap();
+        assert!(k["checks"][0]["count"] == 0 && k["checks"][1]["count"] == 1 && k["states"]["complete"] == 3 && k["in_progress"][0]["pct"] == 25.0, "{k}");
+        assert_eq!(doc.p, before, "read only");
+        let hydro = doc.p.tasks.iter().find(|t| t.name == "Hydrotest").unwrap().uid;
+        let r = run(&mut doc, "add_4d_rule", json!({ "kind": "compressor", "task": hydro, "role": "temporary" })).unwrap();
+        assert!(r["objects"] == 0 && r["matches_any"] == false && r["id"] == 7, "{r}");
+        let r = run(&mut doc, "add_4d_rule", json!({ "kind": "tee", "task": hydro, "at": 0 })).unwrap();
+        assert!(r["objects"] == 3 && r["at"] == 0, "the tees go to the hydrotest now: {r}");
+        assert_eq!(run(&mut doc, "link_4d_check", json!({})).unwrap()["checks"][4]["count"], 1, "the compressor rule matches nothing");
+        assert!(run(&mut doc, "add_4d_rule", json!({ "task": 9999 })).is_err() && run(&mut doc, "add_4d_rule", json!({ "task": hydro, "role": "paint" })).is_err());
+        doc.undo(); doc.undo();
+        assert_eq!(doc.p.model4d, before.model4d);
+    }
 
     // 0.14.16: locations, the line of balance and a takt train.
     #[test]

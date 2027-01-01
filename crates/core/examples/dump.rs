@@ -495,6 +495,12 @@ fn fixture(p: &Project, today: NaiveDate, guide: bool) -> serde_json::Value {
     v["locations_view"] = serde_json::to_value(lob::view(&lc)).unwrap();
     v["takt_preview"] = serde_json::to_value(takt::grid(&lp, &lp.locations.trains[0]).unwrap()).unwrap();
     v["lob_whatif"] = serde_json::to_value(lob::whatif(&lc, &lp.locations.opts, "Drywall", 150.0).unwrap()).unwrap();
+    // 0.14.17: the 4D Link dialog and its preview, from the plant example (a plan of its own).
+    let fp = datum_core::samples::plant(NaiveDate::from_ymd_opt(2026, 11, 30).unwrap());
+    let fc = Calc::new(&fp, "%d-%b-%y", NaiveDate::from_ymd_opt(2026, 11, 27).unwrap());
+    let picked: Vec<u32> = fp.tasks.iter().filter(|t| t.name.starts_with("Hydrotest") || t.name == "Piping").map(|t| t.uid).collect();
+    v["link4d_view"] = serde_json::to_value(datum_core::link4d::view(&fc, &datum_core::link4d::Filter { tasks: picked, ..Default::default() })).unwrap();
+    v["link4d_preview"] = serde_json::to_value(datum_core::link4d::preview(&fc, NaiveDate::from_ymd_opt(2026, 11, 27).unwrap(), false)).unwrap();
     // (the plan in progress of the guide, with its two closed periods, when this plan has none)
     let gp = if p.snapshots.is_empty() { guide_plan().0 } else { p.clone() };
     v["closed_periods"] = serde_json::to_value(datum_core::ledger::view(&gp, None, "%d-%b-%y", 2000)).unwrap();

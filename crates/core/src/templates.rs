@@ -5,10 +5,10 @@
 use crate::{parse, Project};
 use chrono::NaiveDate;
 
-pub struct Template { pub id: &'static str, pub name: &'static str, pub desc: &'static str, pub color: &'static str, pub(crate) rows: &'static str, pub(crate) people: &'static str, pub(crate) assign: &'static str, pub(crate) costs: &'static str }
+pub struct Template { pub id: &'static str, pub name: &'static str, pub desc: &'static str, pub color: &'static str, pub(crate) rows: &'static str, pub(crate) people: &'static str, pub(crate) assign: &'static str, pub(crate) costs: &'static str, /** A plan built in code (the examples), instead of the rows. */ pub make: Option<fn(NaiveDate) -> Project> }
 
 pub const TEMPLATES: &[Template] = &[
-    Template { id: "engineering", name: "Engineering design", color: "#2F6FCF",
+    Template { make: None, id: "engineering", name: "Engineering design", color: "#2F6FCF",
         desc: "Product design from requirements to release: concept, detailed design, prototype, testing and release to manufacturing.",
         rows: "0|Requirements\n1|Kickoff and project plan|2d\n1|Customer and design requirements|5d|2\n1|Requirements signed off|0|3\n\
 0|Concept design\n1|Concept options and sketches|6d|4\n1|Concept evaluation and selection|3d|6\n1|Concept design review|0|7\n\
@@ -19,7 +19,7 @@ pub const TEMPLATES: &[Template] = &[
         people: "Project Manager|Management|95|1|PM\nDesign Engineer|Engineering|75|2|DE\nAnalysis Engineer|Engineering|80|1|AE\nCAD Designer|Engineering|55|1|CD\nTest Technician|Testing|50|2|TT\nPurchasing Officer|Procurement|45|1|PO",
         assign: "2|Project Manager,Design Engineer\n3|Design Engineer,Project Manager[50%]\n6|Design Engineer[200%]\n7|Design Engineer,Analysis Engineer\n10|CAD Designer,Design Engineer\n11|Analysis Engineer\n12|CAD Designer\n13|Design Engineer,Analysis Engineer[50%]\n16|Purchasing Officer\n18|Test Technician[200%],Design Engineer[50%]\n20|Test Technician,Design Engineer[50%]\n21|Test Technician[200%]\n22|Test Technician[200%],Analysis Engineer[50%]\n23|Design Engineer,CAD Designer\n24|Design Engineer,Project Manager[25%]\n26|CAD Designer,Design Engineer[50%]\n27|Project Manager,Design Engineer",
         costs: "16|18000\n17|4500\n22|12000" },
-    Template { id: "epc", name: "EPC project", color: "#C2611F",
+    Template { make: None, id: "epc", name: "EPC project", color: "#C2611F",
         desc: "Engineering, procurement and construction of a plant unit, through commissioning and handover, with long-lead equipment.",
         rows: "0|Engineering\n1|Basic engineering package review|10d\n1|Process design and P&IDs|20d|2\n1|Mechanical and piping design|30d|3SS+10d\n1|Electrical and instrumentation design|25d|3SS+15d\n1|Issued for construction drawings|0|4,5\n\
 0|Procurement\n1|Long-lead equipment orders|10d|3\n1|Long-lead equipment manufacture|80d|8\n1|Bulk materials purchase|15d|4\n1|Equipment delivered to site|0|9\n\
@@ -28,7 +28,7 @@ pub const TEMPLATES: &[Template] = &[
         people: "Project Manager|Management|120|1|PM\nProcess Engineer|Engineering|95|2|PE\nPiping Engineer|Engineering|90|3|PIE\nE&I Engineer|Engineering|90|2|EIE\nProcurement Lead|Procurement|80|1|PL\nConstruction Manager|Construction|110|1|CM\nCivil Crew|Construction|55|8|CC\nPipefitter|Construction|60|10|PF\nElectrician|Construction|58|6|EL\nCommissioning Engineer|Commissioning|100|3|CE",
         assign: "2|Project Manager,Process Engineer[200%]\n3|Process Engineer[200%]\n4|Piping Engineer[300%]\n5|E&I Engineer[200%]\n8|Procurement Lead,Process Engineer[50%]\n10|Procurement Lead\n13|Construction Manager,Civil Crew[200%]\n14|Construction Manager,Civil Crew[800%]\n15|Construction Manager,Pipefitter[400%]\n16|Construction Manager[50%],Pipefitter[1000%]\n17|Electrician[600%],E&I Engineer[50%]\n20|Commissioning Engineer[200%],Process Engineer\n21|Commissioning Engineer[300%],Process Engineer\n22|Commissioning Engineer[200%],Project Manager[50%]",
         costs: "9|2400000\n10|350000\n14|180000" },
-    Template { id: "software", name: "Software development", color: "#2E9D6B",
+    Template { make: None, id: "software", name: "Software development", color: "#2E9D6B",
         desc: "A product release in sprints: discovery, design, three build sprints, testing, launch and support.",
         rows: "0|Discovery\n1|Kickoff|1d\n1|Requirements and user stories|5d|2\n1|Architecture and technical design|5d|3\n1|Discovery complete|0|4\n\
 0|Design\n1|UX wireframes|5d|3\n1|UI design|5d|7\n1|Design sign-off|0|8,4\n\
@@ -38,7 +38,7 @@ pub const TEMPLATES: &[Template] = &[
         people: "Product Owner|Management|85|1|PO\nTech Lead|Engineering|95|1|TL\nDeveloper|Engineering|75|4|DEV\nUX Designer|Design|70|1|UX\nQA Engineer|Quality|60|2|QA",
         assign: "2|Product Owner,Tech Lead\n3|Product Owner,UX Designer[50%]\n4|Tech Lead,Developer\n7|UX Designer\n8|UX Designer\n11|Developer[400%],Tech Lead,QA Engineer[50%]\n12|Developer[400%],Tech Lead,QA Engineer[50%]\n13|Developer[400%],Tech Lead,QA Engineer\n16|QA Engineer[200%],Developer\n17|QA Engineer,Product Owner[50%]\n18|Tech Lead,Developer\n21|Developer[200%],QA Engineer[50%]",
         costs: "18|6000" },
-    Template { id: "building", name: "Building construction", color: "#8A6D1F",
+    Template { make: None, id: "building", name: "Building construction", color: "#8A6D1F",
         desc: "A commercial building from permits to handover: foundations, frame, envelope, services, fit-out and inspections.",
         rows: "0|Pre-construction\n1|Design approval and permits|20d\n1|Contractor tendering|15d|2SS+10d\n1|Contract award|0|2,3\n\
 0|Substructure\n1|Site setup|5d|4\n1|Excavation|8d|6\n1|Foundations|12d|7\n1|Ground floor slab|6d|8\n\
@@ -49,7 +49,7 @@ pub const TEMPLATES: &[Template] = &[
         people: "Project Manager|Management|110|1|PM\nSite Engineer|Engineering|85|2|SE\nLabourer|Construction|40|10|LAB\nConcrete Crew|Construction|55|8|CON\nSteel Erector|Construction|65|6|STE\nCarpenter|Construction|55|4|CAR\nPlumber|Services|60|3|PLU\nElectrician|Services|60|4|ELE\nFinisher|Fit-out|50|6|FIN",
         assign: "2|Project Manager\n3|Project Manager[50%],Site Engineer\n6|Site Engineer,Labourer[400%]\n7|Labourer[600%],Site Engineer[50%]\n8|Concrete Crew[600%],Site Engineer\n9|Concrete Crew[600%]\n11|Steel Erector[600%],Site Engineer\n12|Steel Erector[400%],Carpenter[200%]\n15|Labourer[400%],Carpenter[200%]\n16|Carpenter[300%]\n17|Carpenter[200%]\n20|Plumber[300%]\n21|Electrician[400%]\n22|Finisher[600%],Carpenter[200%]\n23|Labourer[400%]\n25|Site Engineer,Project Manager[50%]\n26|Project Manager[50%],Site Engineer",
         costs: "8|85000\n11|240000\n17|60000" },
-    Template { id: "research", name: "Research project", color: "#7A4FC4",
+    Template { make: None, id: "research", name: "Research project", color: "#7A4FC4",
         desc: "A funded study: proposal and approvals, literature review, data collection, analysis and publication.",
         rows: "0|Proposal\n1|Literature scan|10d\n1|Write proposal|10d|2\n1|Ethics and funding approval|20d|3\n1|Approved|0|4\n\
 0|Literature review\n1|Systematic search|10d|5\n1|Review and synthesis|15d|7\n\
@@ -59,9 +59,14 @@ pub const TEMPLATES: &[Template] = &[
         people: "Principal Investigator|Research|90|1|PI\nResearch Assistant|Research|40|2|RA\nStatistician|Analysis|75|1|ST\nField Officer|Field|35|4|FO",
         assign: "2|Principal Investigator,Research Assistant\n3|Principal Investigator\n4|Principal Investigator[25%]\n7|Research Assistant[200%]\n8|Principal Investigator[50%],Research Assistant\n10|Principal Investigator[50%],Research Assistant\n11|Field Officer[200%],Research Assistant\n12|Field Officer[400%],Research Assistant\n15|Research Assistant,Statistician[50%]\n16|Statistician\n17|Principal Investigator,Statistician[50%]\n19|Principal Investigator,Research Assistant[50%]\n20|Principal Investigator[25%]",
         costs: "12|15000" },
+    Template { make: Some(crate::samples::fitout), id: "fitout-takt", name: "Building fit-out: takt and line of balance", color: "#0B5CAD",
+        desc: "An example to learn from: a four-storey fit-out planned as a takt train of five trades, a few weeks in, with one trade catching up with another on the line of balance. Notes on each view explain it.", rows: "", people: "", assign: "", costs: "" },
+    Template { make: Some(crate::samples::plant), id: "plant-4d", name: "Plant construction: 4D", color: "#2E9D6B",
+        desc: "An example to learn from: building Datum Layout's pump example plant, each task linked to the model's objects by rules, with the 4D checks, the date preview and the 4D file. Notes on each view explain it.", rows: "", people: "", assign: "", costs: "" },
 ];
 
 pub fn build(t: &Template, start: NaiveDate) -> Project {
+    if let Some(f) = t.make { return f(start) }
     let mut p = Project::new(t.name, start);
     let rows: Vec<Vec<&str>> = t.rows.lines().map(|l| l.split('|').collect()).collect();
     for r in &rows {
@@ -98,13 +103,13 @@ pub fn build(t: &Template, start: NaiveDate) -> Project {
 
 /// The four plans of the linked example: a main schedule and three subplans, each its own file.
 const LINKED: [(&str, Template); 4] = [
-    ("Main schedule.dplan", Template { id: "x-main", name: "Main schedule", color: "#14325E", desc: "",
+    ("Main schedule.dplan", Template { make: None, id: "x-main", name: "Main schedule", color: "#14325E", desc: "",
         rows: "0|Project milestones\n1|Contract award|0\n1|Kick-off meeting|1d|2\n1|Site permits granted|0|2FS+30d\n1|Engineering complete|0\n1|Procurement complete|0\n\
 1|Mechanical completion|0\n1|Ready for start-up|0\n1|Performance test and acceptance|5d|8\n1|Handover to operations|0|9\n\
 0|Project controls\n1|Baseline schedule approved|5d|3\n1|HSE plan approved|5d|3\n1|Controls in place|0|12,13",
         people: "Project Director|Management|150|1|PD\nProject Controls Lead|Controls|95|1|PCL",
         assign: "3|Project Director,Project Controls Lead\n9|Project Director\n12|Project Controls Lead\n13|Project Director[50%]", costs: "" }),
-    ("Engineering.dplan", Template { id: "x-eng", name: "Engineering", color: "#2F6FCF", desc: "",
+    ("Engineering.dplan", Template { make: None, id: "x-eng", name: "Engineering", color: "#2F6FCF", desc: "",
         rows: "0|Basic engineering\n1|Kick-off and design basis|5d\n1|Process simulation and heat and mass balance|15d|2\n1|P&IDs issued for review|10d|3\n1|HAZOP study|5d|4\n1|Design freeze|0|5\n\
 0|Detailed engineering\n1|Compressor package datasheets|10d|4\n1|Mechanical datasheets issued|0|8\n1|Plot plan and layout|10d|6\n1|Civil and structural design|25d|10\n1|Civil drawings IFC|0|11\n\
 1|Piping design and 3D model|35d|10\n1|Piping isometrics IFC|10d|13\n1|Electrical and instrumentation design|30d|6SS+10d\n1|E&I drawings IFC|0|15\n\
@@ -112,7 +117,7 @@ const LINKED: [(&str, Template); 4] = [
         people: "Lead Process Engineer|Process|95|1|LPE\nMechanical Engineer|Mechanical|85|2|ME\nPiping Designer|Piping|60|3|PD\nCivil Engineer|Civil|80|1|CE\nE&I Engineer|Electrical|85|2|EIE",
         assign: "2|Lead Process Engineer,Mechanical Engineer\n3|Lead Process Engineer\n4|Lead Process Engineer,Piping Designer\n5|Lead Process Engineer,Mechanical Engineer,E&I Engineer\n8|Mechanical Engineer[200%]\n\
 10|Piping Designer,Civil Engineer\n11|Civil Engineer\n13|Piping Designer[300%]\n14|Piping Designer[200%]\n15|E&I Engineer[200%]\n18|Mechanical Engineer,E&I Engineer\n19|Lead Process Engineer,Piping Designer", costs: "" }),
-    ("Procurement.dplan", Template { id: "x-proc", name: "Procurement", color: "#C2611F", desc: "",
+    ("Procurement.dplan", Template { make: None, id: "x-proc", name: "Procurement", color: "#C2611F", desc: "",
         rows: "0|Compressor package (long lead)\n1|Compressor package RFQ|10d\n1|Bid evaluation and technical clarifications|15d|2\n1|Compressor package PO placed|0|3\n\
 1|Manufacture and factory acceptance test|120d|4\n1|Shipping and customs clearance|25d|5\n1|Compressor package delivered to site|0|6\n\
 0|Electrical equipment\n1|Switchgear and transformer purchase|15d\n1|Manufacture and delivery|70d|9\n1|Electrical equipment delivered|0|10\n\
@@ -120,7 +125,7 @@ const LINKED: [(&str, Template); 4] = [
         people: "Procurement Lead|Procurement|80|1|PRL\nBuyer|Procurement|60|2|BUY\nExpediter|Procurement|55|1|EXP",
         assign: "2|Procurement Lead,Buyer\n3|Procurement Lead,Buyer\n5|Expediter[25%]\n6|Expediter[50%]\n9|Buyer\n10|Expediter[25%]\n13|Buyer\n14|Expediter[25%]",
         costs: "5|4800000\n6|180000\n10|650000\n14|900000" }),
-    ("Construction.dplan", Template { id: "x-con", name: "Construction", color: "#2E9D6B", desc: "",
+    ("Construction.dplan", Template { make: None, id: "x-con", name: "Construction", color: "#2E9D6B", desc: "",
         rows: "0|Site preparation\n1|Site mobilisation|10d\n1|Temporary facilities|5d|2\n\
 0|Civil works\n1|Foundations and civil works|40d|3\n1|Compressor foundation cured|0|5FS+10d\n\
 0|Mechanical installation\n1|Set compressor package on foundation|5d|6\n1|Piping installation|45d|8SS+3d\n1|Hydrotest and reinstatement|10d|9\n\

@@ -422,3 +422,32 @@ fn takt_from_a_spec_then_the_line_of_balance() {
     std::fs::write(&spec, r#"{"name": "Frame", "zones": ["Zone Z"], "wagons": [{"name": "X"}]}"#).unwrap();
     assert!(cl(&["takt", &f, "--spec", &spec]).is_err_and(|e| e.0 == 2 && e.1.contains("Zone Z")));
 }
+
+// link4d: the example plant's links and checks, the 4D file, and a fresh copy of the model read in (new uids).
+#[test]
+fn link4d_checks_exports_and_rereads_the_model() {
+    let d = dir("link4d");
+    let f = s(&d.join("pumps.dplan"));
+    write(&mut Doc::new(crate::samples::plant(today())), Path::new(&f), today()).unwrap();
+    let t = cl(&["link4d", &f]).unwrap();
+    assert!(t.contains("17 objects: 17 linked (1 by hand, 16 by rules, 0 found by tag), 6 rules") && t.contains("!   Tasks with no objects: 1 tasks"), "{t}");
+    let e = cl(&["link4d", &f, "--check"]).unwrap_err();
+    assert_eq!(e.0, 1, "the example lists one task under Mechanical with no objects: {}", e.1);
+    let out = s(&d.join("pumps.d4d.json"));
+    let j: Value = serde_json::from_str(&cl(&["link4d", &f, "--json", "--export", &out]).unwrap()).unwrap();
+    assert_eq!((j["linked"].as_u64(), j["rules"].as_array().map(|r| r.len()), j["exported"].as_str(), j["failed"].as_bool(), j["saved"].as_str()), (Some(17), Some(6), Some(out.as_str()), Some(false), None));
+    let v = crate::link4d::read_file(&std::fs::read_to_string(&out).unwrap()).unwrap();
+    assert_eq!((v["objects"].as_array().unwrap().len(), v["model"]["file"].as_str(), v["plan"].as_str()), (17, Some("pumps.dlayout"), Some("Plant construction: 4D")));
+    // A fresh copy of the model beside the plan: new uids; the rules and the tank's link still find everything.
+    let m = d.join("pumps.dlayout");
+    std::fs::write(&m, crate::samples::SAMPLE.replace("\"uid\": \"", "\"uid\": \"n").replace("\"P-101B\"", "\"P-101C\"")).unwrap();
+    let j: Value = serde_json::from_str(&cl(&["link4d", &f, "--model", &s(&m), "--json", "--save", &s(&d.join("again.dplan"))]).unwrap_or_else(|e| e.1)).unwrap();
+    assert_eq!((j["linked"].as_u64(), j["found_by_tag"].as_u64(), j["changes"]["by_tag"].as_u64(), j["changes"]["added"].as_u64(), j["changes"]["removed"].as_u64(), j["model"]["file"].as_str()), (Some(17), Some(1), Some(16), Some(1), Some(1), Some("pumps.dlayout")), "P-101B became P-101C with a new uid: one added, one removed; relative to the plan");
+    assert!(j["saved"].as_str().is_some_and(|x| x.ends_with("again.dplan")));
+    let t = cl(&["link4d", &s(&d.join("again.dplan"))]).unwrap();
+    assert!(t.contains("1 found by tag"), "{t}");
+    assert!(cl(&["link4d", &f, "--model", &s(&d.join("none.dlayout"))]).is_err_and(|e| e.0 == 2));
+    let blank = plan(&d, "blank.dplan");
+    assert!(cl(&["link4d", &blank]).unwrap().contains("not linked to a model"));
+    assert!(cl(&["link4d", &blank, "--export", &out]).is_err_and(|e| e.0 == 2 && e.1.contains("not linked")));
+}

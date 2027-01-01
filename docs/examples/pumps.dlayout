@@ -1,0 +1,684 @@
+{
+  "format": 1,
+  "app": "Datum Layout",
+  "name": "Pump suction and discharge",
+  "notes": "Sample for Datum Plan's 4D example (docs/examples/4d-and-takt.md): a copy of Datum Layout's example 1, Pump suction and discharge (File › Examples), as Datum Layout 0.4.14 writes it. Both apps are MIT-licensed. Example 1. A tank feeds a duty and standby pump pair through 8\" suction lines with strainers; each pump discharges through a check valve and a gate valve to a 6\" header.",
+  "plant": "Plant",
+  "unit": "Unit 100",
+  "units": "SI",
+  "plot": {
+    "grid": 1.0,
+    "e": [
+      0.0,
+      30.0
+    ],
+    "n": [
+      0.0,
+      20.0
+    ],
+    "north": 0.0,
+    "ground": 0.0
+  },
+  "areas": [
+    {
+      "id": 1,
+      "uid": "ba5087dd943afad9-1",
+      "name": "Pump area",
+      "unit": "Unit 100",
+      "min": [
+        11.0,
+        6.0,
+        0.0
+      ],
+      "max": [
+        16.0,
+        14.0,
+        6.0
+      ]
+    }
+  ],
+  "equipment": [
+    {
+      "id": 2,
+      "uid": "e1c22dcf25765165-2",
+      "tag": "T-101",
+      "kind": "tank",
+      "pos": [
+        5.0,
+        10.0,
+        0.0
+      ],
+      "rot": 0.0,
+      "dims": {
+        "d": 6.0,
+        "l": 4.0,
+        "h": 6.0,
+        "elev": 1.0,
+        "d2": 0.5,
+        "l2": 1.0,
+        "w": 1.0
+      },
+      "nozzles": [
+        {
+          "tag": "N1",
+          "nps": "8",
+          "rating": 150,
+          "facing": "RF",
+          "pos": [
+            3.25,
+            0.0,
+            0.6
+          ],
+          "dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "proj": 0.2,
+          "service": "Outlet"
+        },
+        {
+          "tag": "N2",
+          "nps": "6",
+          "rating": 150,
+          "facing": "RF",
+          "pos": [
+            -3.25,
+            0.0,
+            5.4
+          ],
+          "dir": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "proj": 0.2,
+          "service": "Inlet"
+        },
+        {
+          "tag": "N3",
+          "nps": "4",
+          "rating": 150,
+          "facing": "RF",
+          "pos": [
+            0.0,
+            1.0,
+            6.78
+          ],
+          "dir": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "proj": 0.2,
+          "service": "Vent"
+        }
+      ],
+      "data": [
+        [
+          "Design pressure",
+          "Atmospheric"
+        ],
+        [
+          "Design temperature",
+          "60 °C"
+        ],
+        [
+          "Capacity",
+          "170 m³"
+        ],
+        [
+          "Material",
+          "Carbon steel"
+        ]
+      ],
+      "area": 0,
+      "platforms": [],
+      "variant": ""
+    },
+    {
+      "id": 3,
+      "uid": "0521af7fca98b85b-3",
+      "tag": "P-101A",
+      "kind": "pump",
+      "pos": [
+        14.0,
+        12.0,
+        0.0
+      ],
+      "rot": 0.0,
+      "dims": {
+        "d": 0.5,
+        "l": 1.8,
+        "h": 0.6,
+        "elev": 0.0,
+        "d2": 0.45,
+        "l2": 0.8,
+        "w": 0.7
+      },
+      "nozzles": [
+        {
+          "tag": "S",
+          "nps": "6",
+          "rating": 150,
+          "facing": "RF",
+          "pos": [
+            -0.925,
+            0.0,
+            0.6
+          ],
+          "dir": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "proj": 0.2,
+          "service": "Suction"
+        },
+        {
+          "tag": "D",
+          "nps": "4",
+          "rating": 150,
+          "facing": "RF",
+          "pos": [
+            -0.6000000000000001,
+            0.0,
+            1.05
+          ],
+          "dir": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "proj": 0.2,
+          "service": "Discharge"
+        }
+      ],
+      "data": [
+        [
+          "API 610 type",
+          "OH2"
+        ],
+        [
+          "Flow",
+          "50 m³/h"
+        ],
+        [
+          "Differential head",
+          "45 m"
+        ],
+        [
+          "Motor",
+          "11 kW"
+        ],
+        [
+          "Speed",
+          "2950 rpm"
+        ]
+      ],
+      "area": 0,
+      "platforms": [],
+      "variant": ""
+    },
+    {
+      "id": 4,
+      "uid": "c2bb04e96ccbda39-4",
+      "tag": "P-101B",
+      "kind": "pump",
+      "pos": [
+        14.0,
+        8.0,
+        0.0
+      ],
+      "rot": 0.0,
+      "dims": {
+        "d": 0.5,
+        "l": 1.8,
+        "h": 0.6,
+        "elev": 0.0,
+        "d2": 0.45,
+        "l2": 0.8,
+        "w": 0.7
+      },
+      "nozzles": [
+        {
+          "tag": "S",
+          "nps": "6",
+          "rating": 150,
+          "facing": "RF",
+          "pos": [
+            -0.925,
+            0.0,
+            0.6
+          ],
+          "dir": [
+            -1.0,
+            0.0,
+            0.0
+          ],
+          "proj": 0.2,
+          "service": "Suction"
+        },
+        {
+          "tag": "D",
+          "nps": "4",
+          "rating": 150,
+          "facing": "RF",
+          "pos": [
+            -0.6000000000000001,
+            0.0,
+            1.05
+          ],
+          "dir": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "proj": 0.2,
+          "service": "Discharge"
+        }
+      ],
+      "data": [
+        [
+          "API 610 type",
+          "OH2"
+        ],
+        [
+          "Flow",
+          "50 m³/h"
+        ],
+        [
+          "Differential head",
+          "45 m"
+        ],
+        [
+          "Motor",
+          "11 kW"
+        ],
+        [
+          "Speed",
+          "2950 rpm"
+        ]
+      ],
+      "area": 0,
+      "platforms": [],
+      "variant": ""
+    }
+  ],
+  "lines": [
+    {
+      "id": 5,
+      "uid": "1966f1297f34e7bc-5",
+      "number": "8\"-P-1001-CS1",
+      "nps": "8",
+      "class": "CS1",
+      "rating": 150,
+      "fluid": "P",
+      "insulation": 0.0,
+      "radius": "long",
+      "from": {
+        "kind": "nozzle",
+        "equip": 2,
+        "nozzle": "N1"
+      },
+      "to": {
+        "kind": "nozzle",
+        "equip": 3,
+        "nozzle": "S"
+      },
+      "pts": [
+        [
+          8.25,
+          10.0,
+          0.6
+        ],
+        [
+          12.4,
+          10.0,
+          0.6
+        ],
+        [
+          12.4,
+          12.0,
+          0.6
+        ],
+        [
+          13.075,
+          12.0,
+          0.6
+        ]
+      ],
+      "items": [
+        {
+          "id": 6,
+          "uid": "55eef185c4dcfe8d-6",
+          "kind": "tee",
+          "seg": 0,
+          "at": 1.75,
+          "nps2": "",
+          "dir": [
+            0.0,
+            -1.0,
+            0.0
+          ],
+          "tag": "",
+          "support": "rest",
+          "flat": "none",
+          "actuator": "none"
+        },
+        {
+          "id": 7,
+          "uid": "55869b578412f7d9-7",
+          "kind": "strainer",
+          "seg": 1,
+          "at": 1.0,
+          "nps2": "",
+          "dir": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "tag": "",
+          "support": "rest",
+          "flat": "none",
+          "actuator": "none"
+        }
+      ],
+      "area": 0,
+      "fall": 0.0
+    },
+    {
+      "id": 8,
+      "uid": "de29a557ca4d2603-8",
+      "number": "8\"-P-1002-CS1",
+      "nps": "8",
+      "class": "CS1",
+      "rating": 150,
+      "fluid": "P",
+      "insulation": 0.0,
+      "radius": "long",
+      "from": {
+        "kind": "branch",
+        "line": 5,
+        "item": 6,
+        "port": 0
+      },
+      "to": {
+        "kind": "nozzle",
+        "equip": 4,
+        "nozzle": "S"
+      },
+      "pts": [
+        [
+          10.0,
+          9.8222,
+          0.6
+        ],
+        [
+          10.0,
+          8.0,
+          0.6
+        ],
+        [
+          13.075,
+          8.0,
+          0.6
+        ]
+      ],
+      "items": [
+        {
+          "id": 9,
+          "uid": "b4946238f73912cf-9",
+          "kind": "strainer",
+          "seg": 0,
+          "at": 0.8200000000000001,
+          "nps2": "",
+          "dir": [
+            0.0,
+            0.0,
+            1.0
+          ],
+          "tag": "",
+          "support": "rest",
+          "flat": "none",
+          "actuator": "none"
+        }
+      ],
+      "area": 0,
+      "fall": 0.0
+    },
+    {
+      "id": 10,
+      "uid": "e220fb6b583a3a1d-10",
+      "number": "6\"-P-1005-CS1",
+      "nps": "6",
+      "class": "CS1",
+      "rating": 150,
+      "fluid": "P",
+      "insulation": 0.0,
+      "radius": "long",
+      "from": {
+        "kind": "point",
+        "term": "cap"
+      },
+      "to": {
+        "kind": "point",
+        "term": "blind"
+      },
+      "pts": [
+        [
+          13.4,
+          6.5,
+          4.5
+        ],
+        [
+          13.4,
+          15.0,
+          4.5
+        ],
+        [
+          22.0,
+          15.0,
+          4.5
+        ]
+      ],
+      "items": [
+        {
+          "id": 11,
+          "uid": "2d30b1278e9c4a86-11",
+          "kind": "tee",
+          "seg": 0,
+          "at": 5.5,
+          "nps2": "",
+          "dir": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "tag": "",
+          "support": "rest",
+          "flat": "none",
+          "actuator": "none"
+        },
+        {
+          "id": 15,
+          "uid": "68801fc9075457d2-15",
+          "kind": "tee",
+          "seg": 0,
+          "at": 1.5,
+          "nps2": "",
+          "dir": [
+            0.0,
+            0.0,
+            -1.0
+          ],
+          "tag": "",
+          "support": "rest",
+          "flat": "none",
+          "actuator": "none"
+        }
+      ],
+      "area": 0,
+      "fall": 0.0
+    },
+    {
+      "id": 12,
+      "uid": "7d64bd1801cfce56-12",
+      "number": "4\"-P-1003-CS1",
+      "nps": "4",
+      "class": "CS1",
+      "rating": 150,
+      "fluid": "P",
+      "insulation": 0.0,
+      "radius": "long",
+      "from": {
+        "kind": "branch",
+        "line": 10,
+        "item": 11,
+        "port": 0
+      },
+      "to": {
+        "kind": "nozzle",
+        "equip": 3,
+        "nozzle": "D"
+      },
+      "pts": [
+        [
+          13.4,
+          12.0,
+          4.369952
+        ],
+        [
+          13.4,
+          12.0,
+          1.05
+        ]
+      ],
+      "items": [
+        {
+          "id": 13,
+          "uid": "1e60c7741dd41153-13",
+          "kind": "gate",
+          "seg": 0,
+          "at": 2.42,
+          "nps2": "",
+          "dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "tag": "",
+          "support": "rest",
+          "flat": "none",
+          "actuator": "none"
+        },
+        {
+          "id": 14,
+          "uid": "b4b03b2b9ab2c834-14",
+          "kind": "check",
+          "seg": 0,
+          "at": 2.92,
+          "nps2": "",
+          "dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "tag": "",
+          "support": "rest",
+          "flat": "none",
+          "actuator": "none"
+        }
+      ],
+      "area": 0,
+      "fall": 0.0
+    },
+    {
+      "id": 16,
+      "uid": "13a58064bc8b86cb-16",
+      "number": "4\"-P-1004-CS1",
+      "nps": "4",
+      "class": "CS1",
+      "rating": 150,
+      "fluid": "P",
+      "insulation": 0.0,
+      "radius": "long",
+      "from": {
+        "kind": "branch",
+        "line": 10,
+        "item": 15,
+        "port": 0
+      },
+      "to": {
+        "kind": "nozzle",
+        "equip": 4,
+        "nozzle": "D"
+      },
+      "pts": [
+        [
+          13.4,
+          8.0,
+          4.369952
+        ],
+        [
+          13.4,
+          8.0,
+          1.05
+        ]
+      ],
+      "items": [
+        {
+          "id": 17,
+          "uid": "0e564138fc655c3d-17",
+          "kind": "gate",
+          "seg": 0,
+          "at": 2.42,
+          "nps2": "",
+          "dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "tag": "",
+          "support": "rest",
+          "flat": "none",
+          "actuator": "none"
+        },
+        {
+          "id": 18,
+          "uid": "61a419b0200f068f-18",
+          "kind": "check",
+          "seg": 0,
+          "at": 2.92,
+          "nps2": "",
+          "dir": [
+            1.0,
+            0.0,
+            0.0
+          ],
+          "tag": "",
+          "support": "rest",
+          "flat": "none",
+          "actuator": "none"
+        }
+      ],
+      "area": 0,
+      "fall": 0.0
+    }
+  ],
+  "settings": {
+    "clearance": 0.025,
+    "nps": "6",
+    "class": "CS1",
+    "rating": 150
+  },
+  "next": 19,
+  "views": [],
+  "line_list": [],
+  "import_notes": [],
+  "classes": [],
+  "steel": [],
+  "racks": [],
+  "decks": [],
+  "stairs": []
+}

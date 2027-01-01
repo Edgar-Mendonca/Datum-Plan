@@ -1,0 +1,340 @@
+{
+  "app": "Datum Plan",
+  "version": "0.14.16",
+  "format": 1,
+  "plan": "Plant construction: 4D",
+  "status_date": "2027-01-08",
+  "calendar_day_minutes": 480,
+  "model": {
+    "file": "pumps.dlayout",
+    "name": "Pump suction and discharge",
+    "hash": "fnv1a64:268663a1d052c9b1",
+    "objects": 17,
+    "linked": 17
+  },
+  "tasks": [
+    {
+      "uid": 8,
+      "id": "A1070",
+      "name": "Set tank T-101",
+      "planned_start": "2027-01-05T08:00",
+      "planned_finish": "2027-01-06T17:00",
+      "start": "2027-01-05T08:00",
+      "finish": "2027-01-06T17:00",
+      "pct": 100,
+      "critical": false,
+      "started": true,
+      "done": true
+    },
+    {
+      "uid": 9,
+      "id": "A1080",
+      "name": "Set pumps P-101A and P-101B",
+      "planned_start": "2027-01-05T08:00",
+      "planned_finish": "2027-01-06T17:00",
+      "start": "2027-01-05T08:00",
+      "finish": "2027-01-06T17:00",
+      "pct": 100,
+      "critical": false,
+      "started": true,
+      "done": true
+    },
+    {
+      "uid": 12,
+      "id": "A1110",
+      "name": "Suction line 8\"-P-1001 with tee",
+      "planned_start": "2027-01-07T08:00",
+      "planned_finish": "2027-01-12T17:00",
+      "start": "2027-01-07T08:00",
+      "finish": "2027-01-13T17:00",
+      "pct": 25,
+      "critical": true,
+      "started": true,
+      "done": false
+    },
+    {
+      "uid": 13,
+      "id": "A1120",
+      "name": "Suction line 8\"-P-1002",
+      "planned_start": "2027-01-13T08:00",
+      "planned_finish": "2027-01-15T17:00",
+      "start": "2027-01-14T08:00",
+      "finish": "2027-01-18T17:00",
+      "pct": 0,
+      "critical": true,
+      "started": false,
+      "done": false
+    },
+    {
+      "uid": 14,
+      "id": "A1130",
+      "name": "Discharge header 6\"-P-1005",
+      "planned_start": "2027-01-07T08:00",
+      "planned_finish": "2027-01-12T17:00",
+      "start": "2027-01-07T08:00",
+      "finish": "2027-01-12T17:00",
+      "pct": 50,
+      "critical": true,
+      "started": true,
+      "done": false
+    },
+    {
+      "uid": 15,
+      "id": "A1140",
+      "name": "Discharge lines 4\"-P-1003 and 4\"-P-1004",
+      "planned_start": "2027-01-13T08:00",
+      "planned_finish": "2027-01-18T17:00",
+      "start": "2027-01-13T08:00",
+      "finish": "2027-01-18T17:00",
+      "pct": 0,
+      "critical": true,
+      "started": false,
+      "done": false
+    },
+    {
+      "uid": 16,
+      "id": "A1150",
+      "name": "Strainers and discharge valves",
+      "planned_start": "2027-01-19T08:00",
+      "planned_finish": "2027-01-21T17:00",
+      "start": "2027-01-19T08:00",
+      "finish": "2027-01-21T17:00",
+      "pct": 0,
+      "critical": true,
+      "started": false,
+      "done": false
+    }
+  ],
+  "objects": [
+    {
+      "uid": "e1c22dcf25765165-2",
+      "tag": "T-101",
+      "type": "equipment",
+      "kind": "tank",
+      "links": [
+        {
+          "task": 8,
+          "role": "build"
+        }
+      ],
+      "how": "uid"
+    },
+    {
+      "uid": "0521af7fca98b85b-3",
+      "tag": "P-101A",
+      "type": "equipment",
+      "kind": "pump",
+      "links": [
+        {
+          "task": 9,
+          "role": "build"
+        }
+      ],
+      "how": "rule"
+    },
+    {
+      "uid": "c2bb04e96ccbda39-4",
+      "tag": "P-101B",
+      "type": "equipment",
+      "kind": "pump",
+      "links": [
+        {
+          "task": 9,
+          "role": "build"
+        }
+      ],
+      "how": "rule"
+    },
+    {
+      "uid": "1966f1297f34e7bc-5",
+      "tag": "8\"-P-1001-CS1",
+      "type": "line",
+      "kind": "line",
+      "links": [
+        {
+          "task": 12,
+          "role": "build"
+        }
+      ],
+      "how": "rule"
+    },
+    {
+      "uid": "55eef185c4dcfe8d-6",
+      "tag": "8\"-P-1001-CS1/tee1",
+      "type": "component",
+      "kind": "tee",
+      "line": "8\"-P-1001-CS1",
+      "links": [
+        {
+          "task": 12,
+          "role": "build"
+        }
+      ],
+      "how": "rule"
+    },
+    {
+      "uid": "55869b578412f7d9-7",
+      "tag": "8\"-P-1001-CS1/strainer1",
+      "type": "component",
+      "kind": "strainer",
+      "line": "8\"-P-1001-CS1",
+      "links": [
+        {
+          "task": 16,
+          "role": "build"
+        }
+      ],
+      "how": "rule"
+    },
+    {
+      "uid": "de29a557ca4d2603-8",
+      "tag": "8\"-P-1002-CS1",
+      "type": "line",
+      "kind": "line",
+      "links": [
+        {
+          "task": 13,
+          "role": "build"
+        }
+      ],
+      "how": "rule"
+    },
+    {
+      "uid": "b4946238f73912cf-9",
+      "tag": "8\"-P-1002-CS1/strainer1",
+      "type": "component",
+      "kind": "strainer",
+      "line": "8\"-P-1002-CS1",
+      "links": [
+        {
+          "task": 16,
+          "role": "build"
+        }
+      ],
+      "how": "rule"
+    },
+    {
+      "uid": "e220fb6b583a3a1d-10",
+      "tag": "6\"-P-1005-CS1",
+      "type": "line",
+      "kind": "line",
+      "links": [
+        {
+          "task": 14,
+          "role": "build"
+        }
+      ],
+      "how": "rule"
+    },
+    {
+      "uid": "2d30b1278e9c4a86-11",
+      "tag": "6\"-P-1005-CS1/tee1",
+      "type": "component",
+      "kind": "tee",
+      "line": "6\"-P-1005-CS1",
+      "links": [
+        {
+          "task": 14,
+          "role": "build"
+        }
+      ],
+      "how": "rule"
+    },
+    {
+      "uid": "68801fc9075457d2-15",
+      "tag": "6\"-P-1005-CS1/tee2",
+      "type": "component",
+      "kind": "tee",
+      "line": "6\"-P-1005-CS1",
+      "links": [
+        {
+          "task": 14,
+          "role": "build"
+        }
+      ],
+      "how": "rule"
+    },
+    {
+      "uid": "7d64bd1801cfce56-12",
+      "tag": "4\"-P-1003-CS1",
+      "type": "line",
+      "kind": "line",
+      "links": [
+        {
+          "task": 15,
+          "role": "build"
+        }
+      ],
+      "how": "rule"
+    },
+    {
+      "uid": "1e60c7741dd41153-13",
+      "tag": "4\"-P-1003-CS1/gate1",
+      "type": "component",
+      "kind": "gate",
+      "line": "4\"-P-1003-CS1",
+      "links": [
+        {
+          "task": 16,
+          "role": "build"
+        }
+      ],
+      "how": "rule"
+    },
+    {
+      "uid": "b4b03b2b9ab2c834-14",
+      "tag": "4\"-P-1003-CS1/check1",
+      "type": "component",
+      "kind": "check",
+      "line": "4\"-P-1003-CS1",
+      "links": [
+        {
+          "task": 16,
+          "role": "build"
+        }
+      ],
+      "how": "rule"
+    },
+    {
+      "uid": "13a58064bc8b86cb-16",
+      "tag": "4\"-P-1004-CS1",
+      "type": "line",
+      "kind": "line",
+      "links": [
+        {
+          "task": 15,
+          "role": "build"
+        }
+      ],
+      "how": "rule"
+    },
+    {
+      "uid": "0e564138fc655c3d-17",
+      "tag": "4\"-P-1004-CS1/gate1",
+      "type": "component",
+      "kind": "gate",
+      "line": "4\"-P-1004-CS1",
+      "links": [
+        {
+          "task": 16,
+          "role": "build"
+        }
+      ],
+      "how": "rule"
+    },
+    {
+      "uid": "61a419b0200f068f-18",
+      "tag": "4\"-P-1004-CS1/check1",
+      "type": "component",
+      "kind": "check",
+      "line": "4\"-P-1004-CS1",
+      "links": [
+        {
+          "task": 16,
+          "role": "build"
+        }
+      ],
+      "how": "rule"
+    }
+  ]
+}

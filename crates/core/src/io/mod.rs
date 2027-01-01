@@ -86,6 +86,7 @@ pub fn export_notes(p: &Project, path: &Path) -> Vec<String> {
     v.extend(saved_back(p, &ext(path)));
     let n = p.locations.list.len();
     if n > 0 && ext(path) != "dplan" { v.push(format!("The location breakdown ({n} locations) and the takt trains are kept in the Datum Plan file only: the format has no place for them (a Location column can be exported in a table).")) } // i18n
+    if !p.model4d.is_empty() && ext(path) != "dplan" { v.push("The 4D link (the plant model's objects, the links and the rules) is kept in the Datum Plan file only; Schedule › 4D Link › Export 4D File writes the file Datum Layout reads.".into()) } // i18n
     v
 }
 

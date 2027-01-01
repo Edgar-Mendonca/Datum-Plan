@@ -142,7 +142,7 @@ pub struct Kind { pub key: &'static str, pub group: &'static str, pub name: &'st
 const fn k(key: &'static str, group: &'static str, name: &'static str, about: &'static str, opts: &'static str, module: &'static str) -> Kind { Kind { key, group, name, about, opts, module } }
 
 /// Everything a pack can hold, in the order the picker lists it.
-pub const CATALOGUE: [Kind; 42] = [
+pub const CATALOGUE: [Kind; 43] = [
     k("title", "Summary", "Title page", "Project name, status date, the pack's title and logos", // i18n
         "", ""),
     k("figures", "Summary", "Key figures", "Forecast finish, finish against baseline, % complete, SPI, CPI, float and the status date", // i18n
@@ -173,6 +173,8 @@ pub const CATALOGUE: [Kind; 42] = [
         "src:network", ""),
     k("lob", "Schedule", "Line of balance", "Each trade's flow line through the locations, and the warnings: trades catching up, small buffers, shared locations, crews leaving", // i18n
         "level,one", ""),
+    k("link4d", "Schedule", "4D progress", "The plant model's objects by state on the status date (not started, in progress, complete, temporary, removed) for each area, and the 4D checks", // i18n
+        "", ""),
     k("changes", "Changes", "Change record", "What changed since the last closed period or the baseline", // i18n
         "src:changes,one,pair", ""),
     k("ledger", "Changes", "Change ledger", "The tasks whose dates moved in a closed period: before and after, what drove them, the revision they came from", // i18n
@@ -665,6 +667,21 @@ fn item_of(c: &Calc, lk: &str, it: &Item, n: usize, notes: &mut Vec<String>, ris
             let t = table(&["Warning", "Location", "Date", "What"], &[16, 22, 12, 50], &[false; 4], // i18n
                 l.warnings.iter().map(|w| vec![names.iter().find(|n| n.0 == w.kind).map_or(w.kind.clone(), |n| n.1.to_string()), l.rows[w.row].name.clone(), dd(c, w.at / DAY), w.text.clone()]).collect());
             if l.warnings.is_empty() { v[0].blocks.push(Block::Text { paras: vec!["No warnings: no trade catches up with another, buffers and locations are as set.".into()] }) } else { v.extend(tables(t, "Warnings")) } // i18n
+            v
+        }
+        "link4d" => {
+            if c.p.model4d.model.is_none() { return one(vec![Block::Text { paras: vec!["The plan is not linked to a plant model (Schedule › 4D Link): nothing to count.".into()] }]) } // i18n
+            let day = c.p.status.unwrap_or(c.today);
+            let rows = crate::link4d::by_area(c, day);
+            let total = rows.iter().fold([0usize; 5], |mut a, r| { for k in 0..5 { a[k] += r.1[k] } a });
+            let n = |x: usize| x.to_string();
+            let mut body: Vec<Vec<String>> = rows.iter().map(|(a, k)| vec![a.clone(), n(k[0]), n(k[1]), n(k[2]), n(k[3]), n(k[4])]).collect();
+            body.push(vec!["Total".into(), n(total[0]), n(total[1]), n(total[2]), n(total[3]), n(total[4])]); // i18n
+            let t = table(&["Area", "Not started", "In progress", "Complete", "Temporary", "Removed"], &[30, 14, 14, 14, 14, 14], &[false, true, true, true, true, true], body); // i18n
+            let mut v = tables(t, &format!("Objects on {}", dd(c, crate::cal::at(day) / DAY))); // i18n
+            let r = crate::link4d::resolve(c.p);
+            let ck = table(&["Check", "Found", "What"], &[28, 10, 62], &[false, true, false], crate::link4d::checks(c, &r).iter().map(|k| vec![k.name.clone(), n(k.count), k.text.clone()]).collect()); // i18n
+            v.extend(tables(ck, "4D checks")); // i18n
             v
         }
         "scurve" => one(vec![scurve(c, it, as_table)]),

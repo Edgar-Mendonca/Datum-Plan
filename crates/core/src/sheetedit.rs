@@ -238,7 +238,7 @@ pub fn reads_plan(input: &str) -> bool {
         while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b'.') { i += 1 }
         let w = &input[s..i];
         let next = b.get(i).copied();
-        if next == Some(b'[') && (["Tasks", "Resources", "Documents", "Transmittals", "Orders", "Expediting"].iter().any(|t| t.eq_ignore_ascii_case(w)) || crate::regtable::CONTRACT_TABLES.iter().chain(&crate::regtable::BUDGET_TABLES).chain(&crate::regtable::ISSUE_TABLES).chain(&crate::regtable::FIGURE_TABLES).chain(&crate::regtable::LOC_TABLES).any(|t| t.0.eq_ignore_ascii_case(w))) { return true }
+        if next == Some(b'[') && (["Tasks", "Resources", "Documents", "Transmittals", "Orders", "Expediting"].iter().any(|t| t.eq_ignore_ascii_case(w)) || crate::regtable::CONTRACT_TABLES.iter().chain(&crate::regtable::BUDGET_TABLES).chain(&crate::regtable::ISSUE_TABLES).chain(&crate::regtable::FIGURE_TABLES).chain(&crate::regtable::LOC_TABLES).chain(&crate::regtable::MODEL4D_TABLES).any(|t| t.0.eq_ignore_ascii_case(w))) { return true }
         if next != Some(b'(') && next != Some(b'!') && crate::sheetx::PLAN_NAMES.iter().any(|n| n.eq_ignore_ascii_case(w)) { return true }
     }
     false

@@ -322,7 +322,10 @@ fn close_all(app: AppHandle, st: State<St>) -> Out {
 
 fn out(a: &App) -> Out {
     let d = &a.doc;
-    let mut project = serde_json::to_value(d.p.head()).unwrap_or_default();
+    let mut h = d.p.head();
+    // The 4D link's objects, links and rules stay in the engine: the window asks for them (link4d_view).
+    if h.model4d.model.is_some() || !h.model4d.is_empty() { h.model4d = datum_core::link4d::light(&h.model4d) }
+    let mut project = serde_json::to_value(h).unwrap_or_default();
     if let Some(m) = project.as_object_mut() {
         m.remove("tasks");
         m.insert("baseline_unlocked".into(), d.p.baseline_unlocked.into());
@@ -392,11 +395,25 @@ fn apply(st: State<St>, op: Op) -> R<Out> {
     guard(|| {
         let mut a = st.lock();
         let fmt = a.opts.date_fmt.clone();
+        let period = matches!(op, Op::UpdatePeriod(_));
         a.doc.apply(op, &fmt)?;
         regroup(&mut a);
-        Ok(out(&a))
+        let mut o = out(&a);
+        // Update Period writes the 4D file beside a saved plan when the plan asks for it.
+        if period { if let Some(p) = a.doc.path.clone() { o.note = join_note(o.note, auto4d(&a, &p)) } }
+        Ok(o)
     })
 }
+
+/// The 4D file written beside the plan after a save or Update Period (when its 4D settings ask): a note saying so.
+fn auto4d(a: &App, plan: &Path) -> String {
+    match datum_core::link4d::auto_write(&calc(a), plan) {
+        Some(Ok(f)) => format!("The 4D file {} was written beside the plan.", f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), // i18n
+        Some(Err(e)) => e,
+        None => String::new(),
+    }
+}
+fn join_note(a: String, b: String) -> String { if a.is_empty() { b } else if b.is_empty() { a } else { format!("{a} {b}") } }
 
 /// The tabs of the project shown: its master and the master's open subplans (only the shown tab
 /// for a plan on its own).
@@ -577,6 +594,7 @@ async fn save(app: AppHandle, st: State<'_, St>, as_new: bool) -> R<Option<Out>>
     let mut a = st.lock();
     let (k, given) = (a.cur, a.opts.planners.len());
     let note = save_doc(&mut a, k, &path)?;
+    let note = join_note(note, auto4d(&a, &path));
     if a.opts.planners.len() != given { keep_opts(&app, &a) }
     remember(&app, &path);
     write_recovery(&app, &a);
@@ -1277,6 +1295,67 @@ fn workload(st: State<St>, unit: String) -> datum_core::workload::WOut {
 fn linear_view(st: State<St>) -> datum_core::linear::Linear {
     let a = st.lock();
     datum_core::linear::linear(&calc(&a))
+}
+
+/// The 4D Link dialog: the model, the objects matching the filter, the rules, the checks.
+#[tauri::command]
+fn link4d_view(st: State<St>, filter: Option<datum_core::link4d::Filter>) -> datum_core::link4d::View {
+    let a = st.lock();
+    datum_core::link4d::view(&calc(&a), &filter.unwrap_or_default())
+}
+
+/// The 4D preview on a day: counts by state per area and kind, the tasks in progress, the timeline.
+#[tauri::command]
+fn link4d_preview(st: State<St>, date: String, planned: bool) -> R<datum_core::link4d::Preview> {
+    let a = st.lock();
+    let day = chrono::NaiveDate::parse_from_str(&date, "%Y-%m-%d").map_err(|_| format!("{date} is not a day."))?;
+    guard(|| Ok(datum_core::link4d::preview(&calc(&a), day, planned)))
+}
+
+/// Links the plan to a Datum Layout model (a .dlayout file picked, or `path`), or re-reads the one it
+/// is linked to (`again`): one Undo step; the message says what the re-read changed.
+#[tauri::command]
+async fn link4d_model(app: AppHandle, st: State<'_, St>, again: bool) -> R<Option<(Out, String)>> {
+    let (plan, file) = { let a = st.lock(); (a.doc.path.clone(), a.doc.p.model4d.model.as_ref().map(|m| m.file.clone())) };
+    let path = match (again, file) {
+        (true, Some(f)) => datum_core::link4d::locate(plan.as_deref(), &f),
+        _ => match pick(&app, "Datum Layout model", &["dlayout"]) { Some(p) => p, None => return Ok(None) },
+    };
+    if !path.exists() { return Err(format!("{} is not there: save the sample model or choose the model file again.", path.display())) } // i18n
+    let rel = datum_core::link4d::rel(plan.as_deref(), &path);
+    let m = datum_core::link4d::read(&path, &rel, &now().format("%Y-%m-%d %H:%M").to_string())?;
+    let mut a = st.lock();
+    let fmt = a.opts.date_fmt.clone();
+    let n = m.objects.len();
+    a.doc.apply(Op::Link4dModel { model: Some(m) }, &fmt)?;
+    let msg = match &a.doc.p.model4d.changes {
+        Some(c) => format!("Re-read {rel}: {n} objects; {} added, {} removed, {} renamed, {} found by tag.", c.added, c.removed, c.renamed, c.by_tag), // i18n
+        None => format!("Linked to {rel}: {n} objects."), // i18n
+    };
+    Ok(Some((out(&a), msg)))
+}
+
+/// Writes the 4D file (a path picked, beside the plan by default).
+#[tauri::command]
+async fn link4d_export(app: AppHandle, st: State<'_, St>) -> R<Option<String>> {
+    let (dir, name) = { let a = st.lock(); (a.doc.path.as_ref().and_then(|p| p.parent().map(Path::to_path_buf)), a.doc.path.as_deref().map_or(format!("{}.d4d.json", a.doc.p.name), |p| datum_core::link4d::beside(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())) };
+    let mut dlg = app.dialog().file().add_filter("4D file", &["json"]).set_file_name(&name);
+    if let Some(d) = dir { dlg = dlg.set_directory(d) }
+    let Some(path) = dlg.blocking_save_file().and_then(|f| f.into_path().ok()) else { return Ok(None) };
+    let a = st.lock();
+    datum_core::link4d::write(&calc(&a), &path)?;
+    Ok(Some(path.display().to_string()))
+}
+
+/// Saves the sample model (the example plant of Plant construction: 4D) where the user picks, beside the plan by default.
+#[tauri::command]
+async fn link4d_sample(app: AppHandle, st: State<'_, St>) -> R<Option<String>> {
+    let dir = { let a = st.lock(); a.doc.path.as_ref().and_then(|p| p.parent().map(Path::to_path_buf)) };
+    let mut dlg = app.dialog().file().add_filter("Datum Layout model", &["dlayout"]).set_file_name(datum_core::samples::SAMPLE_FILE);
+    if let Some(d) = dir { dlg = dlg.set_directory(d) }
+    let Some(path) = dlg.blocking_save_file().and_then(|f| f.into_path().ok()) else { return Ok(None) };
+    std::fs::write(&path, datum_core::samples::SAMPLE).map_err(|e| format!("Could not write {}: {e}", path.display()))?;
+    Ok(Some(path.display().to_string()))
 }
 
 /// The line of balance of the plan shown, at its settings (or `opts`, a preview of other settings).
@@ -2051,6 +2130,7 @@ fn sheet_catalog(st: State<St>) -> SheetCatalog {
             if !a.doc.p.issues.items.is_empty() { v.extend(datum_core::regtable::ISSUE_TABLES.iter().map(|(n, about, cols)| (*n, *about, cols.iter().map(|x| x.1).collect()))) }
             v.extend(datum_core::regtable::FIGURE_TABLES.iter().map(|(n, about, cols)| (*n, *about, cols.iter().map(|x| x.1).collect())));
             if !a.doc.p.locations.list.is_empty() { v.extend(datum_core::regtable::LOC_TABLES.iter().map(|(n, about, cols)| (*n, *about, cols.iter().map(|x| x.1).collect()))) }
+            if a.doc.p.model4d.model.is_some() { v.extend(datum_core::regtable::MODEL4D_TABLES.iter().map(|(n, about, cols)| (*n, *about, cols.iter().map(|x| x.1).collect()))) }
             v },
     }
 }
@@ -3114,7 +3194,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             state, apply, history, revision_open, revision_apply, disk_check, disk_compare, disk_merge, disk_reload, disk_keep, team_set, team_who, team_entry, new_plan, templates, open, save, import, import_table, export, save_file, pick_logo, import_workbook, export_sheets, export_scurve, scurve_sheet, spell_check, ai_info, ai_link, ai_setup_claude, ai_add_to_claude, task_path, ai_view_state, ai_pdf, sheet_to_plan, share_setup, copy, paste,
-            query, resources, field_list, optimise_run, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, wbs_map, linear_view, lob_view, lob_whatif, locations_view, takt_preview, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, timesheet, timesheet_preview, timesheet_export, timesheet_import, budget, budget_funding, budget_export, budget_import, issues, issues_export, figures, closed_periods, ledger_export, quality_bench, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, import_new, linked_example, tutorial_example, open_in_plot, pack_catalogue, pack_build, pack_export, pack_request, pack_templates, pack_template_save, pack_template_use, pack_template_edit, pack_style_file, pack_shared_folder, views::views_library, views::views_save, views::views_use, views::views_edit, views::views_default, views::views_export, views::views_import, views::views_shared_folder, scurve, periods, period_report,
+            query, resources, field_list, optimise_run, task_info, usage, curve, checks, milestone_trend, perf_trend, dash_figures, period_delta, wbs_variance, progress_heat, export_changes, change_sheet, delay_analysis, delay_export, scenarios, new_scenario, scenario_compare, scenario_merge, contract, board, milestones, workload, role_candidates, logic_diagram, wbs_map, linear_view, link4d_view, link4d_preview, link4d_model, link4d_export, link4d_sample, lob_view, lob_whatif, locations_view, takt_preview, documents, docs_read, docs_export, procurement, proc_export, pool_view, set_pool, pool_take, clip::copy_picture, risk_run, ccpm_info, update_preview, period_start, period_preview, timesheet, timesheet_preview, timesheet_export, timesheet_import, budget, budget_funding, budget_export, budget_import, issues, issues_export, figures, closed_periods, ledger_export, quality_bench, future_actuals, impact, apply_group, apply_to, group_size, save_open, progress_guess, progress_preview, level_preview, manpower, manhours, export_manhours, hse, export_hse, earned_schedule, lookahead, credit_library, network, compare, workspace, snapshot_rows, sheet_charts, sheet_view, sheet_check, sheet_catalog, formula_shift, sheet_html, sheet_trace, dash_eval, switch_tab, close_tab, close_all, save_pdf, close_tabs, new_subplan, add_subplan, join_project, remove_subplan, open_subplans, subplan_rows, link_go, goto_link, link_target_file, save_all, link_targets, link_states, link_users, update_links, links_preview, relink, import_xer, import_new, linked_example, tutorial_example, open_in_plot, pack_catalogue, pack_build, pack_export, pack_request, pack_templates, pack_template_save, pack_template_use, pack_template_edit, pack_style_file, pack_shared_folder, views::views_library, views::views_save, views::views_use, views::views_edit, views::views_default, views::views_export, views::views_import, views::views_shared_folder, scurve, periods, period_report,
             options, set_options, step_cell, autosave, recovery, recover, recent, startup_file, version, open_url, open_link, quit, check_update, install_update, guide
         ])
         .run(tauri::generate_context!())
