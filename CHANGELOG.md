@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.14.18 — 2027-01-02
+
+**Working calendars in the 4D file.** The 4D file (`<plan>.d4d.json`) now carries the working calendars of its tasks, so Datum Layout can measure planned % in working time, the same as the plan does, without guessing which days are worked.
+
+- A new `calendars` list gives each calendar's name, its week (the working periods of each weekday, Monday first, such as `[["08:00","12:00"],["13:00","17:00"]]`, or `[]` for a day off) and its exceptions as plain dated ranges. An empty `work` is a holiday; periods replace that day's hours, for an extra working Saturday or a short day.
+- Each task has a `calendar` field that points into `calendars`.
+- Which calendar a task gets: the one it was scheduled on.
+  - Its own calendar, else the project calendar.
+  - `24 Hours` for an elapsed task.
+  - Its resource's calendar for a resource-dependent task.
+  - With resource calendars on, its first person's working time, their leave included.
+- Only the calendars that are used are written, the project calendar first.
+- The exceptions cover the tasks' dates from a year before the first to a year after the last.
+- The format stays 1, and `calendar_day_minutes` is kept. A reader of a file without `calendars` assumes Monday to Friday, 08:00–12:00 and 13:00–17:00 for an eight-hour day.
+- The preview in **Schedule › 4D Link** now measures % in progress on each task's own calendar rather than the project calendar. This matters only for tasks on another calendar.
+- `docs/formats/4d-link.md` documents the calendars and gives a second worked check with a holiday and an extra working Saturday. The worked example `docs/examples/pumps.d4d.json` is rewritten, and its first suction line is still at 50 % planned on 8 January.
+
 ## 0.14.17 — 2027-01-01
 
 **4D link with Datum Layout.** **Schedule › 4D Link** links the tasks to the objects of a plant model made in Datum Layout: equipment, lines and the valves and fittings on them, steel, racks, decks and stairs. **Choose Model…** reads a `.dlayout` file; the plan keeps its objects (kind, tag, area, line), so the links and checks work without the file, and **Re-read** reads it again and lists what was added, removed or renamed. Objects are found by their uid, or, when the uid has changed (a fresh copy of a model), by their type, kind and tag, and the dialog says which were **found by tag**. Link objects to the tasks selected in the task sheet by hand, with a **role**: **Build** (the object appears when the task finishes), **Temporary** (there from the task's start to its finish: scaffolding, a temporary spool) or **Remove** (taken away when it finishes); or write **rules** that link many at once by kind, area, tag or line number with `*` and `?` wildcards (`pump`; `P-1*`; `*-1001-*`), read from the top, the first that matches an object linking it and a link made by hand winning. **Checks** lists objects linked to no task, tasks that should have objects and have none (by an activity code such as `Trade=Piping`, or under chosen summaries), links whose object has gone from the model, objects in two tasks at once with different roles, and rules that match nothing, each with its tasks and objects. **Preview** shows the model without 3D: a date slider over the days anything changes, a day or a week at a time, or **Play**, planned (the baseline) or now (actual and forecast), with the objects not started, in progress (with %), complete, temporary and removed on that day, by area and kind, and the tasks under way. **Export 4D File** writes `<plan>.d4d.json`, the file Datum Layout reads to play the build sequence on the model (the format is open and documented in `docs/formats/4d-link.md`, with a worked example); tick **Write the 4D file on save and Update Period** to keep it beside the plan. Every change is one Undo step.
