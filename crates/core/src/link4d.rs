@@ -357,7 +357,12 @@ pub fn dates(c: &Calc, planned: bool) -> Vec<(i64, i64)> {
     }).collect()
 }
 
-/// A task's share done at instant `t` (0–100): working time through its span on the project calendar;
+/// The calendar each task was scheduled on, as an index into `c.s.cals` (the project calendar's when
+/// the schedule has none): its own, else the project's; elapsed tasks the 24-hour clock; resource-dependent
+/// tasks their resource's; with resource calendars on, the first assigned person's working time.
+pub fn task_cal(c: &Calc, i: usize) -> Option<usize> { c.s.ci.get(i).copied().filter(|&k| k < c.s.cals.len()) }
+
+/// A task's share done at instant `t` (0–100): working time through its span on the task's calendar;
 /// now, a task under way is at its % complete on the status date and goes on from there.
 fn share(pc: &WorkCal, (s, f): (i64, i64), t: i64, now: Option<(f64, i64)>) -> f64 {
     let frac = |a: i64, b: i64| { let w = pc.between(a, b).max(1) as f64; (pc.between(a, t.clamp(a, b)) as f64 / w).clamp(0.0, 1.0) };
@@ -401,13 +406,14 @@ pub struct Preview { pub date: String, pub planned: bool, pub counts: [usize; 5]
 pub fn states(c: &Calc, r: &Res, day: NaiveDate, planned: bool) -> Vec<(State, f64)> {
     let d = dates(c, planned);
     let pc = WorkCal::new(c.p.cal(None));
+    let cal = |i: usize| task_cal(c, i).map_or(&pc, |k| &c.s.cals[k]);
     let t = at(day) + DAY;
     let st = c.p.status.map(|s| at(s) + DAY);
     let memo: std::cell::RefCell<HashMap<usize, f64>> = Default::default();
     let pct = |i: usize| -> f64 {
         if let Some(&x) = memo.borrow().get(&i) { return x }
         let now = if planned { None } else { st.map(|s| (c.p.tasks[i].pct.min(100.0), s)) };
-        let x = share(&pc, d[i], t, now);
+        let x = share(cal(i), d[i], t, now);
         memo.borrow_mut().insert(i, x);
         x
     };
@@ -701,15 +707,54 @@ pub fn beside(plan: &Path) -> std::path::PathBuf {
 /// The 4D file (docs/formats/4d-link.md): the plan, the model it links to, the linked tasks with their
 /// planned and now dates, and the linked objects with their tasks, roles and how they were found.
 #[derive(Serialize)]
-pub struct D4d<'a> { pub app: &'static str, pub version: &'static str, pub format: u32, pub plan: String, pub status_date: Option<String>, pub calendar_day_minutes: i64, pub model: D4dModel, pub tasks: Vec<D4dTask>, pub objects: Vec<D4dObj<'a>> }
+pub struct D4d<'a> { pub app: &'static str, pub version: &'static str, pub format: u32, pub plan: String, pub status_date: Option<String>, pub calendar_day_minutes: i64, pub calendars: Vec<D4dCal>, pub model: D4dModel, pub tasks: Vec<D4dTask>, pub objects: Vec<D4dObj<'a>> }
 #[derive(Serialize)]
 pub struct D4dModel { pub file: String, pub name: String, pub hash: String, pub objects: usize, pub linked: usize }
 #[derive(Serialize)]
-pub struct D4dTask { pub uid: u32, pub id: String, pub name: String, pub planned_start: String, pub planned_finish: String, pub start: String, pub finish: String, pub pct: u8, pub critical: bool, pub started: bool, pub done: bool }
+pub struct D4dTask { pub uid: u32, pub id: String, pub name: String, pub planned_start: String, pub planned_finish: String, pub start: String, pub finish: String, pub pct: u8, pub critical: bool, pub started: bool, pub done: bool, pub calendar: usize }
 #[derive(Serialize)]
 pub struct D4dObj<'a> { pub uid: &'a str, pub tag: &'a str, #[serde(rename = "type")] pub ty: &'a str, pub kind: &'a str, #[serde(skip_serializing_if = "str::is_empty")] pub area: &'a str, #[serde(skip_serializing_if = "str::is_empty")] pub line: &'a str, pub links: Vec<D4dLink>, pub how: How }
 #[derive(Serialize)]
 pub struct D4dLink { pub task: u32, pub role: Role }
+/// A calendar: each weekday's working periods (Monday first) and the dated exceptions over the tasks' span.
+#[derive(Serialize)]
+pub struct D4dCal { pub name: String, pub week: Vec<Vec<[String; 2]>>, pub exceptions: Vec<D4dExc> }
+#[derive(Serialize)]
+pub struct D4dExc { pub from: String, pub to: String, pub work: Vec<[String; 2]> }
+
+fn hm(m: i64) -> String { format!("{:02}:{:02}", m / 60, m % 60) }
+fn periods(v: &[(i64, i64)]) -> Vec<[String; 2]> { v.iter().map(|&(s, e)| [hm(s), hm(e)]).collect() }
+
+/// The calendars of the tasks `used` (the project calendar first, then in the schedule's order) and each
+/// task's index among them; exceptions listed from a year before the first date to a year after the last.
+fn d4d_cals(c: &Calc, used: &[usize], span: (i64, i64)) -> (Vec<D4dCal>, Vec<usize>) {
+    let p = c.p;
+    let def = p.calendars.iter().position(|x| x.name == p.calendar).unwrap_or(0);
+    let pc = WorkCal::new(p.cal(None));
+    let of: Vec<usize> = used.iter().map(|&i| task_cal(c, i).unwrap_or(usize::MAX)).collect();
+    let mut ks: Vec<usize> = of.clone();
+    ks.sort_unstable_by_key(|&k| (k != def, k));
+    ks.dedup();
+    let name = |k: usize| -> String {
+        let n = p.calendars.len();
+        if k == usize::MAX { return p.cal(None).name.clone() }
+        if k < n { return p.calendars[k].name.clone() }
+        if k == n { return "24 Hours".into() }
+        if let Some(r) = c.s.rcal.iter().position(|&x| x == k) { return format!("{}: {}", p.cal(p.resources[r].cal.as_deref()).name, p.resources[r].name) }
+        // Where a task's own calendar meets a person's: named by both.
+        let i = c.s.ci.iter().position(|&x| x == k).unwrap_or(0);
+        let who = p.tasks.get(i).and_then(|t| t.res.iter().find_map(|a| p.res_idx(a.res))).map_or(String::new(), |r| format!(" + {}", p.resources[r].name));
+        format!("{}{who}", p.cal(p.tasks.get(i).and_then(|t| t.cal.as_deref())).name)
+    };
+    let (a, b, y) = (date_of(span.0), date_of(span.1), chrono::Days::new(366));
+    let (from, to) = (a.checked_sub_days(y).unwrap_or(a), b.checked_add_days(y).unwrap_or(b));
+    let cals = ks.iter().map(|&k| {
+        let (week, exc) = (if k == usize::MAX { &pc } else { &c.s.cals[k] }).listed(from, to);
+        D4dCal { name: name(k), week: week.iter().map(|w| periods(w)).collect(),
+            exceptions: exc.into_iter().map(|(a, b, h)| D4dExc { from: a.to_string(), to: b.to_string(), work: periods(h) }).collect() }
+    }).collect();
+    (cals, of.iter().map(|k| ks.iter().position(|x| x == k).unwrap_or(0)).collect())
+}
 
 fn d4d<'a>(c: &Calc, r: &Res, objs: &'a [Obj]) -> D4d<'a> {
     let p = c.p;
@@ -718,13 +763,15 @@ fn d4d<'a>(c: &Calc, r: &Res, objs: &'a [Obj]) -> D4d<'a> {
     used.sort_unstable();
     used.dedup();
     let inst = |t: i64| date_of(t).and_hms_opt(((t.rem_euclid(DAY)) / 60) as u32, (t.rem_euclid(60)) as u32, 0).map_or(String::new(), |d| d.format("%Y-%m-%dT%H:%M").to_string());
-    let tasks = used.iter().map(|&i| { let t = &p.tasks[i]; D4dTask { uid: t.uid, id: act_id(c, i), name: t.name.clone(), planned_start: inst(pd[i].0), planned_finish: inst(pd[i].1), start: inst(nd[i].0), finish: inst(nd[i].1),
-        pct: c.pct[i].min(100), critical: c.s.critical(p, i), started: t.act_start.is_some() || t.pct > 0.0, done: t.act_finish.is_some() || t.pct >= 100.0 } }).collect();
+    let span = used.iter().flat_map(|&i| [pd[i], nd[i]]).fold(None, |a: Option<(i64, i64)>, (s, f)| Some(a.map_or((s, f), |a| (a.0.min(s), a.1.max(f))))).unwrap_or((at(p.start), at(p.start)));
+    let (calendars, cal_of) = d4d_cals(c, &used, span);
+    let tasks = used.iter().zip(&cal_of).map(|(&i, &calendar)| { let t = &p.tasks[i]; D4dTask { uid: t.uid, id: act_id(c, i), name: t.name.clone(), planned_start: inst(pd[i].0), planned_finish: inst(pd[i].1), start: inst(nd[i].0), finish: inst(nd[i].1),
+        pct: c.pct[i].min(100), critical: c.s.critical(p, i), started: t.act_start.is_some() || t.pct > 0.0, done: t.act_finish.is_some() || t.pct >= 100.0, calendar } }).collect();
     let objects: Vec<D4dObj> = objs.iter().zip(&r.of).filter(|(_, ls)| !ls.is_empty()).map(|(o, ls)| D4dObj { uid: &o.uid, tag: &o.tag, ty: &o.ty, kind: &o.kind, area: &o.area, line: &o.line,
         links: ls.iter().map(|x| D4dLink { task: p.tasks[x.0].uid, role: x.1 }).collect(), how: ls[0].2 }).collect();
     let m = p.model4d.model.as_ref();
     let file = m.map_or(String::new(), |m| Path::new(&m.file).file_name().map_or(m.file.clone(), |f| f.to_string_lossy().into_owned()));
-    D4d { app: "Datum Plan", version: env!("CARGO_PKG_VERSION"), format: 1, plan: p.name.clone(), status_date: p.status.map(|d| d.to_string()), calendar_day_minutes: p.day_min,
+    D4d { app: "Datum Plan", version: env!("CARGO_PKG_VERSION"), format: 1, plan: p.name.clone(), status_date: p.status.map(|d| d.to_string()), calendar_day_minutes: p.day_min, calendars,
         model: D4dModel { file, name: m.map_or(String::new(), |m| m.name.clone()), hash: m.map_or(String::new(), |m| m.hash.clone()), objects: objs.len(), linked: objects.len() }, tasks, objects }
 }
 

@@ -353,6 +353,11 @@ fn the_example_plans_build_and_teach_what_they_say() {
     // the app's version changes with every release, so it is left out of the comparison
     let unversioned = |t: &str| { let mut v: serde_json::Value = serde_json::from_str(t).unwrap_or_default(); v["version"] = "X".into(); v };
     assert_eq!(unversioned(&f), unversioned(&mine), "docs/examples/pumps.d4d.json is stale: run with WRITE_D4D=1");
+    // A reader's planned % from the file's calendar: the first suction line at 50 % on 8 January (Thu 7,
+    // Fri 8 of Thu 7 – Tue 12: two of its four working days across the weekend).
+    let v = read_file(&f).unwrap();
+    assert_eq!((v["tasks"][2]["id"].as_str(), v["tasks"][2]["calendar"].as_u64(), v["calendars"].as_array().map(Vec::len)), (Some("A1110"), Some(0), Some(1)));
+    assert_eq!(read_pct(&v, 2, d(2027, 1, 8)), 50.0);
 }
 
 /// The sheets read the model as the Model4D table (only when a sheet asks for it); the report pack's
@@ -377,4 +382,109 @@ fn the_model4d_table_and_the_report_pack_item() {
     let blank = crate::templates::build(&crate::templates::TEMPLATES[0], d(2026, 11, 2));
     let deck = crate::pack::build(&Calc::new(&blank, F, d(2026, 11, 2)), &k);
     assert!(format!("{:?}", deck.slides).contains("not linked to a plant model"));
+}
+
+/// A reader's planned %: the task's working minutes gone by the end of `day` over all of them, from the
+/// file's periods alone (docs/formats/4d-link.md), as Datum Layout computes it.
+fn read_pct(f: &serde_json::Value, task: usize, day: NaiveDate) -> f64 {
+    let t = &f["tasks"][task];
+    let cal = &f["calendars"][t["calendar"].as_u64().unwrap() as usize];
+    let inst = |s: &str| chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M").unwrap();
+    let hm = |s: &serde_json::Value| { let s = s.as_str().unwrap(); s[..2].parse::<i64>().unwrap() * 60 + s[3..].parse::<i64>().unwrap() };
+    let (s, e) = (inst(t["planned_start"].as_str().unwrap()), inst(t["planned_finish"].as_str().unwrap()));
+    let mins = |upto: chrono::NaiveDateTime| -> i64 {
+        let mut n = 0;
+        for d in s.date().iter_days().take_while(|d| *d <= e.date()) {
+            let ds = d.to_string();
+            let exc = cal["exceptions"].as_array().unwrap().iter().find(|x| x["from"].as_str().unwrap() <= ds.as_str() && ds.as_str() <= x["to"].as_str().unwrap());
+            let work = exc.map_or(&cal["week"][chrono::Datelike::weekday(&d).num_days_from_monday() as usize], |x| &x["work"]);
+            for p in work.as_array().unwrap() {
+                let (a, b) = (d.and_hms_opt(0, 0, 0).unwrap() + chrono::Duration::minutes(hm(&p[0])), d.and_hms_opt(0, 0, 0).unwrap() + chrono::Duration::minutes(hm(&p[1])));
+                let (a, b) = (a.max(s), b.min(e).min(upto));
+                if b > a { n += (b - a).num_minutes() }
+            }
+        }
+        n
+    };
+    let x = 100.0 * mins(day.succ_opt().unwrap().and_hms_opt(0, 0, 0).unwrap()) as f64 / mins(e) as f64;
+    (x * 10.0).round() / 10.0
+}
+
+/// Working calendars in the 4D file: the project calendar with a holiday and an extra working Saturday,
+/// a task on its own six-day calendar, an unused calendar left out; planned % on the task's calendar in
+/// the preview and as a reader works it out from the file.
+#[test]
+fn the_4d_file_carries_the_working_calendars_of_its_tasks() {
+    let mut p = build(&PLAN, d(2026, 11, 2));
+    let std8 = crate::model::STD_HOURS.to_vec();
+    let exc = |name: &str, a: NaiveDate, b: NaiveDate, hours: Vec<(u16, u16)>| crate::model::Exception { name: name.into(), from: a, to: b, hours };
+    // Wed 11 Nov a holiday, Sat 14 Nov worked in the morning, and a holiday long before the plan (not written).
+    p.calendars[0].exceptions = vec![exc("Old", d(2020, 1, 1), d(2020, 1, 1), vec![]), exc("Holiday", d(2026, 11, 11), d(2026, 11, 11), vec![]), exc("Saturday", d(2026, 11, 14), d(2026, 11, 14), vec![(480, 720)])];
+    let mut six = crate::model::Calendar::standard("Six days");
+    six.week[5] = std8.clone();
+    p.calendars.push(six);
+    p.calendars.push(crate::model::Calendar::full("Unused"));
+    p.tasks[2].cal = Some("Six days".into());
+    let mut doc = Doc::new(p);
+    doc.apply(Op::Link4dModel { model: Some(model(MINI)) }, F).unwrap();
+    let (pump, pipe) = (uid(&doc, 3), uid(&doc, 4));
+    doc.apply(Op::Set { uid: pump, field: "dur".into(), value: "4d".into() }, F).unwrap();
+    doc.apply(Op::Link4dLink { objects: vec![("u-p".into(), String::new())], tasks: vec![pump], role: Role::Build, remove: false }, F).unwrap();
+    doc.apply(Op::Link4dLink { objects: vec![("u-l".into(), String::new())], tasks: vec![pipe], role: Role::Build, remove: false }, F).unwrap();
+    let c = Calc::new(&doc.p, F, d(2026, 11, 2));
+    let f = read_file(&export_text(&c)).unwrap();
+    // Set pump 4 days on its own calendar: Wed 4 – Sat 7 Nov. Pipe line 10, 5 days (40 h) from Mon 9 Nov:
+    // 9, 10, (11 a holiday), 12, 13 Nov (32 h), Sat 14 Nov 08:00–12:00, Mon 16 Nov 08:00–12:00.
+    let ts: Vec<(&str, &str, &str, u64)> = f["tasks"].as_array().unwrap().iter().map(|t| (t["name"].as_str().unwrap(), t["planned_start"].as_str().unwrap(), t["planned_finish"].as_str().unwrap(), t["calendar"].as_u64().unwrap())).collect();
+    assert_eq!(ts, [("Set pump", "2026-11-04T08:00", "2026-11-07T17:00", 1), ("Pipe line 10", "2026-11-09T08:00", "2026-11-16T12:00", 0)]);
+    let cals = f["calendars"].as_array().unwrap();
+    assert_eq!(cals.iter().map(|x| x["name"].as_str().unwrap()).collect::<Vec<_>>(), ["Standard", "Six days"], "only the calendars used, the project's first");
+    let day = serde_json::json!([["08:00", "12:00"], ["13:00", "17:00"]]);
+    assert_eq!(cals[0]["week"], serde_json::json!([day, day, day, day, day, [], []]));
+    assert_eq!(cals[0]["exceptions"], serde_json::json!([{ "from": "2026-11-11", "to": "2026-11-11", "work": [] }, { "from": "2026-11-14", "to": "2026-11-14", "work": [["08:00", "12:00"]] }]), "2020 is outside the plan's span and a year either side");
+    assert_eq!((cals[1]["week"][5].clone(), cals[1]["week"][6].clone(), cals[1]["exceptions"].as_array().unwrap().len()), (day.clone(), serde_json::json!([]), 0));
+    // Planned % on each task's calendar: the preview, and a reader from the file alone, agree.
+    let st = |tag: &str, day: NaiveDate| state_of(&doc, tag, day, true);
+    for (tag, k, day, want) in [("P-1A", 0, d(2026, 11, 6), 75.0), ("6\"-P-10", 1, d(2026, 11, 9), 20.0), ("6\"-P-10", 1, d(2026, 11, 10), 40.0), ("6\"-P-10", 1, d(2026, 11, 13), 80.0), ("6\"-P-10", 1, d(2026, 11, 11), 40.0), ("6\"-P-10", 1, d(2026, 11, 12), 60.0), ("6\"-P-10", 1, d(2026, 11, 14), 90.0), ("6\"-P-10", 1, d(2026, 11, 15), 90.0)] {
+        assert_eq!((st(tag, day), read_pct(&f, k, day)), ((State::InProgress, want), want), "{tag} on {day}");
+    }
+    assert_eq!((st("P-1A", d(2026, 11, 7)).0, st("6\"-P-10", d(2026, 11, 16)).0), (State::Complete, State::Complete), "finished on the Saturday it works; on Monday at noon");
+    // The 24-hour clock for an elapsed task; a reader without calendars has calendar_day_minutes.
+    let mut q = doc.p.clone();
+    q.tasks[2].elapsed = true;
+    let f = export(&Calc::new(&q, F, d(2026, 11, 2)));
+    assert_eq!((f["tasks"][0]["calendar"].as_u64(), f["calendars"][1]["name"].as_str(), f["calendars"][1]["week"][6].clone()), (Some(1), Some("24 Hours"), serde_json::json!([["00:00", "24:00"]])));
+    assert_eq!(f["calendar_day_minutes"].as_i64(), Some(480));
+    // Resource calendars on: the pipe line follows its crew's working time, their leave (12 Nov) included.
+    let mut q = doc.p.clone();
+    q.opts.res_cals = true;
+    q.resources.push(crate::model::Resource { uid: 900, name: "Crew A".into(), exceptions: vec![exc("Leave", d(2026, 11, 12), d(2026, 11, 12), vec![])], ..Default::default() });
+    q.tasks[3].res.push(crate::model::Assign { res: 900, units: 1.0, ..Default::default() });
+    let f = export(&Calc::new(&q, F, d(2026, 11, 2)));
+    let k = f["tasks"][1]["calendar"].as_u64().unwrap() as usize;
+    assert_eq!((f["calendars"][k]["name"].as_str(), f["calendars"][k]["exceptions"].as_array().map(|x| x.iter().map(|e| (e["from"].as_str().unwrap(), e["to"].as_str().unwrap())).collect::<Vec<_>>())),
+        (Some("Standard: Crew A"), Some(vec![("2026-11-11", "2026-11-12"), ("2026-11-14", "2026-11-14")])), "the holiday and the leave next to it written as one");
+    let (c, day) = (Calc::new(&q, F, d(2026, 11, 2)), d(2026, 11, 13));
+    assert_eq!(states(&c, &resolve(&q), day, true)[at(&doc, "6\"-P-10")].1, read_pct(&f, 1, day), "the preview and a reader agree on the crew's calendar");
+}
+
+/// At size: 2,000 tasks, a model of 21,000 objects (the file on one line) and a calendar with a
+/// Christmas holiday in each of 80 years; only the holidays near the tasks are written.
+#[test]
+fn a_large_4d_file_with_calendars_stays_valid() {
+    let mut p = crate::model::Project::new("Big", d(2026, 11, 2));
+    for i in 0..2000 { let t = p.new_task(&format!("T{i}"), 0, 480 * (1 + i as i64 % 5)); p.tasks.push(t) }
+    p.calendars[0].exceptions = (1990..2070).map(|y| crate::model::Exception { name: "Christmas".into(), from: d(y, 12, 25), to: d(y, 12, 26), hours: vec![] }).collect();
+    p.normalize();
+    let eq: Vec<serde_json::Value> = (0..21_000).map(|k| serde_json::json!({ "uid": format!("e{k}"), "tag": format!("P-{k}"), "kind": "pump" })).collect();
+    let mut doc = Doc::new(p);
+    doc.apply(Op::Link4dModel { model: Some(model(&serde_json::json!({ "format": 1, "equipment": eq }).to_string())) }, F).unwrap();
+    let task = doc.p.tasks[7].uid;
+    doc.apply(Op::Link4dRules { rules: vec![Rule { kind: "pump".into(), task, ..Default::default() }] }, F).unwrap();
+    let t = export_text(&Calc::new(&doc.p, F, d(2026, 11, 2)));
+    assert_eq!(t.lines().count(), 1, "one line above 20,000 objects");
+    let v = read_file(&t).unwrap();
+    assert_eq!((v["objects"].as_array().map(Vec::len), v["tasks"].as_array().map(Vec::len)), (Some(21_000), Some(1)));
+    let ex: Vec<&str> = v["calendars"][0]["exceptions"].as_array().unwrap().iter().map(|e| e["from"].as_str().unwrap()).collect();
+    assert_eq!(ex, ["2025-12-25", "2026-12-25"], "the task's span (2–4 November 2026) and a year either side");
 }

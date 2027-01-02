@@ -72,8 +72,8 @@ number. A baseline was saved, then four weeks of progress; the first suction lin
    and the pumps). Move the slider, step a day or a week, or press **Play**. Switch to **Planned** to see
    the baseline: on the status date the first suction line was planned at 50 %, it is at 25 % now.
 7. **Export the 4D file.** **Export 4D File…** writes `<plan>.d4d.json` beside the plan: the linked
-   tasks with their planned and current dates, and each object with its task, role and how it was
-   linked. Tick **Write the 4D file on save and Update Period** to keep it up to date.
+   tasks with their planned and current dates and the working calendar each runs on (so the model
+   shows the same % as the plan), and each object with its task, role and how it was linked. Tick **Write the 4D file on save and Update Period** to keep it up to date.
 8. **Open it in Datum Layout** (once Datum Layout reads the 4D file): open the same plant, open the 4D
    file, and play the build sequence on the model.
 

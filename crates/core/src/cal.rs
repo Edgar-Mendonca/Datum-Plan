@@ -24,6 +24,9 @@ pub fn date_of(t: i64) -> NaiveDate {
 }
 
 type Iv = Vec<(i64, i64)>;
+/// One day's working periods; a dated run of days that share them (first, last, periods).
+pub type Day<'a> = &'a [(i64, i64)];
+pub type Dated<'a> = (NaiveDate, NaiveDate, Day<'a>);
 
 /// An exception: days `from..=to` (days since 1970-01-01) and the working time on each weekday
 /// (Monday first; the same every day for a plain exception, by weekday where two calendars meet).
@@ -305,6 +308,24 @@ impl WorkCal {
     pub fn end_on_or_after(&self, d: NaiveDate) -> i64 {
         let next = d.iter_days().take(400).find(|&x| self.day_minutes(x) > 0).unwrap_or(d);
         self.end_of(next)
+    }
+
+    /// The working time as the 4D file writes it: the week (Monday first), and the exception days that
+    /// fall in `from..=to` as (first, last, periods), sorted, never overlapping and clipped to the range;
+    /// an exception whose hours differ by weekday (where two calendars meet) is written a day at a time.
+    pub fn listed(&self, from: NaiveDate, to: NaiveDate) -> (&[Iv; 7], Vec<Dated<'_>>) {
+        let (a, b) = (dn(from), dn(to));
+        let mut out: Vec<(i64, i64, Day<'_>)> = vec![];
+        let k = self.exc.partition_point(|e| e.to < a);
+        for e in self.exc[k..].iter().take_while(|e| e.from <= b) {
+            let (s, f) = (e.from.max(a), e.to.min(b));
+            let same = e.wk.iter().all(|w| *w == e.wk[0]);
+            for n in if same { s..=s } else { s..=f } {
+                let (h, last) = (&e.wk[wd(n)][..], if same { f } else { n });
+                match out.last_mut() { Some(l) if l.1 + 1 == n && l.2 == h => l.1 = last, _ => out.push((n, last, h)) }
+            }
+        }
+        (&self.week, out.into_iter().map(|(s, f, h)| (date_of(s * DAY), date_of(f * DAY), h)).collect())
     }
 
     /// Working minutes on day `d`.

@@ -5,6 +5,66 @@
   "plan": "Plant construction: 4D",
   "status_date": "2027-01-08",
   "calendar_day_minutes": 480,
+  "calendars": [
+    {
+      "name": "Standard",
+      "week": [
+        [
+          [
+            "08:00",
+            "12:00"
+          ],
+          [
+            "13:00",
+            "17:00"
+          ]
+        ],
+        [
+          [
+            "08:00",
+            "12:00"
+          ],
+          [
+            "13:00",
+            "17:00"
+          ]
+        ],
+        [
+          [
+            "08:00",
+            "12:00"
+          ],
+          [
+            "13:00",
+            "17:00"
+          ]
+        ],
+        [
+          [
+            "08:00",
+            "12:00"
+          ],
+          [
+            "13:00",
+            "17:00"
+          ]
+        ],
+        [
+          [
+            "08:00",
+            "12:00"
+          ],
+          [
+            "13:00",
+            "17:00"
+          ]
+        ],
+        [],
+        []
+      ],
+      "exceptions": []
+    }
+  ],
   "model": {
     "file": "pumps.dlayout",
     "name": "Pump suction and discharge",
@@ -24,7 +84,8 @@
       "pct": 100,
       "critical": false,
       "started": true,
-      "done": true
+      "done": true,
+      "calendar": 0
     },
     {
       "uid": 9,
@@ -37,7 +98,8 @@
       "pct": 100,
       "critical": false,
       "started": true,
-      "done": true
+      "done": true,
+      "calendar": 0
     },
     {
       "uid": 12,
@@ -50,7 +112,8 @@
       "pct": 25,
       "critical": true,
       "started": true,
-      "done": false
+      "done": false,
+      "calendar": 0
     },
     {
       "uid": 13,
@@ -63,7 +126,8 @@
       "pct": 0,
       "critical": true,
       "started": false,
-      "done": false
+      "done": false,
+      "calendar": 0
     },
     {
       "uid": 14,
@@ -76,7 +140,8 @@
       "pct": 50,
       "critical": true,
       "started": true,
-      "done": false
+      "done": false,
+      "calendar": 0
     },
     {
       "uid": 15,
@@ -89,7 +154,8 @@
       "pct": 0,
       "critical": true,
       "started": false,
-      "done": false
+      "done": false,
+      "calendar": 0
     },
     {
       "uid": 16,
@@ -102,7 +168,8 @@
       "pct": 0,
       "critical": true,
       "started": false,
-      "done": false
+      "done": false,
+      "calendar": 0
     }
   ],
   "objects": [
